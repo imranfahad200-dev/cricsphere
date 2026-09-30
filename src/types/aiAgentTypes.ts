@@ -1596,11 +1596,28 @@ export interface DailyImprovementCycleRun {
 // ============================================================================
 
 export type AppThemeId =
+  | 'premium_dark'
+  | 'clean_light'
+  | 'stadium_green'
+  | 'gold_elite'
+  | 'neon_tech'
+  | 'classic'
+  // Legacy aliases for backward compatibility and rollbacks
   | 'emerald_turf'
   | 'midnight_lords'
   | 'cyber_stadium'
   | 'icc_crimson'
   | 'pitchside_day';
+
+export interface ThemeHistoryEntry {
+  version: number;
+  themeId: AppThemeId;
+  themeName: string;
+  appliedBy: string;
+  appliedAt: string;
+  previousThemeId?: AppThemeId;
+  note?: string;
+}
 
 export interface ThemeDefinition {
   id: AppThemeId;
@@ -1609,14 +1626,26 @@ export interface ThemeDefinition {
   tagline: string;
   description: string;
   researchBasis: string;
+  category: 'dark' | 'light';
+  contrastRatio: string;
   primaryColor: string;
+  primaryHoverColor?: string;
+  primaryTextColor?: string;
   accentColor: string;
   surfaceColor: string;
+  surfaceHoverColor?: string;
+  surfaceElevatedColor?: string;
   backgroundColor: string;
+  bgSubtleColor?: string;
   textColor: string;
   secondaryTextColor: string;
+  textSubtleColor?: string;
   borderColor: string;
+  borderSubtleColor?: string;
   glowColor: string;
+  dangerColor?: string;
+  successColor?: string;
+  warningColor?: string;
   badgeClass: string;
   rootClass: string;
   cardBgClass: string;
@@ -1634,6 +1663,9 @@ export interface AppFeatureFlags {
 
 export interface AppGlobalSettings {
   activeThemeId: AppThemeId;
+  themeVersion?: number;
+  lastKnownGoodThemeId?: AppThemeId;
+  themeHistory?: ThemeHistoryEntry[];
   globalAnnouncement?: string;
   featureFlags: AppFeatureFlags;
   lastAppliedMutation?: {
@@ -1641,6 +1673,7 @@ export interface AppGlobalSettings {
     description: string;
     appliedBy: string;
     appliedAt: string;
+    appliedAtTimestamp?: number;
     approvedBy: string;
   };
   stagedMutation?: {
