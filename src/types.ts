@@ -11,6 +11,14 @@ export type UserRole =
   | 'user'
   | 'public_viewer';
 
+export type BroadcastPermissionLevel =
+  | 'NONE'
+  | 'BROADCAST_VIEWER'
+  | 'GRAPHICS_OPERATOR'
+  | 'BROADCAST_OPERATOR'
+  | 'BROADCAST_MANAGER'
+  | 'APP_ADMIN';
+
 import type { BroadcastOverlayConfig, BroadcastActiveGraphic, TournamentBroadcastSettings } from './types/broadcastTypes';
 
 export * from './types/aiAgentTypes';
@@ -22,6 +30,7 @@ export interface UserAccount {
   name: string;
   email: string;
   role: UserRole;
+  broadcastPermission?: BroadcastPermissionLevel;
   bio?: string;
   phone?: string;
   phoneVerified?: boolean;

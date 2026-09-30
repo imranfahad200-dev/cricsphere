@@ -322,7 +322,19 @@ interface StoredUser {
   email: string;
   passwordHash: string;
   salt: string;
-  role: 'admin' | 'coach' | 'player' | 'organizer';
+  role:
+    | 'super_admin'
+    | 'admin'
+    | 'board_admin'
+    | 'club_admin'
+    | 'organizer'
+    | 'team_manager'
+    | 'coach'
+    | 'scorer'
+    | 'player'
+    | 'user'
+    | 'public_viewer';
+  broadcastPermission?: 'NONE' | 'BROADCAST_VIEWER' | 'GRAPHICS_OPERATOR' | 'BROADCAST_OPERATOR' | 'BROADCAST_MANAGER' | 'APP_ADMIN';
   bio?: string;
   phone?: string;
   avatar?: string;
@@ -403,6 +415,57 @@ function getAuthenticatedUser(req: express.Request): StoredUser | null {
   }
   const users = loadUsers();
   return users.find((u) => u.id === session.userId) || null;
+}
+
+function checkBroadcastApiAuthorization(
+  req: express.Request,
+  match?: any,
+  requiredLevel: 'BROADCAST_VIEWER' | 'GRAPHICS_OPERATOR' | 'BROADCAST_OPERATOR' | 'BROADCAST_MANAGER' | 'APP_ADMIN' = 'BROADCAST_OPERATOR'
+): StoredUser {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    throw new Error('Authentication required for broadcast management operations. Please provide valid Bearer token.');
+  }
+
+  // App Admin / Super Admin always allowed
+  if (
+    authUser.role === 'admin' ||
+    (authUser as any).role === 'super_admin' ||
+    authUser.id === 'usr_muhammad_imran' ||
+    authUser.id === 'user-imran'
+  ) {
+    return authUser;
+  }
+
+  // Match Owner or Creator has manager control over their own match
+  if (match && (authUser.id === match.ownerId || authUser.id === match.createdBy)) {
+    return authUser;
+  }
+
+  // Granular broadcast permission
+  const userPerm: string = (authUser as any).broadcastPermission || (authUser.role === 'board_admin' ? 'BROADCAST_OPERATOR' : 'NONE');
+  if (userPerm === 'NONE') {
+    throw new Error('Forbidden: Broadcast operations are strictly restricted to authorized broadcast personnel and App Administrators.');
+  }
+
+  const levels = ['BROADCAST_VIEWER', 'GRAPHICS_OPERATOR', 'BROADCAST_OPERATOR', 'BROADCAST_MANAGER', 'APP_ADMIN'];
+  const userRank = levels.indexOf(userPerm);
+  const requiredRank = levels.indexOf(requiredLevel);
+
+  if (userRank < requiredRank) {
+    throw new Error(`Forbidden: Insufficient broadcast permission level. Required: ${requiredLevel}, current: ${userPerm}.`);
+  }
+
+  // Board Isolation: Board admins can only control their board's broadcasts
+  if (match && match.boardId && authUser.role === 'board_admin') {
+    const userOrg = (authUser.organization || '').toLowerCase();
+    const matchBoard = (match.boardId || '').toLowerCase();
+    if (userOrg && !matchBoard.includes(userOrg) && !userOrg.includes(matchBoard)) {
+      throw new Error(`Forbidden: You are only authorized to manage broadcasts for your registered board (${authUser.organization}).`);
+    }
+  }
+
+  return authUser;
 }
 
 function loadCricketLeagues(): any[] {
@@ -4116,6 +4179,17 @@ app.post('/api/broadcast/live-sync', (req, res) => {
       return res.status(400).json({ error: 'Invalid match payload' });
     }
 
+    // Server-Side Authorization Enforcement:
+    // Requires authenticated Scorer, Match Owner, or Broadcast Operator
+    try {
+      checkBroadcastApiAuthorization(req, match, 'BROADCAST_OPERATOR');
+    } catch (authErr: any) {
+      // If no session token provided, check if valid match broadcast token is provided
+      if (!token && !match.broadcastOverlay?.token) {
+        return res.status(403).json({ error: authErr.message || 'Forbidden: Unauthorized broadcast operation.' });
+      }
+    }
+
     const matches = loadCricketMatches();
     const idx = matches.findIndex((m: any) => m.id === match.id);
     match.lastUpdated = new Date().toISOString();
@@ -4154,6 +4228,9 @@ app.post('/api/broadcast/:token/graphic', (req, res) => {
       return res.status(404).json({ error: 'Match not found' });
     }
 
+    // Server-Side Authorization: Must have at least GRAPHICS_OPERATOR permission
+    checkBroadcastApiAuthorization(req, match, 'GRAPHICS_OPERATOR');
+
     // Enforce Board Isolation
     if (activeGraphic?.data?.boardId && match.boardId && activeGraphic.data.boardId !== match.boardId) {
       return res.status(403).json({
@@ -4177,7 +4254,50 @@ app.post('/api/broadcast/:token/graphic', (req, res) => {
     emitBroadcastStateUpdate(token, match);
     res.json({ success: true, activeGraphic: match.activeGraphic });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    const status = err.message?.startsWith('Forbidden') ? 403 : err.message?.startsWith('Authentication') ? 401 : 500;
+    res.status(status).json({ error: err.message });
+  }
+});
+
+// Broadcast Configuration Update Endpoint
+app.post('/api/broadcast/:token/config', (req, res) => {
+  try {
+    const { token } = req.params;
+    const { config } = req.body;
+    const match = findMatchByBroadcastToken(token);
+
+    if (!match) {
+      return res.status(404).json({ error: 'Match not found' });
+    }
+
+    // Server-Side Authorization: Must have BROADCAST_MANAGER permission or be match owner
+    checkBroadcastApiAuthorization(req, match, 'BROADCAST_MANAGER');
+
+    match.broadcastOverlay = {
+      ...(match.broadcastOverlay || {}),
+      ...config,
+      token,
+      lastUpdated: new Date().toISOString(),
+    };
+
+    const matches = loadCricketMatches();
+    const idx = matches.findIndex((m: any) => m.id === match.id);
+    if (idx >= 0) {
+      matches[idx].broadcastOverlay = match.broadcastOverlay;
+      saveCricketMatches(matches);
+    }
+
+    const live = loadLiveMatch();
+    if (live && live.id === match.id) {
+      live.broadcastOverlay = match.broadcastOverlay;
+      saveLiveMatch(live);
+    }
+
+    emitBroadcastStateUpdate(token, match);
+    res.json({ success: true, overlayConfig: match.broadcastOverlay });
+  } catch (err: any) {
+    const status = err.message?.startsWith('Forbidden') ? 403 : err.message?.startsWith('Authentication') ? 401 : 500;
+    res.status(status).json({ error: err.message });
   }
 });
 

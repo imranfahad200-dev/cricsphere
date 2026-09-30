@@ -1,94 +1,106 @@
 import React, { useState } from 'react';
-import { UserRole, Player, UserAccount } from '../types';
+import { UserAccount, Player } from '../types';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { CricSphereLogo } from './CricSphereLogo';
+import { GlobalCommandBar } from './common/GlobalCommandBar';
 import {
-  Shield,
-  Sparkles,
+  LayoutDashboard,
+  Radio,
+  Trophy,
+  Building,
+  Tv,
+  Terminal,
+  MoreHorizontal,
   Bell,
-  Smartphone,
-  UserCheck,
   ChevronDown,
   Wifi,
   WifiOff,
   CheckCircle2,
-  Radio,
-  Trophy,
+  RefreshCw,
   LogIn,
   LogOut,
-  User,
-  LayoutDashboard,
-  RefreshCw,
-  Building,
-  Terminal,
+  Palette,
+  Users,
+  CalendarDays,
+  Target,
+  Sparkles,
 } from 'lucide-react';
+import { canAccessBroadcast, canAccessAiCommand, canManageThemes } from '../utils/rbac';
 
 interface NavbarProps {
   user: UserAccount | null;
-  currentRole?: UserRole;
-  selectedPlayerId?: string;
-  players?: Player[];
+  activeNav: string;
+  onNavigate: (nav: string) => void;
   unreadNotificationsCount: number;
   onOpenAuth: (mode?: 'login' | 'signup') => void;
   onLogout: () => void;
-  onOpenDashboard: () => void;
-  onOpenBoards?: () => void;
-  onOpenAiCoach?: () => void;
-  onOpenAiCommandCenter?: () => void;
-  onOpenLiveMatch?: () => void;
-  onOpenTournaments?: () => void;
-  onOpenBroadcastCenter?: () => void;
   onOpenNotifications: () => void;
-  onOpenAndroidGuide?: () => void;
+  onOpenThemeManager?: () => void;
+  onSelectMatch: (matchId: string) => void;
+  onSelectTournament: (tournamentId: string) => void;
+  onSelectBoard: (boardId: string) => void;
+  onSelectPlayer: (playerId: string) => void;
+  onOpenCreateMatch?: () => void;
+  onOpenCreateTournament?: () => void;
   syncStatus?: 'SYNCED' | 'SYNCING' | 'OFFLINE';
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   user,
-  selectedPlayerId,
-  players = [],
+  activeNav,
+  onNavigate,
   unreadNotificationsCount,
   onOpenAuth,
   onLogout,
-  onOpenDashboard,
-  onOpenBoards,
-  onOpenAiCoach,
-  onOpenAiCommandCenter,
-  onOpenLiveMatch,
-  onOpenTournaments,
-  onOpenBroadcastCenter,
   onOpenNotifications,
-  onOpenAndroidGuide,
+  onOpenThemeManager,
+  onSelectMatch,
+  onSelectTournament,
+  onSelectBoard,
+  onSelectPlayer,
+  onOpenCreateMatch,
+  onOpenCreateTournament,
   syncStatus = 'SYNCED',
 }) => {
   const isOnline = useOnlineStatus();
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+
+  const hasBroadcastAccess = canAccessBroadcast(user);
+  const hasAiAccess = canAccessAiCommand(user);
+  const hasThemeAccess = canManageThemes(user);
 
   const getRoleBadge = () => {
-    const role = user?.role || 'coach';
+    const role = user?.role || 'user';
     switch (role) {
+      case 'super_admin':
+        return { label: 'Super Admin', color: 'bg-rose-500/20 text-rose-300 border-rose-500/40' };
       case 'admin':
-        return { label: 'Academy Director', color: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
+        return { label: 'App Admin', color: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
+      case 'board_admin':
+        return { label: 'Board Admin', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' };
+      case 'scorer':
+        return { label: 'Official Scorer', color: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' };
       case 'coach':
         return { label: 'Head Coach', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' };
       case 'player':
         return { label: 'Player', color: 'bg-blue-500/20 text-blue-300 border-blue-500/40' };
       default:
-        return { label: 'Member', color: 'bg-slate-700 text-slate-300 border-slate-600' };
+        return { label: 'Club Member', color: 'bg-slate-700 text-slate-300 border-slate-600' };
     }
   };
 
   const badge = getRoleBadge();
 
   return (
-    <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-emerald-900/40 px-3.5 py-2.5 shadow-lg">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-        {/* Brand & Monogram */}
+    <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-emerald-900/40 px-3 py-2 shadow-lg">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
+        {/* Brand Logo & Name */}
         <div
-          onClick={onOpenDashboard}
-          className="flex items-center gap-2.5 cursor-pointer select-none"
+          onClick={() => onNavigate('workspace')}
+          className="flex items-center gap-2 cursor-pointer select-none shrink-0"
         >
-          <CricSphereLogo size={40} />
+          <CricSphereLogo size={36} />
           <div className="flex flex-col justify-center">
             <h1 className="text-sm sm:text-base font-black tracking-wider text-slate-100 font-sans uppercase flex items-center leading-none">
               CRIC<span className="text-emerald-400">SPHERE</span>
@@ -96,8 +108,196 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
-        {/* Action Controls */}
-        <div className="flex items-center gap-2">
+        {/* Global Search / Command Bar */}
+        <div className="flex-1 max-w-xs sm:max-w-sm md:max-w-md">
+          <GlobalCommandBar
+            user={user}
+            onSelectMatch={onSelectMatch}
+            onSelectTournament={onSelectTournament}
+            onSelectBoard={onSelectBoard}
+            onSelectPlayer={onSelectPlayer}
+            onOpenCreateMatch={onOpenCreateMatch}
+            onOpenCreateTournament={onOpenCreateTournament}
+            onOpenBroadcast={hasBroadcastAccess ? () => onNavigate('broadcast_center') : undefined}
+            onOpenAiCommand={hasAiAccess ? () => onNavigate('ai_command_center') : undefined}
+            onOpenThemeManager={hasThemeAccess ? onOpenThemeManager : undefined}
+            className="w-full"
+          />
+        </div>
+
+        {/* Desktop Primary Navigation Links */}
+        <nav className="hidden lg:flex items-center gap-1 text-xs font-semibold">
+          <button
+            onClick={() => onNavigate('workspace')}
+            className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+              activeNav === 'workspace' || activeNav === 'home' || activeNav === 'dashboard'
+                ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 font-bold'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
+            }`}
+          >
+            <LayoutDashboard className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Home</span>
+          </button>
+
+          <button
+            onClick={() => onNavigate('live_match')}
+            className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+              activeNav === 'live_match' || activeNav === 'matches'
+                ? 'bg-red-950/80 text-red-300 border border-red-500/40 font-bold'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
+            }`}
+          >
+            <Radio className="w-3.5 h-3.5 text-red-400 animate-pulse" />
+            <span>Matches</span>
+          </button>
+
+          <button
+            onClick={() => onNavigate('tournaments')}
+            className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+              activeNav === 'tournaments' || activeNav === 'competitions'
+                ? 'bg-amber-950/80 text-amber-300 border border-amber-500/40 font-bold'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
+            }`}
+          >
+            <Trophy className="w-3.5 h-3.5 text-amber-400" />
+            <span>Competitions</span>
+          </button>
+
+          <button
+            onClick={() => onNavigate('boards')}
+            className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+              activeNav === 'boards' || activeNav === 'board_dashboard'
+                ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 font-bold'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
+            }`}
+          >
+            <Building className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Boards</span>
+          </button>
+
+          {/* Broadcast Center: STRICTLY GUARDED. APP ADMIN ONLY BY DEFAULT */}
+          {hasBroadcastAccess && (
+            <button
+              onClick={() => onNavigate('broadcast_center')}
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+                activeNav === 'broadcast_center' || activeNav === 'broadcast'
+                  ? 'bg-rose-950/80 text-rose-300 border border-rose-500/40 font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+              title="Broadcast Center & Live Overlay OBS Sources"
+            >
+              <Tv className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
+              <span>Broadcast</span>
+            </button>
+          )}
+
+          {/* AI Command Center: Permission-Controlled */}
+          {hasAiAccess && (
+            <button
+              onClick={() => onNavigate('ai_command_center')}
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+                activeNav === 'ai_command_center' || activeNav === 'ai_command'
+                  ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+              title="CricSphere AI Command Center"
+            >
+              <Terminal className="w-3.5 h-3.5 text-cyan-400" />
+              <span>AI Command</span>
+            </button>
+          )}
+
+          {/* Desktop "More" Dropdown */}
+          <div className="relative">
+            <button
+              onClick={() => setShowMoreMenu(!showMoreMenu)}
+              className={`px-2.5 py-1.5 rounded-xl transition flex items-center gap-1 text-slate-300 hover:text-white hover:bg-slate-800 ${
+                showMoreMenu ? 'bg-slate-800 text-white' : ''
+              }`}
+            >
+              <MoreHorizontal className="w-4 h-4" />
+              <span>More</span>
+              <ChevronDown className="w-3 h-3 opacity-60" />
+            </button>
+
+            {showMoreMenu && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setShowMoreMenu(false)}
+                />
+                <div className="absolute right-0 mt-2 w-56 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100 space-y-1">
+                  <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    Academy &amp; Coaching
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      onNavigate('players');
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 flex items-center gap-2 transition"
+                  >
+                    <Users className="w-4 h-4 text-blue-400" />
+                    <span>Academy Players</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      onNavigate('sessions');
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 flex items-center gap-2 transition"
+                  >
+                    <CalendarDays className="w-4 h-4 text-emerald-400" />
+                    <span>Training Sessions</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      onNavigate('plans');
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 flex items-center gap-2 transition"
+                  >
+                    <Target className="w-4 h-4 text-amber-400" />
+                    <span>Targets &amp; Bowling Plans</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      onNavigate('ai_coach');
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 flex items-center gap-2 transition"
+                  >
+                    <Sparkles className="w-4 h-4 text-purple-400" />
+                    <span>AI Biomechanical Coach</span>
+                  </button>
+
+                  {/* Admin Theme Manager */}
+                  {hasThemeAccess && onOpenThemeManager && (
+                    <div className="pt-1.5 border-t border-slate-800 mt-1">
+                      <button
+                        onClick={() => {
+                          setShowMoreMenu(false);
+                          onOpenThemeManager();
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-purple-300 hover:bg-purple-950/40 flex items-center gap-2 transition"
+                      >
+                        <Palette className="w-4 h-4 text-purple-400" />
+                        <span>Admin Theme Manager</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </nav>
+
+        {/* Right Section: Sync Badge, Notifications, User Profile */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Cloud Sync Status */}
           <div
             className={`hidden sm:flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-medium border ${
@@ -117,86 +317,20 @@ export const Navbar: React.FC<NavbarProps> = ({
             ) : syncStatus === 'SYNCING' ? (
               <>
                 <RefreshCw className="w-3 h-3 animate-spin" />
-                <span>Syncing...</span>
+                <span>Syncing</span>
               </>
             ) : (
               <>
                 <CheckCircle2 className="w-3 h-3" />
-                <span>Cloud Synced</span>
+                <span>Synced</span>
               </>
             )}
           </div>
 
-          {/* Quick Hub Buttons */}
+          {/* Notifications Button */}
           <button
-            onClick={onOpenDashboard}
-            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition"
-            title="My Matches & Tournaments Workspace"
-          >
-            <LayoutDashboard className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden md:inline">Workspace</span>
-          </button>
-
-          {onOpenBoards && (
-            <button
-              onClick={onOpenBoards}
-              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-semibold flex items-center gap-1.5 transition"
-              title="Cricket Boards & Affiliations"
-            >
-              <Building className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="hidden md:inline">Cricket Boards</span>
-            </button>
-          )}
-
-          {onOpenTournaments && (
-            <button
-              onClick={onOpenTournaments}
-              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-semibold flex items-center gap-1.5 transition"
-              title="Tournaments & Points Table"
-            >
-              <Trophy className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Tournaments</span>
-            </button>
-          )}
-
-          {onOpenLiveMatch && (
-            <button
-              onClick={onOpenLiveMatch}
-              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-300 border border-red-500/30 text-xs font-semibold flex items-center gap-1.5 transition"
-              title="Live Match Center"
-            >
-              <Radio className="w-3.5 h-3.5 text-red-400 animate-pulse" />
-              <span className="hidden md:inline">Live Center</span>
-            </button>
-          )}
-
-          {onOpenAiCommandCenter && (
-            <button
-              onClick={onOpenAiCommandCenter}
-              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 text-xs font-bold flex items-center gap-1.5 transition shadow-sm"
-              title="CricSphere AI Command Center & Autonomous Agents"
-            >
-              <Terminal className="w-3.5 h-3.5 text-amber-300" />
-              <span className="hidden md:inline">AI Agents</span>
-            </button>
-          )}
-
-          {onOpenBroadcastCenter && (
-            <button
-              onClick={onOpenBroadcastCenter}
-              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 text-xs font-bold flex items-center gap-1.5 transition shadow-sm"
-              title="Broadcast Center & Live Overlay OBS Sources"
-            >
-              <Radio className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
-              <span className="hidden md:inline">Broadcast</span>
-            </button>
-          )}
-
-          {/* Notifications */}
-          <button
-            id="btn-notifications"
             onClick={onOpenNotifications}
-            className="relative p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition"
+            className="relative p-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 border border-slate-700 transition"
             title="Notifications"
           >
             <Bell className="w-4 h-4" />
@@ -207,18 +341,17 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </button>
 
-          {/* REAL USER AUTHENTICATION DROPDOWN / SIGN IN */}
+          {/* User Profile / Auth State */}
           {user ? (
             <div className="relative">
               <button
-                id="btn-user-profile-menu"
                 onClick={() => setShowUserMenu(!showUserMenu)}
-                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${badge.color}`}
+                className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${badge.color}`}
               >
                 <div className="w-5 h-5 rounded-full bg-emerald-700 text-amber-300 flex items-center justify-center font-bold text-[10px]">
                   {user.name.split(' ').map((w) => w[0]).join('').substring(0, 2).toUpperCase()}
                 </div>
-                <span className="hidden sm:inline max-w-[110px] truncate">{user.name}</span>
+                <span className="hidden sm:inline max-w-[90px] truncate">{user.name}</span>
                 <ChevronDown className="w-3 h-3 opacity-70" />
               </button>
 
@@ -228,7 +361,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className="fixed inset-0 z-40"
                     onClick={() => setShowUserMenu(false)}
                   />
-                  <div className="absolute right-0 mt-2 w-64 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
+                  <div className="absolute right-0 mt-2 w-64 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
                     <div className="px-3 py-2 border-b border-slate-800 mb-1">
                       <div className="text-xs font-bold text-white truncate">{user.name}</div>
                       <div className="text-[11px] text-slate-400 truncate">{user.email}</div>
@@ -236,29 +369,44 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold uppercase ${badge.color}`}>
                           {badge.label}
                         </span>
-                        <span className="text-[10px] text-slate-500 truncate max-w-[120px]">
-                          {user.organization || 'Coach'}
-                        </span>
+                        {user.broadcastPermission && user.broadcastPermission !== 'NONE' && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-950 text-rose-300 border border-rose-800 font-bold uppercase">
+                            {user.broadcastPermission.replace('_', ' ')}
+                          </span>
+                        )}
                       </div>
                     </div>
 
                     <button
                       onClick={() => {
                         setShowUserMenu(false);
-                        onOpenDashboard();
+                        onNavigate('workspace');
                       }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-slate-200 hover:bg-slate-800 flex items-center gap-2 transition"
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 flex items-center gap-2 transition"
                     >
                       <LayoutDashboard className="w-4 h-4 text-emerald-400" />
-                      <span>My Matches & Tournaments</span>
+                      <span>My Workspace &amp; Matches</span>
                     </button>
+
+                    {hasThemeAccess && onOpenThemeManager && (
+                      <button
+                        onClick={() => {
+                          setShowUserMenu(false);
+                          onOpenThemeManager();
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-purple-300 hover:bg-slate-800 flex items-center gap-2 transition"
+                      >
+                        <Palette className="w-4 h-4 text-purple-400" />
+                        <span>Appearance &amp; Themes</span>
+                      </button>
+                    )}
 
                     <button
                       onClick={() => {
                         setShowUserMenu(false);
                         onLogout();
                       }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-red-400 hover:bg-red-950/40 flex items-center gap-2 transition mt-1 border-t border-slate-800 pt-2"
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-red-400 hover:bg-red-950/40 flex items-center gap-2 transition mt-1 border-t border-slate-800 pt-2"
                     >
                       <LogOut className="w-4 h-4" />
                       <span>Sign Out</span>
@@ -270,16 +418,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           ) : (
             <div className="flex items-center gap-1.5">
               <button
-                id="btn-login"
                 onClick={() => onOpenAuth('login')}
-                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition"
+                className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition"
               >
                 <LogIn className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Log In</span>
+                <span className="hidden sm:inline">Log In</span>
               </button>
 
               <button
-                id="btn-signup"
                 onClick={() => onOpenAuth('signup')}
                 className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md transition"
               >

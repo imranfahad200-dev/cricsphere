@@ -47,6 +47,7 @@ import { LogFitnessModal } from './components/LogFitnessModal';
 import { MediaUploadModal } from './components/MediaUploadModal';
 import { PlayerReportModal } from './components/PlayerReportModal';
 import { NotificationsModal } from './components/NotificationsModal';
+import { AdminThemeManagerModal } from './components/common/AdminThemeManagerModal';
 
 export default function App() {
   const { theme, settings } = useAppTheme();
@@ -135,6 +136,7 @@ export default function App() {
   const [isCreateLeagueModalOpen, setIsCreateLeagueModalOpen] = useState(false);
   const [isRegisterTeamModalOpen, setIsRegisterTeamModalOpen] = useState(false);
   const [isCreateBoardModalOpen, setIsCreateBoardModalOpen] = useState(false);
+  const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
 
   // Parameterized modals
   const [isNewPlayerModalOpen, setIsNewPlayerModalOpen] = useState(false);
@@ -265,41 +267,49 @@ export default function App() {
       {!isImmersiveScoringMode && (
         <Navbar
           user={currentUser}
-          currentRole={currentUser?.role || 'coach'}
-          selectedPlayerId={selectedPlayerId || undefined}
-          players={state.players || []}
+          activeNav={currentView}
+          onNavigate={(nav) => {
+            setCurrentView(nav as any);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
           unreadNotificationsCount={(state.notifications || []).filter((n) => !n.isRead).length}
           onOpenAuth={handleOpenAuth}
           onLogout={handleLogout}
-          onOpenDashboard={() => {
-            setCurrentView('workspace');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onOpenBoards={() => {
-            setCurrentView('boards');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onOpenAiCoach={() => {
-            setCurrentView('ai_coach');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onOpenAiCommandCenter={() => {
-            setCurrentView('ai_command_center');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onOpenBroadcastCenter={() => {
-            setCurrentView('broadcast_center');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onOpenLiveMatch={() => {
+          onOpenNotifications={() => setIsNotificationsModalOpen(true)}
+          onOpenThemeManager={() => setIsThemeModalOpen(true)}
+          onSelectMatch={(mId) => {
+            setSelectedMatchId(mId);
             setCurrentView('live_match');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          onOpenTournaments={() => {
+          onSelectTournament={(_tournId) => {
             setCurrentView('tournaments');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          onOpenNotifications={() => setIsNotificationsModalOpen(true)}
+          onSelectBoard={(bId) => {
+            setSelectedBoardId(bId);
+            setCurrentView('board_dashboard');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onSelectPlayer={(pId) => {
+            setSelectedPlayerId(pId);
+            setCurrentView('player_detail');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenCreateMatch={() => {
+            if (!currentUser) {
+              handleOpenAuth('login');
+            } else {
+              setIsCreateMatchModalOpen(true);
+            }
+          }}
+          onOpenCreateTournament={() => {
+            if (!currentUser) {
+              handleOpenAuth('login');
+            } else {
+              setIsCreateTournamentModalOpen(true);
+            }
+          }}
           syncStatus={!isOnline ? 'OFFLINE' : syncStatus}
         />
       )}
@@ -649,6 +659,7 @@ export default function App() {
       {/* Bottom Mobile Tab Bar */}
       {!isImmersiveScoringMode && (
         <BottomNav
+          user={currentUser}
           activeTab={
             currentView === 'player_detail'
               ? 'players'
@@ -660,7 +671,8 @@ export default function App() {
             setCurrentView(tab);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          unreadCount={0}
+          onOpenThemeManager={() => setIsThemeModalOpen(true)}
+          unreadCount={(state.notifications || []).filter((n) => !n.isRead).length}
           flawsCount={activeFlawsCount}
         />
       )}
@@ -828,6 +840,13 @@ export default function App() {
           }}
         />
       )}
+
+      {/* Global Theme Manager Modal */}
+      <AdminThemeManagerModal
+        user={currentUser}
+        isOpen={isThemeModalOpen}
+        onClose={() => setIsThemeModalOpen(false)}
+      />
     </div>
   );
 }

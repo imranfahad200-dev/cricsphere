@@ -349,6 +349,20 @@ export class ServerUniversalToolRegistry {
     if (!tool) {
       throw new Error(`Tool "${toolId}" is not registered in Universal Tool Registry.`);
     }
+
+    // Role check and broadcast permission check
+    const userRole = (user?.role || 'public_viewer').toLowerCase();
+    const isSuperAdmin = userRole === 'admin' || userRole === 'super_admin' || user?.id === 'usr_muhammad_imran';
+
+    if (tool.module === 'BROADCAST') {
+      const userBroadcastPerm = (user as any)?.broadcastPermission;
+      if (!isSuperAdmin && (!userBroadcastPerm || userBroadcastPerm === 'NONE')) {
+        throw new Error(
+          `Permission Denied: Broadcast AI tool "${tool.name}" requires authorized Broadcast Operator or App Admin permission. Ordinary users cannot trigger broadcast overlays.`
+        );
+      }
+    }
+
     return await tool.handler(args, user);
   }
 }

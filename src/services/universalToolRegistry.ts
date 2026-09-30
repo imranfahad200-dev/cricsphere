@@ -1296,11 +1296,33 @@ export class UniversalToolRegistry {
       throw new Error(`Tool "${tool.name}" is currently disabled by Admin security policies.`);
     }
 
-    // Role check
-    const userRole = (user?.role || 'admin').toLowerCase();
-    const hasRole = tool.requiredRole.some((r) => r.toLowerCase() === userRole || userRole === 'super_admin');
+    // Role check - strictly resolve user context (never default to admin!)
+    const effectiveUser = user || authService.getUser();
+    const userRole = (effectiveUser?.role || 'public_viewer').toLowerCase();
+
+    // Broadcast Security Enforcement: Tools in BROADCAST / GRAPHICS modules strictly require broadcast permission
+    if (
+      tool.module === 'BROADCAST' ||
+      tool.module === 'GRAPHICS' ||
+      tool.requiredPermissions?.includes('BROADCAST_OPERATOR') ||
+      tool.requiredPermissions?.includes('APP_ADMIN')
+    ) {
+      const isSuperAdmin = userRole === 'admin' || userRole === 'super_admin' || effectiveUser?.id === 'usr_muhammad_imran';
+      const userBroadcastPerm = (effectiveUser as any)?.broadcastPermission;
+      if (!isSuperAdmin && (!userBroadcastPerm || userBroadcastPerm === 'NONE')) {
+        throw new Error(
+          `Permission Denied: Broadcast AI tool "${tool.name}" requires authorized Broadcast Operator or App Admin permission. Ordinary users cannot trigger broadcast overlays.`
+        );
+      }
+    }
+
+    const hasRole = tool.requiredRole.some(
+      (r) => r.toLowerCase() === userRole || userRole === 'super_admin' || userRole === 'admin'
+    );
     if (!hasRole) {
-      throw new Error(`Permission Denied: User role "${userRole}" cannot execute ${tool.name}. Required: [${tool.requiredRole.join(', ')}]`);
+      throw new Error(
+        `Permission Denied: User role "${userRole}" cannot execute ${tool.name}. Required: [${tool.requiredRole.join(', ')}]`
+      );
     }
 
     step.status = 'EXECUTING';
