@@ -1,0 +1,80 @@
+[
+  {
+    "researchId": "pkb-2026-001",
+    "topic": "MCC Law 21 (No Ball) Mathematical Invariants",
+    "feature": "Law 21 Multi-Run Scoring Formulation",
+    "source": "Marylebone Cricket Club (MCC) Laws of Cricket 2026",
+    "sourceUrl": "https://www.lords.org/mcc/the-laws-of-cricket/law-21-no-ball",
+    "sourceDate": "2026-01-01",
+    "discoveredAt": "2026-09-23T08:29:58.057Z",
+    "description": "Enforces that No-Ball + Batsman boundary 6 = 7 TOTAL RUNS. Legal ball count does not advance, penalty run credited to extras, bowler conceded runs debited 7.",
+    "evidence": "Law 21.17: Scoring off a No ball. Runs completed or boundary shall be credited to striker; 1 penalty run credited to extras. Bowler figures debit total 7.",
+    "CricSphereRelevance": "CRITICAL INVARIANT: Zero tolerance for scoring discrepancy in CricSphere CricketMatchEngine.",
+    "implementationDifficulty": "EASY",
+    "technicalRisk": "LOW",
+    "securityRisk": "LOW",
+    "estimatedValue": "Ensures 100% official MCC tournament scoring certification.",
+    "relatedModules": [
+      "CricketMatchEngine",
+      "BallByBallScorer",
+      "MatchScorecard"
+    ],
+    "status": "IMPLEMENTED",
+    "adminDecision": "APPROVED",
+    "createdByAI": "Google Gemini 3.8 Flash (Orchestrator)",
+    "reviewedBy": "Muhammad Imran (Super Admin)",
+    "reviewDate": "2026-01-10"
+  },
+  {
+    "researchId": "pkb-2026-002",
+    "topic": "Sub-50ms HTML5 Canvas Scorebug Rendering for Live Streaming",
+    "feature": "Ultra-Low Latency Alpha Transparent Broadcast Overlays",
+    "source": "PRISM Live Studio & OBS Studio Browser Source Benchmark",
+    "sourceUrl": "https://obsproject.com/wiki/Browser-Source-Optimization",
+    "sourceDate": "2026-02-14",
+    "discoveredAt": "2026-09-23T08:29:58.057Z",
+    "description": "Transparent DOM rendering with hardware acceleration for OBS Browser Source overlay at 60fps with zero frame dropping.",
+    "evidence": "Direct WebSocket binary state pushes eliminate 1-second polling lag for ball-by-ball bowler speedometer & strike graphics.",
+    "CricSphereRelevance": "Enables grassroots clubs to broadcast TV-standard matches with zero external hardware.",
+    "implementationDifficulty": "MODERATE",
+    "technicalRisk": "LOW",
+    "securityRisk": "LOW",
+    "estimatedValue": "Major differentiator against competing scoring platforms.",
+    "relatedModules": [
+      "BroadcastView",
+      "LowerThirdOverlay",
+      "ScoreBugComponent"
+    ],
+    "status": "VERIFIED",
+    "adminDecision": "APPROVED",
+    "createdByAI": "Claude 3.7 Sonnet (Architecture Critic)",
+    "reviewedBy": "Muhammad Imran (Super Admin)",
+    "reviewDate": "2026-02-20"
+  },
+  {
+    "researchId": "pkb-2026-003",
+    "topic": "Tournament Net Run Rate (NRR) Head-to-Head Decider Algorithm",
+    "feature": "Automated Walkover & DLS Rain Rule Standings Adjuster",
+    "source": "ICC Standard Playing Conditions Section 16",
+    "sourceUrl": "https://icc-cricket.com/tournament-rules",
+    "sourceDate": "2026-02-05",
+    "discoveredAt": "2026-09-23T08:29:58.057Z",
+    "description": "Mathematical handling of rained-out matches, abandoned fixtures, and walkover overs allocation in Net Run Rate formulas.",
+    "evidence": "If a team is all out in fewer overs, their run rate is divided by full allotted overs (e.g. 20.0 for T20, not overs faced).",
+    "CricSphereRelevance": "Prevents tournament disputes in PCB, club, and school cricket leagues.",
+    "implementationDifficulty": "MODERATE",
+    "technicalRisk": "LOW",
+    "securityRisk": "LOW",
+    "estimatedValue": "Tournament directors save hours of manual calculations.",
+    "relatedModules": [
+      "TournamentStandings",
+      "LeagueEngine",
+      "PoolManager"
+    ],
+    "status": "IMPLEMENTED",
+    "adminDecision": "APPROVED",
+    "createdByAI": "DeepSeek R1 (Verification Agent)",
+    "reviewedBy": "Muhammad Imran (Super Admin)",
+    "reviewDate": "2026-02-18"
+  }
+]

@@ -1,0 +1,6 @@
+{
+  "name": "CricSphere",
+  "description": "Global cricket platform for Cricket Boards, Clubs, Teams, Players, Leagues, Tournaments, and Ball-by-Ball Live Scoring.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

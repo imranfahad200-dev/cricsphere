@@ -1,0 +1,18 @@
+{
+  "name": "CricSphere",
+  "short_name": "CricSphere",
+  "description": "Global cricket platform for Cricket Boards, Clubs, Teams, Players, Leagues, Tournaments, and Ball-by-Ball Live Scoring.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#020617",
+  "theme_color": "#064e3b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

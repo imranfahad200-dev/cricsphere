@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>CricSphere</title>
+    <meta name="description" content="Global cricket platform for Cricket Boards, Clubs, Teams, Players, Leagues, Tournaments, and Ball-by-Ball Live Scoring." />
+    <meta property="og:title" content="CricSphere" />
+    <meta property="og:description" content="Global cricket platform for Cricket Boards, Clubs, Teams, Players, Leagues, Tournaments, and Ball-by-Ball Live Scoring." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#064e3b" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="CricSphere" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+    <script>
+      (function() {
+        try {
+          var s = window.location.search || '';
+          var p = window.location.pathname || '';
+          if (s.indexOf('broadcast_token=') !== -1 || s.indexOf('token=cs_bcast_') !== -1 || p.indexOf('/broadcast/live') !== -1 || s.indexOf('view=broadcast_live') !== -1) {
+            document.documentElement.classList.add('broadcast-mode');
+            document.documentElement.style.setProperty('background', 'transparent', 'important');
+            document.documentElement.style.setProperty('background-color', 'transparent', 'important');
+          }
+        } catch(e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500 selection:text-white">
+    <script>
+      (function() {
+        try {
+          if (document.documentElement.classList.contains('broadcast-mode')) {
+            document.body.classList.add('broadcast-mode');
+            document.body.classList.remove('bg-slate-950');
+            document.body.style.setProperty('background', 'transparent', 'important');
+            document.body.style.setProperty('background-color', 'transparent', 'important');
+          }
+        } catch(e) {}
+      })();
+    </script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

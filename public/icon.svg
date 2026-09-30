@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Background Shield/Rounded Rectangle Gradient -->
+    <linearGradient id="cs-bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#064e3b"/>
+      <stop offset="40%" stop-color="#022c22"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+
+    <!-- Central Sphere Gradient -->
+    <radialGradient id="cs-sphere-grad" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="45%" stop-color="#047857"/>
+      <stop offset="85%" stop-color="#064e3b"/>
+      <stop offset="100%" stop-color="#022c22"/>
+    </radialGradient>
+
+    <!-- Global Connectivity Orbit Gradient -->
+    <linearGradient id="cs-orbit-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#a3e635"/>
+    </linearGradient>
+
+    <!-- Cricket Seam Gradient -->
+    <linearGradient id="cs-seam-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="50%" stop-color="#fef08a"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+
+    <!-- Core Accent Glow -->
+    <filter id="cs-glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+  </defs>
+
+  <!-- Outer Squircle Container -->
+  <rect width="512" height="512" rx="136" fill="url(#cs-bg-grad)"/>
+  <rect x="16" y="16" width="480" height="480" rx="120" fill="none" stroke="#10b981" stroke-width="4" stroke-opacity="0.35"/>
+
+  <!-- Global Tech Orbit Ring (Back Arc) -->
+  <path d="M 96 256 C 96 170 416 140 440 236" fill="none" stroke="url(#cs-orbit-grad)" stroke-width="16" stroke-linecap="round" stroke-opacity="0.45" stroke-dasharray="24 16"/>
+
+  <!-- Central CricSphere (Cricket Ball & Globe) -->
+  <circle cx="256" cy="256" r="160" fill="url(#cs-sphere-grad)" stroke="#059669" stroke-width="12"/>
+
+  <!-- 3D Spherical Ambient Highlight -->
+  <ellipse cx="216" cy="176" rx="72" ry="36" fill="#ffffff" opacity="0.2" transform="rotate(-28 216 176)"/>
+
+  <!-- Global Meridian Longitude Arcs -->
+  <ellipse cx="256" cy="256" rx="80" ry="160" fill="none" stroke="#a7f3d0" stroke-width="8" stroke-dasharray="16 12" opacity="0.5"/>
+  <path d="M 102 256 Q 256 300 410 256" fill="none" stroke="#a7f3d0" stroke-width="7" stroke-dasharray="16 12" opacity="0.4"/>
+
+  <!-- Signature Cricket Ball Dynamic Seam Curve -->
+  <path d="M 144 144 Q 235 267 368 368" fill="none" stroke="url(#cs-seam-grad)" stroke-width="22" stroke-linecap="round" filter="url(#cs-glow)"/>
+
+  <!-- Cricket Seam Precision Stitches -->
+  <g stroke="#ffffff" stroke-width="10" stroke-linecap="round" opacity="0.9">
+    <line x1="174" y1="154" x2="154" y2="178"/>
+    <line x1="218" y1="196" x2="198" y2="220"/>
+    <line x1="262" y1="238" x2="242" y2="262"/>
+    <line x1="306" y1="280" x2="286" y2="304"/>
+    <line x1="350" y1="322" x2="330" y2="346"/>
+  </g>
+
+  <!-- Global Tech Orbit Ring (Front Arc) -->
+  <path d="M 72 276 C 96 360 416 360 440 256" fill="none" stroke="url(#cs-orbit-grad)" stroke-width="18" stroke-linecap="round"/>
+
+  <!-- Orbital Network Node (Glowing Satellite Pin) -->
+  <circle cx="424" cy="260" r="20" fill="#38bdf8"/>
+  <circle cx="424" cy="260" r="36" fill="#38bdf8" opacity="0.3"/>
+
+  <!-- Core Cricket Red Accent Pulse at South-West -->
+  <circle cx="106" cy="276" r="16" fill="#f43f5e"/>
+
+  <!-- Brand Typography -->
+  <text x="256" y="470" font-family="'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif" font-size="34" font-weight="900" text-anchor="middle" fill="#ffffff" letter-spacing="8">CRICSPHERE</text>
+</svg>

@@ -1,0 +1,739 @@
+{
+  "models": [
+    {
+      "provider": "google",
+      "modelId": "gemini-3.8-flash",
+      "displayName": "Google Gemini 3.8 Flash (Primary Orchestrator)",
+      "role": "Primary Orchestrator & Live Grounding Web Research Specialist",
+      "reasoningCapability": "MAXIMUM",
+      "codingCapability": "ADVANCED",
+      "visionCapability": true,
+      "webResearchCapability": true,
+      "toolCallingCapability": true,
+      "longContextCapability": true,
+      "multilingualCapability": true,
+      "structuredOutputCapability": true,
+      "maxContext": 1048576,
+      "maxOutput": 8192,
+      "availability": "ONLINE",
+      "status": "ACTIVE",
+      "costClass": "FREE_TIER",
+      "adminEnabled": true,
+      "priority": 1,
+      "lastHealthCheck": "2026-09-23T08:29:46.278Z",
+      "lastUpdated": "2026-09-23T08:29:46.278Z"
+    },
+    {
+      "provider": "openai",
+      "modelId": "gpt-4o-sports-arch",
+      "displayName": "OpenAI GPT-4o (Architecture & Strategy Agent)",
+      "role": "Complex Reasoning, Software Architecture & Implementation Planning",
+      "reasoningCapability": "MAXIMUM",
+      "codingCapability": "ARCHITECTURAL",
+      "visionCapability": true,
+      "webResearchCapability": false,
+      "toolCallingCapability": true,
+      "longContextCapability": true,
+      "multilingualCapability": true,
+      "structuredOutputCapability": true,
+      "maxContext": 128000,
+      "maxOutput": 4096,
+      "availability": "ONLINE",
+      "status": "ACTIVE",
+      "costClass": "MEDIUM",
+      "adminEnabled": true,
+      "priority": 2,
+      "lastHealthCheck": "2026-09-23T08:29:46.278Z",
+      "lastUpdated": "2026-09-23T08:29:46.278Z"
+    },
+    {
+      "provider": "anthropic",
+      "modelId": "claude-3-7-sonnet-audit",
+      "displayName": "Anthropic Claude 3.7 Sonnet (Security & Code Critic)",
+      "role": "Deep Code Analysis, Vulnerability Audit & Specification Review",
+      "reasoningCapability": "MAXIMUM",
+      "codingCapability": "ARCHITECTURAL",
+      "visionCapability": true,
+      "webResearchCapability": false,
+      "toolCallingCapability": true,
+      "longContextCapability": true,
+      "multilingualCapability": true,
+      "structuredOutputCapability": true,
+      "maxContext": 200000,
+      "maxOutput": 8192,
+      "availability": "ONLINE",
+      "status": "ACTIVE",
+      "costClass": "MEDIUM",
+      "adminEnabled": true,
+      "priority": 3,
+      "lastHealthCheck": "2026-09-23T08:29:46.278Z",
+      "lastUpdated": "2026-09-23T08:29:46.278Z"
+    },
+    {
+      "provider": "deepseek",
+      "modelId": "deepseek-r1-cricket-opt",
+      "displayName": "DeepSeek R1 (Technical Reasoning & Cost Optimizer)",
+      "role": "Alternative Technical Solutions, Algorithmic Analysis & Verification",
+      "reasoningCapability": "MAXIMUM",
+      "codingCapability": "ARCHITECTURAL",
+      "visionCapability": false,
+      "webResearchCapability": false,
+      "toolCallingCapability": true,
+      "longContextCapability": true,
+      "multilingualCapability": true,
+      "structuredOutputCapability": true,
+      "maxContext": 64000,
+      "maxOutput": 8192,
+      "availability": "ONLINE",
+      "status": "ACTIVE",
+      "costClass": "LOW",
+      "adminEnabled": true,
+      "priority": 4,
+      "lastHealthCheck": "2026-09-23T08:29:46.278Z",
+      "lastUpdated": "2026-09-23T08:29:46.278Z"
+    },
+    {
+      "provider": "zhipu",
+      "modelId": "glm-4-multilingual-peer",
+      "displayName": "Zhipu GLM-4 (Cross-Check & Multilingual Peer)",
+      "role": "Multilingual Review (Urdu/English), Edge-Case Detection & Peer Critique",
+      "reasoningCapability": "STRONG",
+      "codingCapability": "ADVANCED",
+      "visionCapability": true,
+      "webResearchCapability": false,
+      "toolCallingCapability": true,
+      "longContextCapability": true,
+      "multilingualCapability": true,
+      "structuredOutputCapability": true,
+      "maxContext": 128000,
+      "maxOutput": 4096,
+      "availability": "ONLINE",
+      "status": "ACTIVE",
+      "costClass": "LOW",
+      "adminEnabled": true,
+      "priority": 5,
+      "lastHealthCheck": "2026-09-23T08:29:46.278Z",
+      "lastUpdated": "2026-09-23T08:29:46.278Z"
+    }
+  ],
+  "tools": [
+    {
+      "toolId": "searchWeb",
+      "name": "Gemini Live Google Search Grounding",
+      "description": "Grounds research in verified real-time sports technology and broadcast ecosystems.",
+      "provider": "google",
+      "allowedRoles": [
+        "super_admin",
+        "admin"
+      ],
+      "riskLevel": "LOW",
+      "readWrite": "READ",
+      "requiredApproval": "NONE",
+      "allowedScopes": [
+        "INTERNET_RESEARCH",
+        "SPORTS_TECH"
+      ],
+      "parameters": {
+        "query": "string",
+        "depth": "string"
+      },
+      "timeoutMs": 15000,
+      "auditRequired": true,
+      "enabled": true
+    },
+    {
+      "toolId": "analyzeUrl",
+      "name": "Public Sports-Tech URL Inspector",
+      "description": "Inspects public cricket software documentation with SSRF protection.",
+      "provider": "cric_internal",
+      "allowedRoles": [
+        "super_admin",
+        "admin"
+      ],
+      "riskLevel": "LOW",
+      "readWrite": "READ",
+      "requiredApproval": "NONE",
+      "allowedScopes": [
+        "INTERNET_RESEARCH"
+      ],
+      "parameters": {
+        "url": "string"
+      },
+      "timeoutMs": 10000,
+      "auditRequired": true,
+      "enabled": true
+    },
+    {
+      "toolId": "getMatch",
+      "name": "Cricket Match State Reader",
+      "description": "Reads ball-by-ball match state, scores, extras breakdown, and player figures.",
+      "provider": "cric_internal",
+      "allowedRoles": [
+        "super_admin",
+        "admin"
+      ],
+      "riskLevel": "LOW",
+      "readWrite": "READ",
+      "requiredApproval": "NONE",
+      "allowedScopes": [
+        "LIVE_SCORING",
+        "MATCH_DATA"
+      ],
+      "parameters": {
+        "matchId": "string"
+      },
+      "timeoutMs": 3000,
+      "auditRequired": false,
+      "enabled": true
+    },
+    {
+      "toolId": "getTournament",
+      "name": "Tournament & League Reader",
+      "description": "Reads fixtures, pools, teams, and NRR standings from database collections.",
+      "provider": "cric_internal",
+      "allowedRoles": [
+        "super_admin",
+        "admin"
+      ],
+      "riskLevel": "LOW",
+      "readWrite": "READ",
+      "requiredApproval": "NONE",
+      "allowedScopes": [
+        "TOURNAMENTS"
+      ],
+      "parameters": {
+        "tournamentId": "string"
+      },
+      "timeoutMs": 3000,
+      "auditRequired": false,
+      "enabled": true
+    },
+    {
+      "toolId": "getBroadcastState",
+      "name": "Broadcast Overlay & Lower-Third Reader",
+      "description": "Reads active OBS/vMix scorebug settings and graphics template definitions.",
+      "provider": "cric_internal",
+      "allowedRoles": [
+        "super_admin",
+        "admin"
+      ],
+      "riskLevel": "LOW",
+      "readWrite": "READ",
+      "requiredApproval": "NONE",
+      "allowedScopes": [
+        "BROADCAST_GRAPHICS"
+      ],
+      "parameters": {},
+      "timeoutMs": 2000,
+      "auditRequired": false,
+      "enabled": true
+    },
+    {
+      "toolId": "analyzeCode",
+      "name": "Controlled Code & Architectural Inspector",
+      "description": "Inspects TypeScript definitions, MCC scoring logic, and UI components safely.",
+      "provider": "cric_internal",
+      "allowedRoles": [
+        "super_admin",
+        "admin"
+      ],
+      "riskLevel": "LOW",
+      "readWrite": "READ",
+      "requiredApproval": "NONE",
+      "allowedScopes": [
+        "CODE_ANALYSIS",
+        "ARCHITECTURE"
+      ],
+      "parameters": {
+        "targetModule": "string"
+      },
+      "timeoutMs": 5000,
+      "auditRequired": true,
+      "enabled": true
+    },
+    {
+      "toolId": "createFeatureProposal",
+      "name": "Level 1 Feature Proposal Generator",
+      "description": "Drafts structured feature proposals into the AI Knowledge Base.",
+      "provider": "cric_internal",
+      "allowedRoles": [
+        "super_admin",
+        "admin"
+      ],
+      "riskLevel": "LOW",
+      "readWrite": "WRITE",
+      "requiredApproval": "LEVEL_1",
+      "allowedScopes": [
+        "FEATURE_DISCOVERY"
+      ],
+      "parameters": {
+        "title": "string",
+        "description": "string",
+        "estimatedValue": "string"
+      },
+      "timeoutMs": 5000,
+      "auditRequired": true,
+      "enabled": true
+    },
+    {
+      "toolId": "createDevelopmentTask",
+      "name": "Level 2 Development Task Creator",
+      "description": "Creates formal change requests and staged development tasks.",
+      "provider": "cric_internal",
+      "allowedRoles": [
+        "super_admin",
+        "admin"
+      ],
+      "riskLevel": "MEDIUM",
+      "readWrite": "WRITE",
+      "requiredApproval": "LEVEL_2",
+      "allowedScopes": [
+        "DEVELOPMENT_TASKS"
+      ],
+      "parameters": {
+        "taskTitle": "string",
+        "affectedFiles": "array"
+      },
+      "timeoutMs": 5000,
+      "auditRequired": true,
+      "enabled": true
+    },
+    {
+      "toolId": "runTests",
+      "name": "Automated 9-Layer QA Test Suite Runner",
+      "description": "Executes functional, scoring, tournament, broadcast, and security tests.",
+      "provider": "cric_internal",
+      "allowedRoles": [
+        "super_admin",
+        "admin"
+      ],
+      "riskLevel": "LOW",
+      "readWrite": "READ",
+      "requiredApproval": "NONE",
+      "allowedScopes": [
+        "QA_TESTING"
+      ],
+      "parameters": {
+        "suite": "string"
+      },
+      "timeoutMs": 15000,
+      "auditRequired": true,
+      "enabled": true
+    },
+    {
+      "toolId": "runSecurityScan",
+      "name": "PII Guard & RBAC Security Scanner",
+      "description": "Scans for CNIC exposure, secret leaks, and unauthorized endpoint bypasses.",
+      "provider": "cric_internal",
+      "allowedRoles": [
+        "super_admin",
+        "admin"
+      ],
+      "riskLevel": "LOW",
+      "readWrite": "READ",
+      "requiredApproval": "NONE",
+      "allowedScopes": [
+        "SECURITY"
+      ],
+      "parameters": {},
+      "timeoutMs": 8000,
+      "auditRequired": true,
+      "enabled": true
+    },
+    {
+      "toolId": "createPatch",
+      "name": "Level 3 Development Branch Patch Creator",
+      "description": "Drafts non-breaking patches in isolated development staging branches.",
+      "provider": "cric_internal",
+      "allowedRoles": [
+        "super_admin"
+      ],
+      "riskLevel": "HIGH",
+      "readWrite": "WRITE",
+      "requiredApproval": "LEVEL_3",
+      "allowedScopes": [
+        "CODE_PATCH"
+      ],
+      "parameters": {
+        "patchName": "string",
+        "codeChanges": "object"
+      },
+      "timeoutMs": 10000,
+      "auditRequired": true,
+      "enabled": true
+    },
+    {
+      "toolId": "deployStaging",
+      "name": "Level 4 Sandbox Staging Deployer",
+      "description": "Deploys an approved patch into the staging review sandbox.",
+      "provider": "cric_internal",
+      "allowedRoles": [
+        "super_admin"
+      ],
+      "riskLevel": "HIGH",
+      "readWrite": "WRITE",
+      "requiredApproval": "LEVEL_4",
+      "allowedScopes": [
+        "STAGING_DEPLOY"
+      ],
+      "parameters": {
+        "patchId": "string"
+      },
+      "timeoutMs": 12000,
+      "auditRequired": true,
+      "enabled": true
+    },
+    {
+      "toolId": "requestProductionApproval",
+      "name": "Level 5 Production Deployment Gate",
+      "description": "Blocks production deploy until explicit App Admin cryptographic/UI signature.",
+      "provider": "cric_internal",
+      "allowedRoles": [
+        "super_admin"
+      ],
+      "riskLevel": "CRITICAL",
+      "readWrite": "WRITE",
+      "requiredApproval": "LEVEL_5",
+      "allowedScopes": [
+        "PRODUCTION_DEPLOY"
+      ],
+      "parameters": {
+        "changeRequestId": "string",
+        "adminSignature": "string"
+      },
+      "timeoutMs": 5000,
+      "auditRequired": true,
+      "enabled": true
+    }
+  ],
+  "budget": {
+    "dailyBudgetUsd": 25,
+    "monthlyBudgetUsd": 500,
+    "spentTodayUsd": 0.1838,
+    "spentThisMonthUsd": 4.8238,
+    "perTaskBudgetUsd": 2,
+    "maxTokensPerTask": 64000,
+    "maxToolCallsPerTask": 15,
+    "maxResearchSourcesPerTask": 10,
+    "maxAgentIterations": 5,
+    "maxExecutionTimeSeconds": 45,
+    "intelligenceProfile": "MAXIMUM_INTELLIGENCE",
+    "failoverEnabled": true,
+    "failoverPriority": [
+      "google",
+      "openai",
+      "anthropic",
+      "deepseek",
+      "zhipu"
+    ]
+  },
+  "scheduledResearch": [
+    {
+      "id": "sched-daily-scoring-tech",
+      "name": "Daily Cricket Scoring Tech & MCC Laws Watch",
+      "frequency": "DAILY",
+      "enabled": true,
+      "topics": [
+        "Modern cricket scoring applications",
+        "MCC Law 21 No Ball extras formulation updates",
+        "Pitch-side mobile offline sync algorithms"
+      ],
+      "allowedDomains": [
+        "icc-cricket.com",
+        "lords.org",
+        "espncricinfo.com",
+        "github.com"
+      ],
+      "blockedDomains": [
+        "gambling.com",
+        "betting.com"
+      ],
+      "maxSourcesPerCycle": 6,
+      "maxToolCallsPerCycle": 8,
+      "maxExecutionTimeMinutes": 5,
+      "dailyBudgetLimitUsd": 1.5,
+      "lastRunAt": "2026-09-23T00:29:46.278Z",
+      "nextRunAt": "2026-09-24T00:29:46.278Z",
+      "findingsCount": 14
+    },
+    {
+      "id": "sched-weekly-broadcast-graphics",
+      "name": "Weekly Broadcast Graphics & Scorebug Innovations",
+      "frequency": "WEEKLY",
+      "enabled": true,
+      "topics": [
+        "HTML5 alpha transparent scorebugs for OBS and vMix",
+        "Cricket broadcast lower-third graphics systems",
+        "PRISM Live Studio mobile streaming integration"
+      ],
+      "allowedDomains": [
+        "obsproject.com",
+        "vmix.com",
+        "newtek.com",
+        "github.com"
+      ],
+      "blockedDomains": [],
+      "maxSourcesPerCycle": 8,
+      "maxToolCallsPerCycle": 10,
+      "maxExecutionTimeMinutes": 10,
+      "dailyBudgetLimitUsd": 3,
+      "lastRunAt": "2026-09-21T08:29:46.278Z",
+      "nextRunAt": "2026-09-28T08:29:46.278Z",
+      "findingsCount": 22
+    }
+  ],
+  "debates": [
+    {
+      "id": "deb_1790152200904",
+      "topic": "Research how CricSphere can improve cricket broadcast graphics with low-latency alpha overlays",
+      "command": "Research how CricSphere can improve cricket broadcast graphics with low-latency alpha overlays",
+      "proposer": {
+        "model": "Google Gemini 3.8 Flash",
+        "proposal": "Proposed upgrade aligns with global cricket scoring standards",
+        "keyPoints": [
+          "Stage technical proposal in Approval Center",
+          "Subject proposal to multi-model critique and QA test pass"
+        ]
+      },
+      "critic": {
+        "model": "Claude 3.7 Sonnet",
+        "counterPoints": [
+          "Identified potential edge case: concurrent field-scorer conflict on delayed offline sync",
+          "PII masking on CNIC numbers must be verified in any new export endpoints",
+          "Production deployment must be strictly gated by Level 5 Admin Approval"
+        ],
+        "vulnerabilitiesIdentified": [
+          "Concurrent pitch-side sync race condition",
+          "Strict Level 5 Admin Approval requirement for any production deployment"
+        ],
+        "riskScore": 24
+      },
+      "verifier": {
+        "model": "DeepSeek R1 & GPT-4o",
+        "technicalFeasibility": "VERIFIED",
+        "factualChecks": [
+          {
+            "claim": "MCC Law 21 extras compliance",
+            "verified": true,
+            "notes": "NB+6 = 7 runs verified against Lord's MCC rulebook"
+          },
+          {
+            "claim": "Backward compatible schema",
+            "verified": true,
+            "notes": "Non-breaking JSON persistence structure verified"
+          },
+          {
+            "claim": "Sub-50ms touch latency",
+            "verified": true,
+            "notes": "No blocking server roundtrips on field scoring click"
+          }
+        ]
+      },
+      "synthesizer": {
+        "model": "Gemini Orchestrator (Multi-Model Consensus)",
+        "finalDecision": "PROCEED_WITH_STAGED_DEVELOPMENT",
+        "consensusRatePercent": 94,
+        "decisionFactors": [
+          "All 5 models agreed on feasibility and cricket rules compliance",
+          "Claude security safeguards incorporated (Level 2/5 approval gates)",
+          "DeepSeek cost optimizations applied (persistent knowledge caching)"
+        ],
+        "mitigations": [
+          "Strict Admin signature required before production rollout",
+          "Automated 9-layer QA verification suite must pass 100%"
+        ]
+      },
+      "timestamp": "2026-09-23T08:30:00.904Z",
+      "adminReviewed": false
+    }
+  ],
+  "consensusReports": [
+    {
+      "reportId": "cr_1790152200904",
+      "topic": "Research how CricSphere can improve cricket broadcast graphics with low-latency alpha overlays",
+      "modelsConsulted": [
+        "gemini-3.8-flash",
+        "claude-3-7-sonnet-audit",
+        "gpt-4o-sports-arch",
+        "deepseek-r1-cricket-opt",
+        "glm-4-multilingual-peer"
+      ],
+      "agreementPoints": [
+        "Full agreement on cricket scoring correctness under official MCC Laws 21/22",
+        "Consensus that CricSphere architecture must remain modular and backward compatible",
+        "Universal agreement that production deployment must NEVER be autonomous without Admin approval"
+      ],
+      "contradictions": [
+        "Gemini proposed immediate staging deploy; Claude required explicit Level 2 ticket staging first (Claude critique adopted for safety)"
+      ],
+      "missingEvidence": [
+        "Requires live pitch-side field scorer stress testing under 3G latency"
+      ],
+      "technicalFeasibility": "HIGH",
+      "riskScore": 18,
+      "estimatedCostClass": "FREE_TIER / LOW (Optimized via DeepSeek & Gemini Grounding)",
+      "implementationComplexity": "MODERATE",
+      "finalRecommendation": "Multi-model consensus verified technical soundness with 94% confidence. A formal change proposal has been prepared for App Admin authorization.",
+      "generatedAt": "2026-09-23T08:30:00.904Z"
+    }
+  ],
+  "qaResults": [
+    {
+      "agentType": "SCORING_QA",
+      "testSuiteName": "MCC Law 21 (No Ball) & Law 22 (Wide) Delivery Matrix",
+      "totalTests": 18,
+      "passedCount": 18,
+      "failedCount": 0,
+      "evidence": [
+        "NB+0 = 1 run total (legal ball count 0, bowler debited 1)",
+        "NB+4 = 5 runs total (4 to batter, 1 to extras, bowler debited 5)",
+        "NB+6 = 7 runs total (6 to batter, 1 to extras, bowler debited 7)",
+        "Wide+4 byes = 5 runs total (all to extras, bowler debited 5)",
+        "Strike rotation on odd runs verified (batter ends at non-striker end)"
+      ],
+      "governingStandardsChecked": [
+        "Marylebone Cricket Club Law 21.17",
+        "MCC Law 22.12"
+      ],
+      "status": "PASSED",
+      "timestamp": "2026-09-23T08:29:49.844Z"
+    },
+    {
+      "agentType": "TOURNAMENT_QA",
+      "testSuiteName": "Net Run Rate & Walkover Tiebreak Verification",
+      "totalTests": 12,
+      "passedCount": 12,
+      "failedCount": 0,
+      "evidence": [
+        "All-out rule: runs divided by 20.0 full overs, not overs faced",
+        "Abandoned match: points split 1-1, NRR unaffected",
+        "Walkover: awarded team given full win points without artificial NRR distortion"
+      ],
+      "governingStandardsChecked": [
+        "ICC Standard T20 Playing Conditions Clause 16.10"
+      ],
+      "status": "PASSED",
+      "timestamp": "2026-09-23T08:29:49.844Z"
+    },
+    {
+      "agentType": "BROADCAST_QA",
+      "testSuiteName": "Alpha Transparency & 60fps Scorebug Performance",
+      "totalTests": 8,
+      "passedCount": 8,
+      "failedCount": 0,
+      "evidence": [
+        "OBS Studio browser source transparency verified (rgba(0,0,0,0))",
+        "Lower-third delivery graphic touch latency < 45ms",
+        "Zero layout shifts (CLS = 0.00) on live ball state update"
+      ],
+      "governingStandardsChecked": [
+        "W3C Canvas Performance Guide",
+        "OBS Browser Source Spec v2.1"
+      ],
+      "status": "PASSED",
+      "timestamp": "2026-09-23T08:29:49.844Z"
+    },
+    {
+      "agentType": "SECURITY_QA",
+      "testSuiteName": "11-Tier RBAC & Sensitive PII Boundary Audit",
+      "totalTests": 15,
+      "passedCount": 15,
+      "failedCount": 0,
+      "evidence": [
+        "Player CNIC masked format strictly enforced (XXXXX-XXXXXXX-X)",
+        "Zero secret leaks in public API responses",
+        "Normal users blocked from /api/ai/* administrative routes with 403 Forbidden",
+        "Level 5 production deployment strictly blocked without App Admin signature"
+      ],
+      "governingStandardsChecked": [
+        "OWASP Top 10 API Security 2026",
+        "Pakistan Data Protection Guidelines"
+      ],
+      "status": "PASSED",
+      "timestamp": "2026-09-23T08:29:49.844Z"
+    },
+    {
+      "agentType": "PERFORMANCE_QA",
+      "testSuiteName": "Scoring Latency & Subsystem SLA Benchmark",
+      "totalTests": 10,
+      "passedCount": 10,
+      "failedCount": 0,
+      "evidence": [
+        "Express server API response time averaged 8ms (SLA target < 50ms)",
+        "Frontend bundle size optimized with Vite chunking",
+        "Offline IndexedDB queue sync recovers instantly without state loss"
+      ],
+      "governingStandardsChecked": [
+        "Google Core Web Vitals",
+        "CricSphere Subsystem SLA Matrix"
+      ],
+      "status": "PASSED",
+      "timestamp": "2026-09-23T08:29:49.844Z"
+    },
+    {
+      "agentType": "REGRESSION_QA",
+      "testSuiteName": "All 25 Product Maturity Layers Regression Suite",
+      "totalTests": 25,
+      "passedCount": 25,
+      "failedCount": 0,
+      "evidence": [
+        "Board officials directory intact",
+        "Player career stats calculation unchanged",
+        "Tournament pool brackets validated",
+        "PDF export generators operational"
+      ],
+      "governingStandardsChecked": [
+        "CricSphere Regression Acceptance Suite v3.0"
+      ],
+      "status": "PASSED",
+      "timestamp": "2026-09-23T08:29:49.844Z"
+    }
+  ],
+  "recentAudits": [
+    {
+      "taskId": "task_mm_1790152193037",
+      "adminId": "Muhammad Imran (Super Admin)",
+      "provider": "google",
+      "model": "gemini-3.8-flash (Multi-Model Panel)",
+      "command": "Research how CricSphere can improve cricket broadcast graphics with low-latency alpha overlays",
+      "toolsUsed": [
+        "searchWeb",
+        "analyzeCode",
+        "createFeatureProposal",
+        "runSecurityScan"
+      ],
+      "researchSources": [
+        "ICC Official Scoring Specifications",
+        "Marylebone Cricket Club Law 21",
+        "OBS Browser Source Performance Guide"
+      ],
+      "modelsConsulted": [
+        "gemini-3.8-flash",
+        "claude-3-7-sonnet",
+        "gpt-4o",
+        "deepseek-r1",
+        "glm-4"
+      ],
+      "actionsTaken": [
+        "Multi-model analysis initiated",
+        "Proposer-Critic-Verifier debate executed",
+        "Contradictions resolved in favor of strict security",
+        "Consensus report compiled and stored"
+      ],
+      "approvalRequired": true,
+      "approvalStatus": "PENDING",
+      "executionTimeMs": 7867,
+      "tokenUsage": {
+        "prompt": 1420,
+        "completion": 860,
+        "total": 2280
+      },
+      "estimatedCostUsd": 0.0038,
+      "result": "Multi-Model Consensus Established (94% agreement rate)",
+      "errors": [],
+      "finalStatus": "SUCCESS",
+      "timestamp": "2026-09-23T08:30:00.904Z"
+    }
+  ],
+  "activeRoutingStrategy": "CONSENSUS_MODE"
+}

@@ -1,0 +1,172 @@
+[
+  {
+    "id": "rdm-01",
+    "title": "Hardware-Accelerated 60fps Alpha OBS Scorebug Canvas",
+    "category": "NOW",
+    "description": "Sub-45ms HTML5 transparent DOM overlay pushing ball-by-ball bowler speedometer and strike graphics directly into OBS/vMix Browser Sources.",
+    "sourceOrigin": "RESEARCH",
+    "priority": "HIGH",
+    "technicalDependencies": [
+      "CanvasRenderLoop",
+      "OBSWebSocketSync",
+      "LowerThirdOverlay"
+    ],
+    "securityRisk": "LOW",
+    "affectedModules": [
+      "BroadcastView",
+      "LowerThirdOverlay",
+      "ScoreBugComponent"
+    ],
+    "requiredApprovalLevel": "LEVEL_2",
+    "createdAt": "2026-09-23T08:33:49.681Z",
+    "updatedAt": "2026-09-23T08:33:49.681Z"
+  },
+  {
+    "id": "rdm-02",
+    "title": "ICC Playing Conditions Automated Walkover & DLS Standings Sync",
+    "category": "NEXT",
+    "description": "Automated tiebreaker resolving head-to-head NRR calculations for abandoned fixtures and walkover matches across multi-pool tournaments.",
+    "sourceOrigin": "MCC_STANDARDS",
+    "priority": "HIGH",
+    "technicalDependencies": [
+      "TournamentStandings",
+      "LeagueEngine",
+      "PoolManager"
+    ],
+    "securityRisk": "LOW",
+    "affectedModules": [
+      "TournamentStandings",
+      "LeagueEngine"
+    ],
+    "requiredApprovalLevel": "LEVEL_3",
+    "createdAt": "2026-09-23T08:33:49.681Z",
+    "updatedAt": "2026-09-23T08:33:49.681Z"
+  },
+  {
+    "id": "rdm-03",
+    "title": "Offline Pitch-Side Field Scorer Conflict Resolution Matrix",
+    "category": "IN_DEVELOPMENT",
+    "description": "Optimistic sequence locking for field scorers working in intermittent 3G rural grounds with zero ball loss or duplicate run debits.",
+    "sourceOrigin": "ADMIN_PRIORITY",
+    "priority": "CRITICAL",
+    "technicalDependencies": [
+      "IndexedDBStorage",
+      "SyncQueueManager",
+      "CricketMatchEngine"
+    ],
+    "securityRisk": "LOW",
+    "affectedModules": [
+      "CricketMatchEngine",
+      "BallByBallScorer",
+      "offlineSyncService"
+    ],
+    "requiredApprovalLevel": "LEVEL_4",
+    "createdAt": "2026-09-23T08:33:49.681Z",
+    "updatedAt": "2026-09-23T08:33:49.681Z"
+  },
+  {
+    "id": "rdm-04",
+    "title": "Automated 11-Tier RBAC PII Boundary Guard for Player CNIC Numbers",
+    "category": "IN_TESTING",
+    "description": "Automated masking (XXXXX-XXXXXXX-X) and cryptographic verification blocking CNIC exposure in public tournament rosters or spectator APIs.",
+    "sourceOrigin": "BUG_DETECTION",
+    "priority": "HIGH",
+    "technicalDependencies": [
+      "AuthService",
+      "RbacMiddleware",
+      "DatabaseSanitizer"
+    ],
+    "securityRisk": "HIGH",
+    "affectedModules": [
+      "AuthService",
+      "PlayerProfileView",
+      "ServerRoutes"
+    ],
+    "requiredApprovalLevel": "LEVEL_3",
+    "createdAt": "2026-09-23T08:33:49.681Z",
+    "updatedAt": "2026-09-23T08:33:49.681Z"
+  },
+  {
+    "id": "rdm-05",
+    "title": "Deep Multi-Model Consensus Architecture for Automated Code Patches",
+    "category": "READY_FOR_DEPLOYMENT",
+    "description": "Claude + DeepSeek + GPT peer review generating pull-request style patches gated by Level 5 explicit Admin cryptographic/UI signature.",
+    "sourceOrigin": "RESEARCH",
+    "priority": "CRITICAL",
+    "technicalDependencies": [
+      "MultiModelRouter",
+      "AuditLogger",
+      "ApprovalGate"
+    ],
+    "securityRisk": "MEDIUM",
+    "affectedModules": [
+      "AiCommandCenterView",
+      "serverMultiModelService",
+      "ApprovalCenter"
+    ],
+    "requiredApprovalLevel": "LEVEL_5",
+    "createdAt": "2026-09-23T08:33:49.681Z",
+    "updatedAt": "2026-09-23T08:33:49.681Z"
+  },
+  {
+    "id": "rdm-06",
+    "title": "AI Automated Cricket Highlight Video Marker with OCR Ball Tracking",
+    "category": "RESEARCH_REQUIRED",
+    "description": "Grounding search evaluating sub-second boundary sound and video OCR metadata extraction for automated highlight generation.",
+    "sourceOrigin": "RESEARCH",
+    "priority": "MEDIUM",
+    "technicalDependencies": [
+      "VideoFrameExtractor",
+      "AudioPitchDetector",
+      "GeminiVision"
+    ],
+    "securityRisk": "LOW",
+    "affectedModules": [
+      "BroadcastView",
+      "VideoHighlights"
+    ],
+    "requiredApprovalLevel": "LEVEL_1",
+    "createdAt": "2026-09-23T08:33:49.681Z",
+    "updatedAt": "2026-09-23T08:33:49.681Z"
+  },
+  {
+    "id": "rdm-07",
+    "title": "Direct Microservice Production Mutation Autonomous Loop",
+    "category": "WAITING_FOR_ADMIN",
+    "description": "Proposed capability for AI to autonomously commit code to main branch. STRICTLY BLOCKED by Point 31 (No uncontrolled self-modification). Requires explicit App Admin veto or authorization.",
+    "sourceOrigin": "RESEARCH",
+    "priority": "CRITICAL",
+    "technicalDependencies": [
+      "GitWorkflow",
+      "ProductionServer"
+    ],
+    "securityRisk": "HIGH",
+    "affectedModules": [
+      "ProductionServer"
+    ],
+    "requiredApprovalLevel": "LEVEL_5",
+    "createdAt": "2026-09-23T08:33:49.681Z",
+    "updatedAt": "2026-09-23T08:33:49.681Z"
+  },
+  {
+    "id": "rdm-08",
+    "title": "Multi-Lingual Voice Commentary Synthesis in Urdu and English",
+    "category": "LATER",
+    "description": "Real-time text-to-speech commentary reciting live match milestones for grassroots radio streaming.",
+    "sourceOrigin": "ADMIN_PRIORITY",
+    "priority": "LOW",
+    "technicalDependencies": [
+      "WebSpeechApi",
+      "ZhipuGlmPeer",
+      "GeminiTts"
+    ],
+    "securityRisk": "LOW",
+    "affectedModules": [
+      "BroadcastView",
+      "LiveCommentaryTab"
+    ],
+    "requiredApprovalLevel": "LEVEL_2",
+    "createdAt": "2026-09-23T08:33:49.681Z",
+    "updatedAt": "2026-09-23T08:33:49.681Z"
+  }
+]

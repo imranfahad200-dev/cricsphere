@@ -1,0 +1,27 @@
+{
+  "appId": "com.imranfahad.criccoach",
+  "appName": "Imran Fahad Cric Coach",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "backgroundColor": "#064e3b",
+  "android": {
+    "backgroundColor": "#064e3b",
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 2000,
+      "launchAutoHide": true,
+      "backgroundColor": "#064e3b",
+      "androidSplashResourceName": "splash",
+      "androidScaleType": "CENTER_CROP",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#022c22"
+    }
+  }
+}

@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+:root {
+  --cs-bg: #050811;
+  --cs-surface: #0b1120;
+  --cs-border: #1e293b;
+  --cs-text: #f8fafc;
+  --cs-text-muted: #94a3b8;
+  --cs-accent: #10b981;
+  --cs-accent-secondary: #059669;
+  --cs-glow: rgba(16, 185, 129, 0.25);
+}
+
+/* Theme 1: Emerald Turf Stadium (Default) */
+.theme-emerald-turf,
+[data-theme="emerald_turf"] {
+  --cs-bg: #050811;
+  --cs-surface: #0b1120;
+  --cs-border: #1e293b;
+  --cs-text: #f8fafc;
+  --cs-text-muted: #94a3b8;
+  --cs-accent: #10b981;
+  --cs-accent-secondary: #059669;
+  --cs-glow: rgba(16, 185, 129, 0.25);
+}
+
+/* Theme 2: Cyber Stadium Neo (AI Top Pick - OLED + 60fps Floodlight Lime) */
+.theme-cyber-stadium,
+[data-theme="cyber_stadium"] {
+  --cs-bg: #020408;
+  --cs-surface: #070c14;
+  --cs-border: #152238;
+  --cs-text: #ffffff;
+  --cs-text-muted: #94a3b8;
+  --cs-accent: #22c55e;
+  --cs-accent-secondary: #14b8a6;
+  --cs-glow: rgba(34, 197, 94, 0.35);
+}
+
+/* Theme 3: Midnight Lord's Navy (Sapphire + Electric Cyan) */
+.theme-midnight-lords,
+[data-theme="midnight_lords"] {
+  --cs-bg: #030712;
+  --cs-surface: #0a1128;
+  --cs-border: #1e294f;
+  --cs-text: #f1f5f9;
+  --cs-text-muted: #94a3b8;
+  --cs-accent: #06b6d4;
+  --cs-accent-secondary: #3b82f6;
+  --cs-glow: rgba(6, 182, 212, 0.3);
+}
+
+/* Theme 4: ICC Crimson Arena (Obsidian + Crimson Rose) */
+.theme-icc-crimson,
+[data-theme="icc_crimson"] {
+  --cs-bg: #090a10;
+  --cs-surface: #13131f;
+  --cs-border: #2d2036;
+  --cs-text: #fdf2f8;
+  --cs-text-muted: #a1a1aa;
+  --cs-accent: #f43f5e;
+  --cs-accent-secondary: #f97316;
+  --cs-glow: rgba(244, 63, 94, 0.3);
+}
+
+/* Theme 5: Pitch-Side High Contrast Day (Sunlight mode for outdoor scorers) */
+.theme-pitchside-day,
+[data-theme="pitchside_day"] {
+  --cs-bg: #f1f5f9;
+  --cs-surface: #ffffff;
+  --cs-border: #cbd5e1;
+  --cs-text: #0f172a;
+  --cs-text-muted: #475569;
+  --cs-accent: #047857;
+  --cs-accent-secondary: #0284c7;
+  --cs-glow: rgba(4, 120, 87, 0.15);
+}
+
+@layer base {
+  body {
+    background-color: var(--cs-bg);
+    color: var(--cs-text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+}
+
+/* Dynamic app root styling based on active theme CSS variables */
+.app-dynamic-theme-root {
+  background-color: var(--cs-bg) !important;
+  color: var(--cs-text) !important;
+}
+
+/* PRISM Live Studio, OBS, vMix, and Browser Source 100% Transparent Canvas */
+html.broadcast-mode,
+body.broadcast-mode,
+html.broadcast-mode body,
+body.broadcast-mode #root {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+body.broadcast-mode #cricsphere-live-overlay-container {
+  background: transparent !important;
+  background-color: transparent !important;
+  overflow: hidden !important;
+}
+
+/* Hide scrollbars for clean mobile app feel */
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .print\:hidden {
+    display: none !important;
+  }
+  #printable-report {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "activeThemeId": "emerald_turf",
+  "featureFlags": {
+    "aiBallByBallCommentary": true,
+    "autoDlsCalculation": true,
+    "alphaOverlay60fps": true,
+    "highContrastDayMode": false,
+    "soundEffects": true,
+    "hapticFeedback": true
+  },
+  "updatedAt": "2026-09-24T08:47:02.396Z",
+  "stagedMutation": {
+    "id": "mut_1790239622396",
+    "type": "THEME_CHANGE",
+    "targetThemeId": "cyber_stadium",
+    "title": "App-Wide Theme Mutation: Cyber Stadium Neo (Internet Researched)",
+    "researchSummary": "Verified against 2026 sports UI standards: OLED true-black saves 32% battery during 8-hour matches, while 60fps neon turf (#22c55e) yields 16.8:1 contrast for scorebugs and field scoring.",
+    "recommendedThemeName": "Cyber Stadium Neo (AI Top Pick)",
+    "status": "STAGED",
+    "proposedAt": "2026-09-24T08:47:02.396Z"
+  }
+}

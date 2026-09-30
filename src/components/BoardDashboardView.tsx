@@ -1,0 +1,1152 @@
+import React, { useState, useEffect } from 'react';
+import {
+  CricketBoard,
+  TournamentTeam,
+  Player,
+  UserAccount,
+  PlayerRegistrationStatus,
+  TeamRegistrationStatus,
+  CricketMatch,
+  BoardCompetition,
+  BoardSeason,
+  BoardOfficial,
+} from '../types';
+import { boardService, maskCnic } from '../services/boardService';
+import { cricketEngine } from '../services/cricketEngine';
+import { RegisterBoardTeamModal } from './RegisterBoardTeamModal';
+import { RegisterBoardPlayerModal } from './RegisterBoardPlayerModal';
+import { CreateBoardModal } from './CreateBoardModal';
+import { CreateBoardMatchModal } from './CreateBoardMatchModal';
+import { CreateBoardCompetitionModal } from './CreateBoardCompetitionModal';
+import { BoardStandingsTable } from './BoardStandingsTable';
+import { BoardMatchesTab } from './BoardMatchesTab';
+import { BoardCompetitionsTab } from './BoardCompetitionsTab';
+import { BoardSeasonsTab } from './BoardSeasonsTab';
+import { BoardOfficialsTab } from './BoardOfficialsTab';
+import { BoardPoolsManager } from './BoardPoolsManager';
+import { ScorecardView } from './ScorecardView';
+import {
+  Building,
+  Shield,
+  MapPin,
+  Phone,
+  Mail,
+  Calendar,
+  Users,
+  UserCheck,
+  UserX,
+  AlertCircle,
+  Plus,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  Edit2,
+  Trophy,
+  Sun,
+  Activity,
+  Award,
+  CheckCircle2,
+  XCircle,
+  Filter,
+  Search,
+  Lock,
+  Radio,
+  Play,
+  Layers,
+} from 'lucide-react';
+
+interface BoardDashboardViewProps {
+  boardId: string;
+  user: UserAccount | null;
+  onBack: () => void;
+  onSelectTeam?: (teamId: string) => void;
+  onOpenScoring?: (matchId: string) => void;
+  onOpenPublicScorecard?: (matchId: string) => void;
+}
+
+export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
+  boardId,
+  user,
+  onBack,
+  onSelectTeam,
+  onOpenScoring,
+  onOpenPublicScorecard,
+}) => {
+  const [board, setBoard] = useState<CricketBoard | undefined>(() => boardService.getBoardById(boardId));
+  const [teams, setTeams] = useState<TournamentTeam[]>(() => boardService.getTeamsByBoardId(boardId));
+  const [players, setPlayers] = useState<Player[]>(() => boardService.getPlayersByBoardId(boardId));
+  const [competitions, setCompetitions] = useState<BoardCompetition[]>(() => boardService.getCompetitionsByBoardId(boardId));
+  const [seasons, setSeasons] = useState<BoardSeason[]>(() => boardService.getSeasonsByBoardId(boardId));
+  const [officials, setOfficials] = useState<BoardOfficial[]>(() => boardService.getOfficialsByBoardId(boardId));
+  const [matches, setMatches] = useState<CricketMatch[]>(() => cricketEngine.getMatchesByBoardId(boardId));
+
+  const [activeTab, setActiveTab] = useState<
+    'matches' | 'competitions' | 'pools' | 'teams' | 'players' | 'officials' | 'stats' | 'seasons'
+  >('matches');
+  const [selectedCompetitionIdForPools, setSelectedCompetitionIdForPools] = useState<string | undefined>(undefined);
+  const [teamFilter, setTeamFilter] = useState<'ALL' | 'ACTIVE' | 'DEACTIVE'>('ALL');
+  const [playerFilter, setPlayerFilter] = useState<'ALL' | PlayerRegistrationStatus>('ALL');
+  const [selectedTeamId, setSelectedTeamId] = useState<string | 'ALL'>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Privacy: Administrator toggle to unmask CNIC
+  const [revealSensitiveCnic, setRevealSensitiveCnic] = useState(false);
+
+  // Modals
+  const [isRegisterTeamOpen, setIsRegisterTeamOpen] = useState(false);
+  const [isRegisterPlayerOpen, setIsRegisterPlayerOpen] = useState(false);
+  const [isEditBoardOpen, setIsEditBoardOpen] = useState(false);
+  const [isCreateMatchOpen, setIsCreateMatchOpen] = useState(false);
+  const [isCreateCompetitionOpen, setIsCreateCompetitionOpen] = useState(false);
+  const [targetCompetitionIdForMatch, setTargetCompetitionIdForMatch] = useState<string | undefined>(undefined);
+  const [selectedCompetitionForStandings, setSelectedCompetitionForStandings] = useState<string | null>(null);
+  const [viewingScorecardMatch, setViewingScorecardMatch] = useState<CricketMatch | null>(null);
+
+  const [editingTeam, setEditingTeam] = useState<TournamentTeam | undefined>(undefined);
+  const [editingPlayer, setEditingPlayer] = useState<Player | undefined>(undefined);
+
+  // Reload data on changes
+  useEffect(() => {
+    const unsubBoard = boardService.subscribe(() => {
+      setBoard(boardService.getBoardById(boardId));
+      setTeams(boardService.getTeamsByBoardId(boardId));
+      setPlayers(boardService.getPlayersByBoardId(boardId));
+      setCompetitions(boardService.getCompetitionsByBoardId(boardId));
+      setSeasons(boardService.getSeasonsByBoardId(boardId));
+      setOfficials(boardService.getOfficialsByBoardId(boardId));
+    });
+    const unsubEngine = cricketEngine.subscribe(() => {
+      setMatches(cricketEngine.getMatchesByBoardId(boardId));
+    });
+    return () => {
+      unsubBoard();
+      unsubEngine();
+    };
+  }, [boardId]);
+
+  if (!board) {
+    return (
+      <div className="p-8 text-center bg-slate-900 border border-slate-800 rounded-3xl">
+        <Building className="w-12 h-12 text-slate-500 mx-auto mb-3" />
+        <h2 className="text-xl font-bold text-white mb-2">Cricket Board Not Found</h2>
+        <p className="text-sm text-slate-400 mb-4">The requested Cricket Board could not be located.</p>
+        <button
+          onClick={onBack}
+          className="px-4 py-2 bg-emerald-500 text-slate-950 font-bold rounded-xl text-sm hover:bg-emerald-400"
+        >
+          Return to Boards
+        </button>
+      </div>
+    );
+  }
+
+  // Authorization check: Is user authorized administrator of this board?
+  const isAuthorizedAdmin =
+    user?.role === 'admin' ||
+    user?.id === board.ownerId ||
+    user?.id === board.createdBy ||
+    user?.id === 'user-imran';
+
+  const activeTeamsCount = teams.filter((t) => t.status === 'ACTIVE').length;
+  const deactiveTeamsCount = teams.filter((t) => t.status === 'DEACTIVE').length;
+  const activePlayersCount = players.filter((p) => p.status === 'ACTIVE').length;
+  const deactivePlayersCount = players.filter((p) => p.status !== 'ACTIVE').length;
+
+  const filteredTeams = teams.filter((t) => {
+    if (teamFilter === 'ACTIVE') return t.status === 'ACTIVE';
+    if (teamFilter === 'DEACTIVE') return t.status === 'DEACTIVE';
+    return true;
+  });
+
+  const filteredPlayers = players.filter((p) => {
+    if (selectedTeamId !== 'ALL' && p.teamId !== selectedTeamId) return false;
+    if (playerFilter !== 'ALL' && p.status !== playerFilter) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      return (
+        p.name.toLowerCase().includes(q) ||
+        (p.fatherName && p.fatherName.toLowerCase().includes(q)) ||
+        (p.registrationNumber && p.registrationNumber.toLowerCase().includes(q)) ||
+        (p.primaryRole && p.primaryRole.toLowerCase().includes(q))
+      );
+    }
+    return true;
+  });
+
+  const handleToggleTeamStatus = (teamId: string) => {
+    if (!user) return;
+    boardService.toggleTeamStatus(teamId, user);
+  };
+
+  const handleUpdatePlayerStatus = (playerId: string, newStatus: PlayerRegistrationStatus) => {
+    if (!user) return;
+    boardService.updatePlayerStatus(playerId, newStatus, user);
+  };
+
+  return (
+    <div className="space-y-6 max-w-7xl mx-auto pb-12 animate-in fade-in duration-200">
+      {/* Top Breadcrumb & Navigation */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 backdrop-blur border border-slate-800 p-4 rounded-2xl">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onBack}
+            className="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-750 transition-colors flex items-center gap-1.5 text-xs font-bold"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>My Boards</span>
+          </button>
+          <div className="h-4 w-px bg-slate-800 hidden sm:block" />
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-slate-400">Cricket Board</span>
+            <span className="text-slate-600">/</span>
+            <span className="font-bold text-white truncate max-w-xs">{board.name}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {isAuthorizedAdmin && (
+            <button
+              onClick={() => setIsEditBoardOpen(true)}
+              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors"
+            >
+              <Edit2 className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Edit Profile</span>
+            </button>
+          )}
+          <span
+            className={`px-3 py-1 rounded-full text-xs font-black tracking-wider uppercase ${
+              board.status === 'ACTIVE'
+                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+            }`}
+          >
+            {board.status}
+          </span>
+        </div>
+      </div>
+
+      {/* Board Profile Banner */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/40 border border-slate-800 p-6 sm:p-8 shadow-xl">
+        <div className="flex flex-col md:flex-row gap-6 items-start md:items-center justify-between">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
+            <div className="relative group">
+              <img
+                src={board.logo || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=200&auto=format&fit=crop&q=80'}
+                alt={board.name}
+                className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-emerald-500/30 shadow-lg"
+              />
+              <div className="absolute -bottom-1 -right-1 p-1 rounded-lg bg-slate-950 border border-emerald-500/50 text-emerald-400">
+                <Shield className="w-4 h-4" />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
+                <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-[11px] font-mono font-bold border border-emerald-500/30">
+                  {board.registrationNumber}
+                </span>
+                <span className="text-xs text-slate-400 flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-emerald-400" />
+                  {board.city}, {board.region} • {board.country}
+                </span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">{board.name}</h1>
+              {board.description && (
+                <p className="text-xs sm:text-sm text-slate-300 mt-2 max-w-2xl leading-relaxed">
+                  {board.description}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Contact Person Card */}
+          <div className="w-full md:w-auto bg-slate-950/70 border border-slate-800/80 p-4 rounded-2xl space-y-2 shrink-0">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-emerald-500/20 flex items-center justify-center text-emerald-400">
+                <Users className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
+                  Contact Person
+                </span>
+                <span className="text-xs font-bold text-white">{board.contactPerson}</span>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-1 text-[11px] text-slate-400">
+              <span className="flex items-center gap-1.5 truncate">
+                <Phone className="w-3 h-3 text-emerald-400" />
+                {board.mobile}
+              </span>
+              {board.email && (
+                <span className="flex items-center gap-1.5 truncate">
+                  <Mail className="w-3 h-3 text-emerald-400" />
+                  {board.email}
+                </span>
+              )}
+              {board.address && (
+                <span className="flex items-center gap-1.5 truncate text-[10px] text-slate-400">
+                  <Building className="w-3 h-3 text-emerald-400" />
+                  {board.address}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Quick Stats Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-6 pt-6 border-t border-slate-800/70">
+          <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+              Registered Teams
+            </span>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-black text-white">{teams.length}</span>
+              <span className="text-xs text-emerald-400 font-bold">{activeTeamsCount} Active</span>
+            </div>
+          </div>
+          <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+              Active Teams
+            </span>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-black text-emerald-400">{activeTeamsCount}</span>
+              <span className="text-[11px] text-slate-400">Match Ready</span>
+            </div>
+          </div>
+          <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+              Registered Players
+            </span>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-black text-teal-300">{players.length}</span>
+              <span className="text-xs text-emerald-400 font-bold">{activePlayersCount} Active</span>
+            </div>
+          </div>
+          <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+              Competitions
+            </span>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-black text-amber-400">{competitions.length}</span>
+              <span className="text-[11px] text-slate-400">Sanctioned</span>
+            </div>
+          </div>
+          <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+              Board Officials
+            </span>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-black text-indigo-400">{officials.length}</span>
+              <span className="text-[11px] text-slate-400">Executive & Panels</span>
+            </div>
+          </div>
+          <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800 col-span-2 sm:col-span-1">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+              Board Matches
+            </span>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-black text-white">{matches.length}</span>
+              {matches.filter((m) => m.status === 'Live').length > 0 ? (
+                <span className="text-xs text-rose-400 font-black animate-pulse flex items-center gap-1">
+                  <Radio className="w-2.5 h-2.5" />
+                  {matches.filter((m) => m.status === 'Live').length} Live
+                </span>
+              ) : (
+                <span className="text-xs text-slate-400 font-semibold">
+                  {matches.filter((m) => m.status === 'Fixture').length} Fixtures
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Tabs Navigation */}
+      <div className="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto">
+        <button
+          onClick={() => setActiveTab('matches')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+            activeTab === 'matches'
+              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+          }`}
+        >
+          <Radio className="w-4 h-4" />
+          <span>Matches & Scoring ({matches.length})</span>
+          {matches.filter((m) => m.status === 'Live').length > 0 && (
+            <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+          )}
+        </button>
+
+        <button
+          onClick={() => setActiveTab('competitions')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+            activeTab === 'competitions'
+              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+          }`}
+        >
+          <Trophy className="w-4 h-4" />
+          <span>Competitions ({competitions.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('pools')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+            activeTab === 'pools'
+              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>Pools / Groups ({boardService.getPoolsByBoardId(board.id, false).length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('teams')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+            activeTab === 'teams'
+              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+          }`}
+        >
+          <Users className="w-4 h-4" />
+          <span>Registered Teams ({teams.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('players')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+            activeTab === 'players'
+              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+          }`}
+        >
+          <UserCheck className="w-4 h-4" />
+          <span>Players Registration ({players.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('officials')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+            activeTab === 'officials'
+              ? 'bg-indigo-500 text-white shadow-md shadow-indigo-500/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+          }`}
+        >
+          <Shield className="w-4 h-4 text-indigo-400" />
+          <span>Board Officials ({officials.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('stats')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+            activeTab === 'stats'
+              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+          }`}
+        >
+          <Activity className="w-4 h-4" />
+          <span>Points Table & Standings</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('seasons')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+            activeTab === 'seasons'
+              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+          }`}
+        >
+          <Sun className="w-4 h-4" />
+          <span>Seasons ({seasons.length})</span>
+        </button>
+      </div>
+
+      {/* TAB 1: REGISTERED TEAMS */}
+      {activeTab === 'teams' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900 p-4 rounded-2xl border border-slate-800">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Filter:</span>
+              <div className="flex gap-1.5">
+                {(['ALL', 'ACTIVE', 'DEACTIVE'] as const).map((filter) => (
+                  <button
+                    key={filter}
+                    onClick={() => setTeamFilter(filter)}
+                    className={`px-3 py-1 rounded-xl text-xs font-bold transition-all ${
+                      teamFilter === filter
+                        ? 'bg-emerald-500 text-slate-950 font-black'
+                        : 'bg-slate-800 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {filter === 'ALL' ? 'All Teams' : filter}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              onClick={() => {
+                setEditingTeam(undefined);
+                setIsRegisterTeamOpen(true);
+              }}
+              className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-md hover:from-emerald-400 hover:to-teal-400 transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Register Team</span>
+            </button>
+          </div>
+
+          {filteredTeams.length === 0 ? (
+            <div className="p-8 text-center bg-slate-900/60 border border-slate-800 rounded-3xl">
+              <Users className="w-12 h-12 text-slate-500 mx-auto mb-3" />
+              <h3 className="text-lg font-bold text-white mb-1">No Registered Teams</h3>
+              <p className="text-xs text-slate-400 mb-4">
+                No teams registered under this filter. Register clubs or district teams to establish competitions.
+              </p>
+              <button
+                onClick={() => {
+                  setEditingTeam(undefined);
+                  setIsRegisterTeamOpen(true);
+                }}
+                className="px-4 py-2 bg-emerald-500 text-slate-950 text-xs font-bold rounded-xl"
+              >
+                + Register First Team
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredTeams.map((team) => {
+                const teamPlayers = players.filter((p) => p.teamId === team.id);
+                const isTeamActive = team.status === 'ACTIVE';
+
+                return (
+                  <div
+                    key={team.id}
+                    className="bg-slate-900 border border-slate-800 hover:border-emerald-500/40 rounded-2xl p-5 transition-all flex flex-col justify-between group shadow-md"
+                  >
+                    <div>
+                      {/* Top Team Header */}
+                      <div className="flex items-start justify-between gap-3 mb-3">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={team.logo || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=150&auto=format&fit=crop&q=80'}
+                            alt={team.name}
+                            className="w-12 h-12 rounded-xl object-cover border border-emerald-500/30"
+                          />
+                          <div>
+                            <span className="text-[10px] font-mono text-emerald-400 font-bold block">
+                              {team.registrationNumber || 'REG-PENDING'}
+                            </span>
+                            <h4 className="text-base font-black text-white leading-snug group-hover:text-emerald-300 transition-colors">
+                              {team.name}
+                            </h4>
+                            <span className="text-[11px] text-slate-400">{team.location || board.city}</span>
+                          </div>
+                        </div>
+
+                        {/* Status Badge & Toggle Button */}
+                        <div className="flex flex-col items-end gap-1">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                              isTeamActive
+                                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+                            }`}
+                          >
+                            {team.status || 'ACTIVE'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Officials Details */}
+                      <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-850 space-y-1.5 text-xs">
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Manager:</span>
+                          <span className="font-bold text-slate-200">{team.managerName || 'Not Assigned'}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Coach:</span>
+                          <span className="font-bold text-slate-200">{team.coachName || 'Head Coach'}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Contact:</span>
+                          <span className="font-mono text-emerald-400">{team.contactNumber || 'N/A'}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Registered Players:</span>
+                          <span className="font-bold text-white">{teamPlayers.length} Players</span>
+                        </div>
+                      </div>
+
+                      {/* Eligibility Notice */}
+                      <div className="mt-3">
+                        {isTeamActive ? (
+                          <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-medium">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>Eligible for all sanctioned matches</span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5 text-[11px] text-rose-400 font-medium">
+                            <XCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>DEACTIVE — Cannot play in tournaments</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Bottom Actions */}
+                    <div className="pt-4 mt-4 border-t border-slate-800 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => {
+                            setSelectedTeamId(team.id);
+                            setActiveTab('players');
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-xs font-bold text-slate-300 hover:text-white transition-colors"
+                        >
+                          View Squad ({teamPlayers.length})
+                        </button>
+                        <button
+                          onClick={() => {
+                            setEditingTeam(team);
+                            setIsRegisterTeamOpen(true);
+                          }}
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-400 hover:text-white transition-colors"
+                          title="Edit Team"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {isAuthorizedAdmin && (
+                        <button
+                          onClick={() => handleToggleTeamStatus(team.id)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                            isTeamActive
+                              ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                              : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                          }`}
+                        >
+                          {isTeamActive ? 'Deactivate' : 'Activate'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: REGISTERED PLAYERS */}
+      {activeTab === 'players' && (
+        <div className="space-y-4">
+          {/* Controls Bar */}
+          <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                {/* Search */}
+                <div className="relative min-w-[220px]">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="text"
+                    placeholder="Search player name, father name..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-8 pr-3 py-1.5 bg-slate-950 border border-slate-750 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                {/* Team Filter */}
+                <select
+                  value={selectedTeamId}
+                  onChange={(e) => setSelectedTeamId(e.target.value)}
+                  className="px-3 py-1.5 bg-slate-950 border border-slate-750 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-emerald-500"
+                >
+                  <option value="ALL">All Registered Teams</option>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Status Filter */}
+                <select
+                  value={playerFilter}
+                  onChange={(e) => setPlayerFilter(e.target.value as any)}
+                  className="px-3 py-1.5 bg-slate-950 border border-slate-750 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-emerald-500"
+                >
+                  <option value="ALL">All Player Statuses</option>
+                  <option value="ACTIVE">ACTIVE Only (Eligible)</option>
+                  <option value="DEACTIVE">DEACTIVE</option>
+                  <option value="SUSPENDED">SUSPENDED</option>
+                  <option value="TRANSFERRED">TRANSFERRED</option>
+                  <option value="RETIRED">RETIRED</option>
+                </select>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center gap-2">
+                {/* Privacy CNIC Unmask Toggle */}
+                {isAuthorizedAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setRevealSensitiveCnic(!revealSensitiveCnic)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
+                      revealSensitiveCnic
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                        : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                    title="Board Administrator Privacy Shield"
+                  >
+                    {revealSensitiveCnic ? (
+                      <>
+                        <EyeOff className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Mask CNIC</span>
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Reveal CNIC (Admin)</span>
+                      </>
+                    )}
+                  </button>
+                )}
+
+                <button
+                  onClick={() => {
+                    setEditingPlayer(undefined);
+                    setIsRegisterPlayerOpen(true);
+                  }}
+                  className="px-4 py-1.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 shadow hover:from-emerald-400 hover:to-teal-400 transition-all"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Register Player</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Sensitive Data Protection Notice */}
+            <div className="flex items-center justify-between text-[11px] text-slate-400 bg-slate-950/70 p-2.5 rounded-xl border border-slate-850">
+              <div className="flex items-center gap-2">
+                <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>
+                  <strong>National Identity Protection:</strong> CNIC / B-Form is masked in all player-facing views.
+                  Only authorized Board Administrators can unmask verified national records.
+                </span>
+              </div>
+              <span className="text-emerald-400 font-bold shrink-0">
+                {activePlayersCount} of {players.length} Players Eligible
+              </span>
+            </div>
+          </div>
+
+          {filteredPlayers.length === 0 ? (
+            <div className="p-8 text-center bg-slate-900/60 border border-slate-800 rounded-3xl">
+              <UserCheck className="w-12 h-12 text-slate-500 mx-auto mb-3" />
+              <h3 className="text-lg font-bold text-white mb-1">No Players Found</h3>
+              <p className="text-xs text-slate-400 mb-4">
+                No registered players match the active filters. Register players to individual team squads.
+              </p>
+              <button
+                onClick={() => {
+                  setEditingPlayer(undefined);
+                  setIsRegisterPlayerOpen(true);
+                }}
+                className="px-4 py-2 bg-emerald-500 text-slate-950 text-xs font-bold rounded-xl"
+              >
+                + Register New Player
+              </button>
+            </div>
+          ) : (
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-800 bg-slate-950/60 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                      <th className="py-3 px-4">Player</th>
+                      <th className="py-3 px-4">Father's Name</th>
+                      <th className="py-3 px-4">CNIC / B-Form</th>
+                      <th className="py-3 px-4">Team</th>
+                      <th className="py-3 px-4">Role & Style</th>
+                      <th className="py-3 px-4">Contact</th>
+                      <th className="py-3 px-4">Status & Eligibility</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-850 text-xs">
+                    {filteredPlayers.map((player) => {
+                      const playerTeam = teams.find((t) => t.id === player.teamId);
+                      const isEligible = player.status === 'ACTIVE';
+
+                      return (
+                        <tr key={player.id} className="hover:bg-slate-850/50 transition-colors">
+                          {/* Player info */}
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-3">
+                              <img
+                                src={player.photoUrl}
+                                alt={player.name}
+                                className="w-9 h-9 rounded-full object-cover border border-emerald-500/40 shrink-0"
+                              />
+                              <div>
+                                <span className="text-xs font-bold text-white block">{player.name}</span>
+                                <span className="text-[10px] font-mono text-emerald-400 font-semibold">
+                                  {player.registrationNumber || 'PLY-REG'}
+                                </span>
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Father Name */}
+                          <td className="py-3 px-4 text-slate-300 font-medium">
+                            {player.fatherName || player.guardianName || 'N/A'}
+                          </td>
+
+                          {/* CNIC / B-Form with Masking */}
+                          <td className="py-3 px-4 font-mono">
+                            {revealSensitiveCnic && isAuthorizedAdmin ? (
+                              <span className="text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
+                                {player.cnic || 'N/A'}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+                                {maskCnic(player.cnic)}
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Team */}
+                          <td className="py-3 px-4">
+                            <span className="font-bold text-slate-200">
+                              {playerTeam ? playerTeam.name : 'Independent'}
+                            </span>
+                          </td>
+
+                          {/* Role & Style */}
+                          <td className="py-3 px-4">
+                            <span className="font-semibold text-emerald-300 block">{player.primaryRole}</span>
+                            <span className="text-[11px] text-slate-400">
+                              {player.battingStyle} • {player.bowlingStyle}
+                            </span>
+                          </td>
+
+                          {/* Contact */}
+                          <td className="py-3 px-4 text-slate-300 font-mono text-[11px]">{player.phone}</td>
+
+                          {/* Status */}
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={player.status || 'ACTIVE'}
+                                onChange={(e) =>
+                                  handleUpdatePlayerStatus(player.id, e.target.value as PlayerRegistrationStatus)
+                                }
+                                className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
+                                  player.status === 'ACTIVE'
+                                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                    : player.status === 'SUSPENDED'
+                                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                    : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                                }`}
+                              >
+                                <option value="ACTIVE">ACTIVE</option>
+                                <option value="DEACTIVE">DEACTIVE</option>
+                                <option value="SUSPENDED">SUSPENDED</option>
+                                <option value="TRANSFERRED">TRANSFERRED</option>
+                                <option value="RETIRED">RETIRED</option>
+                              </select>
+
+                              {isEligible ? (
+                                <span className="text-[10px] text-emerald-400 font-bold">Playing XI OK</span>
+                              ) : (
+                                <span className="text-[10px] text-rose-400 font-bold">Ineligible</span>
+                              )}
+                            </div>
+                          </td>
+
+                          {/* Actions */}
+                          <td className="py-3 px-4 text-right">
+                            <button
+                              onClick={() => {
+                                setEditingPlayer(player);
+                                setIsRegisterPlayerOpen(true);
+                              }}
+                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-300 hover:text-white transition-colors"
+                              title="Edit Player"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: MATCHES & LIVE SCORING */}
+      {activeTab === 'matches' && (
+        <BoardMatchesTab
+          matches={matches}
+          board={board}
+          competitions={competitions}
+          onOpenScoring={onOpenScoring}
+          onOpenScorecard={(m) => setViewingScorecardMatch(m)}
+          onScheduleMatch={() => {
+            setTargetCompetitionIdForMatch(undefined);
+            setIsCreateMatchOpen(true);
+          }}
+        />
+      )}
+
+      {/* TAB: SANCTIONED COMPETITIONS */}
+      {activeTab === 'competitions' && (
+        selectedCompetitionForStandings ? (
+          <div className="space-y-4">
+            <button
+              onClick={() => setSelectedCompetitionForStandings(null)}
+              className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 flex items-center gap-1.5 transition"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Sanctioned Competitions</span>
+            </button>
+            <BoardStandingsTable
+              competitionId={selectedCompetitionForStandings}
+              onSelectTeam={onSelectTeam}
+            />
+          </div>
+        ) : (
+          <BoardCompetitionsTab
+            competitions={competitions}
+            board={board}
+            onScheduleMatchForCompetition={(compId) => {
+              setTargetCompetitionIdForMatch(compId);
+              setIsCreateMatchOpen(true);
+            }}
+            onCreateCompetition={() => setIsCreateCompetitionOpen(true)}
+            onViewStandings={(compId) => setSelectedCompetitionForStandings(compId)}
+            onManagePools={(compId) => {
+              setSelectedCompetitionIdForPools(compId);
+              setActiveTab('pools');
+            }}
+          />
+        )
+      )}
+
+      {/* TAB: COMPETITION POOLS / GROUPS */}
+      {activeTab === 'pools' && (
+        <BoardPoolsManager
+          boardId={board.id}
+          board={board}
+          competitions={competitions}
+          teams={teams}
+          user={user}
+          isAuthorizedAdmin={isAuthorizedAdmin}
+          initialCompetitionId={selectedCompetitionIdForPools}
+          onSelectTeam={onSelectTeam}
+          onScheduleMatch={(compId) => {
+            setTargetCompetitionIdForMatch(compId);
+            setIsCreateMatchOpen(true);
+          }}
+        />
+      )}
+
+      {/* TAB 3: TEAM STATISTICS & POINTS TABLE */}
+      {activeTab === 'stats' && (
+        <div className="space-y-6">
+          <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-black text-white flex items-center gap-2">
+                <Activity className="w-4 h-4 text-emerald-400" />
+                <span>Official Points Table & Team Rankings</span>
+              </h3>
+              <p className="text-xs text-slate-400">
+                Live calculated standings with matches played, won, lost, tied, points, and net run rate (NRR).
+              </p>
+            </div>
+
+            {competitions.length > 0 && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Competition:</span>
+                <select
+                  value={selectedCompetitionForStandings || competitions[0]?.id || ''}
+                  onChange={(e) => setSelectedCompetitionForStandings(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"
+                >
+                  {competitions.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.format})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          <BoardStandingsTable
+            competitionId={selectedCompetitionForStandings || competitions[0]?.id || ''}
+            onSelectTeam={onSelectTeam}
+          />
+        </div>
+      )}
+
+      {/* TAB 4: SEASONS & CALENDAR */}
+      {activeTab === 'seasons' && (
+        <BoardSeasonsTab
+          seasons={seasons}
+          competitions={competitions}
+          board={board}
+        />
+      )}
+
+      {/* TAB 5: BOARD OFFICIALS */}
+      {activeTab === 'officials' && (
+        <BoardOfficialsTab
+          board={board}
+          user={user}
+          isAuthorizedAdmin={isAuthorizedAdmin}
+        />
+      )}
+
+      {/* MODALS */}
+      {/* SCHEDULE BOARD MATCH MODAL */}
+      {isCreateMatchOpen && (
+        <CreateBoardMatchModal
+          isOpen={isCreateMatchOpen}
+          onClose={() => setIsCreateMatchOpen(false)}
+          board={board}
+          competitions={competitions}
+          defaultCompetitionId={targetCompetitionIdForMatch}
+          onMatchCreated={(newMatchId) => {
+            setMatches(cricketEngine.getMatchesByBoardId(board.id));
+            if (onOpenScoring) {
+              onOpenScoring(newMatchId);
+            }
+          }}
+        />
+      )}
+
+      {/* CREATE COMPETITION MODAL */}
+      {isCreateCompetitionOpen && (
+        <CreateBoardCompetitionModal
+          isOpen={isCreateCompetitionOpen}
+          onClose={() => setIsCreateCompetitionOpen(false)}
+          board={board}
+          user={user}
+          onCompetitionCreated={() => {
+            setCompetitions(boardService.getCompetitionsByBoardId(board.id));
+          }}
+        />
+      )}
+
+      {/* DETAILED SCORECARD MODAL */}
+      {viewingScorecardMatch && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-lg font-black text-white">Official Match Scorecard</h3>
+                <p className="text-xs text-slate-400">
+                  {viewingScorecardMatch.competitionName || viewingScorecardMatch.tournamentName} • Match #{viewingScorecardMatch.matchNumber}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {onOpenScoring && (
+                  <button
+                    onClick={() => {
+                      const matchId = viewingScorecardMatch.id;
+                      setViewingScorecardMatch(null);
+                      onOpenScoring(matchId);
+                    }}
+                    className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Open Scoring Console</span>
+                  </button>
+                )}
+                <button
+                  onClick={() => setViewingScorecardMatch(null)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            <ScorecardView match={viewingScorecardMatch} />
+          </div>
+        </div>
+      )}
+
+      {isRegisterTeamOpen && (
+        <RegisterBoardTeamModal
+          isOpen={isRegisterTeamOpen}
+          onClose={() => setIsRegisterTeamOpen(false)}
+          board={board}
+          user={user}
+          initialData={editingTeam}
+          onTeamRegistered={(newTeam) => {
+            setTeams(boardService.getTeamsByBoardId(board.id));
+          }}
+        />
+      )}
+
+      {isRegisterPlayerOpen && (
+        <RegisterBoardPlayerModal
+          isOpen={isRegisterPlayerOpen}
+          onClose={() => setIsRegisterPlayerOpen(false)}
+          team={
+            teams.find((t) => t.id === selectedTeamId) ||
+            teams[0] || {
+              id: 'team-temp',
+              name: 'Board Independent Squad',
+              shortName: 'BIS',
+              logo: '',
+              squadPlayerIds: [],
+              stats: {
+                matchesPlayed: 0,
+                matchesWon: 0,
+                matchesLost: 0,
+                matchesTied: 0,
+                noResult: 0,
+                points: 0,
+                netRunRate: 0,
+                runsScored: 0,
+                oversFaced: 0,
+                runsConceded: 0,
+                oversBowled: 0,
+              },
+            }
+          }
+          board={board}
+          user={user}
+          initialData={editingPlayer}
+          onPlayerRegistered={(newPlayer) => {
+            setPlayers(boardService.getPlayersByBoardId(board.id));
+          }}
+        />
+      )}
+
+      {isEditBoardOpen && (
+        <CreateBoardModal
+          isOpen={isEditBoardOpen}
+          onClose={() => setIsEditBoardOpen(false)}
+          user={user}
+          initialData={board}
+          onBoardCreated={(updated) => {
+            setBoard(updated);
+          }}
+        />
+      )}
+    </div>
+  );
+};

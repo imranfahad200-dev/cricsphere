@@ -1,0 +1,833 @@
+import React, { useState, useEffect } from 'react';
+import { db } from './services/db';
+import { AcademyState, UserRole, Player, UserAccount } from './types';
+import { authService } from './services/authService';
+import { syncService } from './services/syncService';
+import { cricketEngine } from './services/cricketEngine';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { usePWAInstall } from './hooks/usePWAInstall';
+import { useAppTheme } from './hooks/useAppTheme';
+
+// UI Components
+import { Navbar } from './components/Navbar';
+import { BottomNav, NavTab } from './components/BottomNav';
+import { DashboardView } from './components/DashboardView';
+import { UserDashboardView } from './components/UserDashboardView';
+import { PublicScoreboardView } from './components/PublicScoreboardView';
+import { PlayerListView } from './components/PlayerListView';
+import { PlayerDetailView } from './components/PlayerDetailView';
+import { TrainingSessionsView } from './components/TrainingSessionsView';
+import { PlansAndTargetsView } from './components/PlansAndTargetsView';
+import { AiCoachView } from './components/AiCoachView';
+import { LiveMatchBroadcast } from './components/LiveMatchBroadcast';
+import { TournamentHubView } from './components/TournamentHubView';
+import { CricketBoardsView } from './components/CricketBoardsView';
+import { BoardDashboardView } from './components/BoardDashboardView';
+import { AiCommandCenterView } from './components/ai/AiCommandCenterView';
+import { BroadcastOverlayView } from './components/BroadcastOverlayView';
+import { PublicBroadcastOverlay } from './components/broadcast/PublicBroadcastOverlay';
+import { BroadcastCenterView } from './components/broadcast/BroadcastCenterView';
+import { GroundScreenDisplay } from './components/broadcast/GroundScreenDisplay';
+
+// Modals
+import { AuthModal } from './components/AuthModal';
+import { CreateMatchModal } from './components/CreateMatchModal';
+import { CreateTournamentModal } from './components/CreateTournamentModal';
+import { CreateLeagueModal } from './components/CreateLeagueModal';
+import { RegisterTeamModal } from './components/RegisterTeamModal';
+import { CreateBoardModal } from './components/CreateBoardModal';
+import { NewPlayerModal } from './components/NewPlayerModal';
+import { CreateSessionModal } from './components/CreateSessionModal';
+import { BattingAssessmentModal } from './components/BattingAssessmentModal';
+import { BowlingAssessmentModal } from './components/BowlingAssessmentModal';
+import { BowlingCorrectionPlanModal } from './components/BowlingCorrectionPlanModal';
+import { SmartTargetModal } from './components/SmartTargetModal';
+import { LogMatchModal } from './components/LogMatchModal';
+import { LogFitnessModal } from './components/LogFitnessModal';
+import { MediaUploadModal } from './components/MediaUploadModal';
+import { PlayerReportModal } from './components/PlayerReportModal';
+import { NotificationsModal } from './components/NotificationsModal';
+
+export default function App() {
+  const { theme, settings } = useAppTheme();
+  const [state, setState] = useState<AcademyState>(db.getState());
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => authService.getUser());
+  const [syncStatus, setSyncStatus] = useState<'SYNCED' | 'SYNCING' | 'OFFLINE'>('SYNCED');
+
+  const [selectedMatchId, setSelectedMatchId] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('matchId') || null;
+    }
+    return null;
+  });
+
+  const [selectedBoardId, setSelectedBoardId] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('boardId') || null;
+    }
+    return null;
+  });
+
+  const [broadcastToken] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const bToken = params.get('token') || params.get('broadcast_token');
+      if (params.get('view') === 'broadcast_live' || (bToken && bToken.startsWith('cs_bcast_'))) {
+        return bToken || '';
+      }
+      const pathMatch = window.location.pathname.match(/\/broadcast\/live\/([^/?#]+)/);
+      if (pathMatch && pathMatch[1]) {
+        return pathMatch[1];
+      }
+    }
+    return null;
+  });
+
+  const [currentView, setCurrentView] = useState<
+    NavTab | 'player_detail' | 'tournaments' | 'public_scoreboard' | 'workspace' | 'boards' | 'board_dashboard' | 'ai_command_center' | 'broadcast_overlay' | 'broadcast_center'
+  >(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('view') === 'broadcast_center' || params.get('view') === 'broadcast') {
+        return 'broadcast_center';
+      }
+      if (params.get('view') === 'broadcast_overlay' || params.get('overlay') === 'true') {
+        return 'broadcast_overlay';
+      }
+      if (params.get('public') === 'true') {
+        return 'public_scoreboard';
+      }
+      if (params.get('view') === 'ai' || params.get('view') === 'ai_command_center') {
+        return 'ai_command_center';
+      }
+      if (params.get('view') === 'live_match') {
+        return 'live_match';
+      }
+      if (params.get('view') === 'workspace') {
+        return 'workspace';
+      }
+      if (params.get('view') === 'tournaments') {
+        return 'tournaments';
+      }
+      if (params.get('view') === 'boards') {
+        return 'boards';
+      }
+      if (params.get('view') === 'board_dashboard') {
+        return 'board_dashboard';
+      }
+    }
+    return 'workspace';
+  });
+
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
+
+  // Online & PWA Install hooks
+  const isOnline = useOnlineStatus();
+  const { isInstallable, promptInstall } = usePWAInstall();
+
+  // Auth & Creation Modals
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
+  const [isCreateMatchModalOpen, setIsCreateMatchModalOpen] = useState(false);
+  const [isCreateTournamentModalOpen, setIsCreateTournamentModalOpen] = useState(false);
+  const [isCreateLeagueModalOpen, setIsCreateLeagueModalOpen] = useState(false);
+  const [isRegisterTeamModalOpen, setIsRegisterTeamModalOpen] = useState(false);
+  const [isCreateBoardModalOpen, setIsCreateBoardModalOpen] = useState(false);
+
+  // Parameterized modals
+  const [isNewPlayerModalOpen, setIsNewPlayerModalOpen] = useState(false);
+  const [isCreateSessionModalOpen, setIsCreateSessionModalOpen] = useState(false);
+  const [isNotificationsModalOpen, setIsNotificationsModalOpen] = useState(false);
+  const [modalPlayerId, setModalPlayerId] = useState<string>('');
+  const [isBattingModalOpen, setIsBattingModalOpen] = useState(false);
+  const [isBowlingModalOpen, setIsBowlingModalOpen] = useState(false);
+  const [isBowlingPlanModalOpen, setIsBowlingPlanModalOpen] = useState(false);
+  const [isSmartTargetModalOpen, setIsSmartTargetModalOpen] = useState(false);
+  const [isLogMatchModalOpen, setIsLogMatchModalOpen] = useState(false);
+  const [isLogFitnessModalOpen, setIsLogFitnessModalOpen] = useState(false);
+  const [isMediaModalOpen, setIsMediaModalOpen] = useState(false);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+
+  // AI Coach state
+  const [aiCoachProblem, setAiCoachProblem] = useState('');
+  const [aiCoachTargetPlayer, setAiCoachTargetPlayer] = useState<Player | undefined>(undefined);
+
+  // Background Cloud Sync & Auth initialization
+  useEffect(() => {
+    // Process offline queue
+    setSyncStatus('SYNCING');
+    syncService.processQueue().then(() => {
+      setSyncStatus('SYNCED');
+    }).catch(() => {
+      setSyncStatus('OFFLINE');
+    });
+
+    // Verify session
+    authService.fetchCurrentUser().then((u) => {
+      if (u) setCurrentUser(u);
+    });
+
+    // Subscribe to reactive database changes
+    const unsubDb = db.subscribe((newState) => {
+      setState(newState);
+    });
+
+    return () => {
+      unsubDb();
+    };
+  }, [isOnline]);
+
+  const handleOpenAuth = (mode: 'login' | 'signup' = 'login') => {
+    setAuthModalMode(mode);
+    setIsAuthModalOpen(true);
+  };
+
+  const handleLogout = async () => {
+    await authService.logout();
+    setCurrentUser(null);
+  };
+
+  // Quick navigation helpers
+  const handleSelectPlayer = (playerId: string) => {
+    setSelectedPlayerId(playerId);
+    setCurrentView('player_detail');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenAiCoachWithContext = (prob: string, player?: Player) => {
+    setAiCoachProblem(prob);
+    setAiCoachTargetPlayer(player);
+    setCurrentView('ai_coach');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const selectedPlayer = (state.players || []).find((p) => p.id === selectedPlayerId);
+
+  // Live Scoring Immersive Mode coordination
+  const [isLiveScoringActive, setIsLiveScoringActive] = useState(false);
+  const isImmersiveScoringMode = currentView === 'live_match' && isLiveScoringActive;
+
+  // Dynamic bottom nav badge counts
+  const activeFlawsCount = (state.bowlingPlans || []).filter((p) => p.status !== 'Completed').length;
+
+  // Public Read-Only Broadcast Overlay (OBS / vMix Source)
+  if (broadcastToken !== null) {
+    return <PublicBroadcastOverlay token={broadcastToken} />;
+  }
+
+  // Standalone Stadium Ground Screen Display
+  const isGroundScreenStandalone =
+    typeof window !== 'undefined' &&
+    (new URLSearchParams(window.location.search).get('view') === 'ground_screen' ||
+      new URLSearchParams(window.location.search).get('ground_screen') === 'true');
+
+  if (isGroundScreenStandalone) {
+    return <GroundScreenDisplay matchId={selectedMatchId || undefined} isStandalone />;
+  }
+
+  if (currentView === 'broadcast_overlay') {
+    return (
+      <BroadcastOverlayView
+        matchId={selectedMatchId || undefined}
+        onBack={() => {
+          setCurrentView('live_match');
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className={`${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden' : 'min-h-screen'} bg-slate-950 text-slate-100 flex flex-col font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-emerald-turf'}`}>
+      {/* Staged App Mutation Banner (Admin conditional authorization gate) */}
+      {!isImmersiveScoringMode && settings?.stagedMutation && (
+        <div className="bg-gradient-to-r from-amber-950/95 via-slate-900 to-amber-950/95 border-b border-amber-500/50 px-4 py-2 text-xs flex items-center justify-between gap-3 text-amber-200 z-40 shadow-lg">
+          <div className="flex items-center gap-2.5 truncate">
+            <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0" />
+            <span className="truncate">
+              <strong>AI Mutation Staged:</strong> {settings.stagedMutation.title} (Level 2 Approval Required)
+            </span>
+          </div>
+          <button
+            onClick={() => {
+              setCurrentView('ai_command_center');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] transition shrink-0 shadow"
+          >
+            Review & Authorize
+          </button>
+        </div>
+      )}
+
+      {/* Top Navbar */}
+      {!isImmersiveScoringMode && (
+        <Navbar
+          user={currentUser}
+          currentRole={currentUser?.role || 'coach'}
+          selectedPlayerId={selectedPlayerId || undefined}
+          players={state.players || []}
+          unreadNotificationsCount={(state.notifications || []).filter((n) => !n.isRead).length}
+          onOpenAuth={handleOpenAuth}
+          onLogout={handleLogout}
+          onOpenDashboard={() => {
+            setCurrentView('workspace');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenBoards={() => {
+            setCurrentView('boards');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenAiCoach={() => {
+            setCurrentView('ai_coach');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenAiCommandCenter={() => {
+            setCurrentView('ai_command_center');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenBroadcastCenter={() => {
+            setCurrentView('broadcast_center');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenLiveMatch={() => {
+            setCurrentView('live_match');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenTournaments={() => {
+            setCurrentView('tournaments');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenNotifications={() => setIsNotificationsModalOpen(true)}
+          syncStatus={!isOnline ? 'OFFLINE' : syncStatus}
+        />
+      )}
+
+      {/* Main View Area */}
+      <main className={`flex-1 ${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden w-full p-0' : 'overflow-x-hidden'}`}>
+        {/* VIEW 1: WORKSPACE (User's independent matches, tournaments, leagues & teams) */}
+        {(currentView === 'workspace' || currentView === 'dashboard') && (
+          <div className="max-w-6xl mx-auto px-3.5 py-5">
+            <UserDashboardView
+              user={currentUser}
+              onOpenCreateMatch={() => {
+                if (!currentUser) {
+                  handleOpenAuth('login');
+                } else {
+                  setIsCreateMatchModalOpen(true);
+                }
+              }}
+              onOpenCreateTournament={() => {
+                if (!currentUser) {
+                  handleOpenAuth('login');
+                } else {
+                  setIsCreateTournamentModalOpen(true);
+                }
+              }}
+              onOpenCreateLeague={() => {
+                if (!currentUser) {
+                  handleOpenAuth('login');
+                } else {
+                  setIsCreateLeagueModalOpen(true);
+                }
+              }}
+              onOpenRegisterTeam={() => {
+                if (!currentUser) {
+                  handleOpenAuth('login');
+                } else {
+                  setIsRegisterTeamModalOpen(true);
+                }
+              }}
+              onViewBoards={() => {
+                setCurrentView('boards');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onSelectBoard={(bId) => {
+                setSelectedBoardId(bId);
+                setCurrentView('board_dashboard');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenCreateBoard={() => {
+                if (!currentUser) {
+                  handleOpenAuth('login');
+                } else {
+                  setIsCreateBoardModalOpen(true);
+                }
+              }}
+              onScoreMatch={(mId) => {
+                setSelectedMatchId(mId);
+                setCurrentView('live_match');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onViewPublicScoreboard={(mId) => {
+                setSelectedMatchId(mId);
+                setCurrentView('public_scoreboard');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onViewTournamentHub={() => {
+                setCurrentView('tournaments');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onRequireAuth={() => handleOpenAuth('login')}
+            />
+          </div>
+        )}
+
+        {/* VIEW 2: PUBLIC BROADCAST SCOREBOARD (Clean viewer with zero admin clutter) */}
+        {currentView === 'public_scoreboard' && selectedMatchId && (
+          <div className="max-w-5xl mx-auto px-3.5 py-5">
+            <PublicScoreboardView
+              matchId={selectedMatchId}
+              onBack={() => {
+                setCurrentView('workspace');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenScoring={() => {
+                setCurrentView('live_match');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              canScore={!!currentUser}
+            />
+          </div>
+        )}
+
+        {/* VIEW 3: LIVE MATCH SCORING ENGINE (Preserved CricketMatchEngine ball-by-ball console) */}
+        {currentView === 'live_match' && (
+          <LiveMatchBroadcast
+            matchId={selectedMatchId || undefined}
+            isPublicView={false}
+            currentRole={currentUser?.role || 'admin'}
+            onScoringModeChange={setIsLiveScoringActive}
+            onBackToDashboard={() => {
+              setIsLiveScoringActive(false);
+              setCurrentView('workspace');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onBackToBoard={(bId) => {
+              setIsLiveScoringActive(false);
+              setSelectedBoardId(bId);
+              setCurrentView('board_dashboard');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenTournamentHub={() => {
+              setIsLiveScoringActive(false);
+              setCurrentView('tournaments');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {/* VIEW 3B: AI COMMAND CENTER (Master Orchestrator & Autonomous Engineering Fleet) */}
+        {currentView === 'ai_command_center' && (
+          <AiCommandCenterView
+            user={currentUser}
+            onBackToDashboard={() => {
+              setCurrentView('workspace');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenLiveScoring={(mId) => {
+              if (mId) setSelectedMatchId(mId);
+              setCurrentView('live_match');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenTournaments={() => {
+              setCurrentView('tournaments');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenBroadcastCenter={(mId) => {
+              if (mId) setSelectedMatchId(mId);
+              setCurrentView('broadcast_center');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenBoards={(bId) => {
+              if (bId) {
+                setSelectedBoardId(bId);
+                setCurrentView('board_dashboard');
+              } else {
+                setCurrentView('boards');
+              }
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onRequireAuth={() => handleOpenAuth('login')}
+          />
+        )}
+
+        {/* VIEW 4: TOURNAMENTS & POINTS TABLE */}
+        {currentView === 'tournaments' && (
+          <div className="max-w-6xl mx-auto px-3 py-4">
+            <TournamentHubView
+              currentRole={currentUser?.role || 'admin'}
+              onOpenLiveScoring={(mId) => {
+                setSelectedMatchId(mId);
+                setCurrentView('live_match');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenPublicMatch={(mId) => {
+                setSelectedMatchId(mId);
+                setCurrentView('public_scoreboard');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          </div>
+        )}
+
+        {/* VIEW 4B: CRICKET BOARDS LIST */}
+        {currentView === 'boards' && (
+          <div className="max-w-6xl mx-auto px-3.5 py-5">
+            <CricketBoardsView
+              user={currentUser}
+              onSelectBoard={(bId) => {
+                setSelectedBoardId(bId);
+                setCurrentView('board_dashboard');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onCreateBoardClick={() => {
+                if (!currentUser) {
+                  handleOpenAuth('login');
+                } else {
+                  setIsCreateBoardModalOpen(true);
+                }
+              }}
+            />
+          </div>
+        )}
+
+        {/* VIEW 4C: CRICKET BOARD DASHBOARD */}
+        {currentView === 'board_dashboard' && selectedBoardId && (
+          <div className="max-w-6xl mx-auto px-3.5 py-5">
+            <BoardDashboardView
+              boardId={selectedBoardId}
+              user={currentUser}
+              onBack={() => {
+                setCurrentView('boards');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onSelectTeam={(teamId) => {
+                // Team squad drilldown within board dashboard
+              }}
+              onOpenScoring={(matchId) => {
+                setSelectedMatchId(matchId);
+                setCurrentView('live_match');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenPublicScorecard={(matchId) => {
+                setSelectedMatchId(matchId);
+                setCurrentView('public_scoreboard');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          </div>
+        )}
+
+        {/* VIEW: BROADCAST CENTER */}
+        {currentView === 'broadcast_center' && (
+          <BroadcastCenterView
+            user={currentUser}
+            initialMatchId={selectedMatchId || undefined}
+            onSelectMatch={(mId) => setSelectedMatchId(mId)}
+          />
+        )}
+
+        {/* VIEW 5: ACADEMY PLAYERS */}
+        {currentView === 'players' && (
+          <PlayerListView
+            players={state.players}
+            currentRole={currentUser?.role || 'coach'}
+            onSelectPlayer={handleSelectPlayer}
+            onAddPlayer={() => setIsNewPlayerModalOpen(true)}
+          />
+        )}
+
+        {/* VIEW 6: PLAYER DETAIL */}
+        {currentView === 'player_detail' && selectedPlayer && (
+          <PlayerDetailView
+            player={selectedPlayer}
+            state={state}
+            currentRole={currentUser?.role || 'coach'}
+            onBack={() => setCurrentView('players')}
+            onOpenAiCoachForPlayer={(p) =>
+              handleOpenAiCoachWithContext(
+                p.weaknesses[0] || 'Technique evaluation and target drills',
+                p
+              )
+            }
+            onOpenBattingAssessment={(pid) => {
+              setModalPlayerId(pid);
+              setIsBattingModalOpen(true);
+            }}
+            onOpenBowlingAssessment={(pid) => {
+              setModalPlayerId(pid);
+              setIsBowlingModalOpen(true);
+            }}
+            onOpenAddTarget={(pid) => {
+              setModalPlayerId(pid);
+              setIsSmartTargetModalOpen(true);
+            }}
+            onOpenAddBowlingPlan={(pid) => {
+              setModalPlayerId(pid);
+              setIsBowlingPlanModalOpen(true);
+            }}
+            onOpenAddFitness={(pid) => {
+              setModalPlayerId(pid);
+              setIsLogFitnessModalOpen(true);
+            }}
+            onOpenAddMatch={(pid) => {
+              setModalPlayerId(pid);
+              setIsLogMatchModalOpen(true);
+            }}
+            onOpenAddMedia={(pid) => {
+              setModalPlayerId(pid);
+              setIsMediaModalOpen(true);
+            }}
+            onPrintReport={(pid) => {
+              setModalPlayerId(pid);
+              setIsReportModalOpen(true);
+            }}
+          />
+        )}
+
+        {/* VIEW 7: TRAINING SESSIONS */}
+        {currentView === 'sessions' && (
+          <TrainingSessionsView
+            sessions={state.sessions}
+            players={state.players}
+            currentRole={currentUser?.role || 'coach'}
+            onOpenCreateSession={() => setIsCreateSessionModalOpen(true)}
+            onSelectPlayer={handleSelectPlayer}
+          />
+        )}
+
+        {/* VIEW 8: TARGETS & BOWLING PLANS */}
+        {currentView === 'plans' && (
+          <PlansAndTargetsView
+            targets={state.targets}
+            bowlingPlans={state.bowlingPlans}
+            players={state.players}
+            currentRole={currentUser?.role || 'coach'}
+            onOpenAddTarget={() => {
+              setModalPlayerId(state.players[0]?.id || '');
+              setIsSmartTargetModalOpen(true);
+            }}
+            onOpenAddBowlingPlan={() => {
+              setModalPlayerId(state.players[0]?.id || '');
+              setIsBowlingPlanModalOpen(true);
+            }}
+            onSelectPlayer={handleSelectPlayer}
+          />
+        )}
+
+        {/* VIEW 9: AI COACH */}
+        {currentView === 'ai_coach' && (
+          <AiCoachView
+            players={state.players}
+            selectedPlayer={aiCoachTargetPlayer}
+            initialProblem={aiCoachProblem}
+            onPlanCreated={() => {
+              setCurrentView('plans');
+            }}
+          />
+        )}
+      </main>
+
+      {/* Mobile Floating PWA Install Prompt if available */}
+      {isInstallable && !isImmersiveScoringMode && (
+        <div className="fixed bottom-20 left-4 right-4 z-40 bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-3 rounded-2xl shadow-2xl flex items-center justify-between">
+          <div className="text-xs">
+            <span className="font-black block">Install CricSphere</span>
+            <span className="text-[10px] text-emerald-100">Add to your Home Screen for offline scoring &amp; cricket management</span>
+          </div>
+          <button
+            onClick={promptInstall}
+            className="px-3 py-1.5 rounded-xl bg-slate-950 text-emerald-300 font-bold text-xs shadow"
+          >
+            Install
+          </button>
+        </div>
+      )}
+
+      {/* Bottom Mobile Tab Bar */}
+      {!isImmersiveScoringMode && (
+        <BottomNav
+          activeTab={
+            currentView === 'player_detail'
+              ? 'players'
+              : currentView === 'public_scoreboard'
+              ? 'live_match'
+              : (currentView as NavTab)
+          }
+          onTabChange={(tab) => {
+            setCurrentView(tab);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          unreadCount={0}
+          flawsCount={activeFlawsCount}
+        />
+      )}
+
+      {/* MODALS */}
+      {/* Real Auth Modal */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        initialMode={authModalMode}
+        onSuccess={(user) => {
+          setCurrentUser(user);
+        }}
+      />
+
+      {/* Match Creation Modal */}
+      <CreateMatchModal
+        isOpen={isCreateMatchModalOpen}
+        onClose={() => setIsCreateMatchModalOpen(false)}
+        onMatchCreated={(match) => {
+          setSelectedMatchId(match.id);
+          setCurrentView('live_match');
+        }}
+      />
+
+      {/* Tournament Creation Modal */}
+      <CreateTournamentModal
+        isOpen={isCreateTournamentModalOpen}
+        onClose={() => setIsCreateTournamentModalOpen(false)}
+        onTournamentCreated={() => {
+          setCurrentView('tournaments');
+        }}
+      />
+
+      {/* League Creation Modal */}
+      <CreateLeagueModal
+        isOpen={isCreateLeagueModalOpen}
+        onClose={() => setIsCreateLeagueModalOpen(false)}
+        onLeagueCreated={() => {
+          setCurrentView('workspace');
+        }}
+      />
+
+      {/* Team Registration Modal */}
+      <RegisterTeamModal
+        isOpen={isRegisterTeamModalOpen}
+        onClose={() => setIsRegisterTeamModalOpen(false)}
+        onTeamRegistered={() => {
+          setCurrentView('workspace');
+        }}
+      />
+
+      {/* Existing Training & Assessment Modals */}
+      {isNewPlayerModalOpen && (
+        <NewPlayerModal
+          onClose={() => setIsNewPlayerModalOpen(false)}
+          onPlayerCreated={(p) => {
+            setSelectedPlayerId(p.id);
+            setCurrentView('player_detail');
+          }}
+        />
+      )}
+
+      {isCreateSessionModalOpen && (
+        <CreateSessionModal
+          players={state.players}
+          onClose={() => setIsCreateSessionModalOpen(false)}
+        />
+      )}
+
+      {isNotificationsModalOpen && (
+        <NotificationsModal
+          notifications={state.notifications}
+          onClose={() => setIsNotificationsModalOpen(false)}
+          onNavigateToPlayer={(pid) => handleSelectPlayer(pid)}
+        />
+      )}
+
+      {isBattingModalOpen && (
+        <BattingAssessmentModal
+          players={state.players}
+          preSelectedPlayerId={modalPlayerId}
+          onClose={() => setIsBattingModalOpen(false)}
+          onOpenAiCoachWithProblem={(prob, p) => {
+            setIsBattingModalOpen(false);
+            handleOpenAiCoachWithContext(prob, p);
+          }}
+        />
+      )}
+
+      {isBowlingModalOpen && (
+        <BowlingAssessmentModal
+          players={state.players}
+          preSelectedPlayerId={modalPlayerId}
+          onClose={() => setIsBowlingModalOpen(false)}
+          onOpenAiCoachWithProblem={(prob, p) => {
+            setIsBowlingModalOpen(false);
+            handleOpenAiCoachWithContext(prob, p);
+          }}
+          onOpenAddCorrectionPlan={(prob, pid) => {
+            setIsBowlingModalOpen(false);
+            setModalPlayerId(pid);
+            setIsBowlingPlanModalOpen(true);
+          }}
+        />
+      )}
+
+      {isBowlingPlanModalOpen && (
+        <BowlingCorrectionPlanModal
+          players={state.players}
+          preSelectedPlayerId={modalPlayerId}
+          onClose={() => setIsBowlingPlanModalOpen(false)}
+        />
+      )}
+
+      {isSmartTargetModalOpen && (
+        <SmartTargetModal
+          players={state.players}
+          preSelectedPlayerId={modalPlayerId}
+          onClose={() => setIsSmartTargetModalOpen(false)}
+        />
+      )}
+
+      {isLogMatchModalOpen && (
+        <LogMatchModal
+          players={state.players}
+          preSelectedPlayerId={modalPlayerId}
+          onClose={() => setIsLogMatchModalOpen(false)}
+        />
+      )}
+
+      {isLogFitnessModalOpen && (
+        <LogFitnessModal
+          players={state.players}
+          preSelectedPlayerId={modalPlayerId}
+          onClose={() => setIsLogFitnessModalOpen(false)}
+        />
+      )}
+
+      {isMediaModalOpen && (
+        <MediaUploadModal
+          players={state.players}
+          preSelectedPlayerId={modalPlayerId}
+          onClose={() => setIsMediaModalOpen(false)}
+        />
+      )}
+
+      {isReportModalOpen && (
+        <PlayerReportModal
+          playerId={modalPlayerId}
+          state={state}
+          onClose={() => setIsReportModalOpen(false)}
+        />
+      )}
+
+      {isCreateBoardModalOpen && (
+        <CreateBoardModal
+          isOpen={isCreateBoardModalOpen}
+          onClose={() => setIsCreateBoardModalOpen(false)}
+          user={currentUser}
+          onBoardCreated={(newBoard) => {
+            setSelectedBoardId(newBoard.id);
+            setCurrentView('board_dashboard');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      )}
+    </div>
+  );
+}
