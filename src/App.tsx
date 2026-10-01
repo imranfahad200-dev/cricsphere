@@ -48,6 +48,7 @@ import { MediaUploadModal } from './components/MediaUploadModal';
 import { PlayerReportModal } from './components/PlayerReportModal';
 import { NotificationsModal } from './components/NotificationsModal';
 import { AdminThemeManagerModal } from './components/common/AdminThemeManagerModal';
+import { BrandIdentityShowcaseModal } from './components/common/BrandIdentityShowcaseModal';
 
 export default function App() {
   const { theme, settings } = useAppTheme();
@@ -137,6 +138,7 @@ export default function App() {
   const [isRegisterTeamModalOpen, setIsRegisterTeamModalOpen] = useState(false);
   const [isCreateBoardModalOpen, setIsCreateBoardModalOpen] = useState(false);
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
+  const [isBrandIdentityModalOpen, setIsBrandIdentityModalOpen] = useState(false);
 
   // Parameterized modals
   const [isNewPlayerModalOpen, setIsNewPlayerModalOpen] = useState(false);
@@ -277,6 +279,7 @@ export default function App() {
           onLogout={handleLogout}
           onOpenNotifications={() => setIsNotificationsModalOpen(true)}
           onOpenThemeManager={() => setIsThemeModalOpen(true)}
+          onOpenBrandIdentity={() => setIsBrandIdentityModalOpen(true)}
           onSelectMatch={(mId) => {
             setSelectedMatchId(mId);
             setCurrentView('live_match');
@@ -846,6 +849,12 @@ export default function App() {
         user={currentUser}
         isOpen={isThemeModalOpen}
         onClose={() => setIsThemeModalOpen(false)}
+      />
+
+      {/* Brand Identity Specification & Logo Showcase */}
+      <BrandIdentityShowcaseModal
+        isOpen={isBrandIdentityModalOpen}
+        onClose={() => setIsBrandIdentityModalOpen(false)}
       />
     </div>
   );

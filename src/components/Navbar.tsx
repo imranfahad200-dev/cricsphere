@@ -24,6 +24,7 @@ import {
   CalendarDays,
   Target,
   Sparkles,
+  Award,
 } from 'lucide-react';
 import { canAccessBroadcast, canAccessAiCommand, canManageThemes } from '../utils/rbac';
 
@@ -36,6 +37,7 @@ interface NavbarProps {
   onLogout: () => void;
   onOpenNotifications: () => void;
   onOpenThemeManager?: () => void;
+  onOpenBrandIdentity?: () => void;
   onSelectMatch: (matchId: string) => void;
   onSelectTournament: (tournamentId: string) => void;
   onSelectBoard: (boardId: string) => void;
@@ -54,6 +56,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLogout,
   onOpenNotifications,
   onOpenThemeManager,
+  onOpenBrandIdentity,
   onSelectMatch,
   onSelectTournament,
   onSelectBoard,
@@ -100,12 +103,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick={() => onNavigate('workspace')}
           className="flex items-center gap-2 cursor-pointer select-none shrink-0"
         >
-          <CricSphereLogo size={36} />
-          <div className="flex flex-col justify-center">
-            <h1 className="text-sm sm:text-base font-black tracking-wider text-slate-100 font-sans uppercase flex items-center leading-none">
-              CRIC<span className="text-emerald-400">SPHERE</span>
-            </h1>
-          </div>
+          <CricSphereLogo size={36} variant="horizontal" showText={true} />
         </div>
 
         {/* Global Search / Command Bar */}
@@ -287,6 +285,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                       >
                         <Palette className="w-4 h-4 text-purple-400" />
                         <span>Admin Theme Manager</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Brand Identity & Logo Showcase */}
+                  {onOpenBrandIdentity && (
+                    <div className="pt-1.5 border-t border-slate-800 mt-1">
+                      <button
+                        onClick={() => {
+                          setShowMoreMenu(false);
+                          onOpenBrandIdentity();
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-cyan-300 hover:bg-cyan-950/40 flex items-center gap-2 transition"
+                      >
+                        <Award className="w-4 h-4 text-cyan-400" />
+                        <span>Brand Identity &amp; Logo System</span>
                       </button>
                     </div>
                   )}
