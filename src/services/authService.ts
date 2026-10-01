@@ -69,21 +69,55 @@ class AuthService {
         const json = await res.json();
         if (json.success && json.user) {
           this.currentUser = json.user;
-          localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(json.user));
+          if (typeof localStorage !== 'undefined') {
+            localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(json.user));
+          }
           this.notify();
           this.isInitialized = true;
           return this.currentUser;
         }
       } else if (res.status === 401) {
-        // Token expired
-        this.logout();
+        // Only invalidate if online and server explicitly rejected the token
+        if (typeof navigator !== 'undefined' && navigator.onLine) {
+          console.warn('[CricSphere Auth] Server session expired or revoked.');
+          await this.logout();
+        } else {
+          console.warn('[CricSphere Auth] Network offline; maintaining cached credentials.');
+        }
       }
     } catch (e) {
-      // Network error / offline - keep offline cached user
-      console.warn('Offline mode: Using cached session for user', this.currentUser?.name);
+      // Network error / offline - NEVER log user out on network failure!
+      console.warn('[CricSphere Auth] Network unreachable. Maintaining offline persistent session for', this.currentUser?.name);
     }
     this.isInitialized = true;
     return this.currentUser;
+  }
+
+  public async refreshSession(): Promise<UserAccount | null> {
+    if (!this.token) return null;
+    try {
+      const res = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.token}`,
+        },
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.user) {
+          this.currentUser = json.user;
+          this.notify();
+          return this.currentUser;
+        }
+      }
+    } catch (e) {
+      // Keep existing session
+    }
+    return this.currentUser;
+  }
+
+  public hasSessionInitialized(): boolean {
+    return this.isInitialized;
   }
 
   public async fetchCurrentUser(): Promise<UserAccount | null> {

@@ -1,12 +1,12 @@
 {
-  "name": "CricSphere",
+  "name": "CricSphere — Global Cricket Technology Platform",
   "short_name": "CricSphere",
-  "description": "Global cricket platform for Cricket Boards, Clubs, Teams, Players, Leagues, Tournaments, and Ball-by-Ball Live Scoring.",
+  "description": "Global all-in-one cricket technology platform: professional ball-by-ball scoring, tournament & league management, board governance, broadcasting, and analytics.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#020617",
-  "theme_color": "#064e3b",
+  "background_color": "#070C26",
+  "theme_color": "#111A4D",
   "icons": [
     {
       "src": "/icon.svg",

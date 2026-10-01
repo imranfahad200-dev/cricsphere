@@ -404,7 +404,9 @@ function saveSessions(sessions: Record<string, { userId: string; expiresAt: numb
 function getAuthenticatedUser(req: express.Request): StoredUser | null {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.substring(7);
+  const token = authHeader.substring(7).trim();
+  if (!token) return null;
+
   const sessions = loadSessions();
   const session = sessions[token];
   if (!session) return null;
@@ -413,6 +415,14 @@ function getAuthenticatedUser(req: express.Request): StoredUser | null {
     saveSessions(sessions);
     return null;
   }
+
+  // Sliding Session Renewal: Automatically extend session by 30 days if under 15 days remaining
+  const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
+  if (session.expiresAt - Date.now() < THIRTY_DAYS / 2) {
+    session.expiresAt = Date.now() + THIRTY_DAYS;
+    saveSessions(sessions);
+  }
+
   const users = loadUsers();
   return users.find((u) => u.id === session.userId) || null;
 }
@@ -946,6 +956,25 @@ app.post('/api/auth/logout', (req, res) => {
     }
   }
   res.json({ success: true, message: 'Logged out successfully' });
+});
+
+// POST /api/auth/refresh (Session renewal endpoint)
+app.post('/api/auth/refresh', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Session expired or invalid' });
+  }
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.substring(7).trim();
+  if (token) {
+    const sessions = loadSessions();
+    if (sessions[token]) {
+      sessions[token].expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
+      saveSessions(sessions);
+    }
+  }
+  const { passwordHash: _, salt: __, ...userSafe } = user;
+  res.json({ success: true, user: userSafe });
 });
 
 // GET /api/auth/me

@@ -3,6 +3,7 @@ import { UserAccount, Player } from '../types';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { CricSphereLogo } from './CricSphereLogo';
 import { GlobalCommandBar } from './common/GlobalCommandBar';
+import { QuickCreateMenu } from './common/QuickCreateMenu';
 import {
   LayoutDashboard,
   Radio,
@@ -44,6 +45,10 @@ interface NavbarProps {
   onSelectPlayer: (playerId: string) => void;
   onOpenCreateMatch?: () => void;
   onOpenCreateTournament?: () => void;
+  onOpenCreateLeague?: () => void;
+  onOpenRegisterTeam?: () => void;
+  onOpenCreateBoard?: () => void;
+  onOpenMoreDrawer?: () => void;
   syncStatus?: 'SYNCED' | 'SYNCING' | 'OFFLINE';
 }
 
@@ -63,6 +68,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectPlayer,
   onOpenCreateMatch,
   onOpenCreateTournament,
+  onOpenCreateLeague,
+  onOpenRegisterTeam,
+  onOpenCreateBoard,
+  onOpenMoreDrawer,
   syncStatus = 'SYNCED',
 }) => {
   const isOnline = useOnlineStatus();
@@ -106,8 +115,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           <CricSphereLogo size={36} variant="horizontal" showText={true} />
         </div>
 
-        {/* Global Search / Command Bar */}
-        <div className="flex-1 max-w-xs sm:max-w-sm md:max-w-md">
+        {/* Global Search / Command Bar & Quick Create */}
+        <div className="flex-1 max-w-xs sm:max-w-sm md:max-w-md flex items-center gap-2">
           <GlobalCommandBar
             user={user}
             onSelectMatch={onSelectMatch}
@@ -121,6 +130,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             onOpenThemeManager={hasThemeAccess ? onOpenThemeManager : undefined}
             className="w-full"
           />
+
+          {onOpenCreateMatch && onOpenCreateTournament && (
+            <QuickCreateMenu
+              user={user}
+              onOpenCreateMatch={onOpenCreateMatch}
+              onOpenCreateTournament={onOpenCreateTournament}
+              onOpenCreateLeague={onOpenCreateLeague || (() => {})}
+              onOpenRegisterTeam={onOpenRegisterTeam || (() => {})}
+              onOpenCreateBoard={onOpenCreateBoard}
+              onOpenNewPlayer={() => onNavigate('players')}
+            />
+          )}
         </div>
 
         {/* Desktop Primary Navigation Links */}
@@ -129,16 +150,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={() => onNavigate('workspace')}
             className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
               activeNav === 'workspace' || activeNav === 'home' || activeNav === 'dashboard'
-                ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 font-bold'
+                ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 font-bold'
                 : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
-            <LayoutDashboard className="w-3.5 h-3.5 text-emerald-400" />
+            <LayoutDashboard className="w-3.5 h-3.5 text-cyan-400" />
             <span>Home</span>
           </button>
 
           <button
-            onClick={() => onNavigate('live_match')}
+            onClick={() => onNavigate('matches')}
             className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
               activeNav === 'live_match' || activeNav === 'matches'
                 ? 'bg-red-950/80 text-red-300 border border-red-500/40 font-bold'
@@ -150,7 +171,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           <button
-            onClick={() => onNavigate('tournaments')}
+            onClick={() => onNavigate('competitions')}
             className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
               activeNav === 'tournaments' || activeNav === 'competitions'
                 ? 'bg-amber-950/80 text-amber-300 border border-amber-500/40 font-bold'
@@ -162,14 +183,26 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           <button
-            onClick={() => onNavigate('boards')}
+            onClick={() => onNavigate('my_cricket')}
             className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
-              activeNav === 'boards' || activeNav === 'board_dashboard'
+              activeNav === 'my_cricket' || activeNav === 'players'
                 ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 font-bold'
                 : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
-            <Building className="w-3.5 h-3.5 text-emerald-400" />
+            <Users className="w-3.5 h-3.5 text-emerald-400" />
+            <span>My Cricket</span>
+          </button>
+
+          <button
+            onClick={() => onNavigate('boards')}
+            className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+              activeNav === 'boards' || activeNav === 'board_dashboard'
+                ? 'bg-purple-950/80 text-purple-300 border border-purple-500/40 font-bold'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
+            }`}
+          >
+            <Building className="w-3.5 h-3.5 text-purple-400" />
             <span>Boards</span>
           </button>
 

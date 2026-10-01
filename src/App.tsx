@@ -13,6 +13,10 @@ import { Navbar } from './components/Navbar';
 import { BottomNav, NavTab } from './components/BottomNav';
 import { DashboardView } from './components/DashboardView';
 import { UserDashboardView } from './components/UserDashboardView';
+import { HomeDashboardView } from './components/home/HomeDashboardView';
+import { MatchesCenterView } from './components/matches/MatchesCenterView';
+import { MyCricketView } from './components/mycricket/MyCricketView';
+import { MoreDrawerModal } from './components/more/MoreDrawerModal';
 import { PublicScoreboardView } from './components/PublicScoreboardView';
 import { PlayerListView } from './components/PlayerListView';
 import { PlayerDetailView } from './components/PlayerDetailView';
@@ -139,6 +143,7 @@ export default function App() {
   const [isCreateBoardModalOpen, setIsCreateBoardModalOpen] = useState(false);
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
   const [isBrandIdentityModalOpen, setIsBrandIdentityModalOpen] = useState(false);
+  const [isMoreDrawerOpen, setIsMoreDrawerOpen] = useState(false);
 
   // Parameterized modals
   const [isNewPlayerModalOpen, setIsNewPlayerModalOpen] = useState(false);
@@ -158,7 +163,7 @@ export default function App() {
   const [aiCoachProblem, setAiCoachProblem] = useState('');
   const [aiCoachTargetPlayer, setAiCoachTargetPlayer] = useState<Player | undefined>(undefined);
 
-  // Background Cloud Sync & Auth initialization
+  // Background Cloud Sync & Persistent Auth initialization
   useEffect(() => {
     // Process offline queue
     setSyncStatus('SYNCING');
@@ -168,10 +173,13 @@ export default function App() {
       setSyncStatus('OFFLINE');
     });
 
-    // Verify session
-    authService.fetchCurrentUser().then((u) => {
-      if (u) setCurrentUser(u);
+    // Reactive subscription to persistent auth state
+    const unsubAuth = authService.subscribe((u) => {
+      setCurrentUser(u);
     });
+
+    // Verify session in background without flashing login
+    authService.fetchCurrentUser().catch(() => {});
 
     // Subscribe to reactive database changes
     const unsubDb = db.subscribe((newState) => {
@@ -179,6 +187,7 @@ export default function App() {
     });
 
     return () => {
+      unsubAuth();
       unsubDb();
     };
   }, [isOnline]);
@@ -313,78 +322,186 @@ export default function App() {
               setIsCreateTournamentModalOpen(true);
             }
           }}
+          onOpenCreateLeague={() => {
+            if (!currentUser) {
+              handleOpenAuth('login');
+            } else {
+              setIsCreateLeagueModalOpen(true);
+            }
+          }}
+          onOpenRegisterTeam={() => {
+            if (!currentUser) {
+              handleOpenAuth('login');
+            } else {
+              setIsRegisterTeamModalOpen(true);
+            }
+          }}
+          onOpenCreateBoard={() => {
+            if (!currentUser) {
+              handleOpenAuth('login');
+            } else {
+              setIsCreateBoardModalOpen(true);
+            }
+          }}
+          onOpenMoreDrawer={() => setIsMoreDrawerOpen(true)}
           syncStatus={!isOnline ? 'OFFLINE' : syncStatus}
         />
       )}
 
       {/* Main View Area */}
       <main className={`flex-1 ${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden w-full p-0' : 'overflow-x-hidden'}`}>
-        {/* VIEW 1: WORKSPACE (User's independent matches, tournaments, leagues & teams) */}
-        {(currentView === 'workspace' || currentView === 'dashboard') && (
-          <div className="max-w-6xl mx-auto px-3.5 py-5">
-            <UserDashboardView
-              user={currentUser}
-              onOpenCreateMatch={() => {
-                if (!currentUser) {
-                  handleOpenAuth('login');
-                } else {
-                  setIsCreateMatchModalOpen(true);
-                }
-              }}
-              onOpenCreateTournament={() => {
-                if (!currentUser) {
-                  handleOpenAuth('login');
-                } else {
-                  setIsCreateTournamentModalOpen(true);
-                }
-              }}
-              onOpenCreateLeague={() => {
-                if (!currentUser) {
-                  handleOpenAuth('login');
-                } else {
-                  setIsCreateLeagueModalOpen(true);
-                }
-              }}
-              onOpenRegisterTeam={() => {
-                if (!currentUser) {
-                  handleOpenAuth('login');
-                } else {
-                  setIsRegisterTeamModalOpen(true);
-                }
-              }}
-              onViewBoards={() => {
-                setCurrentView('boards');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              onSelectBoard={(bId) => {
-                setSelectedBoardId(bId);
-                setCurrentView('board_dashboard');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              onOpenCreateBoard={() => {
-                if (!currentUser) {
-                  handleOpenAuth('login');
-                } else {
-                  setIsCreateBoardModalOpen(true);
-                }
-              }}
-              onScoreMatch={(mId) => {
-                setSelectedMatchId(mId);
-                setCurrentView('live_match');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              onViewPublicScoreboard={(mId) => {
-                setSelectedMatchId(mId);
-                setCurrentView('public_scoreboard');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              onViewTournamentHub={() => {
-                setCurrentView('tournaments');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              onRequireAuth={() => handleOpenAuth('login')}
-            />
-          </div>
+        {/* VIEW 1: HOME COMMAND CENTER (Good Morning greeting, Live Now, Quick Actions, Upcoming & Recent) */}
+        {(currentView === 'home' || currentView === 'workspace' || currentView === 'dashboard') && (
+          <HomeDashboardView
+            user={currentUser}
+            onOpenCreateMatch={() => {
+              if (!currentUser) {
+                handleOpenAuth('login');
+              } else {
+                setIsCreateMatchModalOpen(true);
+              }
+            }}
+            onOpenCreateTournament={() => {
+              if (!currentUser) {
+                handleOpenAuth('login');
+              } else {
+                setIsCreateTournamentModalOpen(true);
+              }
+            }}
+            onOpenCreateLeague={() => {
+              if (!currentUser) {
+                handleOpenAuth('login');
+              } else {
+                setIsCreateLeagueModalOpen(true);
+              }
+            }}
+            onOpenRegisterTeam={() => {
+              if (!currentUser) {
+                handleOpenAuth('login');
+              } else {
+                setIsRegisterTeamModalOpen(true);
+              }
+            }}
+            onScoreMatch={(mId) => {
+              setSelectedMatchId(mId);
+              setCurrentView('live_match');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onViewPublicScoreboard={(mId) => {
+              setSelectedMatchId(mId);
+              setCurrentView('public_scoreboard');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNavigateToMatches={() => {
+              setCurrentView('matches');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNavigateToCompetitions={() => {
+              setCurrentView('competitions');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNavigateToMyCricket={() => {
+              setCurrentView('my_cricket');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNavigateToBoards={() => {
+              setCurrentView('boards');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onSelectTournament={(_tournId) => {
+              setCurrentView('competitions');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onSelectBoard={(bId) => {
+              setSelectedBoardId(bId);
+              setCurrentView('board_dashboard');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {/* VIEW 1B: MATCHES CENTER (Live Now, Upcoming, My Matches, Completed) */}
+        {currentView === 'matches' && (
+          <MatchesCenterView
+            user={currentUser}
+            selectedMatchId={selectedMatchId}
+            onOpenCreateMatch={() => {
+              if (!currentUser) {
+                handleOpenAuth('login');
+              } else {
+                setIsCreateMatchModalOpen(true);
+              }
+            }}
+            onScoreMatch={(mId) => {
+              setSelectedMatchId(mId);
+              setCurrentView('live_match');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onViewPublicScoreboard={(mId) => {
+              setSelectedMatchId(mId);
+              setCurrentView('public_scoreboard');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {/* VIEW 1C: MY CRICKET (Personalized Hub: Matches, Tournaments, Leagues, Teams, Player Profile & Academy) */}
+        {currentView === 'my_cricket' && (
+          <MyCricketView
+            user={currentUser}
+            onOpenCreateMatch={() => {
+              if (!currentUser) {
+                handleOpenAuth('login');
+              } else {
+                setIsCreateMatchModalOpen(true);
+              }
+            }}
+            onOpenCreateTournament={() => {
+              if (!currentUser) {
+                handleOpenAuth('login');
+              } else {
+                setIsCreateTournamentModalOpen(true);
+              }
+            }}
+            onOpenCreateLeague={() => {
+              if (!currentUser) {
+                handleOpenAuth('login');
+              } else {
+                setIsCreateLeagueModalOpen(true);
+              }
+            }}
+            onOpenRegisterTeam={() => {
+              if (!currentUser) {
+                handleOpenAuth('login');
+              } else {
+                setIsRegisterTeamModalOpen(true);
+              }
+            }}
+            onScoreMatch={(mId) => {
+              setSelectedMatchId(mId);
+              setCurrentView('live_match');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onViewPublicScoreboard={(mId) => {
+              setSelectedMatchId(mId);
+              setCurrentView('public_scoreboard');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onSelectTournament={(_tournId) => {
+              setCurrentView('competitions');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onSelectPlayer={(pId) => {
+              setSelectedPlayerId(pId);
+              setCurrentView('player_detail');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenAuth={handleOpenAuth}
+            onOpenAiCoach={() => {
+              setCurrentView('ai_coach');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
         )}
 
         {/* VIEW 2: PUBLIC BROADCAST SCOREBOARD (Clean viewer with zero admin clutter) */}
@@ -665,16 +782,18 @@ export default function App() {
           user={currentUser}
           activeTab={
             currentView === 'player_detail'
-              ? 'players'
+              ? 'my_cricket'
               : currentView === 'public_scoreboard'
-              ? 'live_match'
+              ? 'matches'
               : (currentView as NavTab)
           }
           onTabChange={(tab) => {
-            setCurrentView(tab);
+            setCurrentView(tab as any);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onOpenThemeManager={() => setIsThemeModalOpen(true)}
+          onOpenBrandIdentity={() => setIsBrandIdentityModalOpen(true)}
+          onOpenNotifications={() => setIsNotificationsModalOpen(true)}
           unreadCount={(state.notifications || []).filter((n) => !n.isRead).length}
           flawsCount={activeFlawsCount}
         />
