@@ -220,7 +220,7 @@ export const CreateLeagueModal: React.FC<CreateLeagueModalProps> = ({
                 type="text"
                 value={organizer}
                 onChange={(e) => setOrganizer(e.target.value)}
-                placeholder="Imran Fahad Coaching Academy"
+                placeholder="CricSphere Cricket Academy"
                 className="w-full px-3 py-2 bg-slate-800/80 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500 transition"
               />
             </div>

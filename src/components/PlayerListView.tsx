@@ -57,7 +57,7 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
   const groups = ['All', 'Elite', 'Performance', 'Development', 'Beginners'];
 
   return (
-    <div className="space-y-4 pb-24 px-3 pt-3 max-w-5xl mx-auto">
+    <div className="space-y-4 pb-4 px-3 pt-3 max-w-5xl mx-auto">
       {/* Header bar */}
       <div className="flex items-center justify-between gap-3">
         <div>

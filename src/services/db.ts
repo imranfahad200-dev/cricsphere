@@ -63,10 +63,42 @@ class AcademyDatabase {
         const stored = localStorage.getItem(STORAGE_KEY);
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (parsed && Array.isArray(parsed.players) && parsed.players.length > 0) {
+          if (parsed && typeof parsed === 'object') {
+            const deletedDemos: string[] = Array.isArray(parsed.deletedDemoPlayerIds)
+              ? parsed.deletedDemoPlayerIds
+              : [];
+            let activePlayers: Player[] = Array.isArray(parsed.players) ? parsed.players : [];
+
+            // Sanitize: filter out any tombstones, deleted sample players, or unauthorized auto-match players
+            activePlayers = activePlayers.filter((p) => {
+              if (!p || !p.id) return false;
+              if (
+                deletedDemos.includes(p.id) ||
+                (p.samplePlayerId && deletedDemos.includes(p.samplePlayerId)) ||
+                (p.id === 'player-1' && deletedDemos.includes('ACADEMY-DEMO-PLAYER-001')) ||
+                (p.id === 'player-2' && deletedDemos.includes('ACADEMY-DEMO-PLAYER-002')) ||
+                (p.id === 'player-3' && deletedDemos.includes('ACADEMY-DEMO-PLAYER-003'))
+              ) {
+                return false;
+              }
+              // Prevent old accumulated phantom auto-created players that are not demo and not explicitly user-added
+              if (p.id.startsWith('ply_a_') || p.id.startsWith('ply_b_') || p.id.startsWith('ply_team_')) {
+                return false;
+              }
+              return true;
+            });
+
+            // If state was never initialized before and no explicit players exist and no deletions occurred, seed initial 3 sample players
+            if (!parsed.seedInitialized && activePlayers.length === 0 && deletedDemos.length === 0) {
+              activePlayers = INITIAL_STATE.players;
+            }
+
             return {
               ...INITIAL_STATE,
               ...parsed,
+              players: activePlayers,
+              deletedDemoPlayerIds: deletedDemos,
+              seedInitialized: true,
             };
           }
         }
@@ -119,9 +151,35 @@ class AcademyDatabase {
       if (res.ok) {
         const result = await res.json();
         if (result.success && result.data && result.action === 'client_updated') {
+          const serverData = result.data;
+          const mergedDeleted = Array.from(
+            new Set([
+              ...(this.state.deletedDemoPlayerIds || []),
+              ...(serverData.deletedDemoPlayerIds || []),
+            ])
+          );
+          const sanitizedServerPlayers = Array.isArray(serverData.players)
+            ? serverData.players.filter(
+                (p: Player) =>
+                  p &&
+                  p.id &&
+                  !mergedDeleted.includes(p.id) &&
+                  (!p.samplePlayerId || !mergedDeleted.includes(p.samplePlayerId)) &&
+                  (p.id !== 'player-1' || !mergedDeleted.includes('ACADEMY-DEMO-PLAYER-001')) &&
+                  (p.id !== 'player-2' || !mergedDeleted.includes('ACADEMY-DEMO-PLAYER-002')) &&
+                  (p.id !== 'player-3' || !mergedDeleted.includes('ACADEMY-DEMO-PLAYER-003')) &&
+                  !p.id.startsWith('ply_a_') &&
+                  !p.id.startsWith('ply_b_') &&
+                  !p.id.startsWith('ply_team_')
+              )
+            : this.state.players;
+
           this.state = {
             ...this.state,
-            ...result.data,
+            ...serverData,
+            players: sanitizedServerPlayers,
+            deletedDemoPlayerIds: mergedDeleted,
+            seedInitialized: true,
             lastSyncTimestamp: Date.now(),
           };
           localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
@@ -149,8 +207,22 @@ class AcademyDatabase {
 
   // ================= Mutations =================
 
-  public addPlayer(player: Omit<Player, 'id' | 'overallRating' | 'battingRating' | 'bowlingRating' | 'fieldingRating' | 'fitnessRating' | 'mentalRating' | 'matchRating' | 'attendanceRating'> & Partial<Player>) {
-    const id = `player-${Date.now()}`;
+  public addPlayer(
+    player: Omit<
+      Player,
+      | 'id'
+      | 'overallRating'
+      | 'battingRating'
+      | 'bowlingRating'
+      | 'fieldingRating'
+      | 'fitnessRating'
+      | 'mentalRating'
+      | 'matchRating'
+      | 'attendanceRating'
+    > &
+      Partial<Player>
+  ) {
+    const id = player.id || `player-${Date.now()}`;
     const newPlayer: Player = {
       overallRating: 70,
       battingRating: 70,
@@ -162,6 +234,9 @@ class AcademyDatabase {
       attendanceRating: 100,
       strengths: [],
       weaknesses: [],
+      isDemo: false,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
       ...player,
       id,
     };
@@ -178,14 +253,37 @@ class AcademyDatabase {
   public updatePlayer(id: string, updates: Partial<Player>) {
     this.state = {
       ...this.state,
-      players: this.state.players.map((p) => (p.id === id ? { ...p, ...updates } : p)),
+      players: this.state.players.map((p) => {
+        if (p.id === id || (p.samplePlayerId && p.samplePlayerId === id)) {
+          return {
+            ...p,
+            ...updates,
+            id: p.id, // preserve immutable ID
+            samplePlayerId: p.samplePlayerId, // preserve immutable sample ID
+            isDemo: p.isDemo,
+            updatedAt: new Date().toISOString(),
+          };
+        }
+        return p;
+      }),
       lastSyncTimestamp: Date.now(),
     };
     this.notify();
   }
 
   public getPlayer(id: string): Player | undefined {
-    return this.state.players.find((p) => p.id === id);
+    if (!id) return undefined;
+    return this.state.players.find(
+      (p) =>
+        p.id === id ||
+        p.samplePlayerId === id ||
+        (id === 'player-1' && (p.id === 'ACADEMY-DEMO-PLAYER-001' || p.samplePlayerId === 'ACADEMY-DEMO-PLAYER-001')) ||
+        (id === 'player-2' && (p.id === 'ACADEMY-DEMO-PLAYER-002' || p.samplePlayerId === 'ACADEMY-DEMO-PLAYER-002')) ||
+        (id === 'player-3' && (p.id === 'ACADEMY-DEMO-PLAYER-003' || p.samplePlayerId === 'ACADEMY-DEMO-PLAYER-003')) ||
+        (id === 'ACADEMY-DEMO-PLAYER-001' && p.id === 'player-1') ||
+        (id === 'ACADEMY-DEMO-PLAYER-002' && p.id === 'player-2') ||
+        (id === 'ACADEMY-DEMO-PLAYER-003' && p.id === 'player-3')
+    );
   }
 
   public createPlayer(player: any): Player {
@@ -193,9 +291,37 @@ class AcademyDatabase {
   }
 
   public deletePlayer(id: string) {
+    const targetPlayer = this.getPlayer(id);
+    const tombstonesToAdd: string[] = [id];
+
+    if (targetPlayer) {
+      tombstonesToAdd.push(targetPlayer.id);
+      if (targetPlayer.samplePlayerId) {
+        tombstonesToAdd.push(targetPlayer.samplePlayerId);
+      }
+    }
+    // Also include legacy alias mapping
+    if (id === 'player-1' || id === 'ACADEMY-DEMO-PLAYER-001') {
+      tombstonesToAdd.push('player-1', 'ACADEMY-DEMO-PLAYER-001');
+    } else if (id === 'player-2' || id === 'ACADEMY-DEMO-PLAYER-002') {
+      tombstonesToAdd.push('player-2', 'ACADEMY-DEMO-PLAYER-002');
+    } else if (id === 'player-3' || id === 'ACADEMY-DEMO-PLAYER-003') {
+      tombstonesToAdd.push('player-3', 'ACADEMY-DEMO-PLAYER-003');
+    }
+
+    const currentTombstones = this.state.deletedDemoPlayerIds || [];
+    const updatedTombstones = Array.from(new Set([...currentTombstones, ...tombstonesToAdd]));
+
     this.state = {
       ...this.state,
-      players: this.state.players.filter((p) => p.id !== id),
+      players: this.state.players.filter(
+        (p) =>
+          p.id !== id &&
+          (!targetPlayer || p.id !== targetPlayer.id) &&
+          (!targetPlayer?.samplePlayerId || p.samplePlayerId !== targetPlayer.samplePlayerId) &&
+          !tombstonesToAdd.includes(p.id)
+      ),
+      deletedDemoPlayerIds: updatedTombstones,
       lastSyncTimestamp: Date.now(),
     };
     this.notify();

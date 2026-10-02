@@ -392,7 +392,7 @@ class ThemeService {
 
   public async applyTheme(
     themeId: AppThemeId,
-    adminUser: string = 'Muhammad Imran (Super Admin)'
+    adminUser: string = 'CricSphere Administrator'
   ): Promise<boolean> {
     if (!AVAILABLE_THEMES[themeId]) return false;
 

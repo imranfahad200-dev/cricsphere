@@ -252,7 +252,7 @@ export default function App() {
   }
 
   return (
-    <div className={`${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden' : 'min-h-screen'} bg-slate-950 text-slate-100 flex flex-col font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-emerald-turf'}`}>
+    <div className={`${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden' : 'min-h-screen min-h-[100dvh]'} bg-slate-950 text-slate-100 flex flex-col font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-emerald-turf'}`}>
       {/* Staged App Mutation Banner (Admin conditional authorization gate) */}
       {!isImmersiveScoringMode && settings?.stagedMutation && (
         <div className="bg-gradient-to-r from-amber-950/95 via-slate-900 to-amber-950/95 border-b border-amber-500/50 px-4 py-2 text-xs flex items-center justify-between gap-3 text-amber-200 z-40 shadow-lg">
@@ -349,7 +349,7 @@ export default function App() {
       )}
 
       {/* Main View Area */}
-      <main className={`flex-1 ${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden w-full p-0' : 'overflow-x-hidden'}`}>
+      <main className={`flex-1 ${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden w-full p-0' : 'overflow-x-hidden min-h-0 has-bottom-nav-offset'}`}>
         {/* VIEW 1: HOME COMMAND CENTER (Good Morning greeting, Live Now, Quick Actions, Upcoming & Recent) */}
         {(currentView === 'home' || currentView === 'workspace' || currentView === 'dashboard') && (
           <HomeDashboardView
@@ -762,7 +762,12 @@ export default function App() {
 
       {/* Mobile Floating PWA Install Prompt if available */}
       {isInstallable && !isImmersiveScoringMode && (
-        <div className="fixed bottom-20 left-4 right-4 z-40 bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-3 rounded-2xl shadow-2xl flex items-center justify-between">
+        <div
+          className="fixed left-4 right-4 z-40 bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-3 rounded-2xl shadow-2xl flex items-center justify-between"
+          style={{
+            bottom: 'calc(var(--bottom-nav-height, 64px) + env(safe-area-inset-bottom, 0px) + 12px)',
+          }}
+        >
           <div className="text-xs">
             <span className="font-black block">Install CricSphere</span>
             <span className="text-[10px] text-emerald-100">Add to your Home Screen for offline scoring &amp; cricket management</span>

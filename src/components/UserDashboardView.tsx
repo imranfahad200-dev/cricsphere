@@ -152,7 +152,7 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
                 )}
               </div>
               <p className="text-xs text-slate-300 flex items-center gap-2">
-                <span>{user?.organization || 'Imran Fahad Cricket Coaching Platform'}</span>
+                <span>{user?.organization || 'CRICSPHERE High-Performance Cricket Platform'}</span>
                 {user?.email && <span className="text-slate-500">• {user.email}</span>}
               </p>
             </div>

@@ -39,7 +39,7 @@ export const AdminThemeManagerModal: React.FC<AdminThemeManagerModalProps> = ({
   const isCurrentlyActive = currentTheme.id === selectedThemeId;
 
   const handleApplyTheme = async () => {
-    const adminName = user?.name ? `${user.name} (${user.role})` : 'Muhammad Imran (Super Admin)';
+    const adminName = user?.name ? `${user.name} (${user.role})` : 'CricSphere Administrator';
     const success = await changeTheme(selectedThemeId, adminName);
     if (success) {
       setFeedbackMessage(`✓ Theme "${selectedTheme.name}" applied across the entire CricSphere application!`);

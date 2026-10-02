@@ -233,7 +233,7 @@ export const CreateTournamentModal: React.FC<CreateTournamentModalProps> = ({
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. All-Pakistan Imran Fahad Super League (IFSL T20)"
+              placeholder="e.g. All-Pakistan CricSphere Super League (CSL T20)"
               className="w-full px-3 py-2 bg-slate-800/80 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition"
             />
           </div>

@@ -1,0 +1,1099 @@
+{
+  "coaches": [
+    {
+      "id": "coach-1",
+      "name": "Imran Fahad",
+      "role": "Head Coach & Academy Director",
+      "specialization": "Head Coach",
+      "phone": "+92 300 8472910",
+      "email": "imranfahad200@gmail.com",
+      "photoUrl": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80",
+      "assignedGroups": [
+        "Elite",
+        "Performance",
+        "Development",
+        "Beginners"
+      ]
+    },
+    {
+      "id": "coach-2",
+      "name": "Waqas Munir",
+      "role": "Senior Fast Bowling Coach",
+      "specialization": "Fast Bowling Coach",
+      "phone": "+92 321 4458921",
+      "email": "waqas.crick@gmail.com",
+      "photoUrl": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80",
+      "assignedGroups": [
+        "Elite",
+        "Performance"
+      ]
+    },
+    {
+      "id": "coach-3",
+      "name": "Bilal Aslam",
+      "role": "Batting & Fielding Specialist",
+      "specialization": "Batting Specialist",
+      "phone": "+92 333 5819204",
+      "email": "bilal.battingcoach@gmail.com",
+      "photoUrl": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=300&auto=format&fit=crop&q=80",
+      "assignedGroups": [
+        "Performance",
+        "Development",
+        "Beginners"
+      ]
+    }
+  ],
+  "players": [
+    {
+      "id": "ACADEMY-DEMO-PLAYER-001",
+      "samplePlayerId": "ACADEMY-DEMO-PLAYER-001",
+      "isDemo": true,
+      "name": "Zeeshan Ahmed",
+      "photoUrl": "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=400&auto=format&fit=crop&q=80",
+      "guardianName": "Ahmed Tariq",
+      "dob": "2006-04-12",
+      "age": 20,
+      "gender": "Male",
+      "phone": "+92 301 9283741",
+      "guardianPhone": "+92 300 1284759",
+      "address": "House 42, Model Town Block C, Lahore",
+      "joiningDate": "2022-09-15",
+      "emergencyContact": "Uncle: +92 300 4488221",
+      "battingStyle": "Right-hand bat",
+      "bowlingStyle": "Right-arm medium",
+      "primaryRole": "Top-order Batter",
+      "secondaryRole": "Occasional Medium Pacer",
+      "group": "Elite",
+      "heightCm": 181,
+      "weightKg": 73,
+      "fitnessLevel": "Elite",
+      "medicalNotes": "Minor shoulder impingement in 2024; fully rehabbed.",
+      "coachNotes": "Excellent match temperament and back-foot punch. Working on head stability against express in-swing.",
+      "assignedCoachId": "coach-1",
+      "overallRating": 91,
+      "battingRating": 94,
+      "bowlingRating": 62,
+      "fieldingRating": 88,
+      "fitnessRating": 92,
+      "mentalRating": 90,
+      "matchRating": 93,
+      "attendanceRating": 96,
+      "previousRating": 88,
+      "strengths": [
+        "Front-foot cover drive",
+        "High strike rotation",
+        "Top fitness & stamina",
+        "Slip catching"
+      ],
+      "weaknesses": [
+        "Head falling over on incoming yorkers",
+        "Impulsive shot against left-arm angle"
+      ],
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "ACADEMY-DEMO-PLAYER-002",
+      "samplePlayerId": "ACADEMY-DEMO-PLAYER-002",
+      "isDemo": true,
+      "name": "Daniyal Khan",
+      "photoUrl": "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=400&auto=format&fit=crop&q=80",
+      "guardianName": "Khalid Khan",
+      "dob": "2007-08-22",
+      "age": 19,
+      "gender": "Male",
+      "phone": "+92 322 8192033",
+      "guardianPhone": "+92 321 9988771",
+      "address": "Gulberg III, Main Boulevard, Lahore",
+      "joiningDate": "2023-01-10",
+      "emergencyContact": "Father: +92 321 9988771",
+      "battingStyle": "Right-hand bat",
+      "bowlingStyle": "Right-arm fast",
+      "primaryRole": "Fast Bowler",
+      "secondaryRole": "Lower-order Striker",
+      "group": "Performance",
+      "heightCm": 188,
+      "weightKg": 78,
+      "fitnessLevel": "Very Good",
+      "medicalNotes": "No active injuries. Monitored for lower back workload.",
+      "coachNotes": "Paces consistently around 134-138 km/h. Correction plan in place for falling away on release.",
+      "assignedCoachId": "coach-2",
+      "overallRating": 84,
+      "battingRating": 61,
+      "bowlingRating": 92,
+      "fieldingRating": 80,
+      "fitnessRating": 87,
+      "mentalRating": 82,
+      "matchRating": 85,
+      "attendanceRating": 90,
+      "previousRating": 81,
+      "strengths": [
+        "Express bounce",
+        "Lethal reverse yorker",
+        "Natural out-swinger",
+        "High work ethic"
+      ],
+      "weaknesses": [
+        "Falling away to offside at delivery",
+        "Overstriding on run-up",
+        "Inconsistent 5th stump line"
+      ],
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "ACADEMY-DEMO-PLAYER-003",
+      "samplePlayerId": "ACADEMY-DEMO-PLAYER-003",
+      "isDemo": true,
+      "name": "Hamza Tariq",
+      "photoUrl": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80",
+      "guardianName": "Tariq Mehmood",
+      "dob": "2008-11-05",
+      "age": 18,
+      "gender": "Male",
+      "phone": "+92 334 5519283",
+      "guardianPhone": "+92 333 8812903",
+      "address": "DHA Phase 5, Sector G, Lahore",
+      "joiningDate": "2023-05-18",
+      "emergencyContact": "Mother: +92 332 9988112",
+      "battingStyle": "Left-hand bat",
+      "bowlingStyle": "Right-arm off-spin",
+      "primaryRole": "All-rounder (Batting)",
+      "secondaryRole": "Off-break bowler",
+      "group": "Performance",
+      "heightCm": 176,
+      "weightKg": 69,
+      "fitnessLevel": "Good",
+      "medicalNotes": "Asthma inhaler as preventative before high humidity sessions.",
+      "coachNotes": "Natural timer of the cricket ball. Good loop on off-break. Needs more revs on carrom ball.",
+      "assignedCoachId": "coach-1",
+      "overallRating": 81,
+      "battingRating": 86,
+      "bowlingRating": 79,
+      "fieldingRating": 78,
+      "fitnessRating": 80,
+      "mentalRating": 83,
+      "matchRating": 82,
+      "attendanceRating": 92,
+      "previousRating": 77,
+      "strengths": [
+        "Square cut & pull",
+        "Flight & drift on off-spin",
+        "Quick runner between wickets"
+      ],
+      "weaknesses": [
+        "Late foot movement against left-arm seamers",
+        "Low catch concentration"
+      ],
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "sessions": [
+    {
+      "id": "session-101",
+      "date": "2026-09-08",
+      "startTime": "15:30",
+      "endTime": "18:00",
+      "group": "Elite",
+      "coachId": "coach-1",
+      "coachName": "Imran Fahad",
+      "sessionType": "Batting",
+      "objective": "Front-foot drive head stability vs high pace, followed by short ball control and match scenarios.",
+      "notes": "Session in main turf nets. Sidearm throw-downs at 135kph+ with new Dukes balls.",
+      "records": [
+        {
+          "playerId": "player-1",
+          "status": "Present",
+          "performanceScore": 9,
+          "effortScore": 10,
+          "disciplineScore": 10,
+          "coachObservations": "Terrific focus today. Kept head over ball on 85% of front-foot drives. Addressed the head tilting flaw.",
+          "playerFeedback": "Felt much more balanced after holding front knee firm.",
+          "problemsIdentified": [
+            "Still a fraction open when facing full in-swinger"
+          ],
+          "targetsAssigned": [
+            "target-1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "session-102",
+      "date": "2026-09-07",
+      "startTime": "16:00",
+      "endTime": "18:30",
+      "group": "Performance",
+      "coachId": "coach-2",
+      "coachName": "Waqas Munir",
+      "sessionType": "Bowling",
+      "objective": "Correction of run-up alignment and delivery stride balance; video recorded release point.",
+      "notes": "Chalk line drills on practice strip, followed by 4 overs with full run-up.",
+      "records": [
+        {
+          "playerId": "player-2",
+          "status": "Present",
+          "performanceScore": 8,
+          "effortScore": 9,
+          "disciplineScore": 9,
+          "coachObservations": "Run-up rhythm was more controlled. Front arm pulled into ribs better, decreasing head fall by 40%.",
+          "playerFeedback": "Less strain on back when staying upright through release.",
+          "problemsIdentified": [
+            "Overstriding on 5th step occasionally"
+          ],
+          "targetsAssigned": [
+            "target-2"
+          ]
+        },
+        {
+          "playerId": "player-3",
+          "status": "Present",
+          "performanceScore": 8,
+          "effortScore": 8,
+          "disciplineScore": 9,
+          "coachObservations": "Good revolutions on off-breaks. Drifting nicely away from right-handers.",
+          "playerFeedback": "Wrist felt free."
+        }
+      ]
+    },
+    {
+      "id": "session-103",
+      "date": "2026-09-06",
+      "startTime": "07:00",
+      "endTime": "09:00",
+      "group": "Performance",
+      "coachId": "coach-1",
+      "coachName": "Imran Fahad",
+      "sessionType": "Fitness",
+      "objective": "Yo-Yo Intermittent test, 40m sprint timing, core endurance, and recovery protocols.",
+      "notes": "Full academy fitness assessment tracking test metrics for September evaluation cycle.",
+      "records": [
+        {
+          "playerId": "player-1",
+          "status": "Present",
+          "performanceScore": 10,
+          "effortScore": 10,
+          "disciplineScore": 10,
+          "coachObservations": "Reached level 19.4 on Yo-Yo test. Academy record for top-order batters."
+        },
+        {
+          "playerId": "player-2",
+          "status": "Present",
+          "performanceScore": 8,
+          "effortScore": 9,
+          "disciplineScore": 9,
+          "coachObservations": "Level 18.2 on Yo-Yo test. Solid stamina base for fast bowling spell."
+        },
+        {
+          "playerId": "player-3",
+          "status": "Present",
+          "performanceScore": 8,
+          "effortScore": 8,
+          "disciplineScore": 9,
+          "coachObservations": "Level 17.5. Good improvement from last month (16.8)."
+        }
+      ]
+    }
+  ],
+  "targets": [
+    {
+      "id": "target-1",
+      "playerId": "player-1",
+      "category": "Batting",
+      "problem": "Head falling over towards offside during full-pitch cover drive",
+      "objective": "Keep head aligned and stable during front-foot drive contact",
+      "drillOrExercise": "Shadow batting + drop-ball front-foot drive drill with mirror feedback",
+      "targetValue": "90% balance retention on video analysis",
+      "currentValue": "75% balance retention",
+      "deadline": "2026-09-30",
+      "priority": "High",
+      "coachName": "Imran Fahad",
+      "progress": 75,
+      "status": "In Progress",
+      "notes": "Significant improvement in session 101. Final check scheduled on turf pitch.",
+      "createdAt": "2026-08-20"
+    },
+    {
+      "id": "target-2",
+      "playerId": "player-2",
+      "category": "Bowling",
+      "problem": "Falling away to offside and collapsing front leg at release point",
+      "objective": "Erect body alignment and braced front leg for clean release corridor",
+      "drillOrExercise": "Chalk-line alignment gather drill + step-block front knee brace exercise",
+      "targetValue": "Straight release angle & front leg >165 degrees",
+      "currentValue": "Front leg collapsing to 145 degrees; head tilting 12 degrees",
+      "deadline": "2026-10-15",
+      "priority": "High",
+      "coachName": "Waqas Munir",
+      "progress": 55,
+      "status": "In Progress",
+      "notes": "Front arm pull has stabilized; working on firmness of delivery stride plant.",
+      "createdAt": "2026-08-25"
+    },
+    {
+      "id": "target-3",
+      "playerId": "player-3",
+      "category": "Batting",
+      "problem": "Stiff hands against left-arm angle seamer leading to outside edges",
+      "objective": "Play late with soft hands underneath eye line",
+      "drillOrExercise": "Angle feeding with tennis ball + soft-grip edge drops into slip cordon",
+      "targetValue": "Zero aerial edges in 10 overs match sim",
+      "currentValue": "Edges carrying to slip 3 out of 10 times",
+      "deadline": "2026-10-01",
+      "priority": "Medium",
+      "coachName": "Bilal Aslam",
+      "progress": 60,
+      "status": "In Progress",
+      "notes": "Working on loosening the bottom hand thumb and index finger grip.",
+      "createdAt": "2026-08-28"
+    },
+    {
+      "id": "target-4",
+      "playerId": "player-4",
+      "category": "Bowling",
+      "problem": "Inconsistent line when under pressure from aggressive batters",
+      "objective": "Achieve 75% balls landing on 4th stump good length target zone",
+      "drillOrExercise": "Target cone bowling with point penalty for full tosses or short balls",
+      "targetValue": "75% accuracy",
+      "currentValue": "55% accuracy",
+      "deadline": "2026-10-10",
+      "priority": "Medium",
+      "coachName": "Imran Fahad",
+      "progress": 40,
+      "status": "In Progress",
+      "notes": "Focus on consistent flight and not rushing into the delivery crease.",
+      "createdAt": "2026-08-30"
+    },
+    {
+      "id": "target-5",
+      "playerId": "player-1",
+      "category": "Fitness",
+      "problem": "Sprint turnaround deceleration efficiency",
+      "objective": "Sub 4.90 seconds on 3-run shuttle (running between wickets)",
+      "drillOrExercise": "Slide-in bat grounding and low-pivot 180 sprint drill",
+      "targetValue": "4.85 seconds",
+      "currentValue": "4.83 seconds",
+      "deadline": "2026-09-05",
+      "priority": "Medium",
+      "coachName": "Imran Fahad",
+      "progress": 100,
+      "status": "Completed",
+      "notes": "Goal achieved in fitness session on Sep 6. Clocked 4.83s.",
+      "createdAt": "2026-08-10",
+      "completedAt": "2026-09-06"
+    }
+  ],
+  "bowlingPlans": [
+    {
+      "id": "plan-1",
+      "playerId": "player-2",
+      "problem": "Falling away to the offside at delivery release",
+      "severity": "High",
+      "cause": "Front arm pulling across the chest towards fine leg instead of vertically down; head follows arm momentum.",
+      "correction": "Focus on pointing non-bowling shoulder directly at target, tucking left elbow tight to ribcage like pulling down a chain.",
+      "recommendedDrill": "Chalk line alignment gather drill & 4-step walk-through release with high front-arm frame.",
+      "target": "Head remains strictly upright inside the 20cm eye corridor at point of ball release.",
+      "deadline": "2026-10-15",
+      "coachNotes": "Pace drops 5-7 km/h when head falls away because rotational force bleeds sideways. High priority.",
+      "progress": 55,
+      "status": "In Progress",
+      "createdAt": "2026-08-25"
+    },
+    {
+      "id": "plan-2",
+      "playerId": "player-2",
+      "problem": "Collapsing front leg on delivery stride landing",
+      "severity": "Medium",
+      "cause": "Overstriding by 15cm causing front knee flexion >35 degrees, failing to create firm braking pivot.",
+      "correction": "Shorten last stride slightly, plant front foot firmly with heel-first contact, lock quad muscles at plant.",
+      "recommendedDrill": "Step-up delivery plant onto 4-inch raised wooden board + weighted medicine ball throw.",
+      "target": "Maintain front knee flexion under 15 degrees through release.",
+      "deadline": "2026-10-25",
+      "coachNotes": "Front leg brace will directly add 4-6 km/h and steep bounce on good length.",
+      "progress": 40,
+      "status": "In Progress",
+      "createdAt": "2026-09-01"
+    },
+    {
+      "id": "plan-3",
+      "playerId": "player-4",
+      "problem": "Dropping bowling shoulder early on left-arm spin release",
+      "severity": "Medium",
+      "cause": "Premature hip rotation rushing the action and pushing ball flat instead of completing arc.",
+      "correction": "Hold high chest position, let left ear stay close to right shoulder until release is executed.",
+      "recommendedDrill": "Over-the-rope high trajectory spin drill with dual-colored seam balls.",
+      "target": "Increase revolutions from 1950 RPM to 2300 RPM on drift deliveries.",
+      "deadline": "2026-10-20",
+      "coachNotes": "Good response to initial drills; drift is already noticeably more pronounced.",
+      "progress": 50,
+      "status": "In Progress",
+      "createdAt": "2026-09-02"
+    }
+  ],
+  "battingAssessments": [
+    {
+      "id": "bat-assess-1",
+      "playerId": "player-1",
+      "date": "2026-09-08",
+      "coachId": "coach-1",
+      "coachName": "Imran Fahad",
+      "stance": 9,
+      "grip": 9,
+      "headPosition": 9,
+      "balance": 9,
+      "backlift": 10,
+      "footwork": 9,
+      "frontFootPlay": 10,
+      "backFootPlay": 9,
+      "drive": 10,
+      "cut": 9,
+      "pull": 9,
+      "hook": 8,
+      "sweep": 8,
+      "defense": 10,
+      "runningBetweenWickets": 10,
+      "strikeRotation": 10,
+      "shotSelection": 9,
+      "againstPace": 10,
+      "againstSpin": 9,
+      "shortBallHandling": 9,
+      "swingHandling": 8,
+      "spinReading": 9,
+      "powerHitting": 8,
+      "finishingAbility": 9,
+      "overallBattingScore": 92,
+      "identifiedProblems": [
+        "Slightly early commitment against late inswinging yorker"
+      ],
+      "notes": "Outstanding technical base. Ready for First-Class / Pakistan U19 trials."
+    },
+    {
+      "id": "bat-assess-2",
+      "playerId": "player-3",
+      "date": "2026-09-05",
+      "coachId": "coach-3",
+      "coachName": "Bilal Aslam",
+      "stance": 9,
+      "grip": 8,
+      "headPosition": 8,
+      "balance": 8,
+      "backlift": 8,
+      "footwork": 8,
+      "frontFootPlay": 9,
+      "backFootPlay": 9,
+      "drive": 9,
+      "cut": 10,
+      "pull": 9,
+      "hook": 8,
+      "sweep": 8,
+      "defense": 8,
+      "runningBetweenWickets": 9,
+      "strikeRotation": 9,
+      "shotSelection": 8,
+      "againstPace": 8,
+      "againstSpin": 9,
+      "shortBallHandling": 8,
+      "swingHandling": 7,
+      "spinReading": 9,
+      "powerHitting": 8,
+      "finishingAbility": 8,
+      "overallBattingScore": 85,
+      "identifiedProblems": [
+        "Hard hands outside off stump against moving new ball"
+      ],
+      "notes": "Superb cutter and puller. Needs patience in the first 15 balls of an innings."
+    }
+  ],
+  "bowlingAssessments": [
+    {
+      "id": "bowl-assess-1",
+      "playerId": "player-2",
+      "date": "2026-09-07",
+      "coachId": "coach-2",
+      "coachName": "Waqas Munir",
+      "isSpinBowler": false,
+      "runUp": 8,
+      "runUpRhythm": 8,
+      "approachSpeed": 9,
+      "gather": 8,
+      "loadingPosition": 9,
+      "frontArm": 7,
+      "bowlingArm": 9,
+      "headPosition": 7,
+      "bodyAlignment": 8,
+      "hipRotation": 9,
+      "shoulderRotation": 9,
+      "frontLegStability": 7,
+      "releasePoint": 8,
+      "followThrough": 8,
+      "seamPosition": 9,
+      "wristPosition": 9,
+      "line": 8,
+      "length": 8,
+      "pace": 10,
+      "swing": 9,
+      "seamMovement": 9,
+      "accuracy": 8,
+      "variations": 9,
+      "yorker": 9,
+      "bouncer": 9,
+      "slowerBall": 8,
+      "defensiveBowling": 8,
+      "attackingBowling": 10,
+      "overallBowlingScore": 85,
+      "identifiedProblems": [
+        "Head falling away to offside",
+        "Collapsing front leg at landing"
+      ],
+      "notes": "Raw pace is exceptional (136 km/h). Once head alignment is fixed, will touch 140+ with accuracy."
+    },
+    {
+      "id": "bowl-assess-2",
+      "playerId": "player-4",
+      "date": "2026-09-04",
+      "coachId": "coach-1",
+      "coachName": "Imran Fahad",
+      "isSpinBowler": true,
+      "runUp": 8,
+      "runUpRhythm": 8,
+      "approachSpeed": 8,
+      "gather": 8,
+      "loadingPosition": 8,
+      "frontArm": 8,
+      "bowlingArm": 9,
+      "headPosition": 8,
+      "bodyAlignment": 8,
+      "hipRotation": 8,
+      "shoulderRotation": 8,
+      "frontLegStability": 8,
+      "releasePoint": 9,
+      "followThrough": 8,
+      "seamPosition": 9,
+      "wristPosition": 9,
+      "line": 9,
+      "length": 8,
+      "pace": 7,
+      "swing": 7,
+      "seamMovement": 7,
+      "accuracy": 8,
+      "variations": 8,
+      "yorker": 7,
+      "bouncer": 6,
+      "slowerBall": 8,
+      "defensiveBowling": 9,
+      "attackingBowling": 8,
+      "spinType": "Left-arm Orthodox Spin",
+      "revolutions": 8,
+      "flight": 9,
+      "drift": 9,
+      "dip": 8,
+      "turn": 8,
+      "armBall": 8,
+      "overallBowlingScore": 82,
+      "identifiedProblems": [
+        "Flat trajectory when hit for boundary"
+      ],
+      "notes": "Very smart spin bowler. Great drift in Karachi/Lahore wind conditions."
+    }
+  ],
+  "fieldingAssessments": [
+    {
+      "id": "field-assess-1",
+      "playerId": "player-1",
+      "date": "2026-09-06",
+      "coachName": "Imran Fahad",
+      "catchingHigh": 9,
+      "catchingLow": 9,
+      "closeCatching": 9,
+      "groundFielding": 9,
+      "pickUp": 9,
+      "throwingAccuracy": 9,
+      "throwingPower": 8,
+      "releaseSpeed": 9,
+      "footwork": 9,
+      "reactionTime": 9,
+      "agility": 9,
+      "diving": 9,
+      "boundaryFielding": 9,
+      "slipCatching": 9,
+      "innerCircleFielding": 9,
+      "outfieldFielding": 9,
+      "communication": 9,
+      "overallFieldingScore": 90,
+      "identifiedWeaknesses": [
+        "High boundary catch judging against blinding lights"
+      ],
+      "notes": "Top tier fielder anywhere on the ground. Quick pick up and direct hit in covers."
+    }
+  ],
+  "wicketkeepingAssessments": [
+    {
+      "id": "wk-assess-1",
+      "playerId": "player-5",
+      "date": "2026-09-02",
+      "coachName": "Bilal Aslam",
+      "stance": 7,
+      "footwork": 8,
+      "gloveTechnique": 8,
+      "receiving": 7,
+      "takeFromPace": 7,
+      "takeFromSpin": 8,
+      "standingUp": 8,
+      "standingBack": 7,
+      "lateralMovement": 8,
+      "stumping": 9,
+      "catching": 8,
+      "throwing": 7,
+      "reactionTime": 8,
+      "anticipation": 8,
+      "communication": 8,
+      "overallWkScore": 78,
+      "notes": "Strong anticipation. Needs to stay lower for an extra fraction of a second against pace."
+    }
+  ],
+  "fitnessRecords": [
+    {
+      "id": "fit-1",
+      "playerId": "player-1",
+      "date": "2026-09-06",
+      "weightKg": 73,
+      "heightCm": 181,
+      "bmi": 22.3,
+      "sprint20mSec": 2.82,
+      "sprint40mSec": 4.88,
+      "yoYoTestLevel": "19.4",
+      "beepTestLevel": "14.2",
+      "run1kmMinSec": "3:15",
+      "run2kmMinSec": "6:58",
+      "pushUpsCount": 52,
+      "sitUpsCount": 65,
+      "plankSec": 150,
+      "squatsCount": 60,
+      "verticalJumpCm": 58,
+      "broadJumpCm": 242,
+      "agilityTestSec": 15.2,
+      "reactionTestMs": 210,
+      "flexibilityScore": 9,
+      "mobilityScore": 9,
+      "overallFitnessScore": 93,
+      "coachNotes": "Peak athlete condition. Well above national U19 benchmark."
+    },
+    {
+      "id": "fit-2",
+      "playerId": "player-2",
+      "date": "2026-09-06",
+      "weightKg": 78,
+      "heightCm": 188,
+      "bmi": 22.1,
+      "sprint20mSec": 2.91,
+      "sprint40mSec": 5.02,
+      "yoYoTestLevel": "18.2",
+      "beepTestLevel": "13.5",
+      "run1kmMinSec": "3:28",
+      "run2kmMinSec": "7:22",
+      "pushUpsCount": 48,
+      "sitUpsCount": 55,
+      "plankSec": 130,
+      "squatsCount": 55,
+      "verticalJumpCm": 62,
+      "broadJumpCm": 250,
+      "agilityTestSec": 15.9,
+      "reactionTestMs": 225,
+      "flexibilityScore": 8,
+      "mobilityScore": 8,
+      "overallFitnessScore": 86,
+      "coachNotes": "Excellent power and vertical jump for fast bowler. Core stability improving."
+    }
+  ],
+  "disciplineRecords": [
+    {
+      "id": "disc-1",
+      "playerId": "player-1",
+      "date": "2026-09-01",
+      "punctuality": 10,
+      "discipline": 10,
+      "trainingAttitude": 10,
+      "coachability": 10,
+      "teamwork": 9,
+      "communication": 9,
+      "workEthic": 10,
+      "respect": 10,
+      "equipmentResponsibility": 10,
+      "commitment": 10,
+      "overallDisciplineScore": 98,
+      "notes": "Role model attitude for younger academy students."
+    }
+  ],
+  "matches": [
+    {
+      "id": "match-1",
+      "playerId": "player-1",
+      "matchDate": "2026-08-30",
+      "opponent": "Lahore Gymkhana Academy U19",
+      "matchType": "50-Over (ODI)",
+      "venue": "LCCA Ground, Lahore",
+      "result": "Won",
+      "battingPosition": 3,
+      "runs": 84,
+      "ballsFaced": 78,
+      "fours": 9,
+      "sixes": 2,
+      "strikeRate": 107.69,
+      "dismissal": "Caught Behind",
+      "overs": 4,
+      "runsConceded": 22,
+      "wickets": 1,
+      "economy": 5.5,
+      "maidens": 0,
+      "dotBalls": 14,
+      "extras": 2,
+      "catches": 2,
+      "runOuts": 1,
+      "stumpings": 0,
+      "fieldingErrors": 0,
+      "coachReview": "Controlled match-winning innings under pressure chasing 240. Match MVP."
+    },
+    {
+      "id": "match-2",
+      "playerId": "player-2",
+      "matchDate": "2026-08-30",
+      "opponent": "Lahore Gymkhana Academy U19",
+      "matchType": "50-Over (ODI)",
+      "venue": "LCCA Ground, Lahore",
+      "result": "Won",
+      "battingPosition": 10,
+      "runs": 14,
+      "ballsFaced": 8,
+      "fours": 1,
+      "sixes": 1,
+      "strikeRate": 175,
+      "dismissal": "Not Out",
+      "overs": 9,
+      "runsConceded": 38,
+      "wickets": 4,
+      "economy": 4.22,
+      "maidens": 2,
+      "dotBalls": 36,
+      "extras": 4,
+      "catches": 1,
+      "runOuts": 0,
+      "stumpings": 0,
+      "fieldingErrors": 0,
+      "coachReview": "Devastating opening and death spell (4/38). Bowled two swinging yorkers."
+    }
+  ],
+  "drills": [
+    {
+      "id": "drill-bat-1",
+      "name": "Front-Foot Drive Balance & Shadow",
+      "category": "Batting",
+      "objective": "Ensure head stays aligned over front knee and balance is maintained after contact.",
+      "instructions": "Player performs 20 shadow drives in front of a mirror or coach without bat swinging through until head position and balance are held for 3 seconds. Progress to drop-feed ball drives.",
+      "durationMinutes": 20,
+      "repetitions": "3 sets of 15 drives",
+      "difficulty": "Intermediate",
+      "equipment": [
+        "Bat",
+        "Cones",
+        "Stump marker",
+        "Mirror/Phone camera"
+      ],
+      "coachingPoints": [
+        "Head lead into the shot",
+        "Front knee flexed over ball line",
+        "Shoulder pointing to cover/mid-off",
+        "Still eyes at contact"
+      ],
+      "commonMistakes": [
+        "Head falling towards off-side",
+        "Back leg collapsing",
+        "Pushing hands too early"
+      ]
+    },
+    {
+      "id": "drill-bat-2",
+      "name": "Short Ball Pull Shot Roll-Over",
+      "category": "Batting",
+      "objective": "Control the swivel and roll wrists over the ball to keep the pull down against pace.",
+      "instructions": "Sidearm thrower feeds tennis/synthetic balls at chest height from 14 yards. Batter swivels on back foot, transferring weight and rolling top hand wrists over contact.",
+      "durationMinutes": 25,
+      "repetitions": "4 sets of 12 balls",
+      "difficulty": "Advanced",
+      "equipment": [
+        "Bat",
+        "Sidearm / Throw-down stick",
+        "Safety helmet",
+        "Incrediball or Leather ball"
+      ],
+      "coachingPoints": [
+        "Get into line quickly",
+        "High hands through contact",
+        "Roll top wrist to ground the ball",
+        "Balanced base"
+      ],
+      "commonMistakes": [
+        "Backing away towards leg stump",
+        "Hitting across line with rigid bottom hand",
+        "Looking away from the ball"
+      ]
+    },
+    {
+      "id": "drill-bat-3",
+      "name": "Spin Reading & Soft Hands Defense",
+      "category": "Batting",
+      "objective": "Differentiate off-spin from doosra/arm-ball and play with soft hands beneath eye line.",
+      "instructions": "Coach throws variations from half pitch. Batter calls ball type out loud (\"Off\", \"Arm\", \"Flight\") before deciding to stretch forward with loose bottom grip or rock back.",
+      "durationMinutes": 20,
+      "repetitions": "30 deliveries",
+      "difficulty": "Intermediate",
+      "equipment": [
+        "Spin bowling balls",
+        "Bat",
+        "Cones"
+      ],
+      "coachingPoints": [
+        "Watch hand release point",
+        "Soft grip on bottom hand so edges drop short of slips",
+        "Head leading pad"
+      ],
+      "commonMistakes": [
+        "Hard hands pushing out",
+        "Playing with stiff wrists",
+        "Committing too early"
+      ]
+    },
+    {
+      "id": "drill-bowl-1",
+      "name": "Alignment & Falling Away Correction Line",
+      "category": "Bowling",
+      "objective": "Prevent head falling to the off-side during gather and delivery stride.",
+      "instructions": "Set a straight rope or chalk line down the crease. Bowler completes 10 walking gathers, then 10 jogging gathers, ensuring back foot landing, front foot landing, and head stay strictly on the alignment corridor.",
+      "durationMinutes": 30,
+      "repetitions": "4 sets of 8 deliveries",
+      "difficulty": "Intermediate",
+      "equipment": [
+        "Crease chalk line / String guide",
+        "Target cones",
+        "Leather balls"
+      ],
+      "coachingPoints": [
+        "Keep head directly upright over target",
+        "Front arm pulls straight down into left rib cage",
+        "Eyes focused on batsman off-stump base"
+      ],
+      "commonMistakes": [
+        "Head tilting left before release",
+        "Front foot crossing over center line",
+        "Premature hip opening"
+      ]
+    },
+    {
+      "id": "drill-bowl-2",
+      "name": "Front-Leg Brace & Stability Drill",
+      "category": "Bowling",
+      "objective": "Create a firm pivot lever at front foot landing to transfer kinetic energy into bowling arm.",
+      "instructions": "Stand at delivery stride on a raised mat or low step with front knee extended. Drive back hip through without allowing front knee to buckle or bend past 170 degrees.",
+      "durationMinutes": 25,
+      "repetitions": "3 sets of 12 repetitions",
+      "difficulty": "Advanced",
+      "equipment": [
+        "Step block / Low bench",
+        "Weighted cricket ball (200g)",
+        "Medicine ball"
+      ],
+      "coachingPoints": [
+        "Stout heel-to-toe plant",
+        "Solid front thigh tension",
+        "High release leverage"
+      ],
+      "commonMistakes": [
+        "Knee bending excessively (collapsing)",
+        "Sliding front foot on landing"
+      ]
+    },
+    {
+      "id": "drill-bowl-3",
+      "name": "Target Cone Seam Presentation & Accuracy",
+      "category": "Bowling",
+      "objective": "Consistently hit a 1.5-meter good length zone with vertical seam rotation.",
+      "instructions": "Place a 1.5m x 1m target sheet or cone square on off-stump good length (6-8m from stumps). Bowler delivers 6-ball sets tracking percentage of target hits.",
+      "durationMinutes": 30,
+      "repetitions": "6 overs (36 deliveries)",
+      "difficulty": "Intermediate",
+      "equipment": [
+        "Cones",
+        "Stump target",
+        "Measuring tape",
+        "Leather balls"
+      ],
+      "coachingPoints": [
+        "Upright wrist cock at release",
+        "Fingers behind the seam",
+        "Follow through all the way to opposite hip"
+      ],
+      "commonMistakes": [
+        "Wobbly wrist flick",
+        "Dropping elbow on release",
+        "Decelerating runup"
+      ]
+    },
+    {
+      "id": "drill-bowl-4",
+      "name": "Spin Bowling Drift & Dip Revs Drill",
+      "category": "Bowling",
+      "objective": "Maximize revolutions per minute for higher drift in the air and bite off pitch.",
+      "instructions": "Bowler stands stationary at crease. Uses index finger or wrist snap to flick ball over high rope hurdle (2.5m) to land on target length, focusing on sound of ball cutting air.",
+      "durationMinutes": 25,
+      "repetitions": "40 spins",
+      "difficulty": "Advanced",
+      "equipment": [
+        "High string barrier / Net bar",
+        "Marked spin balls (dual-colored)"
+      ],
+      "coachingPoints": [
+        "Strong index finger pull",
+        "High arm slot",
+        "Follow through across body"
+      ],
+      "commonMistakes": [
+        "Pushing ball flat",
+        "Insufficient body pivot"
+      ]
+    },
+    {
+      "id": "drill-field-1",
+      "name": "High Catch Under Pressure & Wind Simulator",
+      "category": "Fielding",
+      "objective": "Improve tracking, reverse-cup positioning, and soft give on skier catches.",
+      "instructions": "Coach uses catching bat/fungo to hit high skiers 25-35 meters into air. Fielder calls loud and early (\"Mine!\"), judges swirl, and takes catch with elbows in and hands yielding to chest.",
+      "durationMinutes": 20,
+      "repetitions": "15 high catches",
+      "difficulty": "Intermediate",
+      "equipment": [
+        "Catching bat",
+        "Cricket balls"
+      ],
+      "coachingPoints": [
+        "First movement: watch ball apex",
+        "Loud clear call",
+        "Reverse-cup or traditional cup with eyes behind hands"
+      ],
+      "commonMistakes": [
+        "Snatching at the ball with rigid fingers",
+        "Misjudging wind curl",
+        "Late calling"
+      ]
+    },
+    {
+      "id": "drill-field-2",
+      "name": "Slip Reaction Board Deflection Drill",
+      "category": "Fielding",
+      "objective": "Sharpen split-second reflexes and soft hands in the cordon.",
+      "instructions": "Fielder sets in slip crouch 8 yards behind a ramp/katchet board. Coach throws fast balls off the ridges causing random deflections.",
+      "durationMinutes": 20,
+      "repetitions": "50 balls (in pairs)",
+      "difficulty": "Elite",
+      "equipment": [
+        "Katchet / Reaction board",
+        "Balls"
+      ],
+      "coachingPoints": [
+        "Low athletic stance with weight on balls of feet",
+        "Head still until deflection",
+        "Soft hands allowing ball to absorb into palms"
+      ],
+      "commonMistakes": [
+        "Standing too tall",
+        "Poking stiff hands at edge",
+        "Moving weight backward"
+      ]
+    },
+    {
+      "id": "drill-fit-1",
+      "name": "Cricket Yo-Yo Intermittent Recovery & Shuttle",
+      "category": "Fitness",
+      "objective": "Develop high-intensity aerobic and anaerobic capacity for long match spells.",
+      "instructions": "Standard 20m shuttle with 10-second active recovery periods between speed stages. Track player level until exhaustion.",
+      "durationMinutes": 25,
+      "repetitions": "Single progressive test",
+      "difficulty": "Elite",
+      "equipment": [
+        "Audio beep soundtrack",
+        "Cones",
+        "Stopwatch",
+        "Heart rate monitor"
+      ],
+      "coachingPoints": [
+        "Pacing in early levels",
+        "Sharp 180-degree pivot turn on line",
+        "Regulate breathing during 10s recovery"
+      ],
+      "commonMistakes": [
+        "Failing to touch line before beep",
+        "Starting too fast in first 5 stages"
+      ]
+    }
+  ],
+  "media": [
+    {
+      "id": "med-1",
+      "playerId": "player-1",
+      "title": "Front-foot Drive Head Position Check",
+      "mediaType": "photo",
+      "url": "https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=800&auto=format&fit=crop&q=80",
+      "date": "2026-09-08",
+      "category": "Batting",
+      "coachNotes": "Head position needs correction. Kept aligned during session 101, but monitor on incoming swinging delivery.",
+      "relatedProblemId": "target-1"
+    },
+    {
+      "id": "med-2",
+      "playerId": "player-2",
+      "title": "Delivery Stride & Release Point Analysis",
+      "mediaType": "photo",
+      "url": "https://images.unsplash.com/photo-1531415074868-036b1c57e329?w=800&auto=format&fit=crop&q=80",
+      "date": "2026-09-07",
+      "category": "Bowling",
+      "coachNotes": "Release point is too low when head falls away. Front leg is collapsing at 145 degrees.",
+      "relatedProblemId": "plan-1"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "notif-1",
+      "title": "Upcoming Training: Batting Match Simulation",
+      "message": "Elite & Performance squads training today at 15:30 at Main Academy Turf.",
+      "type": "session",
+      "date": "2026-09-08",
+      "isRead": false,
+      "priority": "high"
+    },
+    {
+      "id": "notif-2",
+      "title": "Target Review Due: Daniyal Khan",
+      "message": "Bowling alignment & front-leg correction plan progress check is scheduled for Friday.",
+      "type": "target",
+      "date": "2026-09-07",
+      "isRead": false,
+      "priority": "normal"
+    },
+    {
+      "id": "notif-3",
+      "title": "Monthly Evaluation Cycle Open",
+      "message": "Head Coach Imran Fahad opened September 100-point performance evaluation reviews.",
+      "type": "assessment",
+      "date": "2026-09-06",
+      "isRead": true,
+      "priority": "high"
+    }
+  ],
+  "evaluationWeights": {
+    "attendance": 20,
+    "warmupFitness": 15,
+    "matchPerformance": 25,
+    "fieldingAttitude": 15,
+    "disciplineConduct": 10,
+    "academyResponsibilities": 15
+  },
+  "lastSyncTimestamp": 1790926955004,
+  "deletedDemoPlayerIds": [],
+  "seedInitialized": true
+}

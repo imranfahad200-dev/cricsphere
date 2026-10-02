@@ -56,7 +56,7 @@ export const StagingPreviewTab: React.FC<StagingPreviewTabProps> = ({
     lastBall: 'FOUR',
     tournament: 'PCB Premier Club Championship 2026',
     sponsor: 'HABIB METRO BANK - Official Partner',
-    officialBadge: 'Muhammad Imran (Board President)',
+    officialBadge: 'Board President',
   });
   const [bannerFlash, setBannerFlash] = useState<string | null>(null);
 

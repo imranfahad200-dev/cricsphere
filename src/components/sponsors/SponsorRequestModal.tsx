@@ -41,7 +41,7 @@ export const SponsorRequestModal: React.FC<SponsorRequestModalProps> = ({
   isOpen,
   onClose,
   tournamentId,
-  tournamentName = 'All-Pakistan Imran Fahad Super League (IFSL T20)',
+  tournamentName = 'All-Pakistan CricSphere Super League (CSL T20)',
   matchId,
   matchTitle,
 }) => {
@@ -207,7 +207,7 @@ export const SponsorRequestModal: React.FC<SponsorRequestModalProps> = ({
             <h3 className="text-xl font-black text-white">Application Submitted!</h3>
             <p className="text-sm text-slate-300 max-w-md mx-auto">
               Thank you for applying to sponsor{' '}
-              <strong className="text-white">{tournamentName}</strong>. Our tournament organizing committee and Coach Imran Fahad will review your details and contact you via WhatsApp / phone for approval and payment details.
+              <strong className="text-white">{tournamentName}</strong>. Our tournament organizing committee and CricSphere coaching directors will review your details and contact you via WhatsApp / phone for approval and payment details.
             </p>
             <div className="pt-4">
               <button

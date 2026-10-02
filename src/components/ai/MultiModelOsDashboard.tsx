@@ -49,7 +49,7 @@ interface MultiModelOsDashboardProps {
 }
 
 export const MultiModelOsDashboard: React.FC<MultiModelOsDashboardProps> = ({
-  adminUser = 'Muhammad Imran (Super Admin)',
+  adminUser = 'CricSphere Administrator',
   onOpenApprovalCenter,
 }) => {
   const [osState, setOsState] = useState<MultiModelOsState | null>(null);

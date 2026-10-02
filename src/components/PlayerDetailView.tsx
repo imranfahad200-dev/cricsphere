@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import {
   Player,
+  PlayerGroup,
+  PrimaryRole,
+  BattingStyle,
+  BowlingStyle,
   AcademyState,
   UserRole,
   SmartTarget,
@@ -33,7 +37,9 @@ import {
   Shield,
   Trash2,
   Edit,
+  X,
 } from 'lucide-react';
+import { UniversalImageUploader } from './common/UniversalImageUploader';
 
 interface PlayerDetailViewProps {
   player: Player;
@@ -78,6 +84,8 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
   onPrintReport,
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('overview');
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
 
   const evaluation = db.calculatePlayer100PointScore(player.id);
 
@@ -111,7 +119,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
   ];
 
   return (
-    <div className="space-y-4 pb-24 px-3 pt-3 max-w-5xl mx-auto">
+    <div className="space-y-4 pb-4 px-3 pt-3 max-w-5xl mx-auto">
       {/* Top navigation row */}
       <div className="flex items-center justify-between">
         <button
@@ -133,13 +141,33 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
           </button>
 
           {currentRole !== 'player' && (
-            <button
-              onClick={() => onOpenAiCoachForPlayer(player)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-bold shadow-md shadow-emerald-950 transition active:scale-95"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
-              <span>AI Diagnosis</span>
-            </button>
+            <>
+              <button
+                onClick={() => setIsEditModalOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-cyan-800/60 text-xs font-semibold text-cyan-300 hover:bg-cyan-950/40 hover:text-white transition"
+                title="Edit Player Profile"
+              >
+                <Edit className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="hidden sm:inline">Edit Profile</span>
+              </button>
+
+              <button
+                onClick={() => setIsDeleteConfirmOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-rose-900/60 text-xs font-semibold text-rose-400 hover:bg-rose-950/40 hover:text-rose-200 transition"
+                title="Delete Player"
+              >
+                <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                <span className="hidden sm:inline">Delete</span>
+              </button>
+
+              <button
+                onClick={() => onOpenAiCoachForPlayer(player)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-bold shadow-md shadow-emerald-950 transition active:scale-95"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+                <span>AI Diagnosis</span>
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -246,7 +274,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
                   <Award className="w-4 h-4 text-amber-400" />
                   Official 100-Point Evaluation System
                 </h3>
-                <p className="text-[11px] text-slate-400">Head Coach Imran Fahad Standardized Matrix</p>
+                <p className="text-[11px] text-slate-400">CRICSPHERE High-Performance Standardized Matrix</p>
               </div>
               <div className="text-right">
                 <span className="text-lg font-black text-white">{evaluation.totalScore}</span>
@@ -345,7 +373,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
           {player.coachNotes && (
             <div className="bg-slate-900/90 border border-emerald-800/40 rounded-2xl p-4 shadow-lg space-y-1.5">
               <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                Head Coach Imran Fahad's Academy Notes
+                CRICSPHERE Coaching & Technical Notes
               </h3>
               <p className="text-xs text-slate-300 leading-relaxed italic">
                 "{player.coachNotes}"
@@ -1014,6 +1042,437 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Edit Player Modal */}
+      {isEditModalOpen && (
+        <EditPlayerModal
+          player={player}
+          onClose={() => setIsEditModalOpen(false)}
+          onSave={(updates) => {
+            db.updatePlayer(player.id, updates);
+            setIsEditModalOpen(false);
+          }}
+        />
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {isDeleteConfirmOpen && (
+        <DeleteConfirmModal
+          playerName={player.name}
+          playerId={player.samplePlayerId || player.id}
+          onClose={() => setIsDeleteConfirmOpen(false)}
+          onConfirm={() => {
+            db.deletePlayer(player.id);
+            setIsDeleteConfirmOpen(false);
+            onBack();
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
+// Modal for editing an existing Academy Player
+const EditPlayerModal: React.FC<{
+  player: Player;
+  onClose: () => void;
+  onSave: (updates: Partial<Player>) => void;
+}> = ({ player, onClose, onSave }) => {
+  const [name, setName] = useState(player.name || '');
+  const [photoUrl, setPhotoUrl] = useState(player.photoUrl || '');
+  const [dob, setDob] = useState(player.dob || '2006-01-01');
+  const [gender, setGender] = useState<'Male' | 'Female'>(player.gender || 'Male');
+  const [guardianName, setGuardianName] = useState(player.guardianName || '');
+  const [phone, setPhone] = useState(player.phone || '');
+  const [guardianPhone, setGuardianPhone] = useState(player.guardianPhone || '');
+  const [address, setAddress] = useState(player.address || '');
+  const [emergencyContact, setEmergencyContact] = useState(player.emergencyContact || '');
+  const [primaryRole, setPrimaryRole] = useState<PrimaryRole>(player.primaryRole || 'Top-order Batter');
+  const [secondaryRole, setSecondaryRole] = useState(player.secondaryRole || '');
+  const [battingStyle, setBattingStyle] = useState<BattingStyle>(player.battingStyle || 'Right-hand bat');
+  const [bowlingStyle, setBowlingStyle] = useState<BowlingStyle>(player.bowlingStyle || 'Right-arm medium');
+  const [group, setGroup] = useState<PlayerGroup>(player.group || 'Elite');
+  const [heightCm, setHeightCm] = useState(player.heightCm || 178);
+  const [weightKg, setWeightKg] = useState(player.weightKg || 70);
+  const [fitnessLevel, setFitnessLevel] = useState<'Elite' | 'Very Good' | 'Good' | 'Average' | 'Needs Work'>(
+    player.fitnessLevel || 'Very Good'
+  );
+  const [medicalNotes, setMedicalNotes] = useState(player.medicalNotes || '');
+  const [coachNotes, setCoachNotes] = useState(player.coachNotes || '');
+  const [strengths, setStrengths] = useState((player.strengths || []).join(', '));
+  const [weaknesses, setWeaknesses] = useState((player.weaknesses || []).join(', '));
+
+  const calculateAge = (dateStr: string) => {
+    if (!dateStr) return player.age || 18;
+    const birthDate = new Date(dateStr);
+    const today = new Date();
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const m = today.getMonth() - birthDate.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+      age--;
+    }
+    return Math.max(8, age);
+  };
+
+  const calculatedAge = calculateAge(dob);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+
+    onSave({
+      name: name.trim(),
+      photoUrl,
+      dob,
+      age: calculatedAge,
+      gender,
+      guardianName: guardianName.trim(),
+      phone: phone.trim(),
+      guardianPhone: guardianPhone.trim(),
+      address: address.trim(),
+      emergencyContact: emergencyContact.trim(),
+      primaryRole,
+      secondaryRole: secondaryRole.trim(),
+      battingStyle,
+      bowlingStyle,
+      group,
+      heightCm: Number(heightCm),
+      weightKg: Number(weightKg),
+      fitnessLevel,
+      medicalNotes: medicalNotes.trim(),
+      coachNotes: coachNotes.trim(),
+      strengths: strengths.split(',').map((s) => s.trim()).filter(Boolean),
+      weaknesses: weaknesses.split(',').map((w) => w.trim()).filter(Boolean),
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-sm overflow-y-auto">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl p-4 my-6 max-h-[92vh] flex flex-col text-xs">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div>
+            <h3 className="text-sm font-black text-white flex items-center gap-2">
+              <Edit className="w-4 h-4 text-cyan-400" />
+              Edit Player Profile
+            </h3>
+            <p className="text-[10px] text-slate-400 mt-0.5">
+              ID: {player.samplePlayerId || player.id} {player.isDemo && '(Sample Player)'}
+            </p>
+          </div>
+          <button onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="overflow-y-auto pr-1 space-y-3.5 my-3 flex-1">
+          {/* Universal Image Uploader for Photo */}
+          <UniversalImageUploader
+            value={photoUrl}
+            onChange={setPhotoUrl}
+            label="Player Photograph"
+            placeholderText="Upload or change player photo"
+            shape="circle"
+            size="sm"
+            helperText="Uploaded photo will be persisted with player record."
+          />
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Full Name *</label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Gender</label>
+              <select
+                value={gender}
+                onChange={(e) => setGender(e.target.value as any)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+              >
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Date of Birth</label>
+              <input
+                type="date"
+                value={dob}
+                onChange={(e) => setDob(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+              />
+              <span className="text-[10px] text-slate-500 mt-0.5 block">Age: {calculatedAge} years</span>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Academy Group</label>
+              <select
+                value={group}
+                onChange={(e) => setGroup(e.target.value as any)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+              >
+                <option value="Elite">Elite</option>
+                <option value="Performance">Performance</option>
+                <option value="Development">Development</option>
+                <option value="Beginners">Beginners</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Primary Role</label>
+              <select
+                value={primaryRole}
+                onChange={(e) => setPrimaryRole(e.target.value as any)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+              >
+                <option value="Top-order Batter">Top-order Batter</option>
+                <option value="Middle-order Batter">Middle-order Batter</option>
+                <option value="Wicketkeeper Batter">Wicketkeeper Batter</option>
+                <option value="All-rounder (Batting)">All-rounder (Batting)</option>
+                <option value="All-rounder (Bowling)">All-rounder (Bowling)</option>
+                <option value="Fast Bowler">Fast Bowler</option>
+                <option value="Spin Bowler">Spin Bowler</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Secondary Role</label>
+              <input
+                type="text"
+                value={secondaryRole}
+                onChange={(e) => setSecondaryRole(e.target.value)}
+                placeholder="e.g. Occasional Medium Pacer"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Batting Style</label>
+              <select
+                value={battingStyle}
+                onChange={(e) => setBattingStyle(e.target.value as any)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+              >
+                <option value="Right-hand bat">Right-hand bat</option>
+                <option value="Left-hand bat">Left-hand bat</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Bowling Style</label>
+              <select
+                value={bowlingStyle}
+                onChange={(e) => setBowlingStyle(e.target.value as any)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+              >
+                <option value="Right-arm fast">Right-arm fast</option>
+                <option value="Right-arm medium">Right-arm medium</option>
+                <option value="Right-arm off-spin">Right-arm off-spin</option>
+                <option value="Right-arm leg-spin">Right-arm leg-spin</option>
+                <option value="Left-arm fast">Left-arm fast</option>
+                <option value="Left-arm orthodox spin">Left-arm orthodox spin</option>
+                <option value="None">None</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Phone</label>
+              <input
+                type="text"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Guardian Name</label>
+              <input
+                type="text"
+                value={guardianName}
+                onChange={(e) => setGuardianName(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Guardian Phone</label>
+              <input
+                type="text"
+                value={guardianPhone}
+                onChange={(e) => setGuardianPhone(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Emergency Contact</label>
+              <input
+                type="text"
+                value={emergencyContact}
+                onChange={(e) => setEmergencyContact(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-300 mb-1">Residential Address</label>
+            <input
+              type="text"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Height (cm)</label>
+              <input
+                type="number"
+                value={heightCm}
+                onChange={(e) => setHeightCm(Number(e.target.value))}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Weight (kg)</label>
+              <input
+                type="number"
+                value={weightKg}
+                onChange={(e) => setWeightKg(Number(e.target.value))}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Fitness Level</label>
+              <select
+                value={fitnessLevel}
+                onChange={(e) => setFitnessLevel(e.target.value as any)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+              >
+                <option value="Elite">Elite</option>
+                <option value="Very Good">Very Good</option>
+                <option value="Good">Good</option>
+                <option value="Average">Average</option>
+                <option value="Needs Work">Needs Work</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-300 mb-1">Strengths (comma separated)</label>
+            <input
+              type="text"
+              value={strengths}
+              onChange={(e) => setStrengths(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-300 mb-1">Weaknesses (comma separated)</label>
+            <input
+              type="text"
+              value={weaknesses}
+              onChange={(e) => setWeaknesses(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-300 mb-1">Coach Notes</label>
+            <textarea
+              rows={2}
+              value={coachNotes}
+              onChange={(e) => setCoachNotes(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-300 mb-1">Medical Notes</label>
+            <input
+              type="text"
+              value={medicalNotes}
+              onChange={(e) => setMedicalNotes(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold hover:bg-slate-700 transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold transition active:scale-95 shadow-md shadow-cyan-950"
+            >
+              Save Changes
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+// Modal for confirming player deletion
+const DeleteConfirmModal: React.FC<{
+  playerName: string;
+  playerId: string;
+  onClose: () => void;
+  onConfirm: () => void;
+}> = ({ playerName, playerId, onClose, onConfirm }) => {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-sm shadow-2xl p-5 text-xs text-white space-y-4">
+        <div className="flex items-center gap-3 text-rose-400">
+          <div className="p-2.5 rounded-xl bg-rose-950/60 border border-rose-800/40">
+            <Trash2 className="w-5 h-5 text-rose-400" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-white">Delete Academy Player</h3>
+            <p className="text-[11px] text-slate-400">This action cannot be undone</p>
+          </div>
+        </div>
+
+        <p className="text-slate-300 leading-relaxed">
+          Are you sure you want to permanently delete <strong className="text-white">{playerName}</strong> (ID: {playerId})?
+          This player will be permanently removed from the Academy roster and will not be resurrected upon page refresh or app restart.
+        </p>
+
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+          <button
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold hover:bg-slate-700 transition"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={onConfirm}
+            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold transition active:scale-95 shadow-md shadow-rose-950"
+          >
+            Delete Player
+          </button>
+        </div>
+      </div>
     </div>
   );
 };

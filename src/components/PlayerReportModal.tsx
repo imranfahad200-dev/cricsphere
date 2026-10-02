@@ -106,7 +106,7 @@ export const PlayerReportModal: React.FC<PlayerReportModalProps> = ({
           <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
               <Award className="w-4 h-4 text-amber-400" />
-              Head Coach Imran Fahad 100-Point Evaluation Matrix
+              CRICSPHERE 100-Point Evaluation Matrix
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               <div className="p-2 rounded-xl bg-slate-900 border border-slate-850">
@@ -188,11 +188,11 @@ export const PlayerReportModal: React.FC<PlayerReportModalProps> = ({
             </div>
           )}
 
-          {/* Coach Imran Fahad Official Remarks & Signature */}
+          {/* Coach Official Remarks & Technical Endorsement */}
           <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 space-y-3">
             <div>
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                Head Coach Imran Fahad Master Evaluation Remarks:
+                CRICSPHERE Master Technical Evaluation Remarks:
               </span>
               <p className="text-xs text-slate-200 italic mt-1">
                 "{player.coachNotes || 'Demonstrates exceptional dedication and technical promise in academy sessions. Recommended for tournament representation.'}"
@@ -202,11 +202,11 @@ export const PlayerReportModal: React.FC<PlayerReportModalProps> = ({
             <div className="flex items-end justify-between pt-4 border-t border-slate-900">
               <div>
                 <span className="text-[10px] text-slate-500 uppercase block">Academy Seal:</span>
-                <span className="text-xs font-bold text-emerald-400">Certified Imran Fahad Cric Coach</span>
+                <span className="text-xs font-bold text-emerald-400">CRICSPHERE HIGH-PERFORMANCE COACHING</span>
               </div>
               <div className="text-right">
-                <div className="font-serif italic text-sm text-amber-300">Imran Fahad</div>
-                <div className="text-[9px] text-slate-400 border-t border-slate-800 pt-0.5">Head Coach Signature</div>
+                <div className="font-serif italic text-sm text-cyan-300">CRICSPHERE Technical Panel</div>
+                <div className="text-[9px] text-slate-400 border-t border-slate-800 pt-0.5">Certified Coaching Directorate</div>
               </div>
             </div>
           </div>

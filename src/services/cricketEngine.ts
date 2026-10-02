@@ -708,7 +708,7 @@ class CricketMatchEngine {
         status: 'Active',
         startDate: '2026-09-01',
         endDate: '2026-10-30',
-        organizer: 'Imran Fahad Cricket Coaching Academy',
+        organizer: 'CricSphere High-Performance Cricket Academy',
         venueCity: 'Rawalpindi, Islamabad & Lahore',
         description: 'Elite national multi-division club cricket league structure for top academy talent.',
         divisions: [
@@ -722,8 +722,8 @@ class CricketMatchEngine {
         pointsForTie: 1,
         pointsForNoResult: 1,
         createdAt: new Date().toISOString(),
-        createdBy: 'user-imran',
-        ownerId: 'user-imran',
+        createdBy: 'user-coach',
+        ownerId: 'user-headcoach',
       },
     ];
   }
@@ -1076,38 +1076,9 @@ class CricketMatchEngine {
     const teamAId = `team_a_${Date.now()}`;
     const teamBId = `team_b_${Date.now()}`;
 
-    // Create 11 default player IDs for each team so user can immediately score
+    // Squad player IDs for each team so match scoring can identify lineup slots
     const squadAIds = Array.from({ length: 11 }, (_, i) => `ply_a_${matchId}_${i + 1}`);
     const squadBIds = Array.from({ length: 11 }, (_, i) => `ply_b_${matchId}_${i + 1}`);
-
-    // Register players in db/player registry if needed
-    squadAIds.forEach((id, idx) => {
-      if (!db.getPlayer(id)) {
-        db.createPlayer({
-          id,
-          name: `${params.teamAShort || params.teamAName} Player ${idx + 1}`,
-          role: idx < 5 ? 'Batsman' : idx === 5 ? 'All-Rounder' : 'Bowler',
-          battingStyle: 'Right-Hand Bat',
-          bowlingStyle: idx >= 5 ? 'Right-Arm Medium' : 'Right-Arm Off Spin',
-          isCaptain: idx === 0,
-          isWicketkeeper: idx === 1,
-        } as any);
-      }
-    });
-
-    squadBIds.forEach((id, idx) => {
-      if (!db.getPlayer(id)) {
-        db.createPlayer({
-          id,
-          name: `${params.teamBShort || params.teamBName} Player ${idx + 1}`,
-          role: idx < 5 ? 'Batsman' : idx === 5 ? 'All-Rounder' : 'Bowler',
-          battingStyle: 'Right-Hand Bat',
-          bowlingStyle: idx >= 5 ? 'Right-Arm Medium' : 'Right-Arm Off Spin',
-          isCaptain: idx === 0,
-          isWicketkeeper: idx === 1,
-        } as any);
-      }
-    });
 
     const newMatch: CricketMatch = {
       id: matchId,
@@ -1411,20 +1382,6 @@ class CricketMatchEngine {
     const squadIds = params.squadPlayerIds && params.squadPlayerIds.length > 0 
       ? params.squadPlayerIds 
       : Array.from({ length: 11 }, (_, i) => `ply_${teamId}_${i + 1}`);
-
-    squadIds.forEach((id, idx) => {
-      if (!db.getPlayer(id)) {
-        db.createPlayer({
-          id,
-          name: `${params.shortName || candidateName || 'Team'} Player ${idx + 1}`,
-          role: idx < 5 ? 'Batsman' : idx === 5 ? 'All-Rounder' : 'Bowler',
-          battingStyle: 'Right-Hand Bat',
-          bowlingStyle: idx >= 5 ? 'Right-Arm Medium' : 'Right-Arm Off Spin',
-          isCaptain: idx === 0,
-          isWicketkeeper: idx === 1,
-        } as any);
-      }
-    });
 
     const newTeam: TournamentTeam = {
       id: teamId,

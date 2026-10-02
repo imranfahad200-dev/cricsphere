@@ -69,7 +69,7 @@ const ALL_PLACEMENTS: { id: SponsorPlacement; label: string; desc: string }[] = 
 
 export const TournamentSponsorManager: React.FC<TournamentSponsorManagerProps> = ({
   tournamentId,
-  tournamentName = 'All-Pakistan Imran Fahad Super League (IFSL T20)',
+  tournamentName = 'All-Pakistan CricSphere Super League (CSL T20)',
   onClose,
 }) => {
   const [sponsors, setSponsors] = useState<Sponsor[]>([]);
@@ -339,7 +339,7 @@ export const TournamentSponsorManager: React.FC<TournamentSponsorManagerProps> =
       paymentDate: new Date().toISOString().split('T')[0],
       verificationStatus: paymentForm.verificationStatus,
       adminNotes: paymentForm.adminNotes,
-      verifiedBy: 'Coach Imran Fahad',
+      verifiedBy: 'CricSphere Head Coach',
       verifiedAt: new Date().toISOString(),
     });
 
@@ -885,7 +885,7 @@ export const TournamentSponsorManager: React.FC<TournamentSponsorManagerProps> =
                           p.id,
                           'Payment Verified',
                           'Verified by Admin',
-                          'Coach Imran Fahad'
+                          'CricSphere Head Coach'
                         )
                       }
                       className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1 shadow"
@@ -1461,7 +1461,7 @@ export const TournamentSponsorManager: React.FC<TournamentSponsorManagerProps> =
                   onChange={(e) =>
                     setPaymentForm({ ...paymentForm, adminNotes: e.target.value })
                   }
-                  placeholder="e.g. Verified in HBL account by Coach Imran"
+                  placeholder="e.g. Verified in HBL account by Head Coach"
                   className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white"
                 />
               </div>

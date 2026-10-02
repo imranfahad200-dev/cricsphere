@@ -493,7 +493,7 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
               <div>
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-purple-400" />
-                  Imran Fahad Cricket Academy Portal
+                  CRICSPHERE High-Performance Cricket Academy Portal
                 </h3>
                 <p className="text-xs text-slate-400">
                   PCB Level-2 certified coaching, drill sessions, and biomechanical flaw tracking.

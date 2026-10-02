@@ -24,6 +24,7 @@ import type { BroadcastOverlayConfig, BroadcastActiveGraphic, TournamentBroadcas
 export * from './types/aiAgentTypes';
 export * from './types/broadcastTypes';
 export * from './types/autoGraphicsTypes';
+export * from './types/aiCoachTypes';
 
 export interface UserAccount {
   id: string;
@@ -113,6 +114,14 @@ export interface Player {
   assignedCoachId?: string;
   createdBy?: string;
   ownerId?: string;
+
+  // Stable seed / demo identifier and lifecycle tombstone
+  samplePlayerId?: string;
+  isDemo?: boolean;
+  demoDeleted?: boolean;
+  deletedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
 
   // Development Scores (0 - 100)
   overallRating: number;
@@ -519,6 +528,8 @@ export interface AcademyState {
   notifications: NotificationItem[];
   evaluationWeights: EvaluationWeights;
   lastSyncTimestamp: number;
+  deletedDemoPlayerIds?: string[];
+  seedInitialized?: boolean;
 }
 
 export interface LiveBall {

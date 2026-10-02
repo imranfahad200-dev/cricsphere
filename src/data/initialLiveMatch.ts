@@ -8,8 +8,8 @@ export const INITIAL_LIVE_MATCH: LiveMatch = {
   date: new Date().toISOString().split('T')[0],
   teamA: {
     id: 'team-ifcc',
-    name: 'Imran Fahad Cricket Academy XI',
-    shortName: 'IFCC',
+    name: 'CricSphere Cricket Academy XI',
+    shortName: 'CSCA',
     score: 148,
     wickets: 3,
     overs: '16.4',
@@ -28,7 +28,7 @@ export const INITIAL_LIVE_MATCH: LiveMatch = {
   },
   toss: 'Rawalpindi Cricket Colts won the toss and elected to bat first',
   status: 'Live',
-  statusNote: 'Imran Fahad CC need 25 runs in 20 balls to lift the trophy',
+  statusNote: 'CricSphere CA need 25 runs in 20 balls to lift the trophy',
   target: 173,
   currentInnings: 2,
   batsmen: [

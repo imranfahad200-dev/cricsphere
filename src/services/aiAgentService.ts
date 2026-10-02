@@ -458,7 +458,7 @@ class AiAgentService {
         {
           id: 'log-init-002',
           timestamp: new Date(Date.now() - 1800000).toISOString(),
-          userOrAdmin: 'Muhammad Imran (Super Admin)',
+          userOrAdmin: 'CricSphere Administrator',
           agentId: 'cricket_rules',
           command: 'Audit CricketMatchEngine for Extras Scoring Matrix',
           action: 'Verified No Ball combinations (NB+0 to NB+6) and Wide delivery rules',

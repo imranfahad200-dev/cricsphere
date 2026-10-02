@@ -189,7 +189,7 @@ export const TournamentHubView: React.FC<TournamentHubViewProps> = ({
             />
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-            Imran Fahad Cricket League & Scoring
+            CRICSPHERE Tournaments & Scoring
           </h1>
           <p className="text-sm text-slate-300 mt-1 max-w-xl">
             Official match fixtures, playing XI enforcement, ball-by-ball scoring, live public broadcast, and tournament standings.
@@ -824,7 +824,7 @@ export const TournamentHubView: React.FC<TournamentHubViewProps> = ({
         isOpen={isSponsorRequestModalOpen}
         onClose={() => setIsSponsorRequestModalOpen(false)}
         tournamentId={selectedTournId}
-        tournamentName={selectedTournament?.name || 'Imran Fahad Cricket League'}
+        tournamentName={selectedTournament?.name || 'CRICSPHERE Cricket League'}
       />
 
       {/* BROADCAST OVERLAY MODAL */}

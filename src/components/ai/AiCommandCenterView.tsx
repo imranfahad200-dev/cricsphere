@@ -283,7 +283,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       const res = await aiAgentService.processAdminCommand(
         text,
         {
-          name: user?.name || 'Muhammad Imran (Super Admin)',
+          name: user?.name || 'CricSphere Administrator',
           role: user?.role || 'super_admin',
         },
         {
@@ -309,7 +309,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     aiAgentService.reviewChangeRequest(
       id,
       action,
-      user?.name || 'Muhammad Imran (Super Admin)',
+      user?.name || 'CricSphere Administrator',
       notes
     );
   };
@@ -1001,35 +1001,35 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       {/* PART 2 TABS */}
       {activeTab === 'DEV_PIPELINE' && (
         <DevPipelineTab
-          adminName={user?.name || 'Muhammad Imran (Super Admin)'}
+          adminName={user?.name || 'CricSphere Administrator'}
           onOpenStaging={() => setActiveTab('STAGING_PREVIEW')}
         />
       )}
 
       {activeTab === 'STAGING_PREVIEW' && (
         <StagingPreviewTab
-          adminName={user?.name || 'Muhammad Imran (Super Admin)'}
+          adminName={user?.name || 'CricSphere Administrator'}
           onOpenAcceptanceTests={() => setActiveTab('ACCEPTANCE_TESTS')}
         />
       )}
 
       {activeTab === 'ACCEPTANCE_TESTS' && (
         <AcceptanceTestsTab
-          adminName={user?.name || 'Muhammad Imran (Super Admin)'}
+          adminName={user?.name || 'CricSphere Administrator'}
           onOpenStaging={() => setActiveTab('STAGING_PREVIEW')}
         />
       )}
 
       {activeTab === 'MULTI_MODEL_OS' && (
         <MultiModelOsDashboard
-          adminUser={user?.name || 'Muhammad Imran (Super Admin)'}
+          adminUser={user?.name || 'CricSphere Administrator'}
           onOpenApprovalCenter={() => setActiveTab('APPROVALS')}
         />
       )}
 
       {activeTab === 'PRODUCT_MATURITY' && (
         <ProductMaturityTab
-          adminName={user?.name || 'Muhammad Imran (Super Admin)'}
+          adminName={user?.name || 'CricSphere Administrator'}
         />
       )}
 

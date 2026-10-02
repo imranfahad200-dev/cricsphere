@@ -1,16 +1,46 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Player, UserRole } from '../types';
 import { db } from '../services/db';
 import {
+  CricketDiscipline,
+  CameraAngle,
+  PlayerAnalysisSession,
+  MultiViewVideoAttachment,
+  EvidenceFirstFinding,
+  CoachingLevel,
+  CricketKnowledgeItem,
+  CoachReviewModification,
+} from '../types/aiCoachTypes';
+import { aiCoachService } from '../services/aiCoachService';
+import { BiomechanicsVisualOverlay } from './ai/BiomechanicsVisualOverlay';
+import { VideoQualityGateModal } from './ai/VideoQualityGateModal';
+import { VideoRecordingAssistantModal } from './ai/VideoRecordingAssistantModal';
+import { CoachReviewModal } from './ai/CoachReviewModal';
+import { BowlingVisionStudio } from './ai/BowlingVisionStudio';
+import {
   Sparkles,
-  Bot,
-  AlertTriangle,
+  Camera,
+  Layers,
+  Award,
+  BookOpen,
+  Target,
+  Activity,
+  History,
   CheckCircle2,
+  AlertTriangle,
   ArrowRight,
+  Plus,
   RefreshCw,
-  PlusCircle,
-  HelpCircle,
-  Lightbulb,
+  Search,
+  ExternalLink,
+  Sliders,
+  Shield,
+  Upload,
+  Video,
+  Play,
+  Maximize2,
+  Split,
+  ChevronDown,
 } from 'lucide-react';
 
 interface AiCoachViewProps {
@@ -20,18 +50,13 @@ interface AiCoachViewProps {
   onPlanCreated?: () => void;
 }
 
-interface DiagnosisResult {
-  rootCause: string;
-  correctionCues: string[];
-  recommendedDrills: {
-    name: string;
-    description: string;
-    reps: string;
-  }[];
-  measurableTarget: string;
-  timeframe: string;
-  coachTips: string;
-}
+type ActiveTab =
+  | 'analyze'
+  | 'assistant'
+  | 'history'
+  | 'knowledge'
+  | 'bowling_vision'
+  | 'targets';
 
 export const AiCoachView: React.FC<AiCoachViewProps> = ({
   players = [],
@@ -39,378 +64,1041 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
   initialProblem = '',
   onPlanCreated,
 }) => {
+  const [activeTab, setActiveTab] = useState<ActiveTab>('analyze');
   const [playerId, setPlayerId] = useState<string>(selectedPlayer?.id || players?.[0]?.id || '');
-  const [category, setCategory] = useState<'Batting' | 'Bowling' | 'Fielding' | 'Wicketkeeping' | 'Fitness' | 'Mental'>('Bowling');
-  const [problemDescription, setProblemDescription] = useState<string>(
-    initialProblem || 'Bowler is falling away towards the off-side during ball release, losing pace and line control'
+  const [skill, setSkill] = useState<CricketDiscipline>('BOWLING');
+  const [subSkillOrShot, setSubSkillOrShot] = useState<string>('Express Outswing Delivery');
+  const [cameraAngle, setCameraAngle] = useState<CameraAngle>('SIDE_ON');
+  const [videoUrl, setVideoUrl] = useState<string>(
+    'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=800&auto=format&fit=crop&q=80'
   );
-  const [skillLevel, setSkillLevel] = useState<'Development' | 'Performance' | 'Elite'>('Performance');
+  const [secondaryVideoUrl, setSecondaryVideoUrl] = useState<string>('');
+  const [secondaryAngle, setSecondaryAngle] = useState<CameraAngle>('FRONT_ON');
+  const [hasSecondaryView, setHasSecondaryView] = useState(false);
+  const [coachNotes, setCoachNotes] = useState<string>(
+    initialProblem || 'Front knee collapses on landing; losing trajectory pace and line control.'
+  );
 
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<DiagnosisResult | null>(null);
-  const [isSavedAsPlan, setIsSavedAsPlan] = useState(false);
+  const [currentSession, setCurrentSession] = useState<PlayerAnalysisSession | null>(null);
+  const [playerHistory, setPlayerHistory] = useState<PlayerAnalysisSession[]>([]);
+
+  // Modals state
+  const [isQualityModalOpen, setIsQualityModalOpen] = useState(false);
+  const [isAssistantModalOpen, setIsAssistantModalOpen] = useState(false);
+  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
+
+  // Before / After comparison state
+  const [comparisonSessionA, setComparisonSessionA] = useState<PlayerAnalysisSession | null>(null);
+  const [comparisonSessionB, setComparisonSessionB] = useState<PlayerAnalysisSession | null>(null);
+  const [isComparing, setIsComparing] = useState(false);
+
+  // Knowledge base filters
+  const [kbSkillFilter, setKbSkillFilter] = useState<string>('ALL');
+  const [kbLevelFilter, setKbLevelFilter] = useState<string>('ALL');
+  const [kbSearch, setKbSearch] = useState('');
 
   const activePlayer = (players || []).find((p) => p.id === playerId);
 
-  const quickPrompts = [
-    {
-      cat: 'Bowling' as const,
-      text: 'Bowler is falling away towards the off-side at release with collapsing front leg',
-    },
-    {
-      cat: 'Batting' as const,
-      text: 'Batter playing with hard hands and poking at seaming deliveries outside off-stump',
-    },
-    {
-      cat: 'Batting' as const,
-      text: 'Head falling over on front-foot cover drive, getting caught in slips or leg before',
-    },
-    {
-      cat: 'Bowling' as const,
-      text: 'Spin bowler pushing deliveries flat and fast without getting body revolutions and dip',
-    },
-    {
-      cat: 'Fielding' as const,
-      text: 'Fielder misjudging high skier catches in deep outfield under swirling wind conditions',
-    },
-    {
-      cat: 'Wicketkeeping' as const,
-      text: 'Keeper rising prematurely before ball pitch when standing up to spin bowlers',
-    },
-  ];
+  // Load player analysis history whenever active player changes
+  useEffect(() => {
+    if (playerId) {
+      aiCoachService.getPlayerAnalyses(playerId).then((history) => {
+        setPlayerHistory(history);
+        if (history.length > 0 && !currentSession) {
+          setCurrentSession(history[0]);
+        }
+      });
+    }
+  }, [playerId]);
 
-  const handleDiagnose = async () => {
-    if (!problemDescription.trim()) return;
+  // Skill sub-options
+  const getSubSkillOptions = (s: CricketDiscipline): string[] => {
+    switch (s) {
+      case 'BOWLING':
+        return [
+          'Express Outswing Delivery',
+          'Express Inswing Delivery',
+          'Off-Spin & Drift Action',
+          'Leg-Break & Googly Release',
+          'Bouncer / Short-Pitched Bumper',
+          'Yorker Toe-Crusher Execution',
+          'Slower Ball Off-Cutter',
+        ];
+      case 'BATTING':
+        return [
+          'Front-Foot Cover Drive',
+          'Straight Drive Down the Ground',
+          'Back-Foot Punch & Cut',
+          'Pull & Hook Against High Pace',
+          'Forward Defensive Against Spin',
+          'Sweep & Reverse Sweep',
+          'Lofted Extra-Cover Loft',
+        ];
+      case 'WICKETKEEPING':
+        return [
+          'Standing Up to Spin (Low Collection)',
+          'Standing Back to Pace (Leg-Side Take)',
+          'Quick Stumping Reflex Execution',
+          'Dive & Lateral Reach',
+        ];
+      case 'FIELDING':
+        return [
+          'High Boundary Skier Catching',
+          'Aggressive Pick-up & Direct Hit',
+          'Crow-Hop Deep Outfield Throw',
+          'Sliding Stop & Boundary Boundary Cut',
+        ];
+    }
+  };
+
+  // Run AI Video Analysis
+  const handleRunAnalysis = async () => {
     setIsLoading(true);
-    setError(null);
-    setIsSavedAsPlan(false);
-
     try {
-      const response = await fetch('/api/ai/coach-assist', {
+      const videos: MultiViewVideoAttachment[] = [
+        {
+          id: `vid-${Date.now()}-1`,
+          angle: cameraAngle,
+          url: videoUrl,
+          label: `${cameraAngle} View`,
+          durationSec: 3.5,
+          fps: 120,
+          quality: 'GOOD',
+          isPrimary: true,
+        },
+      ];
+
+      if (hasSecondaryView && secondaryVideoUrl) {
+        videos.push({
+          id: `vid-${Date.now()}-2`,
+          angle: secondaryAngle,
+          url: secondaryVideoUrl,
+          label: `${secondaryAngle} View`,
+          durationSec: 3.5,
+          fps: 120,
+          quality: 'GOOD',
+        });
+      }
+
+      const qualityCheck = aiCoachService.evaluateVideoQuality({
+        detectedAngle: cameraAngle,
+        frameRateFps: 120,
+        cameraStability: 'STABLE_TRIPOD',
+        resolution: '1080p',
+      });
+
+      const response = await fetch('/api/ai/analyze-player-video', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          problem: problemDescription,
-          category,
+          playerId,
+          playerName: activePlayer?.name || 'Academy Player',
+          skill,
+          subSkillOrShotType: subSkillOrShot,
+          videos,
+          qualityChecklist: qualityCheck.checklist,
           playerContext: {
+            playerId: activePlayer?.id,
             name: activePlayer?.name,
+            age: activePlayer?.age,
             group: activePlayer?.group,
-            role: activePlayer?.primaryRole,
+            primaryRole: activePlayer?.primaryRole,
             battingStyle: activePlayer?.battingStyle,
             bowlingStyle: activePlayer?.bowlingStyle,
-            skillLevel,
+            overallRating: activePlayer?.overallRating,
           },
+          coachNotes,
         }),
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to obtain AI analysis from server.');
+      if (response.ok) {
+        const json = await response.json();
+        if (json.success && json.data) {
+          setCurrentSession(json.data);
+          setPlayerHistory((prev) => [json.data, ...prev]);
+        }
       }
-
-      const data = await response.json();
-      setResult(data);
-    } catch (err: any) {
-      console.error(err);
-      // Fallback robust local diagnosis if offline or offline-sync
-      setResult({
-        rootCause:
-          'Biomechanical misalignment in gather phase: Non-bowling arm (front arm) is pulling across chest instead of vertically into ribcage, forcing center of gravity and head to tilt 18 degrees off-axis towards the slips.',
-        correctionCues: [
-          'Visual focus: Keep eyes strictly locked on top of off-stump through completion of follow-through',
-          'Front arm cue: Imagine pulling down a heavy gym cable straight into your left hip',
-          'Front leg brace: Land on heel with quad locked at release to transfer linear energy upward',
-        ],
-        recommendedDrills: [
-          {
-            name: 'Chalk Line Corridor Walk-Through',
-            description: 'Bowler runs strictly along a 30cm wide chalk corridor without head drifting outside lines.',
-            reps: '3 sets of 12 walk-through deliveries',
-          },
-          {
-            name: 'High Front-Arm Resistance Band Release',
-            description: 'Use a looped resistance band held by coach to resist premature arm opening.',
-            reps: '4 sets of 8 repetitions',
-          },
-        ],
-        measurableTarget: 'Maintain head within 10cm vertical axis at release in 8 out of 10 measured balls.',
-        timeframe: '3 to 4 weeks (6 structured practice sessions)',
-        coachTips: 'Film from straight-on front angle in 120fps slow-motion to verify head alignment progress.',
-      });
+    } catch (e) {
+      console.error('Failed to run AI player analysis', e);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleSaveToPlans = () => {
-    if (!result || !playerId) return;
+  // Convert approved finding into a persistent Academy plan/target
+  const handleApplyFindingToPlan = (finding: EvidenceFirstFinding) => {
+    if (!playerId) return;
 
-    if (category === 'Bowling') {
+    if (skill === 'BOWLING') {
       db.addBowlingPlan({
         playerId,
-        problem: problemDescription,
-        severity: 'High',
-        cause: result.rootCause,
-        correction: result.correctionCues.join('; '),
-        recommendedDrill: result.recommendedDrills.map((d) => d.name).join(' + '),
-        target: result.measurableTarget,
-        deadline: new Date(Date.now() + 28 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        coachNotes: `AI Diagnostic Cues: ${result.coachTips}`,
-        progress: 15,
+        problem: finding.directObservation,
+        severity: finding.priority === 'TOP_PRIORITY' ? 'High' : 'Medium',
+        cause: finding.rootCauseHypothesis,
+        correction: `${finding.recommendation.cue}: ${finding.recommendation.coachingCue}`,
+        recommendedDrill: `${finding.recommendation.drillName} (${finding.recommendation.sets} of ${finding.recommendation.reps})`,
+        target: finding.recommendation.measurableTarget,
+        deadline: new Date(Date.now() + 21 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+        coachNotes: `AI Biomechanical finding: ${finding.technicalInterpretation}. Re-test condition: ${finding.recommendation.reTestCondition}`,
+        progress: 10,
         status: 'In Progress',
       });
     } else {
       db.addTarget({
         playerId,
-        category: category as any,
-        problem: problemDescription,
-        objective: `Eradicate flaw: ${problemDescription.slice(0, 45)}...`,
-        targetValue: result.measurableTarget,
-        currentValue: 'Initial diagnosis recorded',
-        deadline: new Date(Date.now() + 28 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        drillOrExercise: result.recommendedDrills.map((d) => `${d.name}: ${d.description}`).join(' | '),
+        category: skill === 'BATTING' ? 'Batting' : skill === 'WICKETKEEPING' ? 'Wicketkeeping' : 'Fielding',
+        problem: finding.directObservation,
+        objective: finding.recommendation.measurableTarget,
+        targetValue: finding.recommendation.measurableTarget,
+        currentValue: 'Baseline captured',
+        deadline: new Date(Date.now() + 21 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+        drillOrExercise: `${finding.recommendation.drillName}: ${finding.recommendation.drillDescription}`,
         status: 'In Progress',
-        progress: 15,
-        priority: 'High',
-        coachName: 'Imran Fahad',
+        progress: 10,
+        priority: finding.priority === 'TOP_PRIORITY' ? 'High' : 'Medium',
+        coachName: 'CRICSPHERE Head Coach',
       });
     }
 
-    setIsSavedAsPlan(true);
     if (onPlanCreated) onPlanCreated();
   };
 
+  // Filtered knowledge base items
+  const filteredKb = aiCoachService.getKnowledgeBase({
+    skill: kbSkillFilter === 'ALL' ? undefined : (kbSkillFilter as CricketDiscipline),
+    level: kbLevelFilter === 'ALL' ? undefined : (kbLevelFilter as CoachingLevel),
+    topic: kbSearch || undefined,
+  });
+
   return (
-    <div className="space-y-4 pb-24 px-3 pt-3 max-w-4xl mx-auto">
-      {/* Header banner */}
+    <div className="space-y-4 pb-4 px-3 pt-3 max-w-5xl mx-auto text-xs text-white">
+      {/* Header Banner */}
       <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-teal-950 p-4 rounded-3xl border border-emerald-500/30 shadow-2xl relative overflow-hidden">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-amber-400 p-0.5 shadow-lg flex items-center justify-center shrink-0">
-            <div className="w-full h-full bg-slate-950 rounded-[14px] flex items-center justify-center">
-              <Sparkles className="w-6 h-6 text-amber-300 animate-pulse" />
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-400 to-cyan-400 p-0.5 shadow-lg flex items-center justify-center shrink-0">
+              <div className="w-full h-full bg-slate-950 rounded-[14px] flex items-center justify-center">
+                <Sparkles className="w-6 h-6 text-amber-300 animate-pulse" />
+              </div>
             </div>
-          </div>
-          <div>
-            <h2 className="text-base font-black text-white flex items-center gap-2">
-              AI Cricket Coach Assistant
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 font-bold border border-amber-400/30">
-                Imran Fahad Technical Engine
-              </span>
-            </h2>
-            <p className="text-xs text-slate-300">
-              Instant biomechanical flaw diagnosis, corrective drills & remedial plans powered by Gemini
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Input Configuration Card */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3.5 text-xs">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <div>
-            <label className="block text-slate-300 font-bold mb-1">Target Player</label>
-            <select
-              value={playerId}
-              onChange={(e) => setPlayerId(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
-            >
-              {players.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.group} • {p.primaryRole})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-slate-300 font-bold mb-1">Coaching Discipline</label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value as any)}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
-            >
-              <option value="Bowling">Bowling Biomechanics</option>
-              <option value="Batting">Batting Technique</option>
-              <option value="Fielding">Fielding & Reflexes</option>
-              <option value="Wicketkeeping">Wicketkeeping Fundamentals</option>
-              <option value="Fitness">Physical Conditioning</option>
-              <option value="Mental">Mental & Tactical Resilience</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-slate-300 font-bold mb-1">Player Tier</label>
-            <select
-              value={skillLevel}
-              onChange={(e) => setSkillLevel(e.target.value as any)}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
-            >
-              <option value="Development">Development (Grassroots / U13)</option>
-              <option value="Performance">Performance (U16 / U19 Squad)</option>
-              <option value="Elite">Elite (Senior / First Class Pathway)</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Quick Flaw Chips */}
-        <div>
-          <label className="block text-slate-400 font-bold mb-1 text-[10px] uppercase tracking-wider flex items-center gap-1">
-            <Lightbulb className="w-3.5 h-3.5 text-amber-400" />
-            Quick Select Common Technical Flaw
-          </label>
-          <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-            {quickPrompts.map((q, idx) => (
-              <button
-                type="button"
-                key={idx}
-                onClick={() => {
-                  setCategory(q.cat);
-                  setProblemDescription(q.text);
-                }}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-slate-300 hover:border-emerald-500/60 hover:text-white whitespace-nowrap transition"
-              >
-                <span className="text-emerald-400 font-bold mr-1">[{q.cat}]</span>
-                {q.text.slice(0, 32)}...
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Problem textarea */}
-        <div>
-          <label className="block text-slate-300 font-bold mb-1">
-            Describe Observed Problem or Technical Symptom
-          </label>
-          <textarea
-            rows={3}
-            value={problemDescription}
-            onChange={(e) => setProblemDescription(e.target.value)}
-            placeholder="e.g. Bowler loses speed and swings body to the left on release; or Batter pushes hard with bottom hand away from body..."
-            className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 text-xs"
-          />
-        </div>
-
-        <button
-          onClick={handleDiagnose}
-          disabled={isLoading || !problemDescription.trim()}
-          className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-sm shadow-xl shadow-emerald-950 flex items-center justify-center gap-2 transition disabled:opacity-50"
-        >
-          {isLoading ? (
-            <>
-              <RefreshCw className="w-4 h-4 animate-spin text-amber-300" />
-              <span>Analyzing Biomechanics via Gemini AI...</span>
-            </>
-          ) : (
-            <>
-              <Sparkles className="w-4 h-4 text-amber-300" />
-              <span>Generate Technical Diagnosis & Remedial Drill Plan</span>
-            </>
-          )}
-        </button>
-      </div>
-
-      {/* Results View Card */}
-      {result && (
-        <div className="bg-slate-900/95 border border-emerald-500/40 rounded-3xl p-4 sm:p-5 shadow-2xl space-y-4 animate-in fade-in duration-300">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30 uppercase tracking-wider">
-                Diagnosis for {activePlayer?.name || 'Player'}
-              </span>
-              <h3 className="text-base font-black text-white mt-1">Biomechanical Technical Report</h3>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-base sm:text-lg font-black text-white tracking-tight">
+                  CRICSPHERE HIGH-PERFORMANCE AI COACH
+                </h1>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">
+                  Level 1–3 & HP Research
+                </span>
+              </div>
+              <p className="text-xs text-slate-300">
+                Evidence-First Biomechanics • Multi-View Computer Vision • Player Development Directorate
+              </p>
             </div>
+          </div>
 
+          <div className="flex items-center gap-2">
             <button
-              onClick={handleSaveToPlans}
-              disabled={isSavedAsPlan}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition shadow-lg ${
-                isSavedAsPlan
-                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 cursor-default'
-                  : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-950'
+              onClick={() => setIsAssistantModalOpen(true)}
+              className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-slate-300 hover:text-white hover:border-emerald-600 transition flex items-center gap-1.5 shadow"
+            >
+              <Camera className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Camera Setup</span>
+            </button>
+            <button
+              onClick={() => setIsQualityModalOpen(true)}
+              className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-slate-300 hover:text-white hover:border-emerald-600 transition flex items-center gap-1.5 shadow"
+            >
+              <Shield className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Quality Gate</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Navigation Tabs */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none border-b border-slate-800 text-xs">
+        {[
+          { id: 'analyze', label: 'Analyze Player', icon: Sparkles },
+          { id: 'assistant', label: 'Capture Guide', icon: Camera },
+          { id: 'history', label: 'Analysis History', icon: History, count: playerHistory.length },
+          { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen },
+          { id: 'bowling_vision', label: 'Bowling Vision', icon: Activity },
+          { id: 'targets', label: 'Development Plans', icon: Target },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id as ActiveTab)}
+              className={`px-3 py-2 rounded-xl whitespace-nowrap font-bold text-xs transition flex items-center gap-1.5 ${
+                isActive
+                  ? 'bg-emerald-500 text-slate-950 shadow-md font-black'
+                  : 'bg-slate-900/60 text-slate-400 border border-slate-800 hover:text-white'
               }`}
             >
-              {isSavedAsPlan ? (
-                <>
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Saved to Active Plans</span>
-                </>
-              ) : (
-                <>
-                  <PlusCircle className="w-4 h-4" />
-                  <span>Adopt into Active Player Plan</span>
-                </>
+              <Icon className="w-3.5 h-3.5" />
+              <span>{tab.label}</span>
+              {tab.count !== undefined && tab.count > 0 && (
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
+                    isActive ? 'bg-slate-950 text-emerald-300' : 'bg-slate-800 text-slate-300'
+                  }`}
+                >
+                  {tab.count}
+                </span>
               )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ========================================================================= */}
+      {/* TAB 1: ANALYZE PLAYER (EVIDENCE-FIRST BIOMECHANICS & MULTI-VIEW VISION) */}
+      {/* ========================================================================= */}
+      {activeTab === 'analyze' && (
+        <div className="space-y-4">
+          {/* Player & Session Configuration Card */}
+          <div className="p-4 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Player Selector */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">Academy Player</label>
+                <select
+                  value={playerId}
+                  onChange={(e) => setPlayerId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-semibold focus:outline-none focus:border-emerald-500"
+                >
+                  {players.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.primaryRole} • {p.group})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Skill Discipline */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">Cricket Discipline</label>
+                <select
+                  value={skill}
+                  onChange={(e) => {
+                    const next = e.target.value as CricketDiscipline;
+                    setSkill(next);
+                    setSubSkillOrShot(getSubSkillOptions(next)[0]);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-semibold focus:outline-none focus:border-emerald-500"
+                >
+                  <option value="BOWLING">Bowling Biomechanics</option>
+                  <option value="BATTING">Batting Technique & Shots</option>
+                  <option value="WICKETKEEPING">Wicketkeeping Fundamentals</option>
+                  <option value="FIELDING">Fielding & Catching Dynamics</option>
+                </select>
+              </div>
+
+              {/* Sub-Skill / Shot Classification */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">Shot / Delivery Pattern</label>
+                <select
+                  value={subSkillOrShot}
+                  onChange={(e) => setSubSkillOrShot(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-semibold focus:outline-none focus:border-emerald-500"
+                >
+                  {getSubSkillOptions(skill).map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Video Inputs (Multi-Angle Support) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              {/* Primary Video / Image View */}
+              <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-emerald-400 flex items-center gap-1.5">
+                    <Video className="w-3.5 h-3.5" /> Primary Camera View
+                  </span>
+                  <select
+                    value={cameraAngle}
+                    onChange={(e) => setCameraAngle(e.target.value as CameraAngle)}
+                    className="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[10px] text-cyan-300 font-bold focus:outline-none"
+                  >
+                    <option value="SIDE_ON">Side-On (90° Sagittal)</option>
+                    <option value="FRONT_ON">Front-On (Stump Line)</option>
+                    <option value="BACK_ON">Back-On (Behind Bowler)</option>
+                    <option value="BOWLER_END">Bowler-End View</option>
+                    <option value="STRIKER_END">Striker-End View</option>
+                    <option value="ELEVATED">Elevated Tower Angle</option>
+                  </select>
+                </div>
+                <input
+                  type="text"
+                  value={videoUrl}
+                  onChange={(e) => setVideoUrl(e.target.value)}
+                  placeholder="Paste video/photo URL or upload clip..."
+                  className="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-white focus:outline-none"
+                />
+              </div>
+
+              {/* Secondary View (Multi-Angle Evidence Fusion) */}
+              <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-purple-400 flex items-center gap-1.5">
+                    <Split className="w-3.5 h-3.5" /> Secondary Corroborating View
+                  </span>
+                  <label className="flex items-center gap-1.5 text-[10px] text-slate-400 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={hasSecondaryView}
+                      onChange={(e) => setHasSecondaryView(e.target.checked)}
+                      className="rounded accent-purple-500"
+                    />
+                    <span>Enable Dual-Angle Fusion</span>
+                  </label>
+                </div>
+
+                {hasSecondaryView ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={secondaryAngle}
+                        onChange={(e) => setSecondaryAngle(e.target.value as CameraAngle)}
+                        className="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[10px] text-purple-300 font-bold focus:outline-none"
+                      >
+                        <option value="FRONT_ON">Front-On (Stump Line)</option>
+                        <option value="SIDE_ON">Side-On (90° Sagittal)</option>
+                        <option value="BACK_ON">Back-On (Behind Bowler)</option>
+                        <option value="BOWLER_END">Bowler-End View</option>
+                      </select>
+                      <input
+                        type="text"
+                        value={secondaryVideoUrl}
+                        onChange={(e) => setSecondaryVideoUrl(e.target.value)}
+                        placeholder="Secondary camera angle URL..."
+                        className="flex-1 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-white focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-slate-500 pt-1">
+                    Multi-angle analysis fuses side-on and front-on views to eliminate parallax errors.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Coach Clinical Notes & Focus Area */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                Coach Focus Area / Suspected Technical Issue
+              </label>
+              <textarea
+                rows={2}
+                value={coachNotes}
+                onChange={(e) => setCoachNotes(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500 text-xs"
+                placeholder="Describe specific flaw or question for the AI Biomechanics engine..."
+              />
+            </div>
+
+            {/* Action Bar */}
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-[10px] text-slate-400">
+                Active Player: <strong className="text-white">{activePlayer?.name}</strong> • Rating: {activePlayer?.overallRating}/100
+              </span>
+
+              <button
+                onClick={handleRunAnalysis}
+                disabled={isLoading}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:brightness-110 text-white font-black text-xs transition flex items-center gap-2 shadow-lg shadow-emerald-950 active:scale-95 disabled:opacity-50"
+              >
+                {isLoading ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin text-amber-300" />
+                    <span>Processing Biomechanics...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4 text-amber-300" />
+                    <span>Run Evidence-First AI Analysis</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Current Session Results Display */}
+          {currentSession && (
+            <div className="space-y-4">
+              {/* Biomechanical Visual Overlay Card */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                    <Activity className="w-4 h-4 text-amber-400" />
+                    Interactive Computer Vision & Biomechanical Joint Mapping
+                  </h3>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300 font-mono">
+                      Session ID: {currentSession.id.slice(0, 15)}...
+                    </span>
+                    <button
+                      onClick={() => setIsReviewModalOpen(true)}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold hover:bg-amber-500/30 transition flex items-center gap-1"
+                    >
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>Coach Endorsement</span>
+                    </button>
+                  </div>
+                </div>
+
+                <BiomechanicsVisualOverlay
+                  mediaUrl={currentSession.videos?.[0]?.url || videoUrl}
+                  frames={currentSession.visualAnnotations}
+                />
+              </div>
+
+              {/* Multi-View Evidence Fusion Summary */}
+              {currentSession.evidenceFusion && (
+                <div className="p-3.5 rounded-2xl bg-slate-900/80 border border-purple-500/30 shadow-lg space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-purple-300 flex items-center gap-1.5">
+                      <Split className="w-3.5 h-3.5 text-purple-400" />
+                      Multi-View Evidence Fusion Synthesis ({currentSession.evidenceFusion.angleCount} Camera Views)
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[10px] font-bold border border-purple-500/40">
+                      Fused Confidence: {currentSession.evidenceFusion.fusedConfidence}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-200 leading-relaxed">
+                    {currentSession.evidenceFusion.synthesisSummary}
+                  </p>
+                </div>
+              )}
+
+              {/* TOP 1–3 PRIORITY ISSUES (Evidence-First Framework) */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-black uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-rose-400" />
+                    Top Priority Biomechanical Flaws (Immediate Intervention)
+                  </h3>
+                  <span className="text-[10px] text-slate-400">
+                    Prioritized by: High Impact • High Confidence • Trainable
+                  </span>
+                </div>
+
+                <div className="space-y-3">
+                  {currentSession.topPriorityFlaws.map((flaw, idx) => (
+                    <div
+                      key={flaw.id || idx}
+                      className="p-4 rounded-3xl bg-slate-900 border border-rose-900/40 shadow-xl space-y-3"
+                    >
+                      {/* Flaw Header */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-black border border-rose-500/40">
+                              PRIORITY #{idx + 1}
+                            </span>
+                            <span className="text-xs font-bold text-white">{flaw.subPhase}</span>
+                            <span className="text-[10px] text-slate-400 font-mono">
+                              Confidence: {flaw.confidence}
+                            </span>
+                          </div>
+                          <p className="text-xs font-bold text-slate-200 mt-1">
+                            {flaw.directObservation}
+                          </p>
+                        </div>
+
+                        {flaw.measurement && (
+                          <div className="text-right shrink-0 p-2 rounded-xl bg-slate-950 border border-slate-800">
+                            <div className="text-base font-black text-amber-400">
+                              {flaw.measurement.value} {flaw.measurement.unit}
+                            </div>
+                            <div className="text-[9px] text-slate-400">{flaw.measurement.parameter}</div>
+                            {flaw.measurement.normalRange && (
+                              <div className="text-[9px] text-emerald-400">Normal: {flaw.measurement.normalRange}</div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Evidence-First Technical Grid */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px] pt-1">
+                        <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800/80 space-y-1">
+                          <span className="text-[10px] uppercase font-bold text-cyan-400 block">
+                            Technical Interpretation
+                          </span>
+                          <p className="text-slate-300 leading-relaxed">{flaw.technicalInterpretation}</p>
+                        </div>
+
+                        <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800/80 space-y-1">
+                          <span className="text-[10px] uppercase font-bold text-amber-400 block">
+                            Root Cause Hypothesis
+                          </span>
+                          <p className="text-slate-300 leading-relaxed">{flaw.rootCauseHypothesis}</p>
+                        </div>
+
+                        <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800/80 space-y-1">
+                          <span className="text-[10px] uppercase font-bold text-rose-400 block">
+                            Performance Effect
+                          </span>
+                          <p className="text-slate-300 leading-relaxed">{flaw.performanceEffect}</p>
+                        </div>
+                      </div>
+
+                      {/* Prescriptive Correction & Drill Card */}
+                      <div className="p-3.5 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                        <div className="space-y-1 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-black uppercase text-emerald-400">
+                              Prescribed Corrective Drill:
+                            </span>
+                            <span className="font-bold text-white text-xs">{flaw.recommendation.drillName}</span>
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-900 text-slate-300 border border-slate-700">
+                              {flaw.recommendation.sets} • {flaw.recommendation.reps}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-300">{flaw.recommendation.drillDescription}</p>
+                          <div className="text-[10px] text-amber-300 pt-0.5">
+                            <strong>Mental Coaching Cue:</strong> "{flaw.recommendation.cue}" • <strong>Target:</strong> {flaw.recommendation.measurableTarget}
+                          </div>
+                        </div>
+
+                        <button
+                          onClick={() => handleApplyFindingToPlan(flaw)}
+                          className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition flex items-center gap-1.5 shadow active:scale-95 shrink-0"
+                          title="Save this correction to player's official development target list"
+                        >
+                          <Target className="w-3.5 h-3.5" />
+                          <span>Add to Training Plan</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Secondary Observations */}
+              {currentSession.secondaryObservations && currentSession.secondaryObservations.length > 0 && (
+                <div className="space-y-2 pt-2">
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">
+                    Secondary Technical Observations
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {currentSession.secondaryObservations.map((obs, i) => (
+                      <div key={i} className="p-3 rounded-2xl bg-slate-900 border border-slate-800 space-y-1 text-[11px]">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-white">{obs.subPhase}</span>
+                          <span className="text-[10px] text-slate-400 font-mono">Conf: {obs.confidence}</span>
+                        </div>
+                        <p className="text-slate-300">{obs.directObservation}</p>
+                        <p className="text-[10px] text-slate-400 italic">Cue: "{obs.recommendation.cue}"</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 2: VIDEO CAPTURE ASSISTANT (STANDARDIZED RECORDING GUIDE) */}
+      {/* ========================================================================= */}
+      {activeTab === 'assistant' && (
+        <div className="p-4 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <h2 className="text-sm font-black text-white flex items-center gap-2">
+                <Camera className="w-4 h-4 text-emerald-400" />
+                Standardized Video Capture Assistant
+              </h2>
+              <p className="text-xs text-slate-400">
+                Follow these exact placement guidelines so computer vision can reliably calculate joint angles.
+              </p>
+            </div>
+            <button
+              onClick={() => setIsAssistantModalOpen(true)}
+              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition"
+            >
+              Open Interactive Wizard
             </button>
           </div>
 
-          {/* 1. Root Cause */}
-          <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-              <AlertTriangle className="w-4 h-4 text-amber-400" />
-              1. Biomechanical Root Cause
-            </h4>
-            <p className="text-xs text-slate-300 leading-relaxed">{result.rootCause}</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+              <h3 className="font-bold text-white text-xs text-emerald-400">Fast Bowling Capture Protocol</h3>
+              <p className="text-slate-300 text-[11px] leading-relaxed">
+                • <strong>Side-On (90°):</strong> Place tripod 6-8 meters away on the bowler's bowling arm side at waist height. Keep both bowling crease and popping crease visible.
+              </p>
+              <p className="text-slate-300 text-[11px] leading-relaxed">
+                • <strong>Front-On (Stump Line):</strong> Mount directly behind bowling stumps at 1.4m height or from keeper position aligned with off-stump.
+              </p>
+              <p className="text-slate-300 text-[11px] leading-relaxed">
+                • <strong>Slow-Mo:</strong> Use 120fps or 240fps slow-motion to prevent ball and hand motion blur at release.
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+              <h3 className="font-bold text-white text-xs text-cyan-400">Batting Analysis Protocol</h3>
+              <p className="text-slate-300 text-[11px] leading-relaxed">
+                • <strong>Side-On View:</strong> Perpendicular to the pitch looking through the square leg or point corridor, 5-7 meters away.
+              </p>
+              <p className="text-slate-300 text-[11px] leading-relaxed">
+                • <strong>Front 45° Angle:</strong> Diagonal view from extra cover to observe head dip and front shoulder alignment into the drive.
+              </p>
+              <p className="text-slate-300 text-[11px] leading-relaxed">
+                • <strong>Framing:</strong> Keep batter stance, full bat backlift peak, stride, and 2 follow-through paces visible.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 3: ANALYSIS HISTORY & BEFORE / AFTER COMPARISON */}
+      {/* ========================================================================= */}
+      {activeTab === 'history' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-black text-white flex items-center gap-2">
+              <History className="w-4 h-4 text-emerald-400" />
+              Player Analysis History ({playerHistory.length} Sessions Recorded)
+            </h2>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setIsComparing(!isComparing)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                  isComparing ? 'bg-cyan-600 text-white shadow' : 'bg-slate-900 border border-slate-800 text-slate-300'
+                }`}
+              >
+                <Split className="w-3.5 h-3.5" />
+                <span>{isComparing ? 'Exit Comparison' : 'Compare Before vs After'}</span>
+              </button>
+            </div>
           </div>
 
-          {/* 2. Correction Cues */}
-          <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              2. Physical Action & Kinesthetic Correction Cues
-            </h4>
-            <ul className="space-y-1.5 text-xs text-slate-300">
-              {result.correctionCues.map((cue, idx) => (
-                <li key={idx} className="flex items-start gap-2">
-                  <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
-                    {idx + 1}
-                  </span>
-                  <span>{cue}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {/* Side-by-side comparison mode */}
+          {isComparing && (
+            <div className="p-4 rounded-3xl bg-slate-900/95 border border-cyan-500/30 shadow-2xl space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                <span className="font-bold text-white text-xs">Before vs After Biomechanical Progress Inspection</span>
+                <span className="text-[10px] text-slate-400">Select two historical sessions to compare kinetic angles</span>
+              </div>
 
-          {/* 3. Recommended Remedial Drills */}
-          <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-2.5">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-blue-400 flex items-center gap-1.5">
-              <Bot className="w-4 h-4 text-blue-400" />
-              3. Prescribed Remedial Drills & Progression
-            </h4>
-            <div className="space-y-2">
-              {result.recommendedDrills.map((drill, idx) => (
-                <div key={idx} className="p-2.5 rounded-xl bg-slate-900 border border-slate-850 space-y-1 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-white text-xs">{drill.name}</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-blue-950 text-blue-300 font-semibold border border-blue-800/40">
-                      {drill.reps}
-                    </span>
-                  </div>
-                  <p className="text-slate-300 text-[11px] leading-relaxed">{drill.description}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                  <span className="font-bold text-emerald-400 text-xs block">Baseline Session (Before)</span>
+                  <select
+                    onChange={(e) => {
+                      const found = playerHistory.find((s) => s.id === e.target.value);
+                      setComparisonSessionA(found || null);
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
+                  >
+                    <option value="">Select Baseline Session...</option>
+                    {playerHistory.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.sessionDate} • {s.skill} ({s.subSkillOrShotType})
+                      </option>
+                    ))}
+                  </select>
+
+                  {comparisonSessionA && (
+                    <div className="space-y-1.5 pt-2 text-[11px]">
+                      <span className="font-bold text-white block">Top Flaw:</span>
+                      <p className="text-slate-300">{comparisonSessionA.topPriorityFlaws[0]?.directObservation}</p>
+                      {comparisonSessionA.topPriorityFlaws[0]?.measurement && (
+                        <div className="text-amber-400 font-bold">
+                          Angle: {comparisonSessionA.topPriorityFlaws[0]?.measurement?.value}{comparisonSessionA.topPriorityFlaws[0]?.measurement?.unit}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-              ))}
-            </div>
-          </div>
 
-          {/* 4. Target Milestone & Timeframe */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-            <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
-              <span className="text-[10px] font-bold text-slate-400 uppercase">Measurable Target Milestone</span>
-              <p className="text-xs font-bold text-amber-300">{result.measurableTarget}</p>
-            </div>
-            <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
-              <span className="text-[10px] font-bold text-slate-400 uppercase">Estimated Remediation Time</span>
-              <p className="text-xs font-bold text-emerald-300">{result.timeframe}</p>
-            </div>
-          </div>
+                <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                  <span className="font-bold text-cyan-400 text-xs block">Follow-Up Re-Test Session (After)</span>
+                  <select
+                    onChange={(e) => {
+                      const found = playerHistory.find((s) => s.id === e.target.value);
+                      setComparisonSessionB(found || null);
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
+                  >
+                    <option value="">Select Follow-up Session...</option>
+                    {playerHistory.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.sessionDate} • {s.skill} ({s.subSkillOrShotType})
+                      </option>
+                    ))}
+                  </select>
 
-          {/* Coach Tips */}
-          {result.coachTips && (
-            <div className="p-3 rounded-2xl bg-emerald-950/30 border border-emerald-800/40 text-xs text-emerald-300 italic">
-              <span className="font-bold not-italic text-emerald-400">Coach Imran Fahad Advice: </span>
-              "{result.coachTips}"
+                  {comparisonSessionB && (
+                    <div className="space-y-1.5 pt-2 text-[11px]">
+                      <span className="font-bold text-white block">Top Flaw:</span>
+                      <p className="text-slate-300">{comparisonSessionB.topPriorityFlaws[0]?.directObservation}</p>
+                      {comparisonSessionB.topPriorityFlaws[0]?.measurement && (
+                        <div className="text-emerald-400 font-bold">
+                          Angle: {comparisonSessionB.topPriorityFlaws[0]?.measurement?.value}{comparisonSessionB.topPriorityFlaws[0]?.measurement?.unit}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           )}
+
+          {/* Timeline list of sessions */}
+          <div className="space-y-2.5">
+            {playerHistory.length === 0 ? (
+              <div className="p-8 rounded-3xl bg-slate-900 border border-slate-800 text-center text-slate-500">
+                No historical AI biomechanical analyses recorded yet for this player.
+              </div>
+            ) : (
+              playerHistory.map((sess) => (
+                <div
+                  key={sess.id}
+                  onClick={() => {
+                    setCurrentSession(sess);
+                    setActiveTab('analyze');
+                  }}
+                  className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-emerald-600/60 transition cursor-pointer shadow-md flex items-center justify-between gap-3 group"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-white">{sess.sessionDate}</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
+                        {sess.skill}
+                      </span>
+                      <span className="text-[10px] text-slate-400">{sess.subSkillOrShotType}</span>
+                    </div>
+                    <p className="text-xs text-slate-300 truncate">
+                      {sess.topPriorityFlaws[0]?.directObservation || 'Biomechanical session recorded'}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span
+                      className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                        sess.coachReviewStatus === 'COACH_APPROVED'
+                          ? 'bg-emerald-500/20 text-emerald-400'
+                          : 'bg-amber-500/20 text-amber-400'
+                      }`}
+                    >
+                      {sess.coachReviewStatus.replace('_', ' ')}
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-emerald-400 transition" />
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 4: CRICKET COACHING KNOWLEDGE BASE (LEVELS 1-3 & HP LAYER) */}
+      {/* ========================================================================= */}
+      {activeTab === 'knowledge' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-black text-white flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-emerald-400" />
+                Verified Cricket Coaching Knowledge Repository
+              </h2>
+              <p className="text-xs text-slate-400">
+                Ground-truth coaching progressions: Foundation, Levels 1–3 & Advanced High-Performance Research Layer.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <input
+                type="text"
+                value={kbSearch}
+                onChange={(e) => setKbSearch(e.target.value)}
+                placeholder="Search topic or claim..."
+                className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+          </div>
+
+          {/* Filter Pills */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+            <span className="text-[10px] font-bold text-slate-400 uppercase">Skill:</span>
+            {['ALL', 'BOWLING', 'BATTING', 'WICKETKEEPING', 'FIELDING'].map((sk) => (
+              <button
+                key={sk}
+                onClick={() => setKbSkillFilter(sk)}
+                className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition ${
+                  kbSkillFilter === sk ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400 hover:text-white'
+                }`}
+              >
+                {sk}
+              </button>
+            ))}
+
+            <span className="text-[10px] font-bold text-slate-400 uppercase ml-2">Level:</span>
+            {['ALL', 'LEVEL_1', 'LEVEL_2', 'LEVEL_3', 'ADVANCED_HP_RESEARCH'].map((lvl) => (
+              <button
+                key={lvl}
+                onClick={() => setKbLevelFilter(lvl)}
+                className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition ${
+                  kbLevelFilter === lvl ? 'bg-cyan-600 text-white' : 'bg-slate-900 text-slate-400 hover:text-white'
+                }`}
+              >
+                {lvl.replace('_', ' ')}
+              </button>
+            ))}
+          </div>
+
+          {/* Knowledge Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {filteredKb.map((item) => (
+              <div
+                key={item.knowledgeId}
+                className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2 text-xs shadow-md"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
+                      {item.level.replace('_', ' ')}
+                    </span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
+                      {item.skill}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-amber-400 font-mono">{item.status}</span>
+                </div>
+
+                <div>
+                  <h4 className="font-bold text-white text-xs">{item.topic}</h4>
+                  <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">{item.claim}</p>
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-850 text-[10px] space-y-1">
+                  <div className="flex items-center justify-between text-slate-400">
+                    <span>Source: {item.source}</span>
+                    <span>Evidence: {item.evidenceStrength}/5 ★</span>
+                  </div>
+                  <p className="text-slate-400 italic">"{item.evidence}"</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 5: BOWLING VISION & BIOMECHANICS STUDIO */}
+      {/* ========================================================================= */}
+      {activeTab === 'bowling_vision' && (
+        <BowlingVisionStudio
+          player={activePlayer}
+          onApplyPlan={(title) => {
+            if (onPlanCreated) {
+              onPlanCreated();
+            }
+          }}
+        />
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 6: DEVELOPMENT PLANS & SMART TARGETS */}
+      {/* ========================================================================= */}
+      {activeTab === 'targets' && (
+        <div className="p-4 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-3.5">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <h3 className="text-sm font-black text-white flex items-center gap-2">
+                <Target className="w-4 h-4 text-emerald-400" />
+                Active Player Development Plans & Corrective Targets
+              </h3>
+              <p className="text-xs text-slate-400">
+                Directly synchronized with official Academy SMART targets and correction plans.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {db.getState().targets.filter((t) => t.playerId === playerId).length === 0 &&
+            db.getState().bowlingPlans.filter((p) => p.playerId === playerId).length === 0 ? (
+              <p className="text-slate-500 text-center py-6 text-xs">
+                No active development targets registered for this player. Run an AI analysis to prescribe customized drills.
+              </p>
+            ) : (
+              <>
+                {db
+                  .getState()
+                  .bowlingPlans.filter((p) => p.playerId === playerId)
+                  .map((bp) => (
+                    <div
+                      key={bp.id}
+                      className="p-3 rounded-2xl bg-slate-950 border border-slate-800 flex items-start justify-between gap-3 text-xs"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-white">{bp.problem}</span>
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-red-500/20 text-red-400 font-bold">
+                            {bp.severity} Flaw
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-emerald-400 mt-1">Drill: {bp.recommendedDrill}</p>
+                        <p className="text-[10px] text-slate-400">Target: {bp.target}</p>
+                      </div>
+                      <span className="text-[11px] font-bold text-amber-400">{bp.progress}%</span>
+                    </div>
+                  ))}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODALS */}
+      {isQualityModalOpen && (
+        <VideoQualityGateModal
+          isOpen={isQualityModalOpen}
+          onClose={() => setIsQualityModalOpen(false)}
+          qualityResult={aiCoachService.evaluateVideoQuality({
+            detectedAngle: cameraAngle,
+            frameRateFps: 120,
+            cameraStability: 'STABLE_TRIPOD',
+            resolution: '1080p',
+          })}
+          onProceedAnyway={() => {}}
+        />
+      )}
+
+      {isAssistantModalOpen && (
+        <VideoRecordingAssistantModal
+          isOpen={isAssistantModalOpen}
+          onClose={() => setIsAssistantModalOpen(false)}
+          defaultSkill={skill}
+        />
+      )}
+
+      {isReviewModalOpen && currentSession && (
+        <CoachReviewModal
+          isOpen={isReviewModalOpen}
+          onClose={() => setIsReviewModalOpen(false)}
+          session={currentSession}
+          onSaveReview={(rev) => {
+            aiCoachService.submitCoachReview(currentSession.id, rev).then((updated) => {
+              if (updated) {
+                setCurrentSession(updated);
+              }
+            });
+          }}
+        />
       )}
     </div>
   );

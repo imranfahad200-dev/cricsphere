@@ -13,7 +13,7 @@ export const CreateSessionModal: React.FC<CreateSessionModalProps> = ({ players,
   const [startTime, setStartTime] = useState('16:00');
   const [endTime, setEndTime] = useState('18:30');
   const [group, setGroup] = useState<PlayerGroup>('Under-19');
-  const [coachName, setCoachName] = useState('Imran Fahad');
+  const [coachName, setCoachName] = useState('Head Coach');
   const [sessionType, setSessionType] = useState<SessionType>('Batting');
   const [objective, setObjective] = useState(
     'Back-foot punch mechanics against hard new ball & short-pitched delivery evasion'

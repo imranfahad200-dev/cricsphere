@@ -101,7 +101,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const evaluation = db.calculatePlayer100PointScore(player.id);
 
     return (
-      <div className="space-y-4 pb-20 px-3 pt-3 max-w-4xl mx-auto">
+      <div className="space-y-4 pb-4 px-3 pt-3 max-w-4xl mx-auto">
         {/* Player Profile Banner */}
         <div className="bg-gradient-to-br from-emerald-900/90 via-slate-900 to-emerald-950 p-4 rounded-2xl border border-emerald-500/30 shadow-xl relative overflow-hidden">
           <div className="absolute top-0 right-0 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
@@ -308,12 +308,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         )}
 
-        {/* Coach Imran Fahad Notes */}
+        {/* Coach Technical Notes */}
         {player.coachNotes && (
           <div className="bg-emerald-950/30 border border-emerald-800/40 rounded-2xl p-4 shadow-lg">
             <h4 className="text-xs font-bold text-emerald-400 uppercase tracking-wider mb-1 flex items-center gap-1.5">
               <Flame className="w-4 h-4 text-amber-400" />
-              Head Coach Imran Fahad's Notes
+              Head Coach & Technical Notes
             </h4>
             <p className="text-xs text-slate-300 italic leading-relaxed">
               "{player.coachNotes}"
@@ -326,7 +326,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // Admin / Coach Dashboard View
   return (
-    <div className="space-y-4 pb-20 px-3 pt-3 max-w-5xl mx-auto">
+    <div className="space-y-4 pb-4 px-3 pt-3 max-w-5xl mx-auto">
       {/* Academy Top Banner */}
       <div className="bg-gradient-to-r from-emerald-900 via-slate-900 to-emerald-950 p-4 rounded-2xl border border-emerald-600/30 shadow-xl flex items-center justify-between">
         <div>
@@ -336,7 +336,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Live Session Active
             </span>
           </div>
-          <h2 className="text-lg font-black text-white mt-0.5">Imran Fahad Cricket Academy</h2>
+          <h2 className="text-lg font-black text-white mt-0.5">CRICSPHERE Cricket Academy</h2>
           <p className="text-xs text-slate-400">Professional Coaching & Player Development Console</p>
         </div>
         <button

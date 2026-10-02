@@ -228,14 +228,8 @@ class BoardService {
           cricketEngine.registerTeam(t);
         }
       });
-      this.players.forEach((p) => {
-        const existing = db.getPlayer(p.id);
-        if (!existing) {
-          db.createPlayer(p);
-        }
-      });
     } catch (e) {
-      console.warn('Initial sync to cricketEngine / db complete', e);
+      console.warn('Initial sync to cricketEngine complete', e);
     }
   }
 
@@ -608,13 +602,6 @@ class BoardService {
     }
 
     this.persist();
-
-    // Synchronize to db so it appears across match scoring & player details
-    try {
-      db.createPlayer(newPlayer);
-    } catch (e) {
-      console.warn('Synced player to db', e);
-    }
 
     return newPlayer;
   }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   LayoutDashboard,
   Radio,
@@ -69,10 +69,114 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   unreadCount = 0,
 }) => {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
 
   const hasBroadcastAccess = canAccessBroadcast(user);
   const hasAiAccess = canAccessAiCommand(user);
   const hasThemeAccess = canManageThemes(user);
+
+  // Dynamic Height Measurement & Global Offset System (ResizeObserver + safe-area)
+  useEffect(() => {
+    const navEl = navRef.current;
+    if (!navEl) return;
+
+    const syncHeight = () => {
+      // On desktop breakpoint (lg: 1024px+) the bottom nav is hidden
+      if (window.innerWidth >= 1024 || navEl.offsetParent === null) {
+        document.documentElement.style.setProperty('--bottom-nav-height', '0px');
+        document.documentElement.style.setProperty('--bottom-content-offset', '0px');
+        return;
+      }
+
+      const rect = navEl.getBoundingClientRect();
+      const height = Math.round(rect.height || navEl.offsetHeight || 64);
+      if (height > 0) {
+        document.documentElement.style.setProperty('--bottom-nav-height', `${height}px`);
+        document.documentElement.style.setProperty(
+          '--bottom-content-offset',
+          `calc(${height}px + 16px)`
+        );
+      }
+    };
+
+    // Initial sync
+    syncHeight();
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const height = Math.round(entry.borderBoxSize?.[0]?.blockSize || entry.contentRect.height);
+          if (height > 0 && window.innerWidth < 1024) {
+            document.documentElement.style.setProperty('--bottom-nav-height', `${height}px`);
+            document.documentElement.style.setProperty(
+              '--bottom-content-offset',
+              `calc(${height}px + 16px)`
+            );
+          }
+        }
+      });
+      ro.observe(navEl);
+    }
+
+    // Modern mobile visualViewport & virtual keyboard handling
+    const vv = window.visualViewport;
+    const handleVisualViewportResize = () => {
+      if (!vv) return;
+      // If viewport shrank noticeably, virtual keyboard is open
+      const isKb = vv.height < window.innerHeight * 0.78;
+      setIsKeyboardOpen(isKb);
+      if (isKb) {
+        document.documentElement.style.setProperty('--bottom-nav-height', '0px');
+        document.documentElement.style.setProperty('--bottom-content-offset', '0px');
+      } else {
+        syncHeight();
+      }
+    };
+
+    // Smoothly scroll active text input into view without obscuring
+    const handleFocusIn = (e: FocusEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+      ) {
+        if (window.innerWidth < 1024) {
+          setIsKeyboardOpen(true);
+          document.documentElement.style.setProperty('--bottom-nav-height', '0px');
+          document.documentElement.style.setProperty('--bottom-content-offset', '0px');
+        }
+        setTimeout(() => {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 250);
+      }
+    };
+
+    const handleFocusOut = () => {
+      if (window.innerWidth < 1024) {
+        setIsKeyboardOpen(false);
+        setTimeout(syncHeight, 200);
+      }
+    };
+
+    window.addEventListener('resize', syncHeight);
+    window.addEventListener('orientationchange', syncHeight);
+    window.addEventListener('focusin', handleFocusIn);
+    window.addEventListener('focusout', handleFocusOut);
+    vv?.addEventListener('resize', handleVisualViewportResize);
+
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', syncHeight);
+      window.removeEventListener('orientationchange', syncHeight);
+      window.removeEventListener('focusin', handleFocusIn);
+      window.removeEventListener('focusout', handleFocusOut);
+      vv?.removeEventListener('resize', handleVisualViewportResize);
+      document.documentElement.style.setProperty('--bottom-nav-height', '0px');
+      document.documentElement.style.setProperty('--bottom-content-offset', '0px');
+    };
+  }, []);
 
   // Active state matching
   const isHomeActive = activeTab === 'home' || activeTab === 'workspace' || activeTab === 'dashboard';
@@ -82,7 +186,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
   return (
     <>
-      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-slate-900/95 backdrop-blur-lg border-t border-slate-800 px-2 py-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl transition-all duration-200">
+      <nav
+        ref={navRef}
+        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-900/95 backdrop-blur-lg border-t border-slate-800 px-2 py-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl transition-all duration-200 ${
+          isKeyboardOpen ? 'translate-y-full opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+        }`}
+      >
         <div className="max-w-md mx-auto grid grid-cols-5 gap-1">
           {/* 1. Home */}
           <button

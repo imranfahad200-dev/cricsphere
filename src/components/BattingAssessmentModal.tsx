@@ -18,7 +18,7 @@ export const BattingAssessmentModal: React.FC<BattingAssessmentModalProps> = ({
 }) => {
   const [playerId, setPlayerId] = useState(preSelectedPlayerId || players?.[0]?.id || '');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-  const [coachName, setCoachName] = useState('Imran Fahad');
+  const [coachName, setCoachName] = useState('Head Coach');
 
   // 24 parameters state
   const [params, setParams] = useState<Record<string, number>>({

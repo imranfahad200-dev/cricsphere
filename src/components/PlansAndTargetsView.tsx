@@ -52,7 +52,7 @@ export const PlansAndTargetsView: React.FC<PlansAndTargetsViewProps> = ({
   });
 
   return (
-    <div className="space-y-4 pb-24 px-3 pt-3 max-w-5xl mx-auto">
+    <div className="space-y-4 pb-4 px-3 pt-3 max-w-5xl mx-auto">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>

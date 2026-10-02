@@ -273,7 +273,7 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
     : '';
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-6 pb-24 font-sans">
+    <div className="min-h-full bg-slate-950 text-slate-100 p-4 md:p-6 pb-6 font-sans">
       <div className="max-w-7xl mx-auto space-y-6">
         {/* TOP BANNER NOTIFICATION */}
         {actionNotice && (

@@ -275,7 +275,7 @@ export const CreateBoardModal: React.FC<CreateBoardModalProps> = ({
                 required
                 value={contactPerson}
                 onChange={(e) => setContactPerson(e.target.value)}
-                placeholder="e.g. Imran Fahad"
+                placeholder="e.g. Director of Operations"
                 className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-750 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500"
               />
             </div>

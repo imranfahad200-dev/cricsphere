@@ -44,7 +44,7 @@ export const SmartTargetModal: React.FC<SmartTargetModalProps> = ({
       priority,
       status: 'In Progress',
       progress: 25,
-      coachName: 'Imran Fahad',
+      coachName: 'CricSphere Coach',
     });
     onClose();
   };

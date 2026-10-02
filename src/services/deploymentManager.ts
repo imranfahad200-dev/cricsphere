@@ -38,7 +38,7 @@ export class DeploymentManager {
             securityResult: 'PASS',
             performanceResult: 'PASS',
             approval: {
-              approvedBy: 'Muhammad Imran (Super Admin)',
+              approvedBy: 'CricSphere Administrator',
               approvedAt: '2026-03-08T14:25:00.000Z',
               level: 'LEVEL_2_ADMIN_APPROVAL'
             },
@@ -63,7 +63,7 @@ export class DeploymentManager {
             securityResult: 'PASS',
             performanceResult: 'PASS',
             approval: {
-              approvedBy: 'Muhammad Imran (Founder)',
+              approvedBy: 'CricSphere Executive',
               approvedAt: '2026-02-15T08:50:00.000Z',
               level: 'LEVEL_3_SUPER_ADMIN_ONLY'
             },

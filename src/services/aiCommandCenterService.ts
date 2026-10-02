@@ -103,7 +103,7 @@ const INITIAL_RESEARCH_LIBRARY: ResearchRecord[] = [
     status: 'APPROVED',
     adminDecision: 'APPROVED',
     adminNotes: 'Fully approved by Super Admin. Benchmark for all board matches.',
-    decidedBy: 'Muhammad Imran (Super Admin)',
+    decidedBy: 'CricSphere Administrator',
     decidedAt: '2026-01-16T12:00:00.000Z',
     relatedFeatureIds: ['feat-scorer-role-isolation', 'feat-live-sync-queue'],
     relatedResearchIds: [],
@@ -160,7 +160,7 @@ const INITIAL_RESEARCH_LIBRARY: ResearchRecord[] = [
     status: 'APPROVED',
     adminDecision: 'APPROVED',
     adminNotes: 'Implemented and live in CricSphere Board Dashboard.',
-    decidedBy: 'Muhammad Imran (Super Admin)',
+    decidedBy: 'CricSphere Administrator',
     decidedAt: '2026-02-02T14:20:00.000Z',
     relatedFeatureIds: ['feat-board-officials-broadcast', 'feat-live-overlay-engine'],
     relatedResearchIds: ['res-2026-001'],
@@ -216,7 +216,7 @@ const INITIAL_RESEARCH_LIBRARY: ResearchRecord[] = [
     status: 'APPROVED',
     adminDecision: 'APPROVED',
     adminNotes: 'Standardized policy approved for all CricSphere board leagues.',
-    decidedBy: 'Muhammad Imran (Super Admin)',
+    decidedBy: 'CricSphere Administrator',
     decidedAt: '2026-02-21T16:00:00.000Z',
     relatedFeatureIds: ['feat-walkover-management', 'feat-nrr-engine'],
     relatedResearchIds: ['res-2026-001'],
@@ -249,7 +249,7 @@ const INITIAL_FEATURE_DISCOVERIES: FeatureDiscoveryRecord[] = [
     status: 'APPROVED',
     discoveredAt: '2026-02-25T10:00:00.000Z',
     updatedAt: '2026-02-25T10:00:00.000Z',
-    reviewedBy: 'Muhammad Imran (Super Admin)',
+    reviewedBy: 'CricSphere Administrator',
     reviewedAt: '2026-02-25T11:00:00.000Z',
     adminNotes: 'Core feature for CricSphere AI Command Center.'
   },
@@ -274,7 +274,7 @@ const INITIAL_FEATURE_DISCOVERIES: FeatureDiscoveryRecord[] = [
     status: 'APPROVED',
     discoveredAt: '2026-02-26T12:00:00.000Z',
     updatedAt: '2026-02-26T12:00:00.000Z',
-    reviewedBy: 'Muhammad Imran (Super Admin)',
+    reviewedBy: 'CricSphere Administrator',
     reviewedAt: '2026-02-26T13:00:00.000Z',
     adminNotes: 'Required for board tournament operations.'
   },
@@ -333,7 +333,7 @@ const INITIAL_EVOLUTION_HISTORY: LearningCycleRecord[] = [
       'Transparent chroma-key overlays with auto-dismiss timers'
     ],
     adminAuthorization: {
-      authorizedBy: 'Muhammad Imran (Super Admin)',
+      authorizedBy: 'CricSphere Administrator',
       authorizedAt: '2026-02-10T15:00:00.000Z',
       notes: 'Authorized baseline evolution cycle.'
     },
@@ -1001,7 +1001,7 @@ export class AiCommandCenterService {
     if (idx === -1) throw new Error(`Feature ${featureId} not found.`);
 
     // Enforce Rule 3: THE AI MUST NEVER CHANGE PRODUCTION WITHOUT EXPLICIT APP ADMIN APPROVAL
-    if (status === 'DEPLOYED' && adminUser !== 'Super Admin' && adminUser !== 'Muhammad Imran (Super Admin)') {
+    if (status === 'DEPLOYED' && adminUser !== 'Super Admin' && adminUser !== 'CricSphere Administrator') {
       throw new Error('Only Super Admin / App Admin can approve production deployment.');
     }
 
@@ -1672,7 +1672,7 @@ export class AiCommandCenterService {
       groundingSearchProvider: 'GEMINI_SEARCH_GROUNDING',
       maxThinkingIterations: 5,
       lastUpdated: new Date().toISOString(),
-      updatedBy: 'Muhammad Imran (Super Admin)',
+      updatedBy: 'CricSphere Administrator',
     };
 
     try {
@@ -1688,7 +1688,7 @@ export class AiCommandCenterService {
 
   public updateAdminAiSettings(
     newSettings: Partial<AdminAiSettings>,
-    adminName = 'Muhammad Imran (Super Admin)'
+    adminName = 'CricSphere Administrator'
   ): AdminAiSettings {
     if (this.freezeState.isFrozen) {
       throw new Error('AI is currently FROZEN. Resume AI before changing Admin AI settings.');
@@ -1737,7 +1737,7 @@ export class AiCommandCenterService {
         version: 'v2.4.0',
         description: 'Multi-pass thought loop: Understand intent, generate tactical plan, select tools, audit outcomes.',
         adminApproved: true,
-        approvedBy: 'Muhammad Imran (Super Admin)',
+        approvedBy: 'CricSphere Administrator',
         approvedAt: '2026-02-15T10:00:00Z',
         status: 'ACTIVE',
         riskLevel: 'LOW',
@@ -1750,7 +1750,7 @@ export class AiCommandCenterService {
         version: 'v3.8-flash',
         description: 'Live web search via Google GenAI SDK grounding with citation extraction and SSRF firewall protection.',
         adminApproved: true,
-        approvedBy: 'Muhammad Imran (Super Admin)',
+        approvedBy: 'CricSphere Administrator',
         approvedAt: '2026-02-18T12:00:00Z',
         status: 'ACTIVE',
         riskLevel: 'LOW',
@@ -1763,7 +1763,7 @@ export class AiCommandCenterService {
         version: 'v2025-2026.2',
         description: 'Enforces exact multi-run No-Ball rule (NB+0 to NB+6) where batter runs are added to 1 penalty run (NB+6 = 7 runs).',
         adminApproved: true,
-        approvedBy: 'Muhammad Imran (Super Admin)',
+        approvedBy: 'CricSphere Administrator',
         approvedAt: '2026-01-20T08:00:00Z',
         status: 'ACTIVE',
         riskLevel: 'LOW',
@@ -1776,7 +1776,7 @@ export class AiCommandCenterService {
         version: 'v1.4.1',
         description: 'Continuous audit of cricket matches, boards, teams, and tournament points tables without mutating raw scorecards.',
         adminApproved: true,
-        approvedBy: 'Muhammad Imran (Super Admin)',
+        approvedBy: 'CricSphere Administrator',
         approvedAt: '2026-02-10T14:30:00Z',
         status: 'ACTIVE',
         riskLevel: 'MEDIUM',
@@ -1789,7 +1789,7 @@ export class AiCommandCenterService {
         version: 'v2.1.0',
         description: 'Hard gate requiring explicit App Admin review and authorization before deploying feature updates or executing mutations.',
         adminApproved: true,
-        approvedBy: 'Muhammad Imran (Super Admin)',
+        approvedBy: 'CricSphere Administrator',
         approvedAt: '2026-01-10T09:00:00Z',
         status: 'ACTIVE',
         riskLevel: 'LOW',
@@ -1802,7 +1802,7 @@ export class AiCommandCenterService {
         version: 'v2.0.0',
         description: 'Synthesizes approved research library records into architectural blueprints and knowledge base nodes.',
         adminApproved: true,
-        approvedBy: 'Muhammad Imran (Super Admin)',
+        approvedBy: 'CricSphere Administrator',
         approvedAt: '2026-02-22T11:00:00Z',
         status: 'ACTIVE',
         riskLevel: 'MEDIUM',
@@ -1824,7 +1824,7 @@ export class AiCommandCenterService {
 
   public saveCapabilityRegistry(
     capabilities: AiCapabilityRecord[],
-    adminName = 'Muhammad Imran (Super Admin)'
+    adminName = 'CricSphere Administrator'
   ): AiCapabilityRecord[] {
     try {
       localStorage.setItem(AI_CAPABILITIES_KEY, JSON.stringify(capabilities));

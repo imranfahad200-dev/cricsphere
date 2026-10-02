@@ -62,7 +62,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setError(null);
     try {
       const user = await authService.login('imran@criccoach.pk', 'criccoach123');
-      setSuccessMessage(`Logged in as Head Coach Muhammad Imran!`);
+      setSuccessMessage(`Logged in as CricSphere Head Coach!`);
       setTimeout(() => {
         if (onSuccess) onSuccess(user);
         onClose();
@@ -80,7 +80,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setSuccessMessage(null);
     try {
       const defaultEmail = email ? email : 'coach.imran@gmail.com';
-      const defaultName = name ? name : 'Muhammad Imran';
+      const defaultName = name ? name : 'CricSphere Admin';
       const user = await authService.loginWithGoogle({
         email: defaultEmail,
         name: defaultName,
@@ -443,7 +443,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         required
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="e.g. Muhammad Imran"
+                        placeholder="e.g. CricSphere Admin"
                         className="w-full pl-9 pr-3 py-2 bg-slate-800/80 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition"
                       />
                     </div>
@@ -491,7 +491,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         type="text"
                         value={organization}
                         onChange={(e) => setOrganization(e.target.value)}
-                        placeholder="e.g. Imran Fahad Cricket Coaching Academy"
+                        placeholder="e.g. CricSphere Cricket Coaching Academy"
                         className="w-full pl-9 pr-3 py-2 bg-slate-800/80 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition"
                       />
                     </div>
@@ -593,7 +593,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               className="w-full py-2 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 text-amber-400 text-xs font-semibold flex items-center justify-center gap-2 transition"
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>Log in as Muhammad Imran (Head Coach)</span>
+              <span>Log in as CricSphere Head Coach</span>
             </button>
           </div>
         </div>

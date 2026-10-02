@@ -9,6 +9,30 @@
   --cs-accent: #10b981;
   --cs-accent-secondary: #059669;
   --cs-glow: rgba(16, 185, 129, 0.25);
+
+  /* Global Mobile Bottom Navigation Offset System */
+  --bottom-nav-height: 64px;
+  --bottom-safe-area: env(safe-area-inset-bottom, 0px);
+  --bottom-content-buffer: 16px;
+  --bottom-content-offset: calc(
+    var(--bottom-nav-height, 64px) +
+    var(--bottom-safe-area, 0px) +
+    var(--bottom-content-buffer, 16px)
+  );
+}
+
+/* On desktop (lg: 1024px+), mobile bottom navigation is hidden; offset is 0 */
+@media (min-width: 1024px) {
+  :root {
+    --bottom-nav-height: 0px;
+    --bottom-safe-area: 0px;
+    --bottom-content-buffer: 0px;
+    --bottom-content-offset: 0px;
+  }
+}
+
+.has-bottom-nav-offset {
+  padding-bottom: var(--bottom-content-offset);
 }
 
 /* Theme 1: Emerald Turf Stadium (Default) */
