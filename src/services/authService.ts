@@ -1,7 +1,33 @@
-import { UserAccount, UserRole } from '../types';
+import { UserAccount, UserRole, UserSessionRecord } from '../types';
 
 const TOKEN_STORAGE_KEY = 'criccoach_auth_token';
 const USER_STORAGE_KEY = 'criccoach_current_user';
+
+export function normalizePhone(rawPhone: string): string {
+  if (!rawPhone) return '';
+  let cleaned = rawPhone.trim().replace(/[^\d+]/g, '');
+  if (cleaned.startsWith('00')) {
+    cleaned = '+' + cleaned.slice(2);
+  }
+  if (cleaned.startsWith('+')) {
+    const digits = cleaned.slice(1);
+    if (digits.startsWith('92')) {
+      const rest = digits.slice(2).replace(/^0+/, '');
+      return `+92${rest}`;
+    }
+    return `+${digits}`;
+  }
+  if (/^03\d{9}$/.test(cleaned)) {
+    return `+92${cleaned.slice(1)}`;
+  }
+  if (/^923\d{9}$/.test(cleaned)) {
+    return `+${cleaned}`;
+  }
+  if (/^3\d{9}$/.test(cleaned)) {
+    return `+92${cleaned}`;
+  }
+  return cleaned.startsWith('+') ? cleaned : `+${cleaned}`;
+}
 
 type AuthListener = (user: UserAccount | null) => void;
 
@@ -124,13 +150,126 @@ class AuthService {
     return this.validateSession();
   }
 
+  public async sendOtp(
+    phone: string,
+    reason: 'login' | 'signup' | 'recovery' = 'login'
+  ): Promise<{ success: boolean; message: string; otpCode?: string; cooldownSeconds?: number; normalizedPhone?: string }> {
+    const cleanPhone = phone.trim();
+    if (!cleanPhone) throw new Error('Mobile phone number is required');
+
+    try {
+      const res = await fetch('/api/auth/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: cleanPhone, reason }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        const err: any = new Error(data.error || 'Failed to send verification code');
+        err.code = data.code;
+        err.status = res.status;
+        err.retryAfterSeconds = data.retryAfterSeconds;
+        throw err;
+      }
+      return data;
+    } catch (err: any) {
+      if (err.code || err.status) throw err;
+      // Offline fallback: generate mock OTP for instant testing when network is absent
+      console.warn('Backend sendOtp unavailable or network offline, using fallback OTP generator', err);
+      const fallbackOtp = Math.floor(100000 + Math.random() * 900000).toString();
+      const norm = normalizePhone(cleanPhone);
+      localStorage.setItem(`criccoach_otp_${norm}`, JSON.stringify({
+        code: fallbackOtp,
+        expiresAt: Date.now() + 5 * 60 * 1000,
+        reason,
+      }));
+      return {
+        success: true,
+        message: `OTP sent successfully to ${cleanPhone}`,
+        otpCode: fallbackOtp,
+        normalizedPhone: norm,
+        cooldownSeconds: 60,
+      };
+    }
+  }
+
+  public async verifyOtp(params: {
+    phone: string;
+    otp: string;
+    reason?: 'login' | 'signup' | 'recovery';
+    name?: string;
+    role?: UserRole;
+  }): Promise<{ user?: UserAccount; token?: string; verified?: boolean; message?: string }> {
+    const cleanPhone = params.phone.trim();
+    const cleanOtp = params.otp.trim();
+    if (!cleanPhone) throw new Error('Mobile number is required');
+    if (!cleanOtp) throw new Error('One-time password (OTP) is required');
+
+    try {
+      const res = await fetch('/api/auth/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: cleanPhone,
+          otp: cleanOtp,
+          reason: params.reason || 'login',
+          name: params.name?.trim(),
+          role: params.role || 'coach',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        const err: any = new Error(data.error || 'Invalid or expired OTP');
+        err.code = data.code;
+        err.remainingAttempts = data.remainingAttempts;
+        throw err;
+      }
+      if (data.token && data.user) {
+        this.saveToStorage(data.token, data.user);
+      }
+      return data;
+    } catch (err: any) {
+      if (err.code || err.remainingAttempts !== undefined) throw err;
+      // Check offline fallback OTP
+      const norm = normalizePhone(cleanPhone);
+      const stored = localStorage.getItem(`criccoach_otp_${norm}`);
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          if (parsed.code === cleanOtp && parsed.expiresAt > Date.now()) {
+            localStorage.removeItem(`criccoach_otp_${norm}`);
+            if (params.reason === 'signup') {
+              return { verified: true, message: 'Verified successfully' };
+            }
+            const offlineUser: UserAccount = {
+              id: `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+              name: params.name?.trim() || `Player ${cleanPhone.slice(-4)}`,
+              email: `${norm.replace(/\+/g, '')}@cricsphere.phone`,
+              role: params.role || 'coach',
+              phone: cleanPhone,
+              normalizedPhone: norm,
+              phoneVerified: true,
+              authProvider: 'phone_otp',
+              organization: 'CricSphere Club Member',
+              createdAt: new Date().toISOString(),
+            };
+            const mockToken = `token_offline_${Date.now()}`;
+            this.saveToStorage(mockToken, offlineUser);
+            return { user: offlineUser, token: mockToken, verified: true };
+          }
+        } catch (e) {}
+      }
+      throw new Error(err.message || 'Verification failed. Please check the OTP and retry.');
+    }
+  }
+
   public async signup(params: {
     name: string;
-    email: string;
-    password: string;
+    phone: string;
+    password?: string;
+    email?: string;
     role?: UserRole;
     organization?: string;
-    phone?: string;
     bio?: string;
   }): Promise<UserAccount> {
     const res = await fetch('/api/auth/register', {
@@ -140,24 +279,50 @@ class AuthService {
     });
     const data = await res.json();
     if (!res.ok || !data.success) {
-      throw new Error(data.error || 'Failed to sign up');
+      const err: any = new Error(data.error || 'Failed to create account');
+      err.code = data.code;
+      throw err;
     }
     this.saveToStorage(data.token, data.user);
     return data.user;
   }
 
-  public async login(email: string, password: string): Promise<UserAccount> {
+  public async login(identifier: string, password?: string): Promise<UserAccount> {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ identifier, password }),
     });
     const data = await res.json();
     if (!res.ok || !data.success) {
-      throw new Error(data.error || 'Invalid email or password');
+      const err: any = new Error(data.error || 'Invalid mobile number/email or password');
+      err.code = data.code;
+      err.lockedUntil = data.lockedUntil;
+      err.remainingAttempts = data.remainingAttempts;
+      throw err;
     }
     this.saveToStorage(data.token, data.user);
     return data.user;
+  }
+
+  public async recoverPassword(params: {
+    phone: string;
+    otp: string;
+    newPassword: string;
+  }): Promise<{ user: UserAccount; token: string; message: string }> {
+    const res = await fetch('/api/auth/recover-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'Failed to reset password');
+      err.code = data.code;
+      throw err;
+    }
+    this.saveToStorage(data.token, data.user);
+    return data;
   }
 
   public async logout(): Promise<void> {
@@ -174,91 +339,43 @@ class AuthService {
     this.saveToStorage(null, null);
   }
 
-  public async sendOtp(phone: string, reason: 'login' | 'signup' = 'login'): Promise<{ success: boolean; message: string; otpCode?: string }> {
-    const cleanPhone = phone.trim();
-    if (!cleanPhone) throw new Error('Mobile number is required');
+  public async logoutAll(): Promise<void> {
+    if (this.token) {
+      try {
+        await fetch('/api/auth/logout-all', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${this.token}` },
+        });
+      } catch (e) {
+        // Ignore network errors
+      }
+    }
+    this.saveToStorage(null, null);
+  }
 
+  public async getSessions(): Promise<UserSessionRecord[]> {
+    if (!this.token) return [];
     try {
-      const res = await fetch('/api/auth/send-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: cleanPhone, reason }),
+      const res = await fetch('/api/auth/sessions', {
+        headers: { Authorization: `Bearer ${this.token}` },
       });
       const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to send OTP');
-      }
-      return data;
-    } catch (err: any) {
-      // Offline fallback: generate mock OTP for instant testing
-      console.warn('Backend sendOtp unavailable or network offline, using fallback OTP generator', err);
-      const fallbackOtp = Math.floor(100000 + Math.random() * 900000).toString();
-      localStorage.setItem(`criccoach_otp_${cleanPhone.replace(/\s+/g, '')}`, JSON.stringify({
-        code: fallbackOtp,
-        expiresAt: Date.now() + 10 * 60 * 1000
-      }));
-      return {
-        success: true,
-        message: `OTP sent successfully to ${cleanPhone}`,
-        otpCode: fallbackOtp,
-      };
+      return data.sessions || [];
+    } catch (e) {
+      return [];
     }
   }
 
-  public async verifyOtp(params: {
-    phone: string;
-    otp: string;
-    name?: string;
-    role?: UserRole;
-  }): Promise<UserAccount> {
-    const cleanPhone = params.phone.trim();
-    const cleanOtp = params.otp.trim();
-    if (!cleanPhone) throw new Error('Mobile number is required');
-    if (!cleanOtp) throw new Error('One-time password (OTP) is required');
-
+  public async revokeSession(sessionToken: string): Promise<boolean> {
+    if (!this.token) return false;
     try {
-      const res = await fetch('/api/auth/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: cleanPhone,
-          otp: cleanOtp,
-          name: params.name?.trim(),
-          role: params.role || 'coach',
-        }),
+      const res = await fetch(`/api/auth/sessions/${sessionToken}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${this.token}` },
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Invalid OTP');
-      }
-      this.saveToStorage(data.token, data.user);
-      return data.user;
-    } catch (err: any) {
-      // Check offline fallback OTP
-      const stored = localStorage.getItem(`criccoach_otp_${cleanPhone.replace(/\s+/g, '')}`);
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored);
-          if (parsed.code === cleanOtp && parsed.expiresAt > Date.now()) {
-            localStorage.removeItem(`criccoach_otp_${cleanPhone.replace(/\s+/g, '')}`);
-            const offlineUser: UserAccount = {
-              id: `usr_phone_${cleanPhone.replace(/[^0-9]/g, '').slice(-8) || Date.now()}`,
-              name: params.name?.trim() || `Player ${cleanPhone.slice(-4)}`,
-              email: `${cleanPhone.replace(/[^0-9]/g, '')}@criccoach.phone`,
-              role: params.role || 'coach',
-              phone: cleanPhone,
-              phoneVerified: true,
-              authProvider: 'phone_otp',
-              organization: 'CricSphere Club Member',
-              createdAt: new Date().toISOString(),
-            };
-            const mockToken = `token_phone_${Date.now()}`;
-            this.saveToStorage(mockToken, offlineUser);
-            return offlineUser;
-          }
-        } catch (e) {}
-      }
-      throw new Error(err.message || 'Verification failed. Please check the OTP and retry.');
+      return res.ok;
+    } catch (e) {
+      return false;
     }
   }
 

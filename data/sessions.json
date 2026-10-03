@@ -1,0 +1,42 @@
+{
+  "05d7c8c59934aef53aac39ac01a816a59dfaaca4f142d19797b1888518009911": {
+    "token": "05d7c8c59934aef53aac39ac01a816a59dfaaca4f142d19797b1888518009911",
+    "userId": "usr_cricsphere_headcoach",
+    "createdAt": "2026-10-03T07:13:43.675Z",
+    "lastActivityAt": "2026-10-03T07:13:43.681Z",
+    "expiresAt": 1793603623675,
+    "deviceInfo": "node",
+    "ipAddress": "127.0.0.1",
+    "authMethod": "password"
+  },
+  "d87d9bac95a445c710c7728a1a017446f80e6c74fa3619f03885748592b1cbe4": {
+    "token": "d87d9bac95a445c710c7728a1a017446f80e6c74fa3619f03885748592b1cbe4",
+    "userId": "usr_ab18116a-68a2-4614-9a06-337acec7ce58",
+    "createdAt": "2026-10-03T07:13:43.691Z",
+    "lastActivityAt": "2026-10-03T07:13:43.691Z",
+    "expiresAt": 1793603623691,
+    "deviceInfo": "node",
+    "ipAddress": "127.0.0.1",
+    "authMethod": "password"
+  },
+  "62ecca90e560e227cb48ae7e7776f1b679bedac78a9dce7ae80d42a25776815a": {
+    "token": "62ecca90e560e227cb48ae7e7776f1b679bedac78a9dce7ae80d42a25776815a",
+    "userId": "usr_ab18116a-68a2-4614-9a06-337acec7ce58",
+    "createdAt": "2026-10-03T07:13:43.714Z",
+    "lastActivityAt": "2026-10-03T07:13:43.714Z",
+    "expiresAt": 1793603623714,
+    "deviceInfo": "node",
+    "ipAddress": "127.0.0.1",
+    "authMethod": "password"
+  },
+  "933a77766f7e0dda254118338a7c769b68237137f718d40b0abc70cc9bb79cfb": {
+    "token": "933a77766f7e0dda254118338a7c769b68237137f718d40b0abc70cc9bb79cfb",
+    "userId": "usr_ab18116a-68a2-4614-9a06-337acec7ce58",
+    "createdAt": "2026-10-03T07:13:43.722Z",
+    "lastActivityAt": "2026-10-03T07:13:43.722Z",
+    "expiresAt": 1793603623722,
+    "deviceInfo": "node",
+    "ipAddress": "127.0.0.1",
+    "authMethod": "password"
+  }
+}

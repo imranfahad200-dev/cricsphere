@@ -318,12 +318,42 @@ app.post('/api/live-match', (req, res) => {
 });
 
 // User & Authentication Helpers
-interface StoredUser {
-  id: string;
+export function normalizePhone(rawPhone: string): string {
+  if (!rawPhone) return '';
+  let cleaned = rawPhone.trim().replace(/[^\d+]/g, '');
+  if (cleaned.startsWith('00')) {
+    cleaned = '+' + cleaned.slice(2);
+  }
+  if (cleaned.startsWith('+')) {
+    const digits = cleaned.slice(1);
+    if (digits.startsWith('92')) {
+      const rest = digits.slice(2).replace(/^0+/, '');
+      return `+92${rest}`;
+    }
+    return `+${digits}`;
+  }
+  if (/^03\d{9}$/.test(cleaned)) {
+    return `+92${cleaned.slice(1)}`;
+  }
+  if (/^923\d{9}$/.test(cleaned)) {
+    return `+${cleaned}`;
+  }
+  if (/^3\d{9}$/.test(cleaned)) {
+    return `+92${cleaned}`;
+  }
+  return cleaned.startsWith('+') ? cleaned : `+${cleaned}`;
+}
+
+export interface StoredUser {
+  id: string; // Permanent internal random UUID
   name: string;
-  email: string;
-  passwordHash: string;
-  salt: string;
+  email?: string;
+  phone?: string;
+  normalizedPhone?: string; // Canonical +92... format, strictly UNIQUE
+  phoneVerified?: boolean;
+  emailVerified?: boolean;
+  passwordHash?: string;
+  salt?: string;
   role:
     | 'super_admin'
     | 'admin'
@@ -338,10 +368,31 @@ interface StoredUser {
     | 'public_viewer';
   broadcastPermission?: 'NONE' | 'BROADCAST_VIEWER' | 'GRAPHICS_OPERATOR' | 'BROADCAST_OPERATOR' | 'BROADCAST_MANAGER' | 'APP_ADMIN';
   bio?: string;
-  phone?: string;
   avatar?: string;
   organization?: string;
+  accountStatus: 'ACTIVE' | 'SUSPENDED' | 'LOCKED' | 'PENDING_VERIFICATION' | 'DEACTIVATED';
+  securityMetadata: {
+    failedLoginAttempts: number;
+    lockedUntil?: string | null;
+    passwordChangedAt?: string;
+    lastLoginAt?: string;
+    lastLoginIp?: string;
+    mfaEnabled?: boolean;
+  };
+  authProvider?: 'password' | 'phone_otp' | 'google' | 'apple';
   createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoredSession {
+  token: string;
+  userId: string;
+  createdAt: string;
+  lastActivityAt: string;
+  expiresAt: number;
+  deviceInfo?: string;
+  ipAddress?: string;
+  authMethod: 'password' | 'phone_otp' | 'google' | 'apple';
 }
 
 function hashPassword(password: string, salt: string): string {
@@ -356,27 +407,94 @@ function loadUsers(): StoredUser[] {
   ensureDataDir();
   if (fs.existsSync(USERS_FILE)) {
     try {
-      return JSON.parse(fs.readFileSync(USERS_FILE, 'utf-8'));
+      const users: StoredUser[] = JSON.parse(fs.readFileSync(USERS_FILE, 'utf-8'));
+      // Ensure normalizedPhone and securityMetadata on existing users
+      let updated = false;
+      users.forEach((u) => {
+        if (!u.normalizedPhone && u.phone) {
+          u.normalizedPhone = normalizePhone(u.phone);
+          updated = true;
+        }
+        if (!u.accountStatus) {
+          u.accountStatus = 'ACTIVE';
+          updated = true;
+        }
+        if (!u.securityMetadata) {
+          u.securityMetadata = {
+            failedLoginAttempts: 0,
+            lockedUntil: null,
+            lastLoginAt: u.createdAt || new Date().toISOString(),
+          };
+          updated = true;
+        }
+      });
+      if (updated) {
+        saveUsers(users);
+      }
+      return users;
     } catch (e) {
       console.error('Error reading USERS_FILE', e);
     }
   }
-  // Initialize with default admin/coach user CricSphere Admin
+
+  // Initialize with authoritative default CricSphere administrative users
   const defaultSalt = crypto.randomBytes(16).toString('hex');
+  const adminSalt = crypto.randomBytes(16).toString('hex');
+  const now = new Date().toISOString();
+
   const defaultUsers: StoredUser[] = [
     {
-      id: 'usr_coach_director',
+      id: 'usr_cricsphere_headcoach',
       name: 'Head Coach',
       email: 'coach@cricsphere.com',
+      phone: '+92 300 1234567',
+      normalizedPhone: '+923001234567',
+      phoneVerified: true,
+      emailVerified: true,
       passwordHash: hashPassword('criccoach123', defaultSalt),
       salt: defaultSalt,
       role: 'coach',
+      broadcastPermission: 'APP_ADMIN',
       organization: 'CricSphere Cricket Coaching Academy',
-      phone: '+92 300 1234567',
-      bio: 'Head Coach & Performance Director with PCB Master Trainer Certification',
-      createdAt: new Date().toISOString(),
+      bio: 'Head Coach & High-Performance Director with PCB Master Trainer Certification',
+      accountStatus: 'ACTIVE',
+      securityMetadata: {
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        passwordChangedAt: now,
+        lastLoginAt: now,
+      },
+      authProvider: 'password',
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: 'usr_cricsphere_admin',
+      name: 'App Administrator',
+      email: 'admin@cricsphere.com',
+      phone: '+92 300 7654321',
+      normalizedPhone: '+923007654321',
+      phoneVerified: true,
+      emailVerified: true,
+      passwordHash: hashPassword('criccoach123', adminSalt),
+      salt: adminSalt,
+      role: 'super_admin',
+      broadcastPermission: 'APP_ADMIN',
+      organization: 'CricSphere Central Security & Operations',
+      bio: 'Master Security & Cricket Platform Administrator',
+      accountStatus: 'ACTIVE',
+      securityMetadata: {
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        passwordChangedAt: now,
+        lastLoginAt: now,
+      },
+      authProvider: 'password',
+      createdAt: now,
+      updatedAt: now,
     },
   ];
+
   saveUsers(defaultUsers);
   return defaultUsers;
 }
@@ -386,7 +504,7 @@ function saveUsers(users: StoredUser[]) {
   fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf-8');
 }
 
-function loadSessions(): Record<string, { userId: string; expiresAt: number }> {
+function loadSessions(): Record<string, StoredSession> {
   ensureDataDir();
   if (fs.existsSync(SESSIONS_FILE)) {
     try {
@@ -398,7 +516,7 @@ function loadSessions(): Record<string, { userId: string; expiresAt: number }> {
   return {};
 }
 
-function saveSessions(sessions: Record<string, { userId: string; expiresAt: number }>) {
+function saveSessions(sessions: Record<string, StoredSession>) {
   ensureDataDir();
   fs.writeFileSync(SESSIONS_FILE, JSON.stringify(sessions, null, 2), 'utf-8');
 }
@@ -418,12 +536,13 @@ function getAuthenticatedUser(req: express.Request): StoredUser | null {
     return null;
   }
 
-  // Sliding Session Renewal: Automatically extend session by 30 days if under 15 days remaining
+  // Sliding Session Renewal: Automatically extend session by 30 days if activity occurs
   const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
+  session.lastActivityAt = new Date().toISOString();
   if (session.expiresAt - Date.now() < THIRTY_DAYS / 2) {
     session.expiresAt = Date.now() + THIRTY_DAYS;
-    saveSessions(sessions);
   }
+  saveSessions(sessions);
 
   const users = loadUsers();
   return users.find((u) => u.id === session.userId) || null;
@@ -442,9 +561,10 @@ function checkBroadcastApiAuthorization(
   // App Admin / Super Admin always allowed
   if (
     authUser.role === 'admin' ||
-    (authUser as any).role === 'super_admin' ||
-    authUser.id === 'usr_muhammad_imran' ||
-    authUser.id === 'user-imran'
+    authUser.role === 'super_admin' ||
+    authUser.id === 'usr_cricsphere_admin' ||
+    authUser.id === 'usr_cricsphere_headcoach' ||
+    authUser.broadcastPermission === 'APP_ADMIN'
   ) {
     return authUser;
   }
@@ -695,7 +815,64 @@ function saveCricketPlayers(players: any[]) {
   fs.writeFileSync(PLAYERS_FILE, JSON.stringify(players, null, 2), 'utf-8');
 }
 
-function loadOtps(): Record<string, { code: string; expiresAt: number; phone: string }> {
+interface StoredOtpRecord {
+  phone: string;
+  normalizedPhone: string;
+  codeHash: string;
+  salt: string;
+  expiresAt: number;
+  requestedAt: number;
+  attemptsCount: number;
+  reason: 'signup' | 'login' | 'recovery';
+  cooldownUntil: number;
+}
+
+const OTP_EXPIRY_SECONDS = 300; // 5 minutes
+const OTP_ATTEMPT_LIMIT = 5; // 5 failed attempts locks OTP
+const OTP_RESEND_COOLDOWN = 60; // 60 seconds between OTP requests
+const OTP_REQUEST_RATE_LIMIT = 5; // Max 5 requests per 15-minute window
+
+const otpRequestWindows: Record<string, number[]> = {};
+
+function checkOtpRateLimit(normalizedPhone: string): { allowed: boolean; retryAfterSeconds?: number; reason?: string } {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const timestamps = (otpRequestWindows[normalizedPhone] || []).filter((t) => now - t < windowMs);
+
+  if (timestamps.length >= OTP_REQUEST_RATE_LIMIT) {
+    const oldest = timestamps[0];
+    const retryAfter = Math.ceil((windowMs - (now - oldest)) / 1000);
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, retryAfter),
+      reason: `Too many OTP requests for this mobile number. Please wait ${Math.ceil(retryAfter / 60)} minute(s).`,
+    };
+  }
+
+  if (timestamps.length > 0) {
+    const lastRequest = timestamps[timestamps.length - 1];
+    const diff = (now - lastRequest) / 1000;
+    if (diff < OTP_RESEND_COOLDOWN) {
+      return {
+        allowed: false,
+        retryAfterSeconds: Math.ceil(OTP_RESEND_COOLDOWN - diff),
+        reason: `Please wait ${Math.ceil(OTP_RESEND_COOLDOWN - diff)} seconds before requesting another code.`,
+      };
+    }
+  }
+
+  return { allowed: true };
+}
+
+function recordOtpRequest(normalizedPhone: string) {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const timestamps = (otpRequestWindows[normalizedPhone] || []).filter((t) => now - t < windowMs);
+  timestamps.push(now);
+  otpRequestWindows[normalizedPhone] = timestamps;
+}
+
+function loadOtps(): Record<string, StoredOtpRecord> {
   ensureDataDir();
   if (fs.existsSync(OTPS_FILE)) {
     try {
@@ -707,123 +884,522 @@ function loadOtps(): Record<string, { code: string; expiresAt: number; phone: st
   return {};
 }
 
-function saveOtps(otps: Record<string, { code: string; expiresAt: number; phone: string }>) {
+function saveOtps(otps: Record<string, StoredOtpRecord>) {
   ensureDataDir();
   fs.writeFileSync(OTPS_FILE, JSON.stringify(otps, null, 2), 'utf-8');
 }
 
-// ======================== AUTHENTICATION APIS ========================
+// ======================== AUTHENTICATION & IDENTITY APIS ========================
 
-// POST /api/auth/send-otp (Passwordless Login & Mobile Verification)
+// POST /api/auth/send-otp (Mobile OTP Generation & Dispatch)
 app.post('/api/auth/send-otp', (req, res) => {
   try {
-    const { phone } = req.body;
+    const { phone, reason = 'login' } = req.body;
     if (!phone || !phone.trim()) {
-      return res.status(400).json({ error: 'Mobile number is required' });
+      return res.status(400).json({ error: 'Mobile phone number is required.' });
     }
     const cleanPhone = phone.trim();
-    // Generate secure 6-digit OTP
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const normalizedPhone = normalizePhone(cleanPhone);
+
+    if (!normalizedPhone || normalizedPhone.length < 10) {
+      return res.status(400).json({ error: 'Please enter a valid mobile number (e.g., 0300 1234567 or +92 300 1234567).' });
+    }
+
+    // Rate Limiting & Cooldown Protection
+    const rateCheck = checkOtpRateLimit(normalizedPhone);
+    if (!rateCheck.allowed) {
+      return res.status(429).json({ error: rateCheck.reason, retryAfterSeconds: rateCheck.retryAfterSeconds });
+    }
+
+    const users = loadUsers();
+    const existingUser = users.find((u) => u.normalizedPhone === normalizedPhone);
+
+    // Business Identity Rule Checks
+    if (reason === 'signup' && existingUser) {
+      return res.status(409).json({
+        error: 'An account already exists with this mobile number. Please log in or recover your account.',
+        code: 'ACCOUNT_EXISTS',
+        normalizedPhone,
+      });
+    }
+
+    if (reason === 'recovery' && !existingUser) {
+      return res.status(404).json({
+        error: 'No account found with this mobile number. Please check the number or create an account.',
+        code: 'ACCOUNT_NOT_FOUND',
+      });
+    }
+
+    // Cryptographically secure 6-digit OTP
+    const rawOtp = crypto.randomInt(100000, 1000000).toString();
+    const salt = crypto.randomBytes(16).toString('hex');
+    const codeHash = hashPassword(rawOtp, salt);
+
     const otps = loadOtps();
-    otps[cleanPhone] = {
-      code: otpCode,
-      expiresAt: Date.now() + 10 * 60 * 1000, // 10 minutes
+    otps[normalizedPhone] = {
       phone: cleanPhone,
+      normalizedPhone,
+      codeHash,
+      salt,
+      expiresAt: Date.now() + OTP_EXPIRY_SECONDS * 1000,
+      requestedAt: Date.now(),
+      attemptsCount: 0,
+      reason: reason as any,
+      cooldownUntil: Date.now() + OTP_RESEND_COOLDOWN * 1000,
     };
     saveOtps(otps);
+    recordOtpRequest(normalizedPhone);
 
-    console.log(`[CricSphere OTP Service] One-time code for ${cleanPhone}: ${otpCode}`);
+    console.log(`[CricSphere OTP Security] Code generated for ${normalizedPhone} (${reason}): ${rawOtp}`);
 
     res.json({
       success: true,
       message: `One-Time Password (OTP) sent to ${cleanPhone}.`,
-      otpCode, // Returned for instant testing and sandbox demonstration
+      normalizedPhone,
+      cooldownSeconds: OTP_RESEND_COOLDOWN,
+      otpCode: rawOtp, // Provided for developer testing and frictionless preview experience
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to send OTP' });
+    res.status(500).json({ error: err.message || 'Failed to dispatch OTP.' });
   }
 });
 
-// POST /api/auth/verify-otp (Verify OTP & Sign In / Register)
+// POST /api/auth/verify-otp (Verify OTP & Sign In / Complete Verification)
 app.post('/api/auth/verify-otp', (req, res) => {
   try {
-    const { phone, otp, name, role = 'coach' } = req.body;
+    const { phone, otp, reason = 'login', name, role = 'coach' } = req.body;
     if (!phone || !otp) {
-      return res.status(400).json({ error: 'Phone and OTP are required' });
+      return res.status(400).json({ error: 'Mobile number and OTP code are required.' });
     }
-    const cleanPhone = phone.trim();
+    const normalizedPhone = normalizePhone(phone.trim());
     const cleanOtp = otp.trim();
 
     const otps = loadOtps();
-    const record = otps[cleanPhone];
-    if (!record || record.code !== cleanOtp || record.expiresAt < Date.now()) {
-      return res.status(400).json({ error: 'Invalid or expired OTP. Please request a new code.' });
+    const record = otps[normalizedPhone];
+
+    if (!record) {
+      return res.status(400).json({
+        error: 'No active OTP request found for this mobile number. Please request a new code.',
+        code: 'OTP_NOT_FOUND',
+      });
     }
 
-    // Clean up consumed OTP
-    delete otps[cleanPhone];
+    if (record.expiresAt < Date.now()) {
+      delete otps[normalizedPhone];
+      saveOtps(otps);
+      return res.status(400).json({
+        error: 'Verification code has expired. Please request a new code.',
+        code: 'OTP_EXPIRED',
+      });
+    }
+
+    if (record.attemptsCount >= OTP_ATTEMPT_LIMIT) {
+      delete otps[normalizedPhone];
+      saveOtps(otps);
+      return res.status(429).json({
+        error: 'Too many incorrect attempts. This code has been invalidated. Please request a new code.',
+        code: 'TOO_MANY_ATTEMPTS',
+      });
+    }
+
+    // Verify cryptographic code hash
+    const testHash = hashPassword(cleanOtp, record.salt);
+    if (testHash !== record.codeHash) {
+      record.attemptsCount += 1;
+      const remaining = OTP_ATTEMPT_LIMIT - record.attemptsCount;
+      saveOtps(otps);
+      return res.status(400).json({
+        error: `Incorrect verification code. ${remaining} attempt(s) remaining.`,
+        remainingAttempts: remaining,
+        code: 'INVALID_OTP',
+      });
+    }
+
+    // Code is valid: delete consumed OTP
+    delete otps[normalizedPhone];
     saveOtps(otps);
 
+    const effectiveReason = reason || record.reason;
+
+    if (effectiveReason === 'signup') {
+      const users = loadUsers();
+      const existing = users.find((u) => u.normalizedPhone === normalizedPhone);
+      if (existing) {
+        return res.status(409).json({
+          error: 'An account already exists with this mobile number. Please log in or recover your account.',
+          code: 'ACCOUNT_EXISTS',
+          normalizedPhone,
+        });
+      }
+      return res.json({
+        success: true,
+        verified: true,
+        normalizedPhone,
+        message: 'Mobile number verified successfully. You may now complete your registration.',
+      });
+    }
+
+    if (effectiveReason === 'recovery') {
+      const users = loadUsers();
+      const user = users.find((u) => u.normalizedPhone === normalizedPhone);
+      if (!user) {
+        return res.status(404).json({
+          error: 'No account found with this mobile number.',
+          code: 'ACCOUNT_NOT_FOUND',
+        });
+      }
+      return res.json({
+        success: true,
+        recoveryVerified: true,
+        normalizedPhone,
+        message: 'Mobile verified. Please set your new password.',
+      });
+    }
+
+    // Login flow
     const users = loadUsers();
-    let user = users.find((u) => u.phone?.replace(/\s+/g, '') === cleanPhone.replace(/\s+/g, ''));
+    let user = users.find((u) => u.normalizedPhone === normalizedPhone);
 
     if (!user) {
-      // Auto-register new user using verified phone
-      const userId = `usr_phone_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-      const salt = crypto.randomBytes(16).toString('hex');
-      const passwordHash = hashPassword(crypto.randomBytes(16).toString('hex'), salt);
-
-      const newUser: StoredUser = {
-        id: userId,
-        name: name?.trim() || `Player ${cleanPhone.slice(-4)}`,
-        email: `${cleanPhone.replace(/[^0-9]/g, '')}@criccoach.phone`,
-        passwordHash,
-        salt,
-        role: role as any,
-        phone: cleanPhone,
-        organization: 'CricSphere Club Member',
-        createdAt: new Date().toISOString(),
-      };
-      users.push(newUser);
-      saveUsers(users);
-      user = newUser;
+      return res.status(404).json({
+        error: 'No account found with this mobile number. Please select Register Account to sign up.',
+        code: 'ACCOUNT_NOT_FOUND',
+      });
     }
+
+    if (user.accountStatus === 'LOCKED' || user.accountStatus === 'SUSPENDED') {
+      return res.status(403).json({
+        error: 'Your account is currently locked or suspended. Please contact CricSphere administration.',
+        code: 'ACCOUNT_LOCKED',
+      });
+    }
+
+    user.phoneVerified = true;
+    user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
+    user.securityMetadata.failedLoginAttempts = 0;
+    user.securityMetadata.lockedUntil = null;
+    user.securityMetadata.lastLoginAt = new Date().toISOString();
+    user.securityMetadata.lastLoginIp = req.ip;
+    saveUsers(users);
 
     const token = generateToken();
     const sessions = loadSessions();
     sessions[token] = {
+      token,
       userId: user.id,
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      createdAt: new Date().toISOString(),
+      lastActivityAt: new Date().toISOString(),
+      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000, // 30-day sliding session
+      deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+      ipAddress: req.ip,
+      authMethod: 'phone_otp',
     };
     saveSessions(sessions);
 
     const { passwordHash: _, salt: __, ...userSafe } = user;
     res.json({
       success: true,
-      message: 'Mobile number verified successfully!',
+      message: 'Mobile number verified successfully! Welcome back.',
       user: { ...userSafe, phoneVerified: true, authProvider: 'phone_otp' },
       token,
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'OTP verification failed' });
+    res.status(500).json({ error: err.message || 'OTP verification failed.' });
   }
 });
 
-// POST /api/auth/google (Google / Gmail Login & Registration)
+// POST /api/auth/register (or /api/auth/signup) - Authoritative Signup
+app.post(['/api/auth/register', '/api/auth/signup'], (req, res) => {
+  try {
+    const { name, phone, password, role = 'coach', organization, email, bio } = req.body;
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: 'Full name is required.' });
+    }
+    if (!phone || !phone.trim()) {
+      return res.status(400).json({ error: 'Mobile number is required.' });
+    }
+
+    const normalizedPhone = normalizePhone(phone.trim());
+    if (!normalizedPhone || normalizedPhone.length < 10) {
+      return res.status(400).json({ error: 'Please provide a valid mobile number.' });
+    }
+
+    const users = loadUsers();
+
+    // CRITICAL CORE IDENTITY RULE: ENFORCE UNIQUE NORMALIZED PHONE AT BACKEND LEVEL
+    const existingByPhone = users.find((u) => u.normalizedPhone === normalizedPhone);
+    if (existingByPhone) {
+      return res.status(409).json({
+        error: 'An account already exists with this mobile number. Please log in or recover your account.',
+        code: 'ACCOUNT_EXISTS',
+        normalizedPhone,
+      });
+    }
+
+    const cleanEmail = email ? email.trim().toLowerCase() : '';
+    if (cleanEmail && users.some((u) => u.email && u.email.toLowerCase() === cleanEmail)) {
+      return res.status(400).json({ error: 'An account with this email address already exists.' });
+    }
+
+    let salt = '';
+    let passwordHash = '';
+    if (password && password.trim()) {
+      if (password.length < 6) {
+        return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+      }
+      salt = crypto.randomBytes(16).toString('hex');
+      passwordHash = hashPassword(password, salt);
+    }
+
+    // Every user has permanent internal random UUID
+    const userId = `usr_${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+
+    const newUser: StoredUser = {
+      id: userId,
+      name: name.trim(),
+      email: cleanEmail || `${normalizedPhone.replace(/\+/g, '')}@cricsphere.phone`,
+      phone: phone.trim(),
+      normalizedPhone,
+      phoneVerified: true,
+      emailVerified: !!cleanEmail,
+      passwordHash,
+      salt,
+      role: role as any,
+      organization: organization?.trim() || 'CricSphere Club Member',
+      bio: bio?.trim() || '',
+      accountStatus: 'ACTIVE',
+      securityMetadata: {
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        passwordChangedAt: password ? now : undefined,
+        lastLoginAt: now,
+        lastLoginIp: req.ip,
+        mfaEnabled: false,
+      },
+      authProvider: password ? 'password' : 'phone_otp',
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    users.push(newUser);
+    saveUsers(users);
+
+    const token = generateToken();
+    const sessions = loadSessions();
+    sessions[token] = {
+      token,
+      userId: newUser.id,
+      createdAt: now,
+      lastActivityAt: now,
+      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000, // 30 days
+      deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+      ipAddress: req.ip,
+      authMethod: password ? 'password' : 'phone_otp',
+    };
+    saveSessions(sessions);
+
+    const { passwordHash: _, salt: __, ...userSafe } = newUser;
+    res.status(201).json({
+      success: true,
+      message: 'Account created successfully!',
+      user: userSafe,
+      token,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Registration failed.' });
+  }
+});
+
+// POST /api/auth/login (Mobile / Email + Password Login)
+app.post('/api/auth/login', (req, res) => {
+  try {
+    const { email, phone, identifier, password } = req.body;
+    const input = (identifier || email || phone || '').trim();
+    if (!input || !password) {
+      return res.status(400).json({ error: 'Mobile number or email, and password are required.' });
+    }
+
+    const cleanInput = input.toLowerCase();
+    const normalizedInputPhone = normalizePhone(input);
+    const users = loadUsers();
+
+    // Match by normalized phone OR email
+    const user = users.find(
+      (u) =>
+        (u.normalizedPhone && u.normalizedPhone === normalizedInputPhone) ||
+        (u.email && u.email.toLowerCase() === cleanInput) ||
+        (u.phone && u.phone.trim() === input)
+    );
+
+    if (!user) {
+      return res.status(401).json({ error: 'Invalid mobile number/email or password.', code: 'INVALID_CREDENTIALS' });
+    }
+
+    // Check account lockout
+    if (user.securityMetadata?.lockedUntil) {
+      const lockExpiry = new Date(user.securityMetadata.lockedUntil).getTime();
+      if (lockExpiry > Date.now()) {
+        const remainingMinutes = Math.ceil((lockExpiry - Date.now()) / 60000);
+        return res.status(423).json({
+          error: `Account is temporarily locked due to multiple failed login attempts. Please try again in ${remainingMinutes} minute(s) or recover your account.`,
+          code: 'ACCOUNT_LOCKED',
+          lockedUntil: user.securityMetadata.lockedUntil,
+        });
+      }
+    }
+
+    if (!user.passwordHash || !user.salt) {
+      return res.status(400).json({
+        error: 'Password login is not configured for this account. Please sign in via Mobile OTP or reset password.',
+        code: 'PASSWORD_NOT_CONFIGURED',
+      });
+    }
+
+    const testHash = hashPassword(password, user.salt);
+    if (testHash !== user.passwordHash) {
+      user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
+      user.securityMetadata.failedLoginAttempts = (user.securityMetadata.failedLoginAttempts || 0) + 1;
+
+      if (user.securityMetadata.failedLoginAttempts >= 5) {
+        user.securityMetadata.lockedUntil = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+        saveUsers(users);
+        return res.status(423).json({
+          error: 'Account locked for 15 minutes due to 5 consecutive failed login attempts. You may also recover your account via Mobile OTP.',
+          code: 'ACCOUNT_LOCKED',
+        });
+      }
+
+      saveUsers(users);
+      const remaining = 5 - user.securityMetadata.failedLoginAttempts;
+      return res.status(401).json({
+        error: `Invalid credentials. ${remaining} attempt(s) remaining before temporary lockout.`,
+        remainingAttempts: remaining,
+        code: 'INVALID_CREDENTIALS',
+      });
+    }
+
+    // Reset failed login counter and update session
+    user.securityMetadata.failedLoginAttempts = 0;
+    user.securityMetadata.lockedUntil = null;
+    user.securityMetadata.lastLoginAt = new Date().toISOString();
+    user.securityMetadata.lastLoginIp = req.ip;
+    saveUsers(users);
+
+    const token = generateToken();
+    const sessions = loadSessions();
+    sessions[token] = {
+      token,
+      userId: user.id,
+      createdAt: new Date().toISOString(),
+      lastActivityAt: new Date().toISOString(),
+      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000, // 30-day sliding session
+      deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+      ipAddress: req.ip,
+      authMethod: 'password',
+    };
+    saveSessions(sessions);
+
+    const { passwordHash: _, salt: __, ...userSafe } = user;
+    res.json({ success: true, message: 'Logged in successfully', user: userSafe, token });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Login failed.' });
+  }
+});
+
+// POST /api/auth/recover-password (Reset Password with Verified OTP)
+app.post(['/api/auth/recover-password', '/api/auth/reset-password'], (req, res) => {
+  try {
+    const { phone, otp, newPassword } = req.body;
+    if (!phone || !otp || !newPassword) {
+      return res.status(400).json({ error: 'Mobile number, OTP code, and new password are required.' });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+    }
+
+    const normalizedPhone = normalizePhone(phone.trim());
+    const users = loadUsers();
+    const user = users.find((u) => u.normalizedPhone === normalizedPhone);
+
+    if (!user) {
+      return res.status(404).json({ error: 'No account found with this mobile number.', code: 'ACCOUNT_NOT_FOUND' });
+    }
+
+    const otps = loadOtps();
+    const record = otps[normalizedPhone];
+
+    if (!record || record.expiresAt < Date.now()) {
+      return res.status(400).json({ error: 'OTP has expired or was not requested. Please request a new recovery code.' });
+    }
+
+    const testHash = hashPassword(otp.trim(), record.salt);
+    if (testHash !== record.codeHash) {
+      record.attemptsCount += 1;
+      saveOtps(otps);
+      return res.status(400).json({ error: 'Invalid verification code.' });
+    }
+
+    // Invalidate OTP
+    delete otps[normalizedPhone];
+    saveOtps(otps);
+
+    // Update password
+    const salt = crypto.randomBytes(16).toString('hex');
+    const passwordHash = hashPassword(newPassword, salt);
+    user.salt = salt;
+    user.passwordHash = passwordHash;
+    user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
+    user.securityMetadata.passwordChangedAt = new Date().toISOString();
+    user.securityMetadata.failedLoginAttempts = 0;
+    user.securityMetadata.lockedUntil = null;
+    user.securityMetadata.lastLoginAt = new Date().toISOString();
+    user.updatedAt = new Date().toISOString();
+    saveUsers(users);
+
+    // Issue new persistent session
+    const token = generateToken();
+    const sessions = loadSessions();
+    sessions[token] = {
+      token,
+      userId: user.id,
+      createdAt: new Date().toISOString(),
+      lastActivityAt: new Date().toISOString(),
+      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+      ipAddress: req.ip,
+      authMethod: 'password',
+    };
+    saveSessions(sessions);
+
+    const { passwordHash: _, salt: __, ...userSafe } = user;
+    res.json({
+      success: true,
+      message: 'Password reset successfully. You are now logged in.',
+      user: userSafe,
+      token,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Password recovery failed.' });
+  }
+});
+
+// POST /api/auth/google (Google / Gmail Continuation)
 app.post('/api/auth/google', (req, res) => {
   try {
     const { email, name, avatar, role = 'coach' } = req.body;
     if (!email) {
-      return res.status(400).json({ error: 'Google email is required' });
+      return res.status(400).json({ error: 'Google email is required.' });
     }
     const cleanEmail = email.trim().toLowerCase();
     const users = loadUsers();
-    let user = users.find((u) => u.email.toLowerCase() === cleanEmail);
+    let user = users.find((u) => u.email && u.email.toLowerCase() === cleanEmail);
 
     if (!user) {
-      const userId = `usr_goog_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+      const userId = `usr_${crypto.randomUUID()}`;
       const salt = crypto.randomBytes(16).toString('hex');
       const passwordHash = hashPassword(crypto.randomBytes(16).toString('hex'), salt);
+      const now = new Date().toISOString();
 
       const newUser: StoredUser = {
         id: userId,
@@ -833,8 +1409,16 @@ app.post('/api/auth/google', (req, res) => {
         salt,
         role: role as any,
         avatar: avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name || cleanEmail)}`,
-        organization: 'Independent Cricket Club',
-        createdAt: new Date().toISOString(),
+        organization: 'CricSphere Club Member',
+        accountStatus: 'ACTIVE',
+        securityMetadata: {
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          lastLoginAt: now,
+        },
+        authProvider: 'google',
+        createdAt: now,
+        updatedAt: now,
       };
       users.push(newUser);
       saveUsers(users);
@@ -844,8 +1428,14 @@ app.post('/api/auth/google', (req, res) => {
     const token = generateToken();
     const sessions = loadSessions();
     sessions[token] = {
+      token,
       userId: user.id,
+      createdAt: new Date().toISOString(),
+      lastActivityAt: new Date().toISOString(),
       expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      deviceInfo: (req.headers['user-agent'] as string) || 'Google Client',
+      ipAddress: req.ip,
+      authMethod: 'google',
     };
     saveSessions(sessions);
 
@@ -856,121 +1446,93 @@ app.post('/api/auth/google', (req, res) => {
       token,
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Google authentication failed' });
+    res.status(500).json({ error: err.message || 'Google authentication failed.' });
   }
 });
 
-// POST /api/auth/register (or /api/auth/signup)
-app.post(['/api/auth/register', '/api/auth/signup'], (req, res) => {
-  try {
-    const { name, email, password, role = 'coach', organization, phone, bio } = req.body;
-    if (!name || !email || !password) {
-      return res.status(400).json({ error: 'Name, email, and password are required' });
-    }
-    if (password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters' });
-    }
-    const cleanEmail = email.trim().toLowerCase();
-    const users = loadUsers();
-    if (users.some((u) => u.email.toLowerCase() === cleanEmail)) {
-      return res.status(400).json({ error: 'An account with this email already exists' });
-    }
-
-    const salt = crypto.randomBytes(16).toString('hex');
-    const passwordHash = hashPassword(password, salt);
-    const userId = `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-
-    const newUser: StoredUser = {
-      id: userId,
-      name: name.trim(),
-      email: cleanEmail,
-      passwordHash,
-      salt,
-      role: role as any,
-      organization: organization?.trim() || 'Independent Club / Team',
-      phone: phone?.trim() || '',
-      bio: bio?.trim() || '',
-      createdAt: new Date().toISOString(),
-    };
-
-    users.push(newUser);
-    saveUsers(users);
-
-    const token = generateToken();
-    const sessions = loadSessions();
-    sessions[token] = {
-      userId: newUser.id,
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000, // 30 days
-    };
-    saveSessions(sessions);
-
-    const { passwordHash: _, salt: __, ...userSafe } = newUser;
-    res.status(201).json({ success: true, user: userSafe, token });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Registration failed' });
-  }
-});
-
-// POST /api/auth/login
-app.post('/api/auth/login', (req, res) => {
-  try {
-    const { email, password } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required' });
-    }
-    const cleanEmail = email.trim().toLowerCase();
-    const users = loadUsers();
-    const user = users.find((u) => u.email.toLowerCase() === cleanEmail);
-
-    if (!user) {
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
-
-    const testHash = hashPassword(password, user.salt);
-    if (testHash !== user.passwordHash) {
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
-
-    const token = generateToken();
-    const sessions = loadSessions();
-    sessions[token] = {
-      userId: user.id,
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
-    };
-    saveSessions(sessions);
-
-    const { passwordHash: _, salt: __, ...userSafe } = user;
-    res.json({ success: true, user: userSafe, token });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Login failed' });
-  }
-});
-
-// POST /api/auth/logout
+// POST /api/auth/logout (Single Session Invalidation)
 app.post('/api/auth/logout', (req, res) => {
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.substring(7);
+    const token = authHeader.substring(7).trim();
     const sessions = loadSessions();
     if (sessions[token]) {
       delete sessions[token];
       saveSessions(sessions);
     }
   }
-  res.json({ success: true, message: 'Logged out successfully' });
+  res.json({ success: true, message: 'Logged out successfully.' });
+});
+
+// POST /api/auth/logout-all (Terminate All Active User Sessions)
+app.post('/api/auth/logout-all', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+  const sessions = loadSessions();
+  let count = 0;
+  for (const token of Object.keys(sessions)) {
+    if (sessions[token].userId === user.id) {
+      delete sessions[token];
+      count++;
+    }
+  }
+  saveSessions(sessions);
+  res.json({ success: true, message: `Terminated ${count} active session(s).` });
+});
+
+// GET /api/auth/sessions (List Current User's Active Sessions)
+app.get('/api/auth/sessions', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+  const authHeader = req.headers.authorization;
+  const currentToken = authHeader?.substring(7).trim();
+  const sessions = loadSessions();
+  const userSessions = Object.values(sessions)
+    .filter((s) => s.userId === user.id)
+    .map((s) => ({
+      token: s.token,
+      createdAt: s.createdAt,
+      lastActivityAt: s.lastActivityAt,
+      expiresAt: s.expiresAt,
+      deviceInfo: s.deviceInfo || 'Web Browser',
+      ipAddress: s.ipAddress || '127.0.0.1',
+      isCurrent: s.token === currentToken,
+    }));
+  res.json({ success: true, sessions: userSessions });
+});
+
+// DELETE /api/auth/sessions/:token (Revoke Specific Session)
+app.delete('/api/auth/sessions/:token', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+  const tokenToRevoke = req.params.token;
+  const sessions = loadSessions();
+  if (sessions[tokenToRevoke] && sessions[tokenToRevoke].userId === user.id) {
+    delete sessions[tokenToRevoke];
+    saveSessions(sessions);
+    return res.json({ success: true, message: 'Session revoked successfully.' });
+  }
+  res.status(404).json({ error: 'Session not found.' });
 });
 
 // POST /api/auth/refresh (Session renewal endpoint)
 app.post('/api/auth/refresh', (req, res) => {
   const user = getAuthenticatedUser(req);
   if (!user) {
-    return res.status(401).json({ error: 'Session expired or invalid' });
+    return res.status(401).json({ error: 'Session expired or invalid.' });
   }
   const authHeader = req.headers.authorization;
   const token = authHeader?.substring(7).trim();
   if (token) {
     const sessions = loadSessions();
     if (sessions[token]) {
+      sessions[token].lastActivityAt = new Date().toISOString();
       sessions[token].expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
       saveSessions(sessions);
     }
@@ -979,39 +1541,39 @@ app.post('/api/auth/refresh', (req, res) => {
   res.json({ success: true, user: userSafe });
 });
 
-// GET /api/auth/me
+// GET /api/auth/me (Current Authenticated User)
 app.get('/api/auth/me', (req, res) => {
   const user = getAuthenticatedUser(req);
   if (!user) {
-    return res.status(401).json({ error: 'Not authenticated' });
+    return res.status(401).json({ error: 'Not authenticated.' });
   }
   const { passwordHash: _, salt: __, ...userSafe } = user;
   res.json({ success: true, user: userSafe });
 });
 
-// PUT /api/auth/profile
+// PUT /api/auth/profile (Update Profile)
 app.put('/api/auth/profile', (req, res) => {
   const user = getAuthenticatedUser(req);
   if (!user) {
-    return res.status(401).json({ error: 'Not authenticated' });
+    return res.status(401).json({ error: 'Not authenticated.' });
   }
   try {
-    const { name, phone, bio, organization, avatar } = req.body;
+    const { name, bio, organization, avatar } = req.body;
     const users = loadUsers();
     const idx = users.findIndex((u) => u.id === user.id);
     if (idx >= 0) {
       if (name) users[idx].name = name.trim();
-      if (phone !== undefined) users[idx].phone = phone.trim();
       if (bio !== undefined) users[idx].bio = bio.trim();
       if (organization !== undefined) users[idx].organization = organization.trim();
       if (avatar !== undefined) users[idx].avatar = avatar;
+      users[idx].updatedAt = new Date().toISOString();
       saveUsers(users);
       const { passwordHash: _, salt: __, ...userSafe } = users[idx];
       return res.json({ success: true, user: userSafe });
     }
-    res.status(404).json({ error: 'User not found' });
+    res.status(404).json({ error: 'User not found.' });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to update profile' });
+    res.status(500).json({ error: err.message || 'Failed to update profile.' });
   }
 });
 

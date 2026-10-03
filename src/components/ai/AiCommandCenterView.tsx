@@ -244,8 +244,8 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     demoAuthorized ||
     user?.role === 'super_admin' ||
     user?.role === 'admin' ||
-    user?.email === 'imran@criccoach.pk' ||
-    user?.email === 'imranfahad200@gmail.com';
+    user?.id === 'usr_cricsphere_admin' ||
+    user?.email === 'admin@cricsphere.com';
 
   const fetchHealth = async () => {
     try {

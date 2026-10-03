@@ -1,0 +1,79 @@
+[
+  {
+    "id": "usr_cricsphere_headcoach",
+    "name": "Head Coach",
+    "email": "coach@cricsphere.com",
+    "phone": "+92 300 1234567",
+    "normalizedPhone": "+923001234567",
+    "phoneVerified": true,
+    "emailVerified": true,
+    "passwordHash": "7f7f17dad055da1ea3c6f27758b9a80ae113a55ccb12bf0405bf90e44a1d5513a92f04270d5b4242b1a36dcbfc4a1630a88d5b990527787d863502448e534558",
+    "salt": "7b3293c59505021d9cfa19da23d62eff",
+    "role": "coach",
+    "broadcastPermission": "APP_ADMIN",
+    "organization": "CricSphere Cricket Coaching Academy",
+    "bio": "Head Coach & High-Performance Director with PCB Master Trainer Certification",
+    "accountStatus": "ACTIVE",
+    "securityMetadata": {
+      "failedLoginAttempts": 0,
+      "lockedUntil": null,
+      "passwordChangedAt": "2026-10-03T07:13:43.638Z",
+      "lastLoginAt": "2026-10-03T07:13:43.674Z",
+      "lastLoginIp": "127.0.0.1"
+    },
+    "authProvider": "password",
+    "createdAt": "2026-10-03T07:13:43.638Z",
+    "updatedAt": "2026-10-03T07:13:43.638Z"
+  },
+  {
+    "id": "usr_cricsphere_admin",
+    "name": "App Administrator",
+    "email": "admin@cricsphere.com",
+    "phone": "+92 300 7654321",
+    "normalizedPhone": "+923007654321",
+    "phoneVerified": true,
+    "emailVerified": true,
+    "passwordHash": "f9aefcb3c2e4285160a03c5f3a1f40bd5ce70be233b5566ecdfc3ebf69bd0804fd195451e63cad0b406b7448d98c65080b911988622fc6225ec7d82eaff70ebe",
+    "salt": "16a11064199950fcd523c7e72ea9e7db",
+    "role": "super_admin",
+    "broadcastPermission": "APP_ADMIN",
+    "organization": "CricSphere Central Security & Operations",
+    "bio": "Master Security & Cricket Platform Administrator",
+    "accountStatus": "ACTIVE",
+    "securityMetadata": {
+      "failedLoginAttempts": 0,
+      "lockedUntil": null,
+      "passwordChangedAt": "2026-10-03T07:13:43.638Z",
+      "lastLoginAt": "2026-10-03T07:13:43.638Z"
+    },
+    "authProvider": "password",
+    "createdAt": "2026-10-03T07:13:43.638Z",
+    "updatedAt": "2026-10-03T07:13:43.638Z"
+  },
+  {
+    "id": "usr_ab18116a-68a2-4614-9a06-337acec7ce58",
+    "name": "Tariq Player",
+    "email": "923339998877@cricsphere.phone",
+    "phone": "03339998877",
+    "normalizedPhone": "+923339998877",
+    "phoneVerified": true,
+    "emailVerified": false,
+    "passwordHash": "d12e317dcd658f26f9bac77a1fa3c1d2cad23df3ad37824f7e2b2806886498f778e9c88b115aaa1d29b20331dffa3b71279c541438aa2c92c25db3f0c2a540d9",
+    "salt": "1ae4546c74746685ed5409fc847adec5",
+    "role": "player",
+    "organization": "CricSphere Club Member",
+    "bio": "",
+    "accountStatus": "ACTIVE",
+    "securityMetadata": {
+      "failedLoginAttempts": 0,
+      "lockedUntil": null,
+      "passwordChangedAt": "2026-10-03T07:13:43.714Z",
+      "lastLoginAt": "2026-10-03T07:13:43.721Z",
+      "lastLoginIp": "127.0.0.1",
+      "mfaEnabled": false
+    },
+    "authProvider": "password",
+    "createdAt": "2026-10-03T07:13:43.691Z",
+    "updatedAt": "2026-10-03T07:13:43.714Z"
+  }
+]

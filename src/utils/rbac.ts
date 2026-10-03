@@ -95,10 +95,10 @@ export function canAccessAiOperations(user: UserAccount | null): boolean {
   return (
     user.role === 'super_admin' ||
     user.role === 'admin' ||
-    user.id === 'usr_muhammad_imran' ||
-    user.id === 'user-imran' ||
-    user.email === 'imran@criccoach.pk' ||
-    user.email === 'imranfahad200@gmail.com'
+    user.id === 'usr_cricsphere_admin' ||
+    user.id === 'usr_cricsphere_headcoach' ||
+    user.email === 'admin@cricsphere.com' ||
+    user.email === 'coach@cricsphere.com'
   );
 }
 
@@ -110,8 +110,8 @@ export function canManageThemes(user: UserAccount | null): boolean {
   return (
     user.role === 'super_admin' ||
     user.role === 'admin' ||
-    user.id === 'usr_muhammad_imran' ||
-    user.id === 'user-imran'
+    user.id === 'usr_cricsphere_admin' ||
+    user.id === 'usr_cricsphere_headcoach'
   );
 }
 

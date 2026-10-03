@@ -26,6 +26,32 @@ export * from './types/broadcastTypes';
 export * from './types/autoGraphicsTypes';
 export * from './types/aiCoachTypes';
 
+export type AccountStatus =
+  | 'ACTIVE'
+  | 'SUSPENDED'
+  | 'LOCKED'
+  | 'PENDING_VERIFICATION'
+  | 'DEACTIVATED';
+
+export interface UserSecurityMetadata {
+  failedLoginAttempts: number;
+  lockedUntil?: string;
+  passwordChangedAt?: string;
+  mfaEnabled?: boolean;
+}
+
+export interface UserSessionRecord {
+  token: string;
+  userId: string;
+  createdAt: string;
+  lastActivityAt: string;
+  expiresAt: number;
+  deviceInfo?: string;
+  authMethod: 'password' | 'phone_otp' | 'google' | 'apple';
+  ipAddress?: string;
+  isCurrent?: boolean;
+}
+
 export interface UserAccount {
   id: string;
   name: string;
@@ -34,12 +60,17 @@ export interface UserAccount {
   broadcastPermission?: BroadcastPermissionLevel;
   bio?: string;
   phone?: string;
+  normalizedPhone?: string;
   phoneVerified?: boolean;
+  emailVerified?: boolean;
+  accountStatus?: AccountStatus;
+  securityMetadata?: UserSecurityMetadata;
   avatar?: string;
   organization?: string;
-  authProvider?: 'password' | 'phone_otp' | 'google';
+  authProvider?: 'password' | 'phone_otp' | 'google' | 'apple';
   createdAt: string;
   updatedAt?: string;
+  lastLoginAt?: string;
 }
 
 export type PlayerGroup = 'Beginners' | 'Development' | 'Performance' | 'Elite' | string;
