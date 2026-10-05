@@ -1,0 +1,90 @@
+{
+  "orders": {
+    "ord_1791176727517_RTAHA0": {
+      "id": "ord_1791176727517_RTAHA0",
+      "userId": "usr_cricsphere_admin",
+      "userEmail": "admin@cricsphere.com",
+      "userPhone": "+923007654321",
+      "productId": "pro_player_monthly",
+      "productName": "CricSphere Pro Player",
+      "amount": 499,
+      "currency": "PKR",
+      "status": "REFUNDED",
+      "provider": "JazzCash",
+      "createdAt": "2026-10-05T05:05:27.517Z",
+      "updatedAt": "2026-10-05T05:06:22.618Z",
+      "expiresAt": "2026-10-05T05:35:27.517Z",
+      "paidAt": "2026-10-05T05:05:30.153Z",
+      "providerTransactionId": "PK_JC_998811"
+    }
+  },
+  "transactions": {
+    "txn_1791176730153_og9ne": {
+      "id": "txn_1791176730153_og9ne",
+      "orderId": "ord_1791176727517_RTAHA0",
+      "userId": "usr_cricsphere_admin",
+      "amount": 499,
+      "currency": "PKR",
+      "provider": "JazzCash",
+      "providerTransactionId": "PK_JC_998811",
+      "status": "SUCCESS",
+      "fee": 10,
+      "netAmount": 489,
+      "timestamp": "2026-10-05T05:05:30.153Z"
+    }
+  },
+  "entitlements": {
+    "usr_cricsphere_admin": [
+      {
+        "id": "ent_1791176730154_z8mi9",
+        "userId": "usr_cricsphere_admin",
+        "productId": "pro_player_monthly",
+        "entitlementKey": "ENT_PRO_PLAYER",
+        "status": "REVOKED",
+        "grantedAt": "2026-10-05T05:05:30.154Z",
+        "expiresAt": "2026-11-04T05:05:30.154Z",
+        "sourceOrderId": "ord_1791176727517_RTAHA0",
+        "sourceTransactionId": "txn_1791176730153_og9ne",
+        "planName": "CricSphere Pro Player"
+      }
+    ]
+  },
+  "subscriptions": {
+    "usr_cricsphere_admin": [
+      {
+        "id": "sub_1791176730154_qnxhq",
+        "userId": "usr_cricsphere_admin",
+        "productId": "pro_player_monthly",
+        "planName": "CricSphere Pro Player",
+        "status": "ACTIVE",
+        "amount": 499,
+        "currency": "PKR",
+        "billingInterval": "monthly",
+        "provider": "JazzCash",
+        "startedAt": "2026-10-05T05:05:30.154Z",
+        "currentPeriodStart": "2026-10-05T05:05:30.154Z",
+        "currentPeriodEnd": "2026-11-04T05:05:30.154Z",
+        "autoRenew": true
+      }
+    ]
+  },
+  "refunds": {
+    "ref_1791176739738_nle5": {
+      "id": "ref_1791176739738_nle5",
+      "orderId": "ord_1791176727517_RTAHA0",
+      "transactionId": "PK_JC_998811",
+      "userId": "usr_cricsphere_admin",
+      "amount": 499,
+      "currency": "PKR",
+      "reason": "Need to switch to annual VIP pass.",
+      "status": "COMPLETED",
+      "requestedBy": "usr_cricsphere_admin",
+      "createdAt": "2026-10-05T05:05:39.738Z",
+      "approvedBy": "usr_cricsphere_admin",
+      "processedAt": "2026-10-05T05:06:22.618Z",
+      "providerRefundId": "RF_1791176782618"
+    }
+  },
+  "webhookEvents": {},
+  "idempotencyKeys": {}
+}

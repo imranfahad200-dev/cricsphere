@@ -1,0 +1,142 @@
+[
+  {
+    "id": "sec_evt_1791176782618_7m0n",
+    "timestamp": "2026-10-05T05:06:22.618Z",
+    "eventType": "REFUND_COMPLETED",
+    "userId": "usr_cricsphere_admin",
+    "details": "App Admin approved and completed refund of 499 PKR for order ord_1791176727517_RTAHA0. Entitlement revoked.",
+    "status": "SUCCESS",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1791176779504_a3zo",
+    "timestamp": "2026-10-05T05:06:19.504Z",
+    "eventType": "STEP_UP_VERIFIED",
+    "userId": "usr_cricsphere_admin",
+    "userEmailOrPhone": "admin@cricsphere.com",
+    "userRole": "super_admin",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "curl/7.88.1",
+    "details": "Privileged step-up reauthentication confirmed using passkey. Valid for 10 minutes.",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  },
+  {
+    "id": "sec_evt_1791176739738_6yyw",
+    "timestamp": "2026-10-05T05:05:39.738Z",
+    "eventType": "REFUND_REQUESTED",
+    "userId": "usr_cricsphere_admin",
+    "details": "Refund requested for order ord_1791176727517_RTAHA0 (499 PKR). Reason: Need to switch to annual VIP pass.",
+    "status": "SUCCESS",
+    "severity": "WARN"
+  },
+  {
+    "id": "sec_evt_1791176730155_9vqi",
+    "timestamp": "2026-10-05T05:05:30.155Z",
+    "eventType": "PAYMENT_VERIFIED",
+    "userId": "usr_cricsphere_admin",
+    "userEmailOrPhone": "admin@cricsphere.com",
+    "userRole": "super_admin",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "curl/7.88.1",
+    "details": "Payment of 499 PKR successfully verified via JazzCash (Txn: PK_JC_998811). Feature entitlement activated.",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  },
+  {
+    "id": "sec_evt_1791176730155_0qm4",
+    "timestamp": "2026-10-05T05:05:30.155Z",
+    "eventType": "ENTITLEMENT_ACTIVATED",
+    "userId": "usr_cricsphere_admin",
+    "details": "Entitlement ENT_PRO_PLAYER (CricSphere Pro Player) activated via order ord_1791176727517_RTAHA0.",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  },
+  {
+    "id": "sec_evt_1791176730154_pq69",
+    "timestamp": "2026-10-05T05:05:30.154Z",
+    "eventType": "SUBSCRIPTION_STARTED",
+    "userId": "usr_cricsphere_admin",
+    "details": "Active subscription started for CricSphere Pro Player (499 PKR).",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  },
+  {
+    "id": "sec_evt_1791176727518_1lnf",
+    "timestamp": "2026-10-05T05:05:27.518Z",
+    "eventType": "ORDER_CREATED",
+    "userId": "usr_cricsphere_admin",
+    "userEmailOrPhone": "admin@cricsphere.com",
+    "userRole": "super_admin",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "curl/7.88.1",
+    "details": "Order created for CricSphere Pro Player (499 PKR) via JazzCash. Order ID: ord_1791176727517_RTAHA0",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  },
+  {
+    "id": "sec_evt_1791012599516_fwkh",
+    "timestamp": "2026-10-03T07:29:59.517Z",
+    "eventType": "PERMISSION_CHANGED",
+    "userId": "usr_cricsphere_admin",
+    "userEmailOrPhone": "admin@cricsphere.com",
+    "userRole": "super_admin",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "node",
+    "details": "App Admin modified permissions for Head Coach (usr_cricsphere_headcoach). Role: coach, Admin: undefined, Broadcast: BROADCAST_MANAGER.",
+    "status": "SUCCESS",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1791012599508_aeae",
+    "timestamp": "2026-10-03T07:29:59.508Z",
+    "eventType": "STEP_UP_VERIFIED",
+    "userId": "usr_cricsphere_admin",
+    "userEmailOrPhone": "admin@cricsphere.com",
+    "userRole": "super_admin",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "node",
+    "details": "Privileged step-up reauthentication confirmed using password. Valid for 10 minutes.",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  },
+  {
+    "id": "sec_evt_1791012599478_ns3a",
+    "timestamp": "2026-10-03T07:29:59.478Z",
+    "eventType": "BLOCKED_ACCESS",
+    "userId": "usr_cricsphere_admin",
+    "userEmailOrPhone": "admin@cricsphere.com",
+    "userRole": "super_admin",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "node",
+    "details": "Blocked attempt to use normal SMS OTP password reset against App Administrator.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1791012599466_frng",
+    "timestamp": "2026-10-03T07:29:59.466Z",
+    "eventType": "LOGIN_SUCCESS",
+    "userId": "usr_cricsphere_admin",
+    "userEmailOrPhone": "admin@cricsphere.com",
+    "userRole": "super_admin",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "node",
+    "details": "User authenticated successfully via password.",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  },
+  {
+    "id": "sec_evt_1791012599436_qiui",
+    "timestamp": "2026-10-03T07:29:59.436Z",
+    "eventType": "LOGIN_SUCCESS",
+    "userId": "usr_cricsphere_headcoach",
+    "userEmailOrPhone": "coach@cricsphere.com",
+    "userRole": "coach",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "node",
+    "details": "User authenticated successfully via password.",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  }
+]

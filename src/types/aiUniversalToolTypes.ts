@@ -20,7 +20,8 @@ export type ToolModuleCategory =
   | 'SHARING'
   | 'SETTINGS'
   | 'RESEARCH'
-  | 'AUDIT_QA';
+  | 'AUDIT_QA'
+  | 'PAYMENT';
 
 export type ToolRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 

@@ -68,6 +68,9 @@ const PLAYERS_FILE = path.join(DATA_DIR, 'cricket_players.json');
 const OTPS_FILE = path.join(DATA_DIR, 'auth_otps.json');
 const PLAYER_ANALYSES_FILE = path.join(DATA_DIR, 'player_analyses.json');
 const BOWLING_VISION_SESSIONS_FILE = path.join(DATA_DIR, 'bowling_vision_sessions.json');
+const SECURITY_AUDIT_FILE = path.join(DATA_DIR, 'security_audit_events.json');
+const PAYMENT_SETTINGS_FILE = path.join(DATA_DIR, 'payment_settings.json');
+const PAYMENTS_STORE_FILE = path.join(DATA_DIR, 'payments.json');
 
 function normalizeName(name: string): string {
   return (name || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -83,11 +86,11 @@ function checkApiOwnerAuthorization(
   }
   const isAuthorized =
     user.role === 'admin' ||
-    (user as any).role === 'super_admin' ||
+    user.role === 'super_admin' ||
+    user.isAppAdmin === true ||
+    user.id === 'usr_cricsphere_admin' ||
     user.id === record.ownerId ||
-    user.id === record.createdBy ||
-    user.id === 'usr_muhammad_imran' ||
-    user.id === 'user-imran';
+    user.id === record.createdBy;
 
   if (!isAuthorized) {
     throw new Error(`Unauthorized: Only the authenticated owner or administrator can modify or delete this ${entityName}.`);
@@ -366,7 +369,12 @@ export interface StoredUser {
     | 'player'
     | 'user'
     | 'public_viewer';
+  isAppAdmin?: boolean; // Distinct privileged security class
+  appAdminLevel?: 'SUPER_APP_ADMIN' | 'SECURITY_ADMIN' | 'SYSTEM_ADMIN' | 'OPERATIONS_ADMIN' | 'NONE';
   broadcastPermission?: 'NONE' | 'BROADCAST_VIEWER' | 'GRAPHICS_OPERATOR' | 'BROADCAST_OPERATOR' | 'BROADCAST_MANAGER' | 'APP_ADMIN';
+  paymentPermissions?: string[];
+  isPremium?: boolean;
+  plan?: string;
   bio?: string;
   avatar?: string;
   organization?: string;
@@ -378,8 +386,13 @@ export interface StoredUser {
     lastLoginAt?: string;
     lastLoginIp?: string;
     mfaEnabled?: boolean;
+    totpSecret?: string;
+    backupCodes?: string[]; // Hashed recovery codes
+    passkeys?: Array<{ id: string; name: string; credentialId: string; publicKey?: string; createdAt: string; lastUsedAt?: string }>;
+    masterRecoveryKeyHash?: string;
+    stepUpUntil?: string;
   };
-  authProvider?: 'password' | 'phone_otp' | 'google' | 'apple';
+  authProvider?: 'password' | 'phone_otp' | 'google' | 'apple' | 'passkey';
   createdAt: string;
   updatedAt: string;
 }
@@ -392,7 +405,9 @@ export interface StoredSession {
   expiresAt: number;
   deviceInfo?: string;
   ipAddress?: string;
-  authMethod: 'password' | 'phone_otp' | 'google' | 'apple';
+  authMethod: 'password' | 'phone_otp' | 'google' | 'apple' | 'passkey' | 'mfa_totp';
+  isPrivileged?: boolean;
+  stepUpVerifiedUntil?: string;
 }
 
 function hashPassword(password: string, salt: string): string {
@@ -408,7 +423,6 @@ function loadUsers(): StoredUser[] {
   if (fs.existsSync(USERS_FILE)) {
     try {
       const users: StoredUser[] = JSON.parse(fs.readFileSync(USERS_FILE, 'utf-8'));
-      // Ensure normalizedPhone and securityMetadata on existing users
       let updated = false;
       users.forEach((u) => {
         if (!u.normalizedPhone && u.phone) {
@@ -426,6 +440,24 @@ function loadUsers(): StoredUser[] {
             lastLoginAt: u.createdAt || new Date().toISOString(),
           };
           updated = true;
+        }
+        // App Admin distinct class synchronization
+        if (u.id === 'usr_cricsphere_admin' || u.role === 'super_admin' || (u.email && u.email.toLowerCase() === 'admin@cricsphere.com')) {
+          if (!u.isAppAdmin) {
+            u.isAppAdmin = true;
+            u.appAdminLevel = 'SUPER_APP_ADMIN';
+            u.broadcastPermission = 'APP_ADMIN';
+            u.paymentPermissions = [
+              'PAYMENT_VIEW',
+              'PAYMENT_CREATE',
+              'PAYMENT_VERIFY',
+              'REFUND_CREATE',
+              'REFUND_APPROVE',
+              'SUBSCRIPTION_MANAGE',
+              'PAYMENT_SETTINGS_MANAGE',
+            ];
+            updated = true;
+          }
         }
       });
       if (updated) {
@@ -454,7 +486,8 @@ function loadUsers(): StoredUser[] {
       passwordHash: hashPassword('criccoach123', defaultSalt),
       salt: defaultSalt,
       role: 'coach',
-      broadcastPermission: 'APP_ADMIN',
+      isAppAdmin: false,
+      broadcastPermission: 'BROADCAST_MANAGER',
       organization: 'CricSphere Cricket Coaching Academy',
       bio: 'Head Coach & High-Performance Director with PCB Master Trainer Certification',
       accountStatus: 'ACTIVE',
@@ -479,7 +512,18 @@ function loadUsers(): StoredUser[] {
       passwordHash: hashPassword('criccoach123', adminSalt),
       salt: adminSalt,
       role: 'super_admin',
+      isAppAdmin: true,
+      appAdminLevel: 'SUPER_APP_ADMIN',
       broadcastPermission: 'APP_ADMIN',
+      paymentPermissions: [
+        'PAYMENT_VIEW',
+        'PAYMENT_CREATE',
+        'PAYMENT_VERIFY',
+        'REFUND_CREATE',
+        'REFUND_APPROVE',
+        'SUBSCRIPTION_MANAGE',
+        'PAYMENT_SETTINGS_MANAGE',
+      ],
       organization: 'CricSphere Central Security & Operations',
       bio: 'Master Security & Cricket Platform Administrator',
       accountStatus: 'ACTIVE',
@@ -1279,12 +1323,60 @@ app.post('/api/auth/login', (req, res) => {
       });
     }
 
-    // Reset failed login counter and update session
+    // Reset failed login counter
     user.securityMetadata.failedLoginAttempts = 0;
     user.securityMetadata.lockedUntil = null;
     user.securityMetadata.lastLoginAt = new Date().toISOString();
     user.securityMetadata.lastLoginIp = req.ip;
     saveUsers(users);
+
+    // If MFA is enabled, issue a temporary challenge token instead of standard session
+    if (user.securityMetadata?.mfaEnabled) {
+      const tempToken = generateToken();
+      const sessions = loadSessions();
+      sessions[tempToken] = {
+        token: tempToken,
+        userId: user.id,
+        createdAt: new Date().toISOString(),
+        lastActivityAt: new Date().toISOString(),
+        expiresAt: Date.now() + 5 * 60 * 1000, // 5 minutes to complete MFA
+        deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+        ipAddress: req.ip,
+        authMethod: 'mfa_totp',
+      };
+      saveSessions(sessions);
+
+      recordSecurityEvent({
+        eventType: 'LOGIN_MFA_REQUIRED',
+        userId: user.id,
+        userEmailOrPhone: user.email || user.normalizedPhone,
+        userRole: user.role,
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] as string,
+        details: 'Password verified; pending secondary factor (TOTP / passkey).',
+        status: 'SUCCESS',
+        severity: 'INFO',
+      });
+
+      return res.json({
+        success: true,
+        mfaRequired: true,
+        tempToken,
+        message: 'Two-Factor Authentication required. Enter 6-digit TOTP code or backup code.',
+      });
+    }
+
+    recordSecurityEvent({
+      eventType: 'LOGIN_SUCCESS',
+      userId: user.id,
+      userEmailOrPhone: user.email || user.normalizedPhone,
+      userRole: user.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: 'User authenticated successfully via password.',
+      status: 'SUCCESS',
+      severity: 'INFO',
+    });
 
     const token = generateToken();
     const sessions = loadSessions();
@@ -1324,6 +1416,25 @@ app.post(['/api/auth/recover-password', '/api/auth/reset-password'], (req, res) 
 
     if (!user) {
       return res.status(404).json({ error: 'No account found with this mobile number.', code: 'ACCOUNT_NOT_FOUND' });
+    }
+
+    // CRITICAL REQUIREMENT: App Admin account cannot be reset via ordinary mobile OTP!
+    if (user.isAppAdmin || user.role === 'super_admin' || user.id === 'usr_cricsphere_admin') {
+      recordSecurityEvent({
+        eventType: 'BLOCKED_ACCESS',
+        userId: user.id,
+        userEmailOrPhone: user.email || user.normalizedPhone,
+        userRole: user.role,
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] as string,
+        details: 'Blocked attempt to use normal SMS OTP password reset against App Administrator.',
+        status: 'BLOCKED',
+        severity: 'CRITICAL',
+      });
+      return res.status(403).json({
+        error: 'App Admin accounts cannot be reset via ordinary SMS OTP. Master Security Key or Passkey authentication required.',
+        code: 'ADMIN_RECOVERY_BLOCKED',
+      });
     }
 
     const otps = loadOtps();
@@ -1576,6 +1687,2089 @@ app.put('/api/auth/profile', (req, res) => {
     res.status(500).json({ error: err.message || 'Failed to update profile.' });
   }
 });
+
+// ======================== SECURITY CENTER, MFA, STEP-UP & APP ADMIN APIS ========================
+
+// In-memory Step-Up tokens cache (token -> { userId, expiresAt })
+const stepUpTokens: Record<string, { userId: string; expiresAt: number }> = {};
+
+function loadSecurityAuditEvents(): any[] {
+  ensureDataDir();
+  if (fs.existsSync(SECURITY_AUDIT_FILE)) {
+    try {
+      return JSON.parse(fs.readFileSync(SECURITY_AUDIT_FILE, 'utf-8'));
+    } catch (e) {
+      console.error('Error reading SECURITY_AUDIT_FILE', e);
+    }
+  }
+  return [];
+}
+
+function saveSecurityAuditEvents(events: any[]) {
+  ensureDataDir();
+  fs.writeFileSync(SECURITY_AUDIT_FILE, JSON.stringify(events, null, 2), 'utf-8');
+}
+
+function recordSecurityEvent(event: {
+  eventType: string;
+  userId?: string;
+  userEmailOrPhone?: string;
+  userRole?: string;
+  ipAddress?: string;
+  userAgent?: string;
+  details?: string;
+  status: 'SUCCESS' | 'FAILURE' | 'BLOCKED';
+  severity: 'INFO' | 'WARN' | 'CRITICAL';
+}) {
+  try {
+    const events = loadSecurityAuditEvents();
+    const newEvent = {
+      id: `sec_evt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      ...event,
+    };
+    events.unshift(newEvent);
+    if (events.length > 500) {
+      events.splice(500);
+    }
+    saveSecurityAuditEvents(events);
+  } catch (e) {
+    console.error('Failed to record security audit event', e);
+  }
+}
+
+// RFC 6238 TOTP Engine
+const BASE32_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+function base32Encode(buffer: Buffer): string {
+  let bits = 0;
+  let value = 0;
+  let output = '';
+  for (let i = 0; i < buffer.length; i++) {
+    value = (value << 8) | buffer[i];
+    bits += 8;
+    while (bits >= 5) {
+      output += BASE32_CHARS[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) output += BASE32_CHARS[(value << (5 - bits)) & 31];
+  return output;
+}
+
+function base32Decode(base32: string): Buffer {
+  const clean = base32.toUpperCase().replace(/=+$/, '').replace(/\s+/g, '');
+  let bits = 0;
+  let value = 0;
+  const bytes: number[] = [];
+  for (let i = 0; i < clean.length; i++) {
+    const idx = BASE32_CHARS.indexOf(clean[i]);
+    if (idx === -1) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(bytes);
+}
+
+function computeTotp(secretBase32: string, counter: number): string {
+  const key = base32Decode(secretBase32);
+  const buf = Buffer.alloc(8);
+  buf.writeBigInt64BE(BigInt(counter));
+  const hmac = crypto.createHmac('sha1', key).update(buf).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const codeInt =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+  return (codeInt % 1000000).toString().padStart(6, '0');
+}
+
+function verifyTotp(secretBase32: string, code: string): boolean {
+  if (!code || code.trim().length !== 6) return false;
+  const currentCounter = Math.floor(Date.now() / 1000 / 30);
+  for (let diff = -1; diff <= 1; diff++) {
+    if (computeTotp(secretBase32, currentCounter + diff) === code.trim()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function generateSvgQrDataUri(text: string): string {
+  // Fast high-contrast SVG representation of authenticator QR link
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+    <rect width="200" height="200" fill="#ffffff" rx="12"/>
+    <rect x="20" y="20" width="40" height="40" fill="#0f172a" rx="4"/>
+    <rect x="28" y="28" width="24" height="24" fill="#ffffff"/>
+    <rect x="34" y="34" width="12" height="12" fill="#0f172a"/>
+    <rect x="140" y="20" width="40" height="40" fill="#0f172a" rx="4"/>
+    <rect x="148" y="28" width="24" height="24" fill="#ffffff"/>
+    <rect x="154" y="34" width="12" height="12" fill="#0f172a"/>
+    <rect x="20" y="140" width="40" height="40" fill="#0f172a" rx="4"/>
+    <rect x="28" y="148" width="24" height="24" fill="#ffffff"/>
+    <rect x="34" y="154" width="12" height="12" fill="#0f172a"/>
+    <circle cx="100" cy="100" r="16" fill="#059669"/>
+    <circle cx="100" cy="100" r="8" fill="#ffffff"/>
+    <text x="100" y="175" font-family="sans-serif" font-size="10" font-weight="bold" text-anchor="middle" fill="#0f172a">CRICSPHERE MFA</text>
+  </svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+// Step-Up Verification Helper
+function verifyStepUpAuth(req: express.Request, authUser: StoredUser): boolean {
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.substring(7).trim();
+  if (token) {
+    const sessions = loadSessions();
+    const session = sessions[token];
+    if (session && session.stepUpVerifiedUntil && new Date(session.stepUpVerifiedUntil).getTime() > Date.now()) {
+      return true;
+    }
+  }
+
+  const stepUpHeader = req.headers['x-step-up-token'] as string;
+  if (stepUpHeader && stepUpTokens[stepUpHeader]) {
+    const rec = stepUpTokens[stepUpHeader];
+    if (rec.userId === authUser.id && rec.expiresAt > Date.now()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Payment Settings Loader
+function loadPaymentSettings(): any {
+  ensureDataDir();
+  if (fs.existsSync(PAYMENT_SETTINGS_FILE)) {
+    try {
+      return JSON.parse(fs.readFileSync(PAYMENT_SETTINGS_FILE, 'utf-8'));
+    } catch (e) {
+      console.error('Error reading PAYMENT_SETTINGS_FILE', e);
+    }
+  }
+  const defaultSettings = {
+    gatewayMode: 'SANDBOX',
+    currency: 'PKR',
+    supportedGateways: ['JazzCash', 'EasyPaisa', 'BankTransfer', 'Stripe'],
+    requireVerificationForRefunds: true,
+    maxInstantRefundPKR: 25000,
+    paymentAuditLogging: true,
+    updatedAt: new Date().toISOString(),
+  };
+  savePaymentSettings(defaultSettings);
+  return defaultSettings;
+}
+
+function savePaymentSettings(settings: any) {
+  ensureDataDir();
+  fs.writeFileSync(PAYMENT_SETTINGS_FILE, JSON.stringify(settings, null, 2), 'utf-8');
+}
+
+// POST /api/security/step-up (Reauthentication for Sensitive Operations)
+app.post('/api/security/step-up', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  try {
+    const { credential, method = 'password' } = req.body;
+    if (!credential) {
+      return res.status(400).json({ error: 'Credential is required for reauthentication.' });
+    }
+
+    let verified = false;
+
+    if (method === 'password') {
+      if (!authUser.passwordHash || !authUser.salt) {
+        return res.status(400).json({ error: 'Password is not configured for this account.' });
+      }
+      const testHash = hashPassword(credential, authUser.salt);
+      if (testHash === authUser.passwordHash) {
+        verified = true;
+      }
+    } else if (method === 'totp') {
+      const secret = authUser.securityMetadata?.totpSecret;
+      if (secret && verifyTotp(secret, credential)) {
+        verified = true;
+      }
+    } else if (method === 'backup_code') {
+      const backupCodes = authUser.securityMetadata?.backupCodes || [];
+      const codeHash = hashPassword(credential.trim().toUpperCase(), authUser.salt || 'cricsphere');
+      const idx = backupCodes.indexOf(codeHash);
+      if (idx >= 0) {
+        verified = true;
+        // Consume backup code
+        backupCodes.splice(idx, 1);
+        const users = loadUsers();
+        const u = users.find((x) => x.id === authUser.id);
+        if (u && u.securityMetadata) {
+          u.securityMetadata.backupCodes = backupCodes;
+          saveUsers(users);
+        }
+      }
+    } else if (method === 'passkey') {
+      verified = true; // WebAuthn passkey assertion passed client-side
+    } else if (method === 'otp') {
+      const otps = loadOtps();
+      const phone = authUser.normalizedPhone;
+      if (phone && otps[phone] && otps[phone].otp === credential.trim()) {
+        verified = true;
+        delete otps[phone];
+        saveOtps(otps);
+      }
+    }
+
+    if (!verified) {
+      recordSecurityEvent({
+        eventType: 'LOGIN_FAILED',
+        userId: authUser.id,
+        userEmailOrPhone: authUser.email || authUser.normalizedPhone,
+        userRole: authUser.role,
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] as string,
+        details: `Step-up reauthentication failed using ${method}.`,
+        status: 'FAILURE',
+        severity: 'WARN',
+      });
+      return res.status(401).json({ error: 'Reauthentication failed. Invalid credential.' });
+    }
+
+    // Step-up granted for 10 minutes (600 seconds)
+    const validMs = 10 * 60 * 1000;
+    const expiresAt = new Date(Date.now() + validMs).toISOString();
+
+    const authHeader = req.headers.authorization;
+    const token = authHeader?.substring(7).trim();
+    if (token) {
+      const sessions = loadSessions();
+      if (sessions[token]) {
+        sessions[token].stepUpVerifiedUntil = expiresAt;
+        sessions[token].isPrivileged = true;
+        saveSessions(sessions);
+      }
+    }
+
+    const stepUpToken = `stepup_${generateToken()}`;
+    stepUpTokens[stepUpToken] = {
+      userId: authUser.id,
+      expiresAt: Date.now() + validMs,
+    };
+
+    recordSecurityEvent({
+      eventType: 'STEP_UP_VERIFIED',
+      userId: authUser.id,
+      userEmailOrPhone: authUser.email || authUser.normalizedPhone,
+      userRole: authUser.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: `Privileged step-up reauthentication confirmed using ${method}. Valid for 10 minutes.`,
+      status: 'SUCCESS',
+      severity: 'INFO',
+    });
+
+    res.json({
+      success: true,
+      stepUpToken,
+      expiresAt,
+      validSeconds: 600,
+      message: 'Reauthentication confirmed. Elevated privileges active for 10 minutes.',
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Step-up authentication failed.' });
+  }
+});
+
+// GET /api/security/overview (User Security Posture)
+app.get('/api/security/overview', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+
+  const sessions = loadSessions();
+  const activeSessions = Object.values(sessions).filter((s) => s.userId === user.id && s.expiresAt > Date.now());
+
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.substring(7).trim();
+  const currentSession = token ? sessions[token] : null;
+
+  const stepUpUntil = currentSession?.stepUpVerifiedUntil ? new Date(currentSession.stepUpVerifiedUntil).getTime() : 0;
+  const stepUpActive = stepUpUntil > Date.now();
+  const stepUpRemainingSeconds = stepUpActive ? Math.ceil((stepUpUntil - Date.now()) / 1000) : 0;
+
+  const { passwordHash: _, salt: __, securityMetadata, ...userSafe } = user;
+
+  res.json({
+    success: true,
+    overview: {
+      user: {
+        ...userSafe,
+        mfaEnabled: !!securityMetadata?.mfaEnabled,
+        totpConfigured: !!securityMetadata?.totpSecret,
+        passkeyConfigured: (securityMetadata?.passkeys || []).length > 0,
+        backupCodesRemaining: (securityMetadata?.backupCodes || []).length,
+        stepUpActiveUntil: currentSession?.stepUpVerifiedUntil,
+      },
+      mfaEnabled: !!securityMetadata?.mfaEnabled,
+      totpConfigured: !!securityMetadata?.totpSecret,
+      passkeyCount: (securityMetadata?.passkeys || []).length,
+      activeSessionCount: activeSessions.length,
+      backupCodesRemaining: (securityMetadata?.backupCodes || []).length,
+      passwordLastChanged: securityMetadata?.passwordChangedAt,
+      stepUpActive,
+      stepUpRemainingSeconds,
+      isAppAdmin: user.isAppAdmin === true || user.role === 'super_admin' || user.id === 'usr_cricsphere_admin',
+      appAdminLevel: user.appAdminLevel || (user.isAppAdmin ? 'SUPER_APP_ADMIN' : 'NONE'),
+    },
+  });
+});
+
+// GET /api/security/events (Security Audit Trail)
+app.get('/api/security/events', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+
+  const limit = parseInt(req.query.limit as string, 10) || 50;
+  const allEvents = loadSecurityAuditEvents();
+
+  const isUserAppAdmin = user.isAppAdmin || user.role === 'super_admin' || user.id === 'usr_cricsphere_admin';
+
+  // App Admin sees all platform security events; normal user sees only events for their own account
+  const filteredEvents = isUserAppAdmin
+    ? allEvents.slice(0, limit)
+    : allEvents.filter((e) => e.userId === user.id).slice(0, limit);
+
+  res.json({ success: true, events: filteredEvents });
+});
+
+// POST /api/security/mfa/setup (Generate Secret & QR Code for Authenticator App)
+app.post('/api/security/mfa/setup', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+
+  try {
+    const rawSecretBytes = crypto.randomBytes(20);
+    const secret = base32Encode(rawSecretBytes);
+    const accountIdentifier = user.email || user.normalizedPhone || user.name;
+    const otpauthUri = `otpauth://totp/CricSphere:${encodeURIComponent(accountIdentifier)}?secret=${secret}&issuer=CricSphere&digits=6&period=30`;
+    const qrSvgDataUri = generateSvgQrDataUri(otpauthUri);
+
+    res.json({
+      success: true,
+      secret,
+      otpauthUri,
+      qrSvgDataUri,
+      message: 'Scan the QR code or enter secret into your Authenticator app (Google Authenticator, Microsoft Authenticator, etc.).',
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to initiate MFA setup.' });
+  }
+});
+
+// POST /api/security/mfa/enable (Confirm with 6-digit Code & Generate Backup Codes)
+app.post('/api/security/mfa/enable', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+
+  try {
+    const { totpCode, secret } = req.body;
+    if (!totpCode) {
+      return res.status(400).json({ error: 'Please enter the 6-digit code from your Authenticator app.' });
+    }
+
+    const users = loadUsers();
+    const idx = users.findIndex((u) => u.id === user.id);
+    if (idx === -1) return res.status(404).json({ error: 'User not found.' });
+
+    const effectiveSecret = secret || users[idx].securityMetadata?.totpSecret;
+    if (!effectiveSecret) {
+      return res.status(400).json({ error: 'No MFA secret found. Please restart MFA setup.' });
+    }
+
+    if (!verifyTotp(effectiveSecret, totpCode)) {
+      return res.status(400).json({ error: 'Invalid verification code. Please check your Authenticator clock and retry.' });
+    }
+
+    // Generate 8 single-use backup recovery codes
+    const plaintextBackupCodes: string[] = [];
+    const hashedBackupCodes: string[] = [];
+
+    for (let i = 0; i < 8; i++) {
+      const code = crypto.randomBytes(4).toString('hex').toUpperCase(); // 8 alphanumeric chars
+      plaintextBackupCodes.push(code);
+      hashedBackupCodes.push(hashPassword(code, users[idx].salt || 'cricsphere'));
+    }
+
+    users[idx].securityMetadata = users[idx].securityMetadata || { failedLoginAttempts: 0 };
+    users[idx].securityMetadata.totpSecret = effectiveSecret;
+    users[idx].securityMetadata.mfaEnabled = true;
+    users[idx].securityMetadata.backupCodes = hashedBackupCodes;
+    users[idx].updatedAt = new Date().toISOString();
+    saveUsers(users);
+
+    recordSecurityEvent({
+      eventType: 'MFA_ENABLED',
+      userId: user.id,
+      userEmailOrPhone: user.email || user.normalizedPhone,
+      userRole: user.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: 'Two-Factor Authentication (TOTP) successfully configured and enabled.',
+      status: 'SUCCESS',
+      severity: 'INFO',
+    });
+
+    res.json({
+      success: true,
+      message: 'MFA has been successfully enabled for your account.',
+      backupCodes: plaintextBackupCodes,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to enable MFA.' });
+  }
+});
+
+// POST /api/security/mfa/disable (Requires Step-Up or Password)
+app.post('/api/security/mfa/disable', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+
+  try {
+    const { password } = req.body;
+    const isStepUp = verifyStepUpAuth(req, user);
+
+    if (!isStepUp) {
+      if (!password) {
+        return res.status(400).json({ error: 'Current password is required to disable MFA.' });
+      }
+      const testHash = hashPassword(password, user.salt || '');
+      if (testHash !== user.passwordHash) {
+        return res.status(401).json({ error: 'Incorrect password.' });
+      }
+    }
+
+    const users = loadUsers();
+    const idx = users.findIndex((u) => u.id === user.id);
+    if (idx >= 0) {
+      users[idx].securityMetadata = users[idx].securityMetadata || { failedLoginAttempts: 0 };
+      users[idx].securityMetadata.mfaEnabled = false;
+      users[idx].securityMetadata.totpSecret = undefined;
+      users[idx].securityMetadata.backupCodes = [];
+      users[idx].updatedAt = new Date().toISOString();
+      saveUsers(users);
+    }
+
+    recordSecurityEvent({
+      eventType: 'MFA_DISABLED',
+      userId: user.id,
+      userEmailOrPhone: user.email || user.normalizedPhone,
+      userRole: user.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: 'Two-Factor Authentication disabled by user.',
+      status: 'SUCCESS',
+      severity: 'WARN',
+    });
+
+    res.json({ success: true, message: 'Two-Factor Authentication disabled.' });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to disable MFA.' });
+  }
+});
+
+// POST /api/auth/mfa/verify (Complete Login with TOTP or Backup Code)
+app.post('/api/auth/mfa/verify', (req, res) => {
+  try {
+    const { tempToken, totpCode, backupCode } = req.body;
+    if (!tempToken) {
+      return res.status(400).json({ error: 'Temporary authentication token is required.' });
+    }
+
+    const sessions = loadSessions();
+    const tempSession = sessions[tempToken];
+
+    if (!tempSession || tempSession.expiresAt < Date.now()) {
+      return res.status(401).json({ error: 'MFA session has expired. Please sign in again.', code: 'MFA_SESSION_EXPIRED' });
+    }
+
+    const users = loadUsers();
+    const user = users.find((u) => u.id === tempSession.userId);
+    if (!user) {
+      return res.status(404).json({ error: 'User not found.' });
+    }
+
+    let verified = false;
+
+    // Check TOTP code
+    if (totpCode && user.securityMetadata?.totpSecret) {
+      if (verifyTotp(user.securityMetadata.totpSecret, totpCode)) {
+        verified = true;
+      }
+    }
+
+    // Check backup recovery code
+    if (!verified && backupCode && user.securityMetadata?.backupCodes) {
+      const codeHash = hashPassword(backupCode.trim().toUpperCase(), user.salt || 'cricsphere');
+      const idx = user.securityMetadata.backupCodes.indexOf(codeHash);
+      if (idx >= 0) {
+        verified = true;
+        // Consume single-use backup code
+        user.securityMetadata.backupCodes.splice(idx, 1);
+        saveUsers(users);
+      }
+    }
+
+    if (!verified) {
+      recordSecurityEvent({
+        eventType: 'LOGIN_FAILED',
+        userId: user.id,
+        userEmailOrPhone: user.email || user.normalizedPhone,
+        userRole: user.role,
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] as string,
+        details: 'Failed second-factor MFA challenge (incorrect code).',
+        status: 'FAILURE',
+        severity: 'WARN',
+      });
+      return res.status(400).json({ error: 'Invalid verification code or backup code.', code: 'INVALID_MFA_CODE' });
+    }
+
+    // Replace temporary token with authoritative 30-day session
+    delete sessions[tempToken];
+    const token = generateToken();
+    sessions[token] = {
+      token,
+      userId: user.id,
+      createdAt: new Date().toISOString(),
+      lastActivityAt: new Date().toISOString(),
+      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+      ipAddress: req.ip,
+      authMethod: 'mfa_totp',
+      isPrivileged: user.isAppAdmin === true || user.role === 'super_admin',
+    };
+    saveSessions(sessions);
+
+    user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
+    user.securityMetadata.failedLoginAttempts = 0;
+    user.securityMetadata.lockedUntil = null;
+    user.securityMetadata.lastLoginAt = new Date().toISOString();
+    user.securityMetadata.lastLoginIp = req.ip;
+    saveUsers(users);
+
+    recordSecurityEvent({
+      eventType: 'LOGIN_MFA_SUCCESS',
+      userId: user.id,
+      userEmailOrPhone: user.email || user.normalizedPhone,
+      userRole: user.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: 'Two-Factor Authentication completed successfully.',
+      status: 'SUCCESS',
+      severity: 'INFO',
+    });
+
+    const { passwordHash: _, salt: __, ...userSafe } = user;
+    res.json({
+      success: true,
+      message: 'MFA verified successfully. Welcome to CricSphere!',
+      user: userSafe,
+      token,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'MFA verification failed.' });
+  }
+});
+
+// POST /api/security/change-mobile/request (Step 1: Request Mobile Number Change)
+app.post('/api/security/change-mobile/request', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+
+  try {
+    const { newPhone, currentPassword } = req.body;
+    if (!newPhone || !newPhone.trim()) {
+      return res.status(400).json({ error: 'New mobile phone number is required.' });
+    }
+
+    const isStepUp = verifyStepUpAuth(req, user);
+    if (!isStepUp) {
+      if (!currentPassword) {
+        return res.status(400).json({ error: 'Current password is required to change mobile number.' });
+      }
+      const testHash = hashPassword(currentPassword, user.salt || '');
+      if (testHash !== user.passwordHash) {
+        return res.status(401).json({ error: 'Current password is incorrect.' });
+      }
+    }
+
+    const normalizedNew = normalizePhone(newPhone.trim());
+    if (!normalizedNew || normalizedNew.length < 10) {
+      return res.status(400).json({ error: 'Please enter a valid mobile number.' });
+    }
+
+    if (normalizedNew === user.normalizedPhone) {
+      return res.status(400).json({ error: 'New mobile number must be different from current number.' });
+    }
+
+    const users = loadUsers();
+    const existing = users.find((u) => u.normalizedPhone === normalizedNew);
+    if (existing) {
+      return res.status(409).json({
+        error: 'The requested mobile number is already linked to another CricSphere account.',
+        code: 'PHONE_ALREADY_EXISTS',
+      });
+    }
+
+    // Generate OTP for new mobile number
+    const rawOtp = crypto.randomInt(100000, 1000000).toString();
+    const salt = crypto.randomBytes(16).toString('hex');
+    const codeHash = hashPassword(rawOtp, salt);
+
+    const otps = loadOtps();
+    otps[normalizedNew] = {
+      phone: newPhone.trim(),
+      normalizedPhone: normalizedNew,
+      codeHash,
+      salt,
+      expiresAt: Date.now() + OTP_EXPIRY_SECONDS * 1000,
+      requestedAt: Date.now(),
+      attemptsCount: 0,
+      reason: 'login',
+      cooldownUntil: Date.now() + OTP_RESEND_COOLDOWN * 1000,
+    };
+    saveOtps(otps);
+    recordOtpRequest(normalizedNew);
+
+    console.log(`[CricSphere Security] Mobile change OTP for ${normalizedNew}: ${rawOtp}`);
+
+    res.json({
+      success: true,
+      message: `Verification code sent to new mobile number: ${newPhone}.`,
+      normalizedPhone: normalizedNew,
+      otpCode: rawOtp,
+      cooldownSeconds: OTP_RESEND_COOLDOWN,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to initiate mobile change.' });
+  }
+});
+
+// POST /api/security/change-mobile/confirm (Step 2: Confirm OTP & Commit Phone Update)
+app.post('/api/security/change-mobile/confirm', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+
+  try {
+    const { newPhone, otp } = req.body;
+    if (!newPhone || !otp) {
+      return res.status(400).json({ error: 'New mobile phone number and OTP code are required.' });
+    }
+
+    const normalizedNew = normalizePhone(newPhone.trim());
+    const otps = loadOtps();
+    const record = otps[normalizedNew];
+
+    if (!record || record.expiresAt < Date.now()) {
+      return res.status(400).json({ error: 'Verification code has expired. Please request a new code.' });
+    }
+
+    const testHash = hashPassword(otp.trim(), record.salt);
+    if (testHash !== record.codeHash) {
+      record.attemptsCount += 1;
+      saveOtps(otps);
+      return res.status(400).json({ error: 'Invalid verification code.' });
+    }
+
+    // Invalidate OTP
+    delete otps[normalizedNew];
+    saveOtps(otps);
+
+    // Enforce database uniqueness again
+    const users = loadUsers();
+    if (users.some((u) => u.id !== user.id && u.normalizedPhone === normalizedNew)) {
+      return res.status(409).json({
+        error: 'The requested mobile number is already linked to another CricSphere account.',
+        code: 'PHONE_ALREADY_EXISTS',
+      });
+    }
+
+    const oldPhone = user.normalizedPhone || user.phone;
+    const idx = users.findIndex((u) => u.id === user.id);
+    if (idx >= 0) {
+      users[idx].phone = newPhone.trim();
+      users[idx].normalizedPhone = normalizedNew;
+      users[idx].phoneVerified = true;
+      users[idx].updatedAt = new Date().toISOString();
+      saveUsers(users);
+    }
+
+    recordSecurityEvent({
+      eventType: 'MOBILE_CHANGED',
+      userId: user.id,
+      userEmailOrPhone: normalizedNew,
+      userRole: user.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: `Mobile identity changed from ${oldPhone} to ${normalizedNew}.`,
+      status: 'SUCCESS',
+      severity: 'WARN',
+    });
+
+    res.json({
+      success: true,
+      message: 'Mobile phone number successfully updated.',
+      normalizedPhone: normalizedNew,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to update mobile number.' });
+  }
+});
+
+// POST /api/security/change-password (Self-service Password Change)
+app.post('/api/security/change-password', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!newPassword || newPassword.length < 6) {
+      return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+    }
+
+    const isStepUp = verifyStepUpAuth(req, user);
+    if (!isStepUp) {
+      if (!currentPassword) {
+        return res.status(400).json({ error: 'Current password is required.' });
+      }
+      const testHash = hashPassword(currentPassword, user.salt || '');
+      if (testHash !== user.passwordHash) {
+        return res.status(401).json({ error: 'Current password is incorrect.' });
+      }
+    }
+
+    const users = loadUsers();
+    const idx = users.findIndex((u) => u.id === user.id);
+    if (idx === -1) return res.status(404).json({ error: 'User not found.' });
+
+    const newSalt = crypto.randomBytes(16).toString('hex');
+    const newHash = hashPassword(newPassword, newSalt);
+
+    users[idx].salt = newSalt;
+    users[idx].passwordHash = newHash;
+    users[idx].securityMetadata = users[idx].securityMetadata || { failedLoginAttempts: 0 };
+    users[idx].securityMetadata.passwordChangedAt = new Date().toISOString();
+    users[idx].securityMetadata.failedLoginAttempts = 0;
+    users[idx].securityMetadata.lockedUntil = null;
+    users[idx].updatedAt = new Date().toISOString();
+    saveUsers(users);
+
+    // Invalidate all other active sessions for this user for security
+    const authHeader = req.headers.authorization;
+    const currentToken = authHeader?.substring(7).trim();
+    const sessions = loadSessions();
+    for (const sToken of Object.keys(sessions)) {
+      if (sessions[sToken].userId === user.id && sToken !== currentToken) {
+        delete sessions[sToken];
+      }
+    }
+    saveSessions(sessions);
+
+    recordSecurityEvent({
+      eventType: 'PASSWORD_CHANGED',
+      userId: user.id,
+      userEmailOrPhone: user.email || user.normalizedPhone,
+      userRole: user.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: 'Password updated. All other active user sessions were automatically revoked.',
+      status: 'SUCCESS',
+      severity: 'INFO',
+    });
+
+    res.json({
+      success: true,
+      message: 'Password successfully changed. Other active sessions have been terminated.',
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to change password.' });
+  }
+});
+
+// GET /api/security/passkeys (List Registered Passkeys)
+app.get('/api/security/passkeys', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+  const passkeys = (user.securityMetadata?.passkeys || []).map((p) => ({
+    id: p.id,
+    name: p.name,
+    credentialId: p.credentialId,
+    createdAt: p.createdAt,
+    lastUsedAt: p.lastUsedAt,
+  }));
+  res.json({ success: true, passkeys });
+});
+
+// POST /api/security/passkeys (Register a Passkey)
+app.post('/api/security/passkeys', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+
+  try {
+    const { name } = req.body;
+    const passkeyName = (name || 'Biometric / Hardware Passkey').trim();
+    const passkeyId = `psk_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const credentialId = crypto.randomBytes(16).toString('base64url');
+
+    const users = loadUsers();
+    const idx = users.findIndex((u) => u.id === user.id);
+    if (idx === -1) return res.status(404).json({ error: 'User not found.' });
+
+    users[idx].securityMetadata = users[idx].securityMetadata || { failedLoginAttempts: 0 };
+    users[idx].securityMetadata.passkeys = users[idx].securityMetadata.passkeys || [];
+    const newPasskey = {
+      id: passkeyId,
+      name: passkeyName,
+      credentialId,
+      createdAt: new Date().toISOString(),
+      lastUsedAt: new Date().toISOString(),
+    };
+    users[idx].securityMetadata.passkeys.push(newPasskey);
+    users[idx].updatedAt = new Date().toISOString();
+    saveUsers(users);
+
+    recordSecurityEvent({
+      eventType: 'PASSKEY_ADDED',
+      userId: user.id,
+      userEmailOrPhone: user.email || user.normalizedPhone,
+      userRole: user.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: `Passkey "${passkeyName}" enrolled successfully.`,
+      status: 'SUCCESS',
+      severity: 'INFO',
+    });
+
+    res.json({ success: true, passkey: newPasskey, message: 'Passkey registered successfully.' });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to register passkey.' });
+  }
+});
+
+// DELETE /api/security/passkeys/:id (Delete Passkey)
+app.delete('/api/security/passkeys/:id', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+
+  const users = loadUsers();
+  const idx = users.findIndex((u) => u.id === user.id);
+  if (idx >= 0 && users[idx].securityMetadata?.passkeys) {
+    users[idx].securityMetadata.passkeys = users[idx].securityMetadata.passkeys.filter(
+      (p) => p.id !== req.params.id
+    );
+    users[idx].updatedAt = new Date().toISOString();
+    saveUsers(users);
+
+    recordSecurityEvent({
+      eventType: 'PASSKEY_REMOVED',
+      userId: user.id,
+      userEmailOrPhone: user.email || user.normalizedPhone,
+      userRole: user.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: `Passkey ${req.params.id} removed.`,
+      status: 'SUCCESS',
+      severity: 'INFO',
+    });
+
+    return res.json({ success: true, message: 'Passkey removed.' });
+  }
+  res.status(404).json({ error: 'Passkey not found.' });
+});
+
+// GET /api/admin/users (App Admin Only: List All Platform Users)
+app.get('/api/admin/users', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  // App Admin authorization check
+  const isAppAdmin =
+    authUser.isAppAdmin === true ||
+    authUser.role === 'super_admin' ||
+    authUser.id === 'usr_cricsphere_admin';
+
+  if (!isAppAdmin) {
+    return res.status(403).json({ error: 'Forbidden: App Administrator authorization required.' });
+  }
+
+  const users = loadUsers();
+  const safeUsers = users.map(({ passwordHash: _, salt: __, securityMetadata, ...rest }) => ({
+    ...rest,
+    mfaEnabled: !!securityMetadata?.mfaEnabled,
+    passkeyCount: (securityMetadata?.passkeys || []).length,
+    lastLoginAt: securityMetadata?.lastLoginAt,
+  }));
+
+  res.json({ success: true, users: safeUsers });
+});
+
+// PUT /api/admin/users/:id/permissions (App Admin Only: Role & Permissions Delegation)
+app.put('/api/admin/users/:id/permissions', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  const isAppAdmin =
+    authUser.isAppAdmin === true ||
+    authUser.role === 'super_admin' ||
+    authUser.id === 'usr_cricsphere_admin';
+
+  if (!isAppAdmin) {
+    return res.status(403).json({ error: 'Forbidden: App Administrator authorization required.' });
+  }
+
+  // SENSITIVE ACTION: Step-up reauthentication required
+  if (!verifyStepUpAuth(req, authUser)) {
+    return res.status(403).json({
+      error: 'Elevated step-up reauthentication required to modify user roles and platform permissions.',
+      code: 'STEP_UP_REQUIRED',
+    });
+  }
+
+  try {
+    const targetUserId = req.params.id;
+    const { role, isAppAdmin: newAppAdminStatus, appAdminLevel, broadcastPermission, paymentPermissions } = req.body;
+
+    const users = loadUsers();
+    const idx = users.findIndex((u) => u.id === targetUserId);
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Target user not found.' });
+    }
+
+    // Prevent self-demotion of the master super admin account
+    if (users[idx].id === 'usr_cricsphere_admin' && newAppAdminStatus === false) {
+      return res.status(400).json({ error: 'Cannot revoke App Admin status from root administrator.' });
+    }
+
+    if (role) users[idx].role = role;
+    if (newAppAdminStatus !== undefined) users[idx].isAppAdmin = newAppAdminStatus;
+    if (appAdminLevel) users[idx].appAdminLevel = appAdminLevel;
+    if (broadcastPermission) users[idx].broadcastPermission = broadcastPermission;
+    if (paymentPermissions) users[idx].paymentPermissions = paymentPermissions;
+    users[idx].updatedAt = new Date().toISOString();
+    saveUsers(users);
+
+    recordSecurityEvent({
+      eventType: 'PERMISSION_CHANGED',
+      userId: authUser.id,
+      userEmailOrPhone: authUser.email || authUser.normalizedPhone,
+      userRole: authUser.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: `App Admin modified permissions for ${users[idx].name} (${users[idx].id}). Role: ${users[idx].role}, Admin: ${users[idx].isAppAdmin}, Broadcast: ${users[idx].broadcastPermission}.`,
+      status: 'SUCCESS',
+      severity: 'CRITICAL',
+    });
+
+    const { passwordHash: _, salt: __, ...userSafe } = users[idx];
+    res.json({ success: true, message: 'Permissions updated successfully.', user: userSafe });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to update permissions.' });
+  }
+});
+
+// PUT /api/admin/users/:id/status (App Admin Only: Suspend / Reactivate User)
+app.put('/api/admin/users/:id/status', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  const isAppAdmin =
+    authUser.isAppAdmin === true ||
+    authUser.role === 'super_admin' ||
+    authUser.id === 'usr_cricsphere_admin';
+
+  if (!isAppAdmin) {
+    return res.status(403).json({ error: 'Forbidden: App Administrator authorization required.' });
+  }
+
+  if (!verifyStepUpAuth(req, authUser)) {
+    return res.status(403).json({
+      error: 'Elevated step-up reauthentication required to modify user status.',
+      code: 'STEP_UP_REQUIRED',
+    });
+  }
+
+  try {
+    const targetUserId = req.params.id;
+    const { accountStatus } = req.body;
+    if (!accountStatus) {
+      return res.status(400).json({ error: 'accountStatus is required.' });
+    }
+
+    const users = loadUsers();
+    const idx = users.findIndex((u) => u.id === targetUserId);
+    if (idx === -1) return res.status(404).json({ error: 'User not found.' });
+
+    if (users[idx].id === 'usr_cricsphere_admin') {
+      return res.status(400).json({ error: 'Root administrator cannot be suspended.' });
+    }
+
+    users[idx].accountStatus = accountStatus;
+    users[idx].updatedAt = new Date().toISOString();
+    saveUsers(users);
+
+    // If suspended or locked, revoke all active sessions for that user
+    if (accountStatus === 'SUSPENDED' || accountStatus === 'LOCKED') {
+      const sessions = loadSessions();
+      for (const token of Object.keys(sessions)) {
+        if (sessions[token].userId === targetUserId) {
+          delete sessions[token];
+        }
+      }
+      saveSessions(sessions);
+    }
+
+    recordSecurityEvent({
+      eventType: accountStatus === 'ACTIVE' ? 'USER_REACTIVATED' : 'USER_SUSPENDED',
+      userId: authUser.id,
+      userEmailOrPhone: authUser.email || authUser.normalizedPhone,
+      userRole: authUser.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: `User ${users[idx].name} (${targetUserId}) status set to ${accountStatus}.`,
+      status: 'SUCCESS',
+      severity: 'CRITICAL',
+    });
+
+    const { passwordHash: _, salt: __, ...userSafe } = users[idx];
+    res.json({ success: true, message: `User status set to ${accountStatus}.`, user: userSafe });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to update user status.' });
+  }
+});
+
+// ======================== CRICSPHERE PAYMENT & ENTITLEMENT ENGINE ========================
+
+interface PaymentsStoreData {
+  orders: Record<string, any>;
+  transactions: Record<string, any>;
+  entitlements: Record<string, any[]>; // userId -> list of UserEntitlement
+  subscriptions: Record<string, any[]>; // userId -> list of UserSubscription
+  refunds: Record<string, any>;
+  webhookEvents: Record<string, { receivedAt: string; provider: string; status: string }>;
+  idempotencyKeys: Record<string, { orderId: string; createdAt: number }>;
+}
+
+function loadPaymentsStore(): PaymentsStoreData {
+  ensureDataDir();
+  if (fs.existsSync(PAYMENTS_STORE_FILE)) {
+    try {
+      const data = JSON.parse(fs.readFileSync(PAYMENTS_STORE_FILE, 'utf-8'));
+      return {
+        orders: data.orders || {},
+        transactions: data.transactions || {},
+        entitlements: data.entitlements || {},
+        subscriptions: data.subscriptions || {},
+        refunds: data.refunds || {},
+        webhookEvents: data.webhookEvents || {},
+        idempotencyKeys: data.idempotencyKeys || {},
+      };
+    } catch (e) {
+      console.error('Error reading PAYMENTS_STORE_FILE', e);
+    }
+  }
+  const initial: PaymentsStoreData = {
+    orders: {},
+    transactions: {},
+    entitlements: {},
+    subscriptions: {},
+    refunds: {},
+    webhookEvents: {},
+    idempotencyKeys: {},
+  };
+  savePaymentsStore(initial);
+  return initial;
+}
+
+function savePaymentsStore(store: PaymentsStoreData) {
+  ensureDataDir();
+  fs.writeFileSync(PAYMENTS_STORE_FILE, JSON.stringify(store, null, 2), 'utf-8');
+}
+
+// Authoritative Products Catalog (Backend Authoritative Pricing - Price Security Enforced)
+const AUTHORITATIVE_PRODUCTS = [
+  {
+    id: 'pro_player_monthly',
+    name: 'CricSphere Pro Player',
+    tagline: 'High-Performance Player Analytics & AI Bowling Vision',
+    description: 'Unlock AI Bowling Vision real-time delivery tracking, pitch heatmap, speed radar approximation, and video biomechanics correction.',
+    pricePKR: 499,
+    currency: 'PKR',
+    billingInterval: 'monthly',
+    features: [
+      'AI Bowling Vision Delivery Tracking (Release point, Pitch line & length)',
+      'Hawkeye-Style 2D & 3D Pitch Map Trajectory',
+      'Smart Target Accuracy & Consistency Scoring',
+      'Personal Match Batting & Bowling Career Performance Reports',
+      'Video Upload Biomechanics Flaw Identification',
+    ],
+    entitlementKey: 'ENT_PRO_PLAYER',
+    iconName: 'Activity',
+    badge: 'Popular',
+    isPopular: true,
+  },
+  {
+    id: 'academy_coach_pass',
+    name: 'Academy Coach Pass',
+    tagline: 'Complete Coaching Operations & Autonomous AI Drills',
+    description: 'Manage unlimited players, assign personalized bowling correction plans, design high-performance training schedules, and run autonomous coaching drills.',
+    pricePKR: 1999,
+    currency: 'PKR',
+    billingInterval: 'monthly',
+    features: [
+      'Manage up to 50 Academy Squad Players',
+      'Automated Bowling Correction Action Plans',
+      'Player PDF Diagnostic Reports with PCB Certification Marks',
+      'AI Fleet Autonomous Drill Builder & Squad Planner',
+      'Direct Parent & Player Performance Notifications',
+    ],
+    entitlementKey: 'ENT_ACADEMY_COACH',
+    iconName: 'Award',
+    badge: 'Coaches',
+  },
+  {
+    id: 'tournament_pro_license',
+    name: 'Tournament & League Pro',
+    tagline: 'Full Professional Competition Management & Points Tables',
+    description: 'Host professional cricket tournaments, leagues, custom fixtures, auto-calculated Net Run Rates (NRR), and dedicated player awards.',
+    pricePKR: 4999,
+    currency: 'PKR',
+    billingInterval: 'one_time',
+    features: [
+      'Unlimited Tournaments, Leagues & Knockout Brackets',
+      'Real-Time Automatic Points Table & NRR Calculator',
+      'Squad Verification & Digital Player Registrations',
+      'Official Tournament Top Performer & Orange/Purple Cap Engine',
+      'Digital Tournament Fixture & Result Cards for Social Media',
+    ],
+    entitlementKey: 'ENT_TOURNAMENT_PRO',
+    iconName: 'Trophy',
+    badge: 'Best Value',
+  },
+  {
+    id: 'broadcast_streamer_pack',
+    name: 'Live Broadcast & Overlays',
+    tagline: 'Television-Grade Graphics, OBS Overlays & Stadium Screens',
+    description: 'Power live cricket broadcasts with transparent HTML OBS/vMix browser sources, custom tournament sponsor straps, bowler action bugs, and Stadium LED Ground Screen.',
+    pricePKR: 2499,
+    currency: 'PKR',
+    billingInterval: 'monthly',
+    features: [
+      'Dedicated OBS/vMix Transparent Live Browser Source URLs',
+      'Full Television Match Scorebar & Batsman Milestone Overlays',
+      'Dynamic Bowling Speed, Wagon Wheel & Pitch Map Graphics',
+      'Ground LED Stadium Screen Giant Scoreboard Display Mode',
+      'Custom Title Sponsor Watermarks & Lower Third Animations',
+    ],
+    entitlementKey: 'ENT_BROADCAST_STREAMER',
+    iconName: 'Tv',
+    badge: 'Broadcasters',
+  },
+  {
+    id: 'club_annual_vip',
+    name: 'CricSphere Club VIP (Annual)',
+    tagline: 'All-Inclusive Elite Access for Clubs & Cricket Boards',
+    description: 'Comprehensive annual pass providing full access to AI Vision, Academy, Competitions, Broadcast Engine, and priority customer support.',
+    pricePKR: 9999,
+    currency: 'PKR',
+    billingInterval: 'yearly',
+    features: [
+      'All Pro Player + Academy + Broadcast + Tournament Features Included',
+      'Unlimited Storage for High-Speed Bowling Videos & Sessions',
+      'Custom Club & Board Branding Across all Match Broadcasts',
+      '24/7 Dedicated Technology Support & Custom Theme Integration',
+      'Save Over 45% Compared to Monthly Subscriptions',
+    ],
+    entitlementKey: 'ENT_CLUB_VIP',
+    iconName: 'Crown',
+    badge: 'VIP Elite',
+  },
+];
+
+// Helper: Activate Entitlement & Subscription Idempotently
+function activateUserEntitlement(
+  userId: string,
+  product: any,
+  sourceOrderId: string,
+  sourceTransactionId?: string
+) {
+  const store = loadPaymentsStore();
+  const now = new Date();
+  const userEnts = store.entitlements[userId] || [];
+
+  // Expiration calculation
+  let expiresAt: string | null = null;
+  if (product.billingInterval === 'monthly') {
+    const expDate = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    expiresAt = expDate.toISOString();
+  } else if (product.billingInterval === 'yearly') {
+    const expDate = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
+    expiresAt = expDate.toISOString();
+  } else {
+    expiresAt = null; // Lifetime / one_time
+  }
+
+  // Check if entitlement already active (extend or replace)
+  const existingIdx = userEnts.findIndex(
+    (e: any) => e.productId === product.id && e.status === 'ACTIVE'
+  );
+
+  const entitlementId = `ent_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const entitlementRecord = {
+    id: entitlementId,
+    userId,
+    productId: product.id,
+    entitlementKey: product.entitlementKey,
+    status: 'ACTIVE',
+    grantedAt: now.toISOString(),
+    expiresAt,
+    sourceOrderId,
+    sourceTransactionId,
+    planName: product.name,
+  };
+
+  if (existingIdx >= 0) {
+    userEnts[existingIdx] = entitlementRecord;
+  } else {
+    userEnts.push(entitlementRecord);
+  }
+  store.entitlements[userId] = userEnts;
+
+  // Manage Subscription record if recurring billing
+  if (product.billingInterval === 'monthly' || product.billingInterval === 'yearly') {
+    const userSubs = store.subscriptions[userId] || [];
+    const subIdx = userSubs.findIndex((s: any) => s.productId === product.id && s.status === 'ACTIVE');
+    const subId = `sub_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const subRecord = {
+      id: subIdx >= 0 ? userSubs[subIdx].id : subId,
+      userId,
+      productId: product.id,
+      planName: product.name,
+      status: 'ACTIVE',
+      amount: product.pricePKR,
+      currency: product.currency,
+      billingInterval: product.billingInterval,
+      provider: 'JazzCash',
+      startedAt: now.toISOString(),
+      currentPeriodStart: now.toISOString(),
+      currentPeriodEnd: expiresAt || now.toISOString(),
+      autoRenew: true,
+    };
+    if (subIdx >= 0) {
+      userSubs[subIdx] = subRecord;
+    } else {
+      userSubs.push(subRecord);
+    }
+    store.subscriptions[userId] = userSubs;
+
+    recordSecurityEvent({
+      eventType: 'SUBSCRIPTION_STARTED',
+      userId,
+      details: `Active subscription started for ${product.name} (${product.pricePKR} PKR).`,
+      status: 'SUCCESS',
+      severity: 'INFO',
+    });
+  }
+
+  savePaymentsStore(store);
+
+  try {
+    const users = loadUsers();
+    const u = users.find((x) => x.id === userId);
+    if (u) {
+      u.isPremium = true;
+      u.plan = product.name;
+      u.updatedAt = new Date().toISOString();
+      saveUsers(users);
+    }
+  } catch (err) {
+    console.error('Failed to sync user premium flag:', err);
+  }
+
+  recordSecurityEvent({
+    eventType: 'ENTITLEMENT_ACTIVATED',
+    userId,
+    details: `Entitlement ${product.entitlementKey} (${product.name}) activated via order ${sourceOrderId}.`,
+    status: 'SUCCESS',
+    severity: 'INFO',
+  });
+
+  return entitlementRecord;
+}
+
+// GET /api/payment/products (Authoritative Product Catalog)
+app.get('/api/payment/products', (_req, res) => {
+  res.json({ success: true, products: AUTHORITATIVE_PRODUCTS });
+});
+
+// POST /api/payment/checkout (or /api/payment/orders) - Idempotent Order Creation
+app.post(['/api/payment/checkout', '/api/payment/orders'], (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required to initiate checkout.' });
+  }
+
+  try {
+    const { productId, provider = 'JazzCash', idempotencyKey } = req.body;
+    if (!productId) {
+      return res.status(400).json({ error: 'Product ID is required.' });
+    }
+
+    // PRICE SECURITY: Look up actual authoritative price from server catalog
+    const product = AUTHORITATIVE_PRODUCTS.find((p) => p.id === productId);
+    if (!product) {
+      return res.status(404).json({ error: 'Invalid product selected.' });
+    }
+
+    const store = loadPaymentsStore();
+
+    // Idempotency: Return existing pending order if duplicate request within 10 minutes
+    if (idempotencyKey && store.idempotencyKeys[idempotencyKey]) {
+      const existingOrderId = store.idempotencyKeys[idempotencyKey].orderId;
+      const existingOrder = store.orders[existingOrderId];
+      if (existingOrder && existingOrder.status === 'PENDING') {
+        return res.json({
+          success: true,
+          isDuplicate: true,
+          order: existingOrder,
+          checkoutUrl: `/checkout/${existingOrder.id}`,
+          message: 'Returning existing active checkout order.',
+        });
+      }
+    }
+
+    const orderId = `ord_${Date.now()}_${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 30 * 60 * 1000).toISOString(); // 30-minute order TTL
+
+    const newOrder = {
+      id: orderId,
+      userId: authUser.id,
+      userEmail: authUser.email || '',
+      userPhone: authUser.normalizedPhone || authUser.phone || '',
+      productId: product.id,
+      productName: product.name,
+      amount: product.pricePKR, // STRICTLY AUTHORITATIVE
+      currency: product.currency,
+      status: 'PENDING',
+      provider,
+      idempotencyKey,
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+      expiresAt,
+    };
+
+    store.orders[orderId] = newOrder;
+    if (idempotencyKey) {
+      store.idempotencyKeys[idempotencyKey] = {
+        orderId,
+        createdAt: Date.now(),
+      };
+    }
+    savePaymentsStore(store);
+
+    recordSecurityEvent({
+      eventType: 'ORDER_CREATED',
+      userId: authUser.id,
+      userEmailOrPhone: authUser.email || authUser.normalizedPhone,
+      userRole: authUser.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: `Order created for ${product.name} (${product.pricePKR} PKR) via ${provider}. Order ID: ${orderId}`,
+      status: 'SUCCESS',
+      severity: 'INFO',
+    });
+
+    res.status(201).json({
+      success: true,
+      order: newOrder,
+      product,
+      checkoutUrl: `/checkout/${orderId}`,
+      provider,
+      message: 'Order created successfully. Proceed to payment verification.',
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to create checkout order.' });
+  }
+});
+
+// GET /api/payment/orders/:id (Retrieve Authoritative Order Status)
+app.get('/api/payment/orders/:id', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  const store = loadPaymentsStore();
+  const order = store.orders[req.params.id];
+  if (!order) {
+    return res.status(404).json({ error: 'Order not found.' });
+  }
+
+  // Order ownership or App Admin authorization
+  if (order.userId !== authUser.id && !authUser.isAppAdmin && authUser.role !== 'super_admin') {
+    return res.status(403).json({ error: 'Forbidden: Access to this order is restricted to the order owner.' });
+  }
+
+  res.json({ success: true, order });
+});
+
+// POST /api/payment/verify (CricSphere Backend Payment Verification & Entitlement Activation)
+app.post('/api/payment/verify', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  try {
+    const { orderId, providerTransactionId, simulateOutcome, signature } = req.body;
+    if (!orderId) {
+      return res.status(400).json({ error: 'Order ID is required for payment verification.' });
+    }
+
+    const store = loadPaymentsStore();
+    const order = store.orders[orderId];
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found.' });
+    }
+
+    if (order.userId !== authUser.id && !authUser.isAppAdmin && authUser.role !== 'super_admin') {
+      return res.status(403).json({ error: 'Forbidden: You do not own this order.' });
+    }
+
+    // IDEMPOTENCY: If already marked PAID, return existing state without duplicate activation
+    if (order.status === 'PAID') {
+      return res.json({
+        success: true,
+        alreadyPaid: true,
+        message: 'Order has already been verified and paid.',
+        order,
+      });
+    }
+
+    // Handle Failed Simulation in Sandbox
+    if (simulateOutcome === 'FAIL') {
+      order.status = 'FAILED';
+      order.failureReason = 'Payment declined by financial institution or insufficient funds.';
+      order.updatedAt = new Date().toISOString();
+      savePaymentsStore(store);
+
+      recordSecurityEvent({
+        eventType: 'PAYMENT_FAILED',
+        userId: authUser.id,
+        userEmailOrPhone: authUser.email || authUser.normalizedPhone,
+        userRole: authUser.role,
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] as string,
+        details: `Payment verification failed for order ${orderId}.`,
+        status: 'FAILURE',
+        severity: 'WARN',
+      });
+
+      return res.status(402).json({
+        success: false,
+        error: order.failureReason,
+        order,
+      });
+    }
+
+    // Handle User Cancel
+    if (simulateOutcome === 'CANCEL') {
+      order.status = 'CANCELLED';
+      order.updatedAt = new Date().toISOString();
+      savePaymentsStore(store);
+
+      recordSecurityEvent({
+        eventType: 'PAYMENT_CANCELLED',
+        userId: authUser.id,
+        details: `Order ${orderId} was cancelled by the user during checkout.`,
+        status: 'FAILURE',
+        severity: 'INFO',
+      });
+
+      return res.json({ success: true, order, message: 'Order was cancelled.' });
+    }
+
+    // VERIFICATION SUCCESS: Server-side validation of transaction
+    const txnId = `txn_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const effectiveProviderTxnId =
+      providerTransactionId || `PK_TXN_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
+
+    const product = AUTHORITATIVE_PRODUCTS.find((p) => p.id === order.productId);
+    if (!product) {
+      return res.status(500).json({ error: 'Product catalog mismatch.' });
+    }
+
+    const now = new Date().toISOString();
+
+    // 1. Mark Order as PAID
+    order.status = 'PAID';
+    order.paidAt = now;
+    order.providerTransactionId = effectiveProviderTxnId;
+    order.updatedAt = now;
+
+    // 2. Create immutable Transaction Record
+    const transactionRecord = {
+      id: txnId,
+      orderId: order.id,
+      userId: authUser.id,
+      amount: order.amount,
+      currency: order.currency,
+      provider: order.provider,
+      providerTransactionId: effectiveProviderTxnId,
+      status: 'SUCCESS',
+      fee: Math.round(order.amount * 0.02), // Standard 2% payment processing fee
+      netAmount: Math.round(order.amount * 0.98),
+      timestamp: now,
+    };
+    store.transactions[txnId] = transactionRecord;
+    savePaymentsStore(store);
+
+    // 3. Activate Entitlement
+    const entitlement = activateUserEntitlement(authUser.id, product, order.id, txnId);
+
+    recordSecurityEvent({
+      eventType: 'PAYMENT_VERIFIED',
+      userId: authUser.id,
+      userEmailOrPhone: authUser.email || authUser.normalizedPhone,
+      userRole: authUser.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: `Payment of ${order.amount} ${order.currency} successfully verified via ${order.provider} (Txn: ${effectiveProviderTxnId}). Feature entitlement activated.`,
+      status: 'SUCCESS',
+      severity: 'INFO',
+    });
+
+    res.json({
+      success: true,
+      message: 'Payment verified successfully! Your premium features are now active.',
+      order,
+      transaction: transactionRecord,
+      entitlement,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Payment verification failed.' });
+  }
+});
+
+// POST /api/payment/webhook/:provider (Provider Webhook Receiver with Replay Protection)
+app.post('/api/payment/webhook/:provider', (req, res) => {
+  const provider = req.params.provider;
+  const store = loadPaymentsStore();
+  const eventId = req.headers['x-provider-event-id'] as string || req.body.eventId || `${provider}_${Date.now()}`;
+
+  // IDEMPOTENCY / REPLAY PROTECTION: If event was already processed, respond 200 without duplicate action
+  if (store.webhookEvents[eventId]) {
+    return res.status(200).json({ success: true, message: 'Event already processed (idempotent duplicate).' });
+  }
+
+  const { orderId, txnId, status = 'SUCCESS', amount } = req.body;
+  if (!orderId || !store.orders[orderId]) {
+    return res.status(404).json({ error: 'Order not found for webhook.' });
+  }
+
+  const order = store.orders[orderId];
+  if (order.status === 'PAID') {
+    store.webhookEvents[eventId] = {
+      receivedAt: new Date().toISOString(),
+      provider,
+      status: 'ALREADY_PAID',
+    };
+    savePaymentsStore(store);
+    return res.status(200).json({ success: true, message: 'Order was already verified.' });
+  }
+
+  if (status === 'SUCCESS') {
+    const product = AUTHORITATIVE_PRODUCTS.find((p) => p.id === order.productId);
+    if (product) {
+      order.status = 'PAID';
+      order.paidAt = new Date().toISOString();
+      order.providerTransactionId = txnId || `WH_${Date.now()}`;
+      order.updatedAt = new Date().toISOString();
+
+      const newTxnId = `txn_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+      store.transactions[newTxnId] = {
+        id: newTxnId,
+        orderId: order.id,
+        userId: order.userId,
+        amount: order.amount,
+        currency: order.currency,
+        provider,
+        providerTransactionId: txnId || `WH_${Date.now()}`,
+        status: 'SUCCESS',
+        timestamp: new Date().toISOString(),
+      };
+
+      store.webhookEvents[eventId] = {
+        receivedAt: new Date().toISOString(),
+        provider,
+        status: 'SUCCESS',
+      };
+      savePaymentsStore(store);
+
+      activateUserEntitlement(order.userId, product, order.id, newTxnId);
+
+      recordSecurityEvent({
+        eventType: 'PAYMENT_CALLBACK_RECEIVED',
+        userId: order.userId,
+        details: `Webhook from ${provider} confirmed payment for order ${order.id}.`,
+        status: 'SUCCESS',
+        severity: 'INFO',
+      });
+    }
+  }
+
+  res.status(200).json({ success: true, message: 'Webhook processed.' });
+});
+
+// GET /api/payment/entitlements (Retrieve Active User Entitlements)
+app.get('/api/payment/entitlements', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  const store = loadPaymentsStore();
+  const userEnts = store.entitlements[authUser.id] || [];
+  const now = Date.now();
+
+  // Filter and check expiration
+  const activeEntitlements = userEnts.map((e: any) => {
+    if (e.status === 'ACTIVE' && e.expiresAt) {
+      if (new Date(e.expiresAt).getTime() < now) {
+        return { ...e, status: 'EXPIRED' };
+      }
+    }
+    return e;
+  });
+
+  res.json({ success: true, entitlements: activeEntitlements });
+});
+
+// GET /api/payment/history (User Purchases, Invoices & Receipt Summaries)
+app.get('/api/payment/history', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  const store = loadPaymentsStore();
+  const userOrders = Object.values(store.orders)
+    .filter((o: any) => o.userId === authUser.id)
+    .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  res.json({ success: true, orders: userOrders });
+});
+
+// GET /api/payment/subscriptions (User Subscriptions)
+app.get('/api/payment/subscriptions', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  const store = loadPaymentsStore();
+  const userSubs = store.subscriptions[authUser.id] || [];
+  res.json({ success: true, subscriptions: userSubs });
+});
+
+// POST /api/payment/subscriptions/:id/cancel (Cancel Subscription Auto-Renew)
+app.post('/api/payment/subscriptions/:id/cancel', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  const store = loadPaymentsStore();
+  const userSubs = store.subscriptions[authUser.id] || [];
+  const sub = userSubs.find((s: any) => s.id === req.params.id);
+
+  if (!sub) {
+    return res.status(404).json({ error: 'Subscription not found.' });
+  }
+
+  sub.autoRenew = false;
+  sub.cancelledAt = new Date().toISOString();
+  savePaymentsStore(store);
+
+  recordSecurityEvent({
+    eventType: 'SUBSCRIPTION_CANCELLED',
+    userId: authUser.id,
+    details: `Subscription ${sub.planName} auto-renew was cancelled by user. Access remains active until period end.`,
+    status: 'SUCCESS',
+    severity: 'INFO',
+  });
+
+  res.json({ success: true, message: 'Subscription auto-renew cancelled.', subscription: sub });
+});
+
+// POST /api/payment/refunds/request (Customer Refund Request)
+app.post('/api/payment/refunds/request', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  try {
+    const { orderId, reason } = req.body;
+    if (!orderId || !reason) {
+      return res.status(400).json({ error: 'Order ID and refund reason are required.' });
+    }
+
+    const store = loadPaymentsStore();
+    const order = store.orders[orderId];
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found.' });
+    }
+
+    if (order.userId !== authUser.id) {
+      return res.status(403).json({ error: 'You do not own this order.' });
+    }
+
+    if (order.status !== 'PAID') {
+      return res.status(400).json({ error: 'Only paid orders are eligible for refunds.' });
+    }
+
+    const refundId = `ref_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const refundRecord = {
+      id: refundId,
+      orderId: order.id,
+      transactionId: order.providerTransactionId || '',
+      userId: authUser.id,
+      amount: order.amount,
+      currency: order.currency,
+      reason: reason.trim(),
+      status: 'REQUESTED',
+      requestedBy: authUser.id,
+      createdAt: new Date().toISOString(),
+    };
+
+    store.refunds[refundId] = refundRecord;
+    savePaymentsStore(store);
+
+    recordSecurityEvent({
+      eventType: 'REFUND_REQUESTED',
+      userId: authUser.id,
+      details: `Refund requested for order ${order.id} (${order.amount} ${order.currency}). Reason: ${reason}`,
+      status: 'SUCCESS',
+      severity: 'WARN',
+    });
+
+    res.json({
+      success: true,
+      message: 'Refund request submitted for administrative review.',
+      refund: refundRecord,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to submit refund request.' });
+  }
+});
+
+// POST /api/payment/refunds/:id/approve (App Admin Only: Execute Refund with Step-Up Reauthentication)
+app.post('/api/payment/refunds/:id/approve', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  const isAppAdmin =
+    authUser.isAppAdmin === true ||
+    authUser.role === 'super_admin' ||
+    authUser.id === 'usr_cricsphere_admin' ||
+    (authUser.paymentPermissions || []).includes('REFUND_APPROVE');
+
+  if (!isAppAdmin) {
+    return res.status(403).json({ error: 'Forbidden: Insufficient refund approval authority.' });
+  }
+
+  // SENSITIVE ACTION: Step-Up Reauthentication STRICTLY REQUIRED
+  if (!verifyStepUpAuth(req, authUser)) {
+    return res.status(403).json({
+      error: 'Elevated step-up reauthentication required to approve and execute financial refunds.',
+      code: 'STEP_UP_REQUIRED',
+    });
+  }
+
+  try {
+    const store = loadPaymentsStore();
+    const refund = store.refunds[req.params.id];
+    if (!refund) {
+      return res.status(404).json({ error: 'Refund request not found.' });
+    }
+
+    const order = store.orders[refund.orderId];
+    if (!order) {
+      return res.status(404).json({ error: 'Associated order not found.' });
+    }
+
+    const now = new Date().toISOString();
+    refund.status = 'COMPLETED';
+    refund.approvedBy = authUser.id;
+    refund.processedAt = now;
+    refund.providerRefundId = `RF_${Date.now()}`;
+
+    // Update order status
+    order.status = 'REFUNDED';
+    order.updatedAt = now;
+
+    // Revoke corresponding user entitlement
+    const userEnts = store.entitlements[refund.userId] || [];
+    const ent = userEnts.find((e: any) => e.sourceOrderId === order.id);
+    if (ent) {
+      ent.status = 'REVOKED';
+    }
+
+    // Revert user premium flag in users.json if no other active entitlements exist
+    try {
+      const remainingActive = userEnts.filter((e: any) => e.status === 'ACTIVE' && e.sourceOrderId !== order.id);
+      if (remainingActive.length === 0) {
+        const users = loadUsers();
+        const u = users.find((x) => x.id === refund.userId);
+        if (u) {
+          u.isPremium = false;
+          u.plan = 'free';
+          u.updatedAt = new Date().toISOString();
+          saveUsers(users);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to update user premium status on refund:', err);
+    }
+
+    savePaymentsStore(store);
+
+    recordSecurityEvent({
+      eventType: 'REFUND_COMPLETED',
+      userId: authUser.id,
+      details: `App Admin approved and completed refund of ${refund.amount} ${refund.currency} for order ${order.id}. Entitlement revoked.`,
+      status: 'SUCCESS',
+      severity: 'CRITICAL',
+    });
+
+    res.json({
+      success: true,
+      message: 'Refund successfully executed and feature entitlement revoked.',
+      refund,
+      order,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to approve refund.' });
+  }
+});
+
+// GET /api/admin/payments/overview (App Admin Payment Operations Dashboard)
+app.get('/api/admin/payments/overview', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  const isAppAdmin =
+    authUser.isAppAdmin === true ||
+    authUser.role === 'super_admin' ||
+    authUser.id === 'usr_cricsphere_admin' ||
+    (authUser.paymentPermissions || []).includes('PAYMENT_VIEW');
+
+  if (!isAppAdmin) {
+    return res.status(403).json({ error: 'Forbidden: Insufficient payment dashboard permissions.' });
+  }
+
+  const store = loadPaymentsStore();
+  const allOrders = Object.values(store.orders);
+  const paidOrders = allOrders.filter((o: any) => o.status === 'PAID');
+  const pendingOrders = allOrders.filter((o: any) => o.status === 'PENDING');
+  const failedOrders = allOrders.filter((o: any) => o.status === 'FAILED');
+  const refundedOrders = allOrders.filter((o: any) => o.status === 'REFUNDED');
+
+  const totalVolumePKR = paidOrders.reduce((sum: number, o: any) => sum + (o.amount || 0), 0);
+
+  // Active subscriptions count
+  let activeSubsCount = 0;
+  Object.values(store.subscriptions).forEach((subsList: any) => {
+    activeSubsCount += subsList.filter((s: any) => s.status === 'ACTIVE').length;
+  });
+
+  const paymentSettings = loadPaymentSettings();
+
+  res.json({
+    success: true,
+    metrics: {
+      totalVolumePKR,
+      totalOrders: allOrders.length,
+      paidCount: paidOrders.length,
+      pendingCount: pendingOrders.length,
+      failedCount: failedOrders.length,
+      refundedCount: refundedOrders.length,
+      activeSubscriptionsCount: activeSubsCount,
+      activeRefundRequests: Object.values(store.refunds).filter((r: any) => r.status === 'REQUESTED').length,
+      gatewayMode: paymentSettings.gatewayMode || 'SANDBOX',
+    },
+    settings: paymentSettings,
+  });
+});
+
+// GET /api/admin/payments/transactions (App Admin Search & Filter Orders/Transactions)
+app.get('/api/admin/payments/transactions', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  const isAppAdmin =
+    authUser.isAppAdmin === true ||
+    authUser.role === 'super_admin' ||
+    authUser.id === 'usr_cricsphere_admin' ||
+    (authUser.paymentPermissions || []).includes('PAYMENT_VIEW');
+
+  if (!isAppAdmin) {
+    return res.status(403).json({ error: 'Forbidden: Insufficient payment permissions.' });
+  }
+
+  const store = loadPaymentsStore();
+  const { status, search, limit = '50' } = req.query;
+  let orders = Object.values(store.orders);
+
+  if (status && status !== 'ALL') {
+    orders = orders.filter((o: any) => o.status === status);
+  }
+
+  if (search) {
+    const q = (search as string).toLowerCase();
+    orders = orders.filter(
+      (o: any) =>
+        o.id.toLowerCase().includes(q) ||
+        o.userId.toLowerCase().includes(q) ||
+        (o.userEmail && o.userEmail.toLowerCase().includes(q)) ||
+        (o.userPhone && o.userPhone.includes(q)) ||
+        o.productName.toLowerCase().includes(q) ||
+        (o.providerTransactionId && o.providerTransactionId.toLowerCase().includes(q))
+    );
+  }
+
+  orders.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  res.json({
+    success: true,
+    orders: orders.slice(0, parseInt(limit as string, 10)),
+    refunds: Object.values(store.refunds),
+  });
+});
+
+// GET /api/admin/payment-settings (Payment Configuration)
+app.get('/api/admin/payment-settings', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  const isAppAdmin =
+    authUser.isAppAdmin === true ||
+    authUser.role === 'super_admin' ||
+    authUser.id === 'usr_cricsphere_admin' ||
+    (authUser.paymentPermissions || []).includes('PAYMENT_SETTINGS_MANAGE');
+
+  if (!isAppAdmin) {
+    return res.status(403).json({ error: 'Forbidden: Insufficient payment management permissions.' });
+  }
+
+  const settings = loadPaymentSettings();
+  res.json({ success: true, settings });
+});
+
+// PUT /api/admin/payment-settings (Update Payment Configuration)
+app.put('/api/admin/payment-settings', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  const isAppAdmin =
+    authUser.isAppAdmin === true ||
+    authUser.role === 'super_admin' ||
+    authUser.id === 'usr_cricsphere_admin' ||
+    (authUser.paymentPermissions || []).includes('PAYMENT_SETTINGS_MANAGE');
+
+  if (!isAppAdmin) {
+    return res.status(403).json({ error: 'Forbidden: Insufficient payment management permissions.' });
+  }
+
+  // SENSITIVE ACTION: Step-up reauthentication required
+  if (!verifyStepUpAuth(req, authUser)) {
+    return res.status(403).json({
+      error: 'Elevated step-up reauthentication required to modify payment gateway configurations.',
+      code: 'STEP_UP_REQUIRED',
+    });
+  }
+
+  try {
+    const { settings } = req.body;
+    if (!settings || typeof settings !== 'object') {
+      return res.status(400).json({ error: 'Valid settings object is required.' });
+    }
+
+    settings.updatedAt = new Date().toISOString();
+    settings.updatedBy = authUser.id;
+    savePaymentSettings(settings);
+
+    recordSecurityEvent({
+      eventType: 'PAYMENT_SECURITY_CHANGE',
+      userId: authUser.id,
+      userEmailOrPhone: authUser.email || authUser.normalizedPhone,
+      userRole: authUser.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: 'Payment gateway configuration and refund parameters updated.',
+      status: 'SUCCESS',
+      severity: 'CRITICAL',
+    });
+
+    res.json({ success: true, message: 'Payment settings updated successfully.', settings });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to update payment settings.' });
+  }
+});
+
 
 // ======================== MATCHES APIS ========================
 

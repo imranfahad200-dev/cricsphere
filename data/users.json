@@ -10,7 +10,7 @@
     "passwordHash": "7f7f17dad055da1ea3c6f27758b9a80ae113a55ccb12bf0405bf90e44a1d5513a92f04270d5b4242b1a36dcbfc4a1630a88d5b990527787d863502448e534558",
     "salt": "7b3293c59505021d9cfa19da23d62eff",
     "role": "coach",
-    "broadcastPermission": "APP_ADMIN",
+    "broadcastPermission": "BROADCAST_MANAGER",
     "organization": "CricSphere Cricket Coaching Academy",
     "bio": "Head Coach & High-Performance Director with PCB Master Trainer Certification",
     "accountStatus": "ACTIVE",
@@ -18,12 +18,12 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "passwordChangedAt": "2026-10-03T07:13:43.638Z",
-      "lastLoginAt": "2026-10-03T07:13:43.674Z",
+      "lastLoginAt": "2026-10-03T07:29:59.435Z",
       "lastLoginIp": "127.0.0.1"
     },
     "authProvider": "password",
     "createdAt": "2026-10-03T07:13:43.638Z",
-    "updatedAt": "2026-10-03T07:13:43.638Z"
+    "updatedAt": "2026-10-03T07:29:59.516Z"
   },
   {
     "id": "usr_cricsphere_admin",
@@ -44,11 +44,25 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "passwordChangedAt": "2026-10-03T07:13:43.638Z",
-      "lastLoginAt": "2026-10-03T07:13:43.638Z"
+      "lastLoginAt": "2026-10-05T05:05:24.945Z",
+      "lastLoginIp": "127.0.0.1"
     },
     "authProvider": "password",
     "createdAt": "2026-10-03T07:13:43.638Z",
-    "updatedAt": "2026-10-03T07:13:43.638Z"
+    "updatedAt": "2026-10-05T05:06:22.618Z",
+    "isAppAdmin": true,
+    "appAdminLevel": "SUPER_APP_ADMIN",
+    "paymentPermissions": [
+      "PAYMENT_VIEW",
+      "PAYMENT_CREATE",
+      "PAYMENT_VERIFY",
+      "REFUND_CREATE",
+      "REFUND_APPROVE",
+      "SUBSCRIPTION_MANAGE",
+      "PAYMENT_SETTINGS_MANAGE"
+    ],
+    "isPremium": false,
+    "plan": "free"
   },
   {
     "id": "usr_ab18116a-68a2-4614-9a06-337acec7ce58",

@@ -13,6 +13,7 @@ import { authService } from './authService';
 import { autoGraphicsService } from './autoGraphicsService';
 import { tournamentTopPerformerResolver } from './tournamentTopPerformerResolver';
 import { PlayerImageResolver } from './broadcastPlayerResolver';
+import { paymentService } from './paymentService';
 import { CricketMatch, BoardOfficial, BroadcastActiveGraphic } from '../types';
 
 export class UniversalToolRegistry {
@@ -359,6 +360,43 @@ export class UniversalToolRegistry {
       ],
       requiredPermissions: ['APP_ADMIN'],
       requiredRole: ['admin', 'super_admin', 'official', 'scorer'],
+      riskLevel: 'LOW',
+      requiresConfirmation: false,
+      readOrWrite: 'READ',
+      auditRequired: true,
+      enabled: true,
+    });
+
+    // ------------------------------------------------------------------------
+    // PAYMENT & REVENUE GOVERNANCE TOOLS (RESTRICTED READ-ONLY AI)
+    // ------------------------------------------------------------------------
+    this.registerTool({
+      toolId: 'getPaymentAnalytics',
+      name: 'Get Payment & Subscription Analytics',
+      description: 'Provides aggregated revenue KPIs, order success ratios, and subscription counts for authorized App Admins without exposing gateway credentials.',
+      module: 'PAYMENT',
+      action: 'GET_PAYMENT_ANALYTICS',
+      parameters: [],
+      requiredPermissions: ['APP_ADMIN'],
+      requiredRole: ['admin', 'super_admin'],
+      riskLevel: 'LOW',
+      requiresConfirmation: false,
+      readOrWrite: 'READ',
+      auditRequired: true,
+      enabled: true,
+    });
+
+    this.registerTool({
+      toolId: 'explainPaymentFailure',
+      name: 'Explain Failed Transaction',
+      description: 'Provides troubleshooting guidance for failed transactions across Pakistani payment gateways (JazzCash, Easypaisa, Raast, Card).',
+      module: 'PAYMENT',
+      action: 'EXPLAIN_PAYMENT_FAILURE',
+      parameters: [
+        { name: 'orderId', type: 'string', description: 'Order ID to investigate', required: true },
+      ],
+      requiredPermissions: ['APP_ADMIN'],
+      requiredRole: ['admin', 'super_admin'],
       riskLevel: 'LOW',
       requiresConfirmation: false,
       readOrWrite: 'READ',
@@ -1328,6 +1366,23 @@ export class UniversalToolRegistry {
     step.status = 'EXECUTING';
     const startTime = Date.now();
 
+    // CRICSPHERE PAYMENT SECURITY RESTRICTION: AI MUST NOT autonomously perform high-risk payment operations
+    const forbiddenPaymentActions = [
+      'CHANGE_PAYMENT_GATEWAY_CREDENTIALS',
+      'APPROVE_REFUND',
+      'ALTER_TRANSACTION_AMOUNT',
+      'MARK_PAYMENT_PAID',
+      'ACTIVATE_PREMIUM_AUTONOMOUS',
+      'DISABLE_PAYMENT_SECURITY',
+      'MODIFY_PAYMENT_RULES',
+    ];
+
+    if (forbiddenPaymentActions.includes(tool.action.toUpperCase())) {
+      throw new Error(
+        'SECURITY VIOLATION: AI is strictly prohibited from autonomously modifying payment credentials, approving refunds, or altering transaction amounts. Human administrator step-up reauthentication is required.'
+      );
+    }
+
     try {
       let executionData: any = null;
       let message = '';
@@ -1544,6 +1599,43 @@ export class UniversalToolRegistry {
           };
           message = 'CricketMatchEngine verified 100% compliant with MCC Laws 21/22 and ICC conditions.';
           messageUrdu = 'کرکٹ میچ اسکورنگ انجن ایم سی سی قوانین کے 100 فیصد مطابق پایا گیا۔';
+          break;
+        }
+
+        case 'GET_PAYMENT_ANALYTICS': {
+          const overview = await paymentService.getAdminOverview();
+          executionData = {
+            totalVolumePKR: overview.metrics.totalVolumePKR,
+            paidOrders: overview.metrics.paidCount,
+            pendingOrders: overview.metrics.pendingCount,
+            activeSubscriptions: overview.metrics.activeSubscriptionsCount,
+            gatewayMode: overview.metrics.gatewayMode,
+          };
+          message = `Payment analytics retrieved: Rs. ${overview.metrics.totalVolumePKR.toLocaleString()} PKR volume, ${overview.metrics.paidCount} paid orders, ${overview.metrics.activeSubscriptionsCount} active subscriptions (${overview.metrics.gatewayMode} mode).`;
+          messageUrdu = `ادائیگیوں کے تجزیات: ${overview.metrics.totalVolumePKR.toLocaleString()} روپے کا حجم اور ${overview.metrics.paidCount} تصدیق شدہ آرڈرز۔`;
+          break;
+        }
+
+        case 'EXPLAIN_PAYMENT_FAILURE': {
+          const orderId = step.resolvedArgs.orderId;
+          const order = orderId ? await paymentService.getOrder(orderId).catch(() => null) : null;
+          let guidance = 'Standard troubleshooting: verify account balance and check mobile prompt.';
+          if (order?.provider === 'JazzCash') {
+            guidance = 'JazzCash: Ensure phone is unlocked and MPIN is entered within 60 seconds of prompt. Check if daily wallet limit is reached.';
+          } else if (order?.provider === 'Easypaisa') {
+            guidance = 'Easypaisa: Approve in-app debit request or ensure sufficient balance is available in Easypaisa mobile account.';
+          } else if (order?.provider === 'Card' || order?.provider === 'InternationalCard') {
+            guidance = 'Bank Card: Ensure 3D Secure / E-Commerce transactions are activated for online usage with your issuing bank.';
+          }
+          executionData = {
+            orderId: order?.id || orderId,
+            provider: order?.provider || 'Unknown',
+            status: order?.status || 'NOT_FOUND',
+            failureReason: order?.failureReason || 'Transaction expired or declined by gateway.',
+            guidance,
+          };
+          message = `Analysis for order ${orderId}: Status is ${order?.status || 'UNKNOWN'}. Guidance: ${guidance}`;
+          messageUrdu = `آرڈر ${orderId} کا تجزیہ: اسٹیٹس ${order?.status || 'نامعلوم'} ہے۔ رہنمائی: ${guidance}`;
           break;
         }
 

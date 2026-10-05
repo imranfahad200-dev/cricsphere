@@ -53,6 +53,10 @@ import { PlayerReportModal } from './components/PlayerReportModal';
 import { NotificationsModal } from './components/NotificationsModal';
 import { AdminThemeManagerModal } from './components/common/AdminThemeManagerModal';
 import { BrandIdentityShowcaseModal } from './components/common/BrandIdentityShowcaseModal';
+import { SecurityCenterModal } from './components/security/SecurityCenterModal';
+import { CheckoutModal } from './components/payment/CheckoutModal';
+import { UserPurchasesModal } from './components/payment/UserPurchasesModal';
+import { AdminPaymentDashboardModal } from './components/payment/AdminPaymentDashboardModal';
 
 export default function App() {
   const { theme, settings } = useAppTheme();
@@ -144,6 +148,51 @@ export default function App() {
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
   const [isBrandIdentityModalOpen, setIsBrandIdentityModalOpen] = useState(false);
   const [isMoreDrawerOpen, setIsMoreDrawerOpen] = useState(false);
+  const [isSecurityCenterOpen, setIsSecurityCenterOpen] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('view') === 'security' || params.get('view') === 'security_center';
+    }
+    return false;
+  });
+  const [securityCenterTab, setSecurityCenterTab] = useState<'overview' | 'factors' | 'sessions' | 'audit' | 'admin'>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const tab = params.get('tab');
+      if (tab === 'admin' || tab === 'audit' || tab === 'sessions' || tab === 'factors') return tab;
+    }
+    return 'overview';
+  });
+
+  // Payment & Checkout States
+  const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('view') === 'checkout' || params.get('checkout') === 'true';
+    }
+    return false;
+  });
+  const [checkoutProductId, setCheckoutProductId] = useState<string | undefined>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('product') || params.get('plan') || undefined;
+    }
+    return undefined;
+  });
+  const [isUserPurchasesModalOpen, setIsUserPurchasesModalOpen] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('view') === 'purchases' || params.get('view') === 'billing';
+    }
+    return false;
+  });
+  const [isAdminPaymentModalOpen, setIsAdminPaymentModalOpen] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('view') === 'admin_payments' || params.get('view') === 'revenue';
+    }
+    return false;
+  });
 
   // Parameterized modals
   const [isNewPlayerModalOpen, setIsNewPlayerModalOpen] = useState(false);
@@ -287,6 +336,16 @@ export default function App() {
           onOpenAuth={handleOpenAuth}
           onLogout={handleLogout}
           onOpenNotifications={() => setIsNotificationsModalOpen(true)}
+          onOpenSecurityCenter={(tab) => {
+            setSecurityCenterTab(tab || 'overview');
+            setIsSecurityCenterOpen(true);
+          }}
+          onOpenCheckout={(productId) => {
+            setCheckoutProductId(productId);
+            setIsCheckoutModalOpen(true);
+          }}
+          onOpenPurchases={() => setIsUserPurchasesModalOpen(true)}
+          onOpenAdminPayments={() => setIsAdminPaymentModalOpen(true)}
           onOpenThemeManager={() => setIsThemeModalOpen(true)}
           onOpenBrandIdentity={() => setIsBrandIdentityModalOpen(true)}
           onSelectMatch={(mId) => {
@@ -979,6 +1038,79 @@ export default function App() {
       <BrandIdentityShowcaseModal
         isOpen={isBrandIdentityModalOpen}
         onClose={() => setIsBrandIdentityModalOpen(false)}
+      />
+
+      {/* More Platform Options & Utilities Drawer */}
+      <MoreDrawerModal
+        isOpen={isMoreDrawerOpen}
+        onClose={() => setIsMoreDrawerOpen(false)}
+        user={currentUser}
+        onOpenAuth={handleOpenAuth}
+        onLogout={handleLogout}
+        onOpenNotifications={() => setIsNotificationsModalOpen(true)}
+        onOpenSecurityCenter={(tab) => {
+          setSecurityCenterTab(tab || 'overview');
+          setIsSecurityCenterOpen(true);
+        }}
+        onOpenCheckout={(productId) => {
+          setCheckoutProductId(productId);
+          setIsCheckoutModalOpen(true);
+        }}
+        onOpenPurchases={() => setIsUserPurchasesModalOpen(true)}
+        onOpenAdminPayments={() => setIsAdminPaymentModalOpen(true)}
+        onOpenThemeManager={() => setIsThemeModalOpen(true)}
+        onOpenBrandIdentity={() => setIsBrandIdentityModalOpen(true)}
+        onNavigateToAiCommand={() => {
+          setCurrentView('ai_command_center');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onNavigateToBroadcast={() => {
+          setCurrentView('broadcast_center');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onNavigateToBoards={() => {
+          setCurrentView('boards');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+
+      {/* CricSphere Central Security Center & App Admin Master Modal */}
+      <SecurityCenterModal
+        isOpen={isSecurityCenterOpen}
+        onClose={() => setIsSecurityCenterOpen(false)}
+        currentUser={currentUser}
+        initialTab={securityCenterTab}
+      />
+
+      {/* CricSphere Direct Checkout Modal (Part 3) */}
+      <CheckoutModal
+        isOpen={isCheckoutModalOpen}
+        onClose={() => setIsCheckoutModalOpen(false)}
+        currentUser={currentUser}
+        preSelectedProductId={checkoutProductId}
+        onOpenAuth={(mode) => handleOpenAuth(mode)}
+        onSuccess={() => {
+          // Re-fetch user session and state
+          authService.validateSession().catch(() => {});
+        }}
+      />
+
+      {/* User Purchases, Subscriptions & Invoices Modal */}
+      <UserPurchasesModal
+        isOpen={isUserPurchasesModalOpen}
+        onClose={() => setIsUserPurchasesModalOpen(false)}
+        currentUser={currentUser}
+        onOpenCheckout={() => {
+          setIsUserPurchasesModalOpen(false);
+          setIsCheckoutModalOpen(true);
+        }}
+      />
+
+      {/* App Admin Payment Operations & Revenue Dashboard */}
+      <AdminPaymentDashboardModal
+        isOpen={isAdminPaymentModalOpen}
+        onClose={() => setIsAdminPaymentModalOpen(false)}
+        currentUser={currentUser}
       />
     </div>
   );

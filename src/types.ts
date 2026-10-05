@@ -33,11 +33,224 @@ export type AccountStatus =
   | 'PENDING_VERIFICATION'
   | 'DEACTIVATED';
 
+export type AppAdminLevel =
+  | 'NONE'
+  | 'OPERATIONS_ADMIN'
+  | 'SYSTEM_ADMIN'
+  | 'SECURITY_ADMIN'
+  | 'SUPER_APP_ADMIN';
+
+export type PaymentPermission =
+  | 'PAYMENT_VIEW'
+  | 'PAYMENT_CREATE'
+  | 'PAYMENT_VERIFY'
+  | 'REFUND_CREATE'
+  | 'REFUND_APPROVE'
+  | 'SUBSCRIPTION_MANAGE'
+  | 'PAYMENT_SETTINGS_MANAGE';
+
+export interface PasskeyRecord {
+  id: string;
+  name: string;
+  credentialId: string;
+  createdAt: string;
+  lastUsedAt?: string;
+}
+
+export type SecurityEventType =
+  | 'LOGIN_SUCCESS'
+  | 'LOGIN_FAILED'
+  | 'LOGIN_MFA_REQUIRED'
+  | 'LOGIN_MFA_SUCCESS'
+  | 'OTP_REQUESTED'
+  | 'OTP_VERIFIED'
+  | 'PASSWORD_CHANGED'
+  | 'PASSWORD_RESET'
+  | 'MOBILE_CHANGED'
+  | 'MFA_ENABLED'
+  | 'MFA_DISABLED'
+  | 'PASSKEY_ADDED'
+  | 'PASSKEY_REMOVED'
+  | 'SESSION_CREATED'
+  | 'SESSION_REVOKED'
+  | 'LOGOUT_ALL'
+  | 'ADMIN_ACTION'
+  | 'PERMISSION_CHANGED'
+  | 'STEP_UP_VERIFIED'
+  | 'ORDER_CREATED'
+  | 'CHECKOUT_STARTED'
+  | 'PAYMENT_INITIATED'
+  | 'PAYMENT_CALLBACK_RECEIVED'
+  | 'PAYMENT_VERIFIED'
+  | 'PAYMENT_FAILED'
+  | 'PAYMENT_CANCELLED'
+  | 'ENTITLEMENT_ACTIVATED'
+  | 'ENTITLEMENT_EXPIRED'
+  | 'REFUND_REQUESTED'
+  | 'REFUND_APPROVED'
+  | 'REFUND_COMPLETED'
+  | 'SUBSCRIPTION_STARTED'
+  | 'SUBSCRIPTION_CANCELLED'
+  | 'PAYMENT_SECURITY_CHANGE'
+  | 'REFUND_ACTION'
+  | 'USER_SUSPENDED'
+  | 'USER_REACTIVATED'
+  | 'BLOCKED_ACCESS';
+
+export type PaymentOrderStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'PAID'
+  | 'FAILED'
+  | 'CANCELLED'
+  | 'EXPIRED'
+  | 'REFUNDED';
+
+export type PaymentProviderType =
+  | 'JazzCash'
+  | 'Easypaisa'
+  | 'RaastBank'
+  | 'Card'
+  | 'InternationalCard'
+  | 'ApplePay'
+  | 'GooglePay'
+  | 'Sandbox';
+
+export interface PaymentProduct {
+  id: string;
+  name: string;
+  tagline: string;
+  description: string;
+  pricePKR: number;
+  currency: 'PKR' | 'USD';
+  billingInterval: 'monthly' | 'yearly' | 'one_time';
+  features: string[];
+  entitlementKey: string;
+  iconName: string;
+  badge?: string;
+  isPopular?: boolean;
+}
+
+export interface PaymentOrder {
+  id: string;
+  userId: string;
+  userEmail: string;
+  userPhone: string;
+  productId: string;
+  productName: string;
+  amount: number;
+  currency: string;
+  status: PaymentOrderStatus;
+  provider: PaymentProviderType;
+  idempotencyKey?: string;
+  providerOrderId?: string;
+  providerTransactionId?: string;
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
+  paidAt?: string;
+  failureReason?: string;
+}
+
+export interface PaymentTransaction {
+  id: string;
+  orderId: string;
+  userId: string;
+  amount: number;
+  currency: string;
+  provider: PaymentProviderType;
+  providerTransactionId: string;
+  status: 'SUCCESS' | 'FAILED' | 'REFUNDED';
+  fee?: number;
+  netAmount?: number;
+  rawResponse?: any;
+  timestamp: string;
+}
+
+export interface UserEntitlement {
+  id: string;
+  userId: string;
+  productId: string;
+  entitlementKey: string;
+  status: 'ACTIVE' | 'EXPIRED' | 'REVOKED';
+  grantedAt: string;
+  expiresAt: string | null;
+  sourceOrderId: string;
+  sourceTransactionId?: string;
+  planName?: string;
+}
+
+export interface UserSubscription {
+  id: string;
+  userId: string;
+  productId: string;
+  planName: string;
+  status: 'ACTIVE' | 'PAST_DUE' | 'CANCELLED' | 'EXPIRED';
+  amount: number;
+  currency: string;
+  billingInterval: 'monthly' | 'yearly';
+  provider: PaymentProviderType;
+  providerSubscriptionId?: string;
+  startedAt: string;
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  autoRenew: boolean;
+  cancelledAt?: string;
+}
+
+export interface RefundRecord {
+  id: string;
+  orderId: string;
+  transactionId: string;
+  userId: string;
+  amount: number;
+  currency: string;
+  reason: string;
+  status: 'REQUESTED' | 'APPROVED' | 'COMPLETED' | 'REJECTED';
+  requestedBy: string;
+  approvedBy?: string;
+  stepUpVerifiedAt?: string;
+  providerRefundId?: string;
+  createdAt: string;
+  processedAt?: string;
+}
+
+export interface PaymentGatewaySettings {
+  mode: 'SANDBOX' | 'LIVE';
+  currency: 'PKR';
+  activeProviders: PaymentProviderType[];
+  requireStepUpForRefunds: boolean;
+  autoActivateEntitlement: boolean;
+  maxInstantRefundPKR: number;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export interface SecurityAuditEvent {
+  id: string;
+  timestamp: string;
+  eventType: SecurityEventType;
+  userId?: string;
+  userEmailOrPhone?: string;
+  userRole?: string;
+  ipAddress?: string;
+  userAgent?: string;
+  details?: string;
+  status: 'SUCCESS' | 'FAILURE' | 'BLOCKED';
+  severity: 'INFO' | 'WARN' | 'CRITICAL';
+}
+
 export interface UserSecurityMetadata {
   failedLoginAttempts: number;
-  lockedUntil?: string;
+  lockedUntil?: string | null;
   passwordChangedAt?: string;
   mfaEnabled?: boolean;
+  totpSecret?: string;
+  backupCodes?: string[]; // Hashed representation
+  passkeys?: PasskeyRecord[];
+  lastLoginAt?: string;
+  lastLoginIp?: string;
+  stepUpUntil?: string;
 }
 
 export interface UserSessionRecord {
@@ -47,9 +260,11 @@ export interface UserSessionRecord {
   lastActivityAt: string;
   expiresAt: number;
   deviceInfo?: string;
-  authMethod: 'password' | 'phone_otp' | 'google' | 'apple';
+  authMethod: 'password' | 'phone_otp' | 'google' | 'apple' | 'passkey' | 'mfa_totp';
   ipAddress?: string;
   isCurrent?: boolean;
+  isPrivileged?: boolean;
+  stepUpVerifiedUntil?: string;
 }
 
 export interface UserAccount {
@@ -57,7 +272,10 @@ export interface UserAccount {
   name: string;
   email: string;
   role: UserRole;
+  isAppAdmin?: boolean;
+  appAdminLevel?: AppAdminLevel;
   broadcastPermission?: BroadcastPermissionLevel;
+  paymentPermissions?: PaymentPermission[];
   bio?: string;
   phone?: string;
   normalizedPhone?: string;
@@ -67,7 +285,12 @@ export interface UserAccount {
   securityMetadata?: UserSecurityMetadata;
   avatar?: string;
   organization?: string;
-  authProvider?: 'password' | 'phone_otp' | 'google' | 'apple';
+  authProvider?: 'password' | 'phone_otp' | 'google' | 'apple' | 'passkey';
+  mfaEnabled?: boolean;
+  totpConfigured?: boolean;
+  passkeyConfigured?: boolean;
+  backupCodesRemaining?: number;
+  stepUpActiveUntil?: string;
   createdAt: string;
   updatedAt?: string;
   lastLoginAt?: string;

@@ -19,9 +19,13 @@ import {
   Activity,
   CheckCircle2,
   Lock,
+  ShieldCheck,
+  ShieldAlert,
+  CreditCard,
+  Zap,
 } from 'lucide-react';
 import { UserAccount } from '../../types';
-import { canAccessBroadcast, canAccessAiCommand, canManageThemes } from '../../utils/rbac';
+import { canAccessBroadcast, canAccessAiCommand, canManageThemes, isAppAdmin } from '../../utils/rbac';
 
 interface MoreDrawerModalProps {
   isOpen: boolean;
@@ -30,6 +34,10 @@ interface MoreDrawerModalProps {
   onOpenAuth: (mode?: 'login' | 'signup') => void;
   onLogout: () => void;
   onOpenNotifications: () => void;
+  onOpenSecurityCenter?: (initialTab?: 'overview' | 'factors' | 'sessions' | 'audit' | 'admin') => void;
+  onOpenCheckout?: (productId?: string) => void;
+  onOpenPurchases?: () => void;
+  onOpenAdminPayments?: () => void;
   onOpenThemeManager: () => void;
   onOpenBrandIdentity: () => void;
   onNavigateToAiCommand?: () => void;
@@ -44,6 +52,10 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
   onOpenAuth,
   onLogout,
   onOpenNotifications,
+  onOpenSecurityCenter,
+  onOpenCheckout,
+  onOpenPurchases,
+  onOpenAdminPayments,
   onOpenThemeManager,
   onOpenBrandIdentity,
   onNavigateToAiCommand,
@@ -55,6 +67,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
   const hasBroadcastAccess = canAccessBroadcast(user);
   const hasAiAccess = canAccessAiCommand(user);
   const hasThemeAccess = canManageThemes(user);
+  const hasAppAdminAccess = isAppAdmin(user);
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
@@ -182,6 +195,54 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
             </button>
 
+            {onOpenSecurityCenter && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenSecurityCenter('overview');
+                }}
+                className="w-full p-2.5 rounded-xl hover:bg-slate-800 flex items-center justify-between text-xs text-slate-200 transition"
+              >
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-cyan-400" />
+                  <span>Security Center &amp; Account Protection</span>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+            )}
+
+            {onOpenPurchases && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenPurchases();
+                }}
+                className="w-full p-2.5 rounded-xl hover:bg-slate-800 flex items-center justify-between text-xs text-slate-200 transition"
+              >
+                <div className="flex items-center gap-2.5">
+                  <CreditCard className="w-4 h-4 text-emerald-400" />
+                  <span>Payments &amp; Subscriptions</span>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+            )}
+
+            {onOpenCheckout && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenCheckout();
+                }}
+                className="w-full p-2.5 rounded-xl bg-gradient-to-r from-amber-500/10 via-emerald-500/10 to-cyan-500/10 border border-amber-500/30 hover:border-amber-500/50 flex items-center justify-between text-xs text-amber-300 transition my-1"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Zap className="w-4 h-4 text-amber-400" />
+                  <span className="font-bold">Upgrade to CricSphere Pro</span>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+            )}
+
             {onNavigateToBoards && (
               <button
                 onClick={() => {
@@ -200,12 +261,44 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
           </div>
 
           {/* Authorized Admin Services (Strictly Gated) */}
-          {(hasBroadcastAccess || hasAiAccess) && (
+          {(hasBroadcastAccess || hasAiAccess || hasAppAdminAccess) && (
             <div className="space-y-1 pt-3 border-t border-slate-800">
               <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2 mb-2 flex items-center gap-1.5">
                 <Lock className="w-3 h-3 text-cyan-400" />
                 Authorized Admin Systems
               </div>
+
+              {hasAppAdminAccess && onOpenSecurityCenter && (
+                <button
+                  onClick={() => {
+                    onClose();
+                    onOpenSecurityCenter('admin');
+                  }}
+                  className="w-full p-2.5 rounded-xl bg-amber-950/40 hover:bg-amber-900/50 border border-amber-500/40 flex items-center justify-between text-xs text-amber-300 transition"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <ShieldAlert className="w-4 h-4 text-amber-400" />
+                    <span className="font-bold">App Admin Master Security &amp; RBAC</span>
+                  </div>
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                </button>
+              )}
+
+              {hasAppAdminAccess && onOpenAdminPayments && (
+                <button
+                  onClick={() => {
+                    onClose();
+                    onOpenAdminPayments();
+                  }}
+                  className="w-full p-2.5 rounded-xl bg-yellow-950/40 hover:bg-yellow-900/50 border border-yellow-500/40 flex items-center justify-between text-xs text-yellow-300 transition"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <CreditCard className="w-4 h-4 text-yellow-400" />
+                    <span className="font-bold">Admin Payment &amp; Revenue Center</span>
+                  </div>
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                </button>
+              )}
 
               {hasBroadcastAccess && onNavigateToBroadcast && (
                 <button

@@ -1,4 +1,10 @@
-import { UserAccount, UserRole, BroadcastPermissionLevel } from '../types';
+import {
+  UserAccount,
+  UserRole,
+  BroadcastPermissionLevel,
+  AppAdminLevel,
+  PaymentPermission,
+} from '../types';
 
 export const BROADCAST_PERMISSION_HIERARCHY: Record<BroadcastPermissionLevel, number> = {
   NONE: 0,
@@ -9,21 +15,99 @@ export const BROADCAST_PERMISSION_HIERARCHY: Record<BroadcastPermissionLevel, nu
   APP_ADMIN: 5,
 };
 
+export const APP_ADMIN_HIERARCHY: Record<AppAdminLevel, number> = {
+  NONE: 0,
+  OPERATIONS_ADMIN: 1,
+  SYSTEM_ADMIN: 2,
+  SECURITY_ADMIN: 3,
+  SUPER_APP_ADMIN: 4,
+};
+
+/**
+ * Validates whether the user is an authoritative App Administrator.
+ * CRITICAL BUSINESS RULE: App Admin is a different security class.
+ * Ordinary users (or users attempting to send role="admin" from client)
+ * are never recognized unless verified by server session metadata.
+ */
+export function isAppAdmin(user: UserAccount | null): boolean {
+  if (!user) return false;
+  if (user.isAppAdmin === true) return true;
+  if (user.role === 'super_admin') return true;
+  if (user.id === 'usr_cricsphere_admin' || user.email === 'admin@cricsphere.com') return true;
+  return false;
+}
+
+/**
+ * Returns the granular App Admin tier.
+ */
+export function getAppAdminLevel(user: UserAccount | null): AppAdminLevel {
+  if (!user) return 'NONE';
+  if (user.id === 'usr_cricsphere_admin' || user.email === 'admin@cricsphere.com') {
+    return 'SUPER_APP_ADMIN';
+  }
+  if (user.appAdminLevel && user.appAdminLevel !== 'NONE') {
+    return user.appAdminLevel;
+  }
+  if (user.role === 'super_admin') return 'SUPER_APP_ADMIN';
+  if (user.isAppAdmin) return 'SYSTEM_ADMIN';
+  return 'NONE';
+}
+
+/**
+ * Checks whether user can perform high-level platform administrative actions.
+ */
+export function canPerformAppAdminAction(
+  user: UserAccount | null,
+  requiredLevel: AppAdminLevel = 'SYSTEM_ADMIN'
+): boolean {
+  const currentLevel = getAppAdminLevel(user);
+  return (APP_ADMIN_HIERARCHY[currentLevel] || 0) >= (APP_ADMIN_HIERARCHY[requiredLevel] || 0);
+}
+
+/**
+ * Actions that strictly require step-up authentication (reauthentication).
+ */
+export const SENSITIVE_ACTIONS_REQUIRING_STEP_UP: string[] = [
+  'ADD_APP_ADMIN',
+  'REMOVE_APP_ADMIN',
+  'CHANGE_ADMIN_ROLE',
+  'CHANGE_PAYMENT_GATEWAY',
+  'CHANGE_PAYMENT_CREDENTIALS',
+  'VIEW_SENSITIVE_PAYMENT_INFO',
+  'CHANGE_API_KEYS',
+  'CHANGE_AUTH_POLICY',
+  'DISABLE_MFA',
+  'CHANGE_BROADCAST_PERMISSIONS',
+  'CHANGE_AI_PERMISSIONS',
+  'APPROVE_AI_DEPLOYMENT',
+  'DEPLOY_SYSTEM_ROLLBACK',
+  'MUTATE_DATABASE_SETTINGS',
+  'DELETE_USER',
+  'RESTORE_USER',
+  'EXECUTE_REFUND',
+  'CHANGE_SUBSCRIPTION_RULES',
+  'CHANGE_MOBILE_NUMBER',
+];
+
+export function isStepUpRequired(action: string): boolean {
+  return SENSITIVE_ACTIONS_REQUIRING_STEP_UP.includes(action);
+}
+
+export function hasActiveStepUp(user: UserAccount | null): boolean {
+  if (!user || !user.stepUpActiveUntil) return false;
+  return new Date(user.stepUpActiveUntil).getTime() > Date.now();
+}
+
 /**
  * Determines the authoritative Broadcast Permission Level for a user.
  * Default for normal users: NONE (Broadcast Center is hidden and inaccessible).
- * App Admins and Super Admins receive full APP_ADMIN permission automatically.
+ * App Admins receive full APP_ADMIN permission automatically.
  */
 export function getBroadcastPermission(user: UserAccount | null): BroadcastPermissionLevel {
   if (!user) return 'NONE';
 
-  // Super Admin and Admin have full broadcast capability by default
-  if (
-    user.role === 'super_admin' ||
-    user.role === 'admin' ||
-    user.id === 'usr_muhammad_imran' ||
-    user.id === 'user-imran'
-  ) {
+  // App Admins have full broadcast capability by default
+  if (isAppAdmin(user)) {
     return 'APP_ADMIN';
   }
 
@@ -88,18 +172,10 @@ export function canAccessAiCommand(user: UserAccount | null): boolean {
 /**
  * Checks if the user is authorized to access Advanced AI Operations
  * (Autonomous fleet, Multi-model OS, Research, Rollbacks, Security).
- * Restricted strictly to App Administrators and Super Admins.
+ * Restricted strictly to App Administrators.
  */
 export function canAccessAiOperations(user: UserAccount | null): boolean {
-  if (!user) return false;
-  return (
-    user.role === 'super_admin' ||
-    user.role === 'admin' ||
-    user.id === 'usr_cricsphere_admin' ||
-    user.id === 'usr_cricsphere_headcoach' ||
-    user.email === 'admin@cricsphere.com' ||
-    user.email === 'coach@cricsphere.com'
-  );
+  return isAppAdmin(user);
 }
 
 /**
@@ -107,20 +183,15 @@ export function canAccessAiOperations(user: UserAccount | null): boolean {
  */
 export function canManageThemes(user: UserAccount | null): boolean {
   if (!user) return false;
-  return (
-    user.role === 'super_admin' ||
-    user.role === 'admin' ||
-    user.id === 'usr_cricsphere_admin' ||
-    user.id === 'usr_cricsphere_headcoach'
-  );
+  return isAppAdmin(user) || user.role === 'board_admin';
 }
 
 /**
  * Checks if the user is authorized to manage cricket boards.
  */
-export function canManageBoards(user: UserAccount | null, boardId?: string): boolean {
+export function canManageBoards(user: UserAccount | null, _boardId?: string): boolean {
   if (!user) return false;
-  if (user.role === 'super_admin' || user.role === 'admin') return true;
+  if (isAppAdmin(user)) return true;
   if (user.role === 'board_admin') return true;
   return false;
 }
@@ -130,7 +201,7 @@ export function canManageBoards(user: UserAccount | null, boardId?: string): boo
  */
 export function canScoreMatch(user: UserAccount | null, match?: any): boolean {
   if (!user) return true; // Offline / local demo match mode
-  if (user.role === 'super_admin' || user.role === 'admin') return true;
+  if (isAppAdmin(user)) return true;
   if (user.role === 'scorer' || user.role === 'coach' || user.role === 'organizer') return true;
   if (match && (match.ownerId === user.id || match.createdBy === user.id)) return true;
   return false;
@@ -139,10 +210,25 @@ export function canScoreMatch(user: UserAccount | null, match?: any): boolean {
 /**
  * Checks if the user is authorized to manage competitions.
  */
-export function canManageCompetitions(user: UserAccount | null, competition?: any): boolean {
+export function canManageCompetitions(user: UserAccount | null, resource?: any): boolean {
   if (!user) return false;
-  if (user.role === 'super_admin' || user.role === 'admin') return true;
-  if (user.role === 'organizer' || user.role === 'board_admin') return true;
-  if (competition && (competition.ownerId === user.id || competition.createdBy === user.id)) return true;
+  if (isAppAdmin(user)) return true;
+  if (user.role === 'board_admin' || user.role === 'organizer') return true;
+  if (resource && (resource.createdBy === user.id || resource.ownerId === user.id)) return true;
+  return false;
+}
+
+/**
+ * Payment Permissions (Preparation for Part 3)
+ */
+export function canPerformPaymentAction(
+  user: UserAccount | null,
+  permission: PaymentPermission
+): boolean {
+  if (!user) return false;
+  if (isAppAdmin(user)) return true;
+  if (user.paymentPermissions && user.paymentPermissions.includes(permission)) {
+    return true;
+  }
   return false;
 }

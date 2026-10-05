@@ -26,8 +26,13 @@ import {
   Target,
   Sparkles,
   Award,
+  ShieldCheck,
+  ShieldAlert,
+  CreditCard,
+  Zap,
+  ShoppingBag,
 } from 'lucide-react';
-import { canAccessBroadcast, canAccessAiCommand, canManageThemes } from '../utils/rbac';
+import { canAccessBroadcast, canAccessAiCommand, canManageThemes, isAppAdmin } from '../utils/rbac';
 
 interface NavbarProps {
   user: UserAccount | null;
@@ -37,6 +42,10 @@ interface NavbarProps {
   onOpenAuth: (mode?: 'login' | 'signup') => void;
   onLogout: () => void;
   onOpenNotifications: () => void;
+  onOpenSecurityCenter?: (initialTab?: 'overview' | 'factors' | 'sessions' | 'audit' | 'admin') => void;
+  onOpenCheckout?: (productId?: string) => void;
+  onOpenPurchases?: () => void;
+  onOpenAdminPayments?: () => void;
   onOpenThemeManager?: () => void;
   onOpenBrandIdentity?: () => void;
   onSelectMatch: (matchId: string) => void;
@@ -60,6 +69,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAuth,
   onLogout,
   onOpenNotifications,
+  onOpenSecurityCenter,
+  onOpenCheckout,
+  onOpenPurchases,
+  onOpenAdminPayments,
   onOpenThemeManager,
   onOpenBrandIdentity,
   onSelectMatch,
@@ -374,6 +387,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </div>
 
+          {/* Upgrade / Pro Button */}
+          {onOpenCheckout && (
+            <button
+              onClick={() => onOpenCheckout()}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-emerald-500/20 hover:from-amber-500/30 hover:to-emerald-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition shadow-sm"
+              title="CricSphere Pro Plans & Checkout"
+            >
+              <Zap className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden sm:inline">Upgrade</span>
+            </button>
+          )}
+
           {/* Notifications Button */}
           <button
             onClick={onOpenNotifications}
@@ -434,6 +459,58 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <LayoutDashboard className="w-4 h-4 text-emerald-400" />
                       <span>My Workspace &amp; Matches</span>
                     </button>
+
+                    {onOpenSecurityCenter && (
+                      <button
+                        onClick={() => {
+                          setShowUserMenu(false);
+                          onOpenSecurityCenter('overview');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-cyan-300 hover:bg-slate-800 flex items-center gap-2 transition"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-cyan-400" />
+                        <span>Security &amp; 2FA Protection</span>
+                      </button>
+                    )}
+
+                    {onOpenPurchases && (
+                      <button
+                        onClick={() => {
+                          setShowUserMenu(false);
+                          onOpenPurchases();
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-emerald-300 hover:bg-slate-800 flex items-center gap-2 transition"
+                      >
+                        <CreditCard className="w-4 h-4 text-emerald-400" />
+                        <span>Payments &amp; Subscriptions</span>
+                      </button>
+                    )}
+
+                    {isAppAdmin(user) && onOpenSecurityCenter && (
+                      <button
+                        onClick={() => {
+                          setShowUserMenu(false);
+                          onOpenSecurityCenter('admin');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-black text-amber-300 hover:bg-amber-950/40 border border-amber-500/30 flex items-center gap-2 transition my-1"
+                      >
+                        <ShieldAlert className="w-4 h-4 text-amber-400" />
+                        <span>App Admin Master RBAC</span>
+                      </button>
+                    )}
+
+                    {isAppAdmin(user) && onOpenAdminPayments && (
+                      <button
+                        onClick={() => {
+                          setShowUserMenu(false);
+                          onOpenAdminPayments();
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-black text-yellow-300 hover:bg-yellow-950/40 border border-yellow-500/30 flex items-center gap-2 transition my-1"
+                      >
+                        <CreditCard className="w-4 h-4 text-yellow-400" />
+                        <span>Admin Payment Operations</span>
+                      </button>
+                    )}
 
                     {hasThemeAccess && onOpenThemeManager && (
                       <button

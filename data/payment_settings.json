@@ -1,0 +1,14 @@
+{
+  "gatewayMode": "SANDBOX",
+  "currency": "PKR",
+  "supportedGateways": [
+    "JazzCash",
+    "EasyPaisa",
+    "BankTransfer",
+    "Stripe"
+  ],
+  "requireVerificationForRefunds": true,
+  "maxInstantRefundPKR": 25000,
+  "paymentAuditLogging": true,
+  "updatedAt": "2026-10-05T05:05:37.230Z"
+}
