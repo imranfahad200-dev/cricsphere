@@ -46,6 +46,7 @@ interface NavbarProps {
   onOpenCheckout?: (productId?: string) => void;
   onOpenPurchases?: () => void;
   onOpenAdminPayments?: () => void;
+  onOpenAdminAdvertising?: () => void;
   onOpenThemeManager?: () => void;
   onOpenBrandIdentity?: () => void;
   onSelectMatch: (matchId: string) => void;
@@ -73,6 +74,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenCheckout,
   onOpenPurchases,
   onOpenAdminPayments,
+  onOpenAdminAdvertising,
   onOpenThemeManager,
   onOpenBrandIdentity,
   onSelectMatch,
@@ -319,6 +321,32 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <span>AI Biomechanical Coach</span>
                   </button>
 
+                  {/* Live Ad Marketplace */}
+                  <button
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      onNavigate('advertising');
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-amber-300 hover:bg-amber-950/40 flex items-center gap-2 transition"
+                  >
+                    <Radio className="w-4 h-4 text-amber-400 animate-pulse" />
+                    <span>Live Ad Marketplace</span>
+                  </button>
+
+                  {/* Admin Advertising Control Center */}
+                  {isAppAdmin(user) && onOpenAdminAdvertising && (
+                    <button
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        onOpenAdminAdvertising();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-amber-300 hover:bg-amber-950/40 flex items-center gap-2 transition"
+                    >
+                      <ShieldCheck className="w-4 h-4 text-amber-400" />
+                      <span>Admin Advertising Control Center</span>
+                    </button>
+                  )}
+
                   {/* Admin Theme Manager */}
                   {hasThemeAccess && onOpenThemeManager && (
                     <div className="pt-1.5 border-t border-slate-800 mt-1">
@@ -509,6 +537,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                       >
                         <CreditCard className="w-4 h-4 text-yellow-400" />
                         <span>Admin Payment Operations</span>
+                      </button>
+                    )}
+
+                    {isAppAdmin(user) && onOpenAdminAdvertising && (
+                      <button
+                        onClick={() => {
+                          setShowUserMenu(false);
+                          onOpenAdminAdvertising();
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-black text-amber-300 hover:bg-amber-950/40 border border-amber-500/30 flex items-center gap-2 transition my-1"
+                      >
+                        <Radio className="w-4 h-4 text-amber-400" />
+                        <span>Admin Advertising Control</span>
                       </button>
                     )}
 

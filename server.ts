@@ -1918,7 +1918,7 @@ app.post('/api/security/step-up', (req, res) => {
     } else if (method === 'otp') {
       const otps = loadOtps();
       const phone = authUser.normalizedPhone;
-      if (phone && otps[phone] && otps[phone].otp === credential.trim()) {
+      if (phone && otps[phone] && hashPassword(credential.trim(), otps[phone].salt) === otps[phone].codeHash) {
         verified = true;
         delete otps[phone];
         saveOtps(otps);
@@ -2925,6 +2925,62 @@ const AUTHORITATIVE_PRODUCTS = [
     iconName: 'Crown',
     badge: 'VIP Elite',
   },
+  // CricSphere Ad Coin Packages (Integrated with PaymentService)
+  {
+    id: 'coin_pack_starter_1000',
+    name: '1,000 CricSphere Coins',
+    tagline: 'Ideal for shop tickers, personal greetings & quick match appearances',
+    description: 'Instant 1,000 CS Coins credited to your advertising wallet with atomic ledger confirmation.',
+    pricePKR: 499,
+    currency: 'PKR',
+    billingInterval: 'one_time',
+    features: [
+      '1,000 CS Coins credited instantly',
+      'Supports live match scorebug straps and personal greetings',
+      'Never expires',
+      'Atomic ledger protected',
+    ],
+    entitlementKey: 'ENT_COIN_1000',
+    iconName: 'Coins',
+    badge: 'Starter',
+  },
+  {
+    id: 'coin_pack_growth_2500',
+    name: '2,500 CricSphere Coins',
+    tagline: 'Best for local businesses, restaurants and match sponsors',
+    description: 'Instant 2,500 CS Coins credited to your advertising wallet with 20% bonus airtime.',
+    pricePKR: 999,
+    currency: 'PKR',
+    billingInterval: 'one_time',
+    features: [
+      '2,500 CS Coins credited instantly',
+      'Includes Over-Break Spotlight TV Cards',
+      'Supports multiple matches & drafts',
+      'Never expires',
+    ],
+    entitlementKey: 'ENT_COIN_2500',
+    iconName: 'Coins',
+    badge: 'Popular',
+    isPopular: true,
+  },
+  {
+    id: 'coin_pack_broadcast_6000',
+    name: '6,000 CricSphere Coins',
+    tagline: 'Maximum airtime reach for brand launches, academies & festivals',
+    description: 'Instant 6,000 CS Coins for serious live advertising campaigns across high-voltage tournament matches.',
+    pricePKR: 1999,
+    currency: 'PKR',
+    billingInterval: 'one_time',
+    features: [
+      '6,000 CS Coins credited instantly',
+      'Full tournament & match presenter visibility',
+      'Priority live graphics queue position',
+      'Dedicated real-time delivery logs',
+    ],
+    entitlementKey: 'ENT_COIN_6000',
+    iconName: 'Coins',
+    badge: 'Best Value',
+  },
 ];
 
 // Helper: Activate Entitlement & Subscription Idempotently
@@ -3768,6 +3824,1044 @@ app.put('/api/admin/payment-settings', (req, res) => {
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to update payment settings.' });
   }
+});
+
+// ======================== CRICSPHERE LIVE ADVERTISING CAMPAIGN & COIN ENGINE ========================
+
+const AD_CAMPAIGNS_FILE = path.join(DATA_DIR, 'ad_campaigns.json');
+const AD_OFFERS_FILE = path.join(DATA_DIR, 'ad_offers.json');
+const AD_WALLETS_FILE = path.join(DATA_DIR, 'ad_wallets.json');
+const AD_AUDIT_LOGS_FILE = path.join(DATA_DIR, 'ad_audit_logs.json');
+const AD_SETTINGS_FILE = path.join(DATA_DIR, 'ad_settings.json');
+
+export interface AdAuditLog {
+  id: string;
+  actionType:
+    | 'TEMPLATE_CREATED'
+    | 'TEMPLATE_CHANGED'
+    | 'PRICE_CHANGED'
+    | 'OFFER_CREATED'
+    | 'OFFER_ACTIVATED'
+    | 'OFFER_EXPIRED'
+    | 'CAMPAIGN_CREATED'
+    | 'CAMPAIGN_APPROVED'
+    | 'CAMPAIGN_REJECTED'
+    | 'COINS_CHARGED'
+    | 'COINS_REFUNDED'
+    | 'GRAPHIC_PLAYED'
+    | 'CAMPAIGN_CANCELLED'
+    | 'SETTINGS_UPDATED';
+  performedBy: string;
+  performedByName?: string;
+  details: string;
+  targetId?: string;
+  targetType?: string;
+  timestamp: string;
+  metadata?: any;
+}
+
+function loadAdAuditLogs(): AdAuditLog[] {
+  ensureDataDir();
+  if (fs.existsSync(AD_AUDIT_LOGS_FILE)) {
+    try {
+      return JSON.parse(fs.readFileSync(AD_AUDIT_LOGS_FILE, 'utf-8'));
+    } catch (e) {
+      console.error('Error reading AD_AUDIT_LOGS_FILE', e);
+    }
+  }
+  return [];
+}
+
+function recordAdAuditLog(log: Omit<AdAuditLog, 'id' | 'timestamp'>): AdAuditLog {
+  const logs = loadAdAuditLogs();
+  const entry: AdAuditLog = {
+    ...log,
+    id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    timestamp: new Date().toISOString(),
+  };
+  logs.unshift(entry);
+  if (logs.length > 500) logs.pop();
+  ensureDataDir();
+  fs.writeFileSync(AD_AUDIT_LOGS_FILE, JSON.stringify(logs, null, 2), 'utf-8');
+  return entry;
+}
+
+export interface AdSystemSettings {
+  defaultRateCoinsPerMin: number;
+  maxAirtimeSeconds: number;
+  autoApproveVerifiedUsers: boolean;
+  moderationStrictness: 'STRICT' | 'STANDARD' | 'LENIENT';
+  enableLiveMarketplace: boolean;
+  autoRefundOnMatchEnd: boolean;
+  bannedKeywords: string[];
+}
+
+function loadAdSettings(): AdSystemSettings {
+  ensureDataDir();
+  if (fs.existsSync(AD_SETTINGS_FILE)) {
+    try {
+      return JSON.parse(fs.readFileSync(AD_SETTINGS_FILE, 'utf-8'));
+    } catch (e) {}
+  }
+  const init: AdSystemSettings = {
+    defaultRateCoinsPerMin: 500,
+    maxAirtimeSeconds: 300,
+    autoApproveVerifiedUsers: true,
+    moderationStrictness: 'STRICT',
+    enableLiveMarketplace: true,
+    autoRefundOnMatchEnd: true,
+    bannedKeywords: ['betting', 'gambling', 'casino', 'satta', '1xbet', 'stake', 'official pcb sponsor', 'official icc partner'],
+  };
+  fs.writeFileSync(AD_SETTINGS_FILE, JSON.stringify(init, null, 2), 'utf-8');
+  return init;
+}
+
+function saveAdSettings(settings: AdSystemSettings) {
+  ensureDataDir();
+  fs.writeFileSync(AD_SETTINGS_FILE, JSON.stringify(settings, null, 2), 'utf-8');
+}
+
+interface AdWalletsStore {
+  wallets: Record<string, {
+    userId: string;
+    coinBalance: number;
+    totalCoinsSpent: number;
+    totalAdsCreated: number;
+    lastRechargedAt?: string;
+    updatedAt: string;
+  }>;
+  ledger: Array<{
+    id: string;
+    userId: string;
+    amount: number; // positive = credit, negative = debit
+    type: 'DEBIT_CAMPAIGN' | 'CREDIT_RECHARGE' | 'CREDIT_COMPENSATION' | 'CREDIT_WELCOME';
+    campaignId?: string;
+    orderId?: string;
+    balanceBefore: number;
+    balanceAfter: number;
+    timestamp: string;
+    note?: string;
+  }>;
+}
+
+function loadAdWallets(): AdWalletsStore {
+  ensureDataDir();
+  if (fs.existsSync(AD_WALLETS_FILE)) {
+    try {
+      return JSON.parse(fs.readFileSync(AD_WALLETS_FILE, 'utf-8'));
+    } catch (e) {
+      console.error('Error reading AD_WALLETS_FILE', e);
+    }
+  }
+  const init: AdWalletsStore = { wallets: {}, ledger: [] };
+  fs.writeFileSync(AD_WALLETS_FILE, JSON.stringify(init, null, 2), 'utf-8');
+  return init;
+}
+
+function saveAdWallets(store: AdWalletsStore) {
+  ensureDataDir();
+  fs.writeFileSync(AD_WALLETS_FILE, JSON.stringify(store, null, 2), 'utf-8');
+}
+
+function loadAdCampaigns(): Record<string, any> {
+  ensureDataDir();
+  if (fs.existsSync(AD_CAMPAIGNS_FILE)) {
+    try {
+      return JSON.parse(fs.readFileSync(AD_CAMPAIGNS_FILE, 'utf-8'));
+    } catch (e) {
+      console.error('Error reading AD_CAMPAIGNS_FILE', e);
+    }
+  }
+  const init: Record<string, any> = {};
+  fs.writeFileSync(AD_CAMPAIGNS_FILE, JSON.stringify(init, null, 2), 'utf-8');
+  return init;
+}
+
+function saveAdCampaigns(campaigns: Record<string, any>) {
+  ensureDataDir();
+  fs.writeFileSync(AD_CAMPAIGNS_FILE, JSON.stringify(campaigns, null, 2), 'utf-8');
+}
+
+function loadAdOffers(): any[] {
+  ensureDataDir();
+  if (fs.existsSync(AD_OFFERS_FILE)) {
+    try {
+      return JSON.parse(fs.readFileSync(AD_OFFERS_FILE, 'utf-8'));
+    } catch (e) {
+      console.error('Error reading AD_OFFERS_FILE', e);
+    }
+  }
+  const now = new Date();
+  const initOffers = [
+    {
+      id: 'offer_welcome_launch_free',
+      title: 'Grand Platform Launch — Free Live Banner',
+      titleUrdu: 'گرینڈ لانچ آفر — مفت لائیو بینر',
+      description: 'First-time match advertisers get 100% off (Free 2-minute live broadcast appearance).',
+      discountType: 'FREE',
+      discountValue: 100,
+      startDate: new Date(now.getTime() - 86400000).toISOString(),
+      endDate: new Date(now.getTime() + 14 * 86400000).toISOString(), // Server-side validated expiration
+      targetAudience: 'ALL_USERS',
+      active: true,
+      createdAt: now.toISOString(),
+    },
+    {
+      id: 'offer_local_shop_50',
+      title: 'Local Retailer & Shop 50% Off Flash Sale',
+      titleUrdu: 'مقامی دکانوں کے لیے فلیٹ 50% رعایت',
+      description: 'Half-price coin rate on all lower strap scoreboard banners.',
+      templateId: 'tmpl_biz_shop_ticker',
+      discountType: 'PERCENTAGE_DISCOUNT',
+      discountValue: 50,
+      startDate: new Date(now.getTime() - 86400000).toISOString(),
+      endDate: new Date(now.getTime() + 7 * 86400000).toISOString(),
+      targetAudience: 'ALL_USERS',
+      active: true,
+      createdAt: now.toISOString(),
+    },
+  ];
+  fs.writeFileSync(AD_OFFERS_FILE, JSON.stringify(initOffers, null, 2), 'utf-8');
+  return initOffers;
+}
+
+function saveAdOffers(offers: any[]) {
+  ensureDataDir();
+  fs.writeFileSync(AD_OFFERS_FILE, JSON.stringify(offers, null, 2), 'utf-8');
+}
+
+// 1. GET /api/ads/wallet (Authoritative Coin Balance from Ledger)
+app.get('/api/ads/wallet', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  const userId = authUser ? authUser.id : (req.query.userId as string) || 'usr_guest';
+  const store = loadAdWallets();
+
+  if (!store.wallets[userId]) {
+    // Welcoming credit for new accounts
+    store.wallets[userId] = {
+      userId,
+      coinBalance: 2500, // 2,500 CS Coins welcome allowance
+      totalCoinsSpent: 0,
+      totalAdsCreated: 0,
+      lastRechargedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    store.ledger.push({
+      id: `led_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      userId,
+      amount: 2500,
+      type: 'CREDIT_WELCOME',
+      balanceBefore: 0,
+      balanceAfter: 2500,
+      timestamp: new Date().toISOString(),
+      note: 'Welcome Advertising Credits',
+    });
+    saveAdWallets(store);
+  }
+
+  const userLedger = store.ledger.filter((l) => l.userId === userId).slice(-20);
+  res.json({
+    success: true,
+    wallet: store.wallets[userId],
+    recentLedger: userLedger,
+    serverTime: new Date().toISOString(),
+  });
+});
+
+// 2. GET /api/ads/offers (Server-side Evaluated Active Offers)
+app.get('/api/ads/offers', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  const offers = loadAdOffers();
+  const nowTime = Date.now();
+
+  // Strict server-side expiration evaluation (Never trust client device clock)
+  const validOffers = offers.filter((o) => {
+    if (!o.active) return false;
+    const start = new Date(o.startDate).getTime();
+    const end = new Date(o.endDate).getTime();
+    if (nowTime < start || nowTime > end) return false;
+
+    // Audience targeting evaluation
+    if (o.targetAudience === 'VERIFIED_USERS' && !authUser?.phoneVerified) return false;
+    if (o.targetAudience === 'BUSINESS_USERS' && (authUser?.role as any) !== 'sponsor' && authUser?.role !== 'admin') return false;
+    if (o.targetAudience === 'SELECTED_USERS' && (!o.allowedUserIds || !authUser || !o.allowedUserIds.includes(authUser.id))) return false;
+
+    return true;
+  });
+
+  res.json({
+    success: true,
+    serverTime: new Date().toISOString(),
+    offers: validOffers,
+  });
+});
+
+// 3. POST /api/ads/offers (Admin Create/Update Offer)
+app.post('/api/ads/offers', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  const isAppAdmin =
+    authUser.isAppAdmin === true ||
+    authUser.role === 'super_admin' ||
+    authUser.id === 'usr_cricsphere_admin';
+
+  if (!isAppAdmin) {
+    return res.status(403).json({ error: 'Only App Admins can configure advertising offers.' });
+  }
+
+  const { title, titleUrdu, description, templateId, discountType, discountValue, startDate, endDate, targetAudience, allowedUserIds, active } = req.body;
+
+  if (!title || !discountType || discountValue === undefined || !startDate || !endDate) {
+    return res.status(400).json({ error: 'Title, discount type, value, start date, and end date are required.' });
+  }
+
+  const offers = loadAdOffers();
+  const newOffer = {
+    id: `off_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    title,
+    titleUrdu: titleUrdu || title,
+    description: description || '',
+    templateId: templateId || undefined,
+    discountType,
+    discountValue: Number(discountValue),
+    startDate: new Date(startDate).toISOString(),
+    endDate: new Date(endDate).toISOString(),
+    targetAudience: targetAudience || 'ALL_USERS',
+    allowedUserIds: Array.isArray(allowedUserIds) ? allowedUserIds : [],
+    active: active !== false,
+    createdAt: new Date().toISOString(),
+  };
+
+  offers.unshift(newOffer);
+  saveAdOffers(offers);
+
+  recordSecurityEvent({
+    eventType: 'PROMOTION_CREATED',
+    userId: authUser.id,
+    userEmailOrPhone: authUser.email || authUser.normalizedPhone,
+    details: `Ad Offer "${title}" (${discountType}: ${discountValue}) scheduled until ${endDate}.`,
+    status: 'SUCCESS',
+    severity: 'INFO',
+  });
+
+  res.json({ success: true, offer: newOffer });
+});
+
+// 4. DELETE /api/ads/offers/:id (Admin Disable/Delete Offer)
+app.delete('/api/ads/offers/:id', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  const isAppAdmin =
+    authUser.isAppAdmin === true ||
+    authUser.role === 'super_admin' ||
+    authUser.id === 'usr_cricsphere_admin';
+
+  if (!isAppAdmin) {
+    return res.status(403).json({ error: 'Only App Admins can remove advertising offers.' });
+  }
+
+  let offers = loadAdOffers();
+  offers = offers.filter((o) => o.id !== req.params.id);
+  saveAdOffers(offers);
+
+  res.json({ success: true, message: 'Offer deleted successfully.' });
+});
+
+// 5. POST /api/ads/campaigns/create-order (ATOMIC COIN DEDUCTION & CAMPAIGN CREATION)
+// Double-spending prevention: Atomic lock with authoritative server balance
+app.post('/api/ads/campaigns/create-order', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  const userId = authUser ? authUser.id : (req.body.userId as string) || 'usr_guest';
+
+  const {
+    matchId,
+    templateId,
+    themeId,
+    creativeId,
+    purchasedDurationSeconds,
+    rateCoinsPerMinute,
+    requestedPlacement,
+    creativeSnapshot,
+    offerId,
+  } = req.body;
+
+  if (!matchId || !templateId || !themeId || !creativeSnapshot) {
+    return res.status(400).json({ error: 'Match, template, theme, and creative details are required.' });
+  }
+
+  const durationSec = Math.max(30, Number(purchasedDurationSeconds) || 120);
+  const durationMinutes = durationSec / 60;
+  const baseRate = Number(rateCoinsPerMinute) || 500;
+  let finalCoinsRequired = Math.round(durationMinutes * baseRate);
+
+  // Authoritative Offer Evaluation (Server clock only)
+  const offers = loadAdOffers();
+  const nowTime = Date.now();
+  if (offerId) {
+    const matchedOffer = offers.find((o) => o.id === offerId && o.active);
+    if (matchedOffer) {
+      const start = new Date(matchedOffer.startDate).getTime();
+      const end = new Date(matchedOffer.endDate).getTime();
+      if (nowTime >= start && nowTime <= end) {
+        if (matchedOffer.discountType === 'FREE') {
+          finalCoinsRequired = 0;
+        } else if (matchedOffer.discountType === 'PERCENTAGE_DISCOUNT') {
+          finalCoinsRequired = Math.round(finalCoinsRequired * (1 - matchedOffer.discountValue / 100));
+        } else if (matchedOffer.discountType === 'COIN_PRICE' || matchedOffer.discountType === 'SPECIAL_PRICE') {
+          finalCoinsRequired = Math.round(matchedOffer.discountValue * durationMinutes);
+        }
+      }
+    }
+  }
+
+  // ATOMIC LEDGER TRANSACTION (Double Spending Lock)
+  const walletsStore = loadAdWallets();
+  let userWallet = walletsStore.wallets[userId];
+
+  if (!userWallet) {
+    userWallet = {
+      userId,
+      coinBalance: 2500,
+      totalCoinsSpent: 0,
+      totalAdsCreated: 0,
+      lastRechargedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    walletsStore.wallets[userId] = userWallet;
+  }
+
+  const initialBalance = userWallet.coinBalance;
+
+  // Strict balance check
+  if (initialBalance < finalCoinsRequired) {
+    recordSecurityEvent({
+      eventType: 'CAMPAIGN_ORDER_INSUFFICIENT_FUNDS',
+      userId,
+      details: `Attempted to order campaign costing ${finalCoinsRequired} coins with balance ${initialBalance}.`,
+      status: 'FAILURE',
+      severity: 'WARN',
+    });
+
+    return res.status(400).json({
+      error: `Insufficient CricSphere Coins. Required: ${finalCoinsRequired}, Balance: ${initialBalance}.`,
+      code: 'INSUFFICIENT_COINS',
+      requiredCoins: finalCoinsRequired,
+      currentBalance: initialBalance,
+    });
+  }
+
+  // Deduct atomically
+  const finalBalance = initialBalance - finalCoinsRequired;
+  userWallet.coinBalance = finalBalance;
+  userWallet.totalCoinsSpent += finalCoinsRequired;
+  userWallet.totalAdsCreated += 1;
+  userWallet.updatedAt = new Date().toISOString();
+
+  const campaignId = `camp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const orderId = `adord_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const nowIso = new Date().toISOString();
+
+  // Ledger entry
+  walletsStore.ledger.push({
+    id: `led_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    userId,
+    amount: -finalCoinsRequired,
+    type: 'DEBIT_CAMPAIGN',
+    campaignId,
+    orderId,
+    balanceBefore: initialBalance,
+    balanceAfter: finalBalance,
+    timestamp: nowIso,
+    note: `Airtime: ${durationSec}s on match ${matchId}`,
+  });
+
+  saveAdWallets(walletsStore);
+
+  // Create Campaign Record with full 13-state lifecycle
+  const campaignRecord = {
+    id: campaignId,
+    userId,
+    userEmailOrPhone: authUser ? (authUser.email || authUser.normalizedPhone) : undefined,
+    matchId,
+    templateId,
+    themeId,
+    creativeId: creativeId || `crt_${Date.now()}`,
+    coinOrderId: orderId,
+    purchasedDurationSeconds: durationSec,
+    scheduledDurationSeconds: durationSec,
+    actualPlayDurationSeconds: 0,
+    remainingDurationSeconds: durationSec,
+    numberOfPlays: 0,
+    campaignStartTime: nowIso,
+    requestedPlacement: requestedPlacement || 'SCOREBUG_LOWER_STRAP',
+    rateCoinsPerMinute: baseRate,
+    totalCoinsSpent: finalCoinsRequired,
+    status: 'APPROVED', // Ready to queue into live broadcast
+    compensationPolicy: 'REFUND_COINS',
+    estimatedAudienceReach: 1450, // Spectators on live stream
+    deliveryEvents: [
+      {
+        timestamp: nowIso,
+        action: 'ORDER_CONFIRMED_AND_QUEUED',
+        durationSeconds: 0,
+      },
+    ],
+    creativeSnapshot: {
+      businessOrPersonName: creativeSnapshot.businessOrPersonName || '',
+      headline: creativeSnapshot.headline || '',
+      offerText: creativeSnapshot.offerText || '',
+      contactNumber: creativeSnapshot.contactNumber || '',
+      location: creativeSnapshot.location || '',
+      socialHandle: creativeSnapshot.socialHandle || '',
+      imageUrl: creativeSnapshot.imageUrl || '',
+    },
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  const allCampaigns = loadAdCampaigns();
+  allCampaigns[campaignId] = campaignRecord;
+  saveAdCampaigns(allCampaigns);
+
+  recordSecurityEvent({
+    eventType: 'CAMPAIGN_ORDER_SUCCESS',
+    userId,
+    details: `Campaign ${campaignId} ordered: ${finalCoinsRequired} coins deducted. New balance: ${finalBalance}.`,
+    status: 'SUCCESS',
+    severity: 'INFO',
+  });
+
+  res.json({
+    success: true,
+    campaign: campaignRecord,
+    order: {
+      id: orderId,
+      userId,
+      campaignId,
+      coinsDeducted: finalCoinsRequired,
+      initialBalance,
+      finalBalance,
+      timestamp: nowIso,
+      status: 'SUCCESS',
+    },
+    wallet: userWallet,
+  });
+});
+
+// 6. GET /api/ads/campaigns (User or Admin Campaign List)
+app.get('/api/ads/campaigns', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  const { matchId, status, userId: queryUserId } = req.query;
+  const campaigns = Object.values(loadAdCampaigns());
+
+  let filtered = campaigns;
+
+  if (queryUserId) {
+    filtered = filtered.filter((c: any) => c.userId === queryUserId);
+  } else if (authUser && !authUser.isAppAdmin && authUser.role !== 'super_admin' && authUser.id !== 'usr_cricsphere_admin') {
+    filtered = filtered.filter((c: any) => c.userId === authUser.id || c.userId === 'usr_guest');
+  }
+
+  if (matchId) {
+    filtered = filtered.filter((c: any) => c.matchId === matchId);
+  }
+
+  if (status) {
+    filtered = filtered.filter((c: any) => c.status === status);
+  }
+
+  filtered.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  res.json({ success: true, campaigns: filtered });
+});
+
+// 7. PUT /api/ads/campaigns/:id/status (Transition State with strict rules)
+app.put('/api/ads/campaigns/:id/status', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  const { status, failureReason } = req.body;
+  const validStates = [
+    'DRAFT', 'PAYMENT_PENDING', 'PAID', 'PENDING_REVIEW', 'APPROVED',
+    'QUEUED', 'ACTIVE', 'PAUSED', 'COMPLETED', 'REJECTED', 'CANCELLED',
+    'REFUNDED', 'EXPIRED',
+  ];
+
+  if (!status || !validStates.includes(status)) {
+    return res.status(400).json({ error: 'Valid campaign status is required.' });
+  }
+
+  const allCampaigns = loadAdCampaigns();
+  const campaign = allCampaigns[req.params.id];
+
+  if (!campaign) {
+    return res.status(404).json({ error: 'Campaign not found.' });
+  }
+
+  // Handle Failed Delivery Compensation (Requirement 13)
+  if (status === 'REFUNDED' || status === 'CANCELLED') {
+    if (campaign.totalCoinsSpent > 0 && !campaign.compensatedCoins) {
+      // Calculate unused duration ratio
+      const played = campaign.actualPlayDurationSeconds || 0;
+      const purchased = campaign.purchasedDurationSeconds || 1;
+      const unusedRatio = Math.max(0, (purchased - played) / purchased);
+      const coinsToRefund = Math.round(campaign.totalCoinsSpent * unusedRatio);
+
+      if (coinsToRefund > 0) {
+        const walletsStore = loadAdWallets();
+        const userWallet = walletsStore.wallets[campaign.userId];
+        if (userWallet) {
+          const balBefore = userWallet.coinBalance;
+          userWallet.coinBalance += coinsToRefund;
+          userWallet.updatedAt = new Date().toISOString();
+
+          walletsStore.ledger.push({
+            id: `led_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+            userId: campaign.userId,
+            amount: coinsToRefund,
+            type: 'CREDIT_COMPENSATION',
+            campaignId: campaign.id,
+            balanceBefore: balBefore,
+            balanceAfter: userWallet.coinBalance,
+            timestamp: new Date().toISOString(),
+            note: `Refund compensation: ${coinsToRefund} coins for unused ${Math.round(unusedRatio * 100)}% airtime`,
+          });
+
+          saveAdWallets(walletsStore);
+          campaign.compensatedCoins = coinsToRefund;
+        }
+      }
+    }
+  }
+
+  campaign.status = status;
+  if (failureReason) campaign.failureReason = failureReason;
+  campaign.updatedAt = new Date().toISOString();
+  saveAdCampaigns(allCampaigns);
+
+  // Record audit log for status transitions
+  let adAction: any = 'CAMPAIGN_APPROVED';
+  if (status === 'REJECTED') adAction = 'CAMPAIGN_REJECTED';
+  else if (status === 'REFUNDED') adAction = 'COINS_REFUNDED';
+  else if (status === 'CANCELLED') adAction = 'CAMPAIGN_CANCELLED';
+  else if (status === 'APPROVED' || status === 'QUEUED') adAction = 'CAMPAIGN_APPROVED';
+
+  recordAdAuditLog({
+    actionType: adAction,
+    performedBy: authUser.id,
+    performedByName: authUser.name,
+    details: `Campaign ${campaign.id} transitioned to status ${status}${failureReason ? `: ${failureReason}` : ''}`,
+    targetId: campaign.id,
+    targetType: 'CAMPAIGN',
+    metadata: { status, failureReason },
+  });
+
+  res.json({ success: true, campaign });
+});
+
+// 8. POST /api/ads/campaigns/:id/record-play (Live Play-time tracking event)
+app.post('/api/ads/campaigns/:id/record-play', (req, res) => {
+  const { playDurationSeconds, overNumber } = req.body;
+  const playSec = Math.max(1, Number(playDurationSeconds) || 12);
+
+  const allCampaigns = loadAdCampaigns();
+  const campaign = allCampaigns[req.params.id];
+
+  if (!campaign) {
+    return res.status(404).json({ error: 'Campaign not found.' });
+  }
+
+  campaign.actualPlayDurationSeconds = (campaign.actualPlayDurationSeconds || 0) + playSec;
+  campaign.remainingDurationSeconds = Math.max(0, (campaign.purchasedDurationSeconds || 0) - campaign.actualPlayDurationSeconds);
+  campaign.numberOfPlays = (campaign.numberOfPlays || 0) + 1;
+  if (campaign.remainingDurationSeconds <= 0) {
+    campaign.status = 'COMPLETED';
+    campaign.campaignEndTime = new Date().toISOString();
+  } else {
+    campaign.status = 'ACTIVE';
+  }
+
+  campaign.deliveryEvents = campaign.deliveryEvents || [];
+  campaign.deliveryEvents.push({
+    timestamp: new Date().toISOString(),
+    action: 'LIVE_BROADCAST_DISPLAY',
+    durationSeconds: playSec,
+    playedOverNumber: overNumber,
+  });
+
+  campaign.updatedAt = new Date().toISOString();
+  saveAdCampaigns(allCampaigns);
+
+  recordAdAuditLog({
+    actionType: 'GRAPHIC_PLAYED',
+    performedBy: 'SYSTEM_BROADCAST',
+    details: `Campaign ${campaign.id} played for ${playSec}s (Over ${overNumber || 'LIVE'})`,
+    targetId: campaign.id,
+    targetType: 'CAMPAIGN',
+    metadata: { playDurationSeconds: playSec, overNumber, remaining: campaign.remainingDurationSeconds },
+  });
+
+  res.json({ success: true, campaign });
+});
+
+
+// ======================== APP ADMIN ADVERTISING CONTROL CENTER APIS ========================
+
+// Helper to enforce App Admin authorization
+function verifyAdAdmin(req: any, res: any): any | null {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return null;
+  }
+  const isAppAdmin =
+    authUser.isAppAdmin === true ||
+    authUser.role === 'super_admin' ||
+    authUser.id === 'usr_cricsphere_admin';
+  if (!isAppAdmin) {
+    res.status(403).json({ error: 'Access denied: App Admin authorization required.' });
+    return null;
+  }
+  return authUser;
+}
+
+// 9. GET /api/ads/admin/overview (13-Section Metric Overview)
+app.get('/api/ads/admin/overview', (req, res) => {
+  const admin = verifyAdAdmin(req, res);
+  if (!admin) return;
+
+  const campaigns = Object.values(loadAdCampaigns());
+  const walletsStore = loadAdWallets();
+  const offers = loadAdOffers();
+  const auditLogs = loadAdAuditLogs();
+  const settings = loadAdSettings();
+
+  const totalCampaigns = campaigns.length;
+  const liveActiveCount = campaigns.filter((c: any) => c.status === 'ACTIVE').length;
+  const queuedCount = campaigns.filter((c: any) => c.status === 'QUEUED').length;
+  const pendingReviewsCount = campaigns.filter((c: any) => c.status === 'PENDING_REVIEW').length;
+  const approvedCount = campaigns.filter((c: any) => c.status === 'APPROVED').length;
+  const completedCount = campaigns.filter((c: any) => c.status === 'COMPLETED').length;
+  const rejectedCount = campaigns.filter((c: any) => c.status === 'REJECTED').length;
+  const refundedCount = campaigns.filter((c: any) => c.status === 'REFUNDED').length;
+
+  let totalRevenueCoins = 0;
+  let totalCompensatedCoins = 0;
+  let totalAirtimeSecondsDelivered = 0;
+  let totalPlaysCount = 0;
+
+  const templateUsageMap: Record<string, number> = {};
+
+  campaigns.forEach((c: any) => {
+    if (c.status !== 'REJECTED') {
+      totalRevenueCoins += Number(c.totalCoinsSpent) || 0;
+    }
+    if (c.compensatedCoins) {
+      totalCompensatedCoins += Number(c.compensatedCoins) || 0;
+    }
+    totalAirtimeSecondsDelivered += Number(c.actualPlayDurationSeconds) || 0;
+    totalPlaysCount += Number(c.numberOfPlays) || 0;
+
+    if (c.templateId) {
+      templateUsageMap[c.templateId] = (templateUsageMap[c.templateId] || 0) + 1;
+    }
+  });
+
+  const nowTime = Date.now();
+  const activeOffersCount = offers.filter((o: any) => {
+    if (!o.active) return false;
+    const start = new Date(o.startDate).getTime();
+    const end = new Date(o.endDate).getTime();
+    return nowTime >= start && nowTime <= end;
+  }).length;
+
+  res.json({
+    success: true,
+    metrics: {
+      totalCampaigns,
+      liveActiveCount,
+      queuedCount,
+      pendingReviewsCount,
+      approvedCount,
+      completedCount,
+      rejectedCount,
+      refundedCount,
+      totalRevenueCoins,
+      totalCompensatedCoins,
+      netRevenueCoins: totalRevenueCoins - totalCompensatedCoins,
+      totalAirtimeSecondsDelivered,
+      totalPlaysCount,
+      activeOffersCount,
+      totalRegisteredWallets: Object.keys(walletsStore.wallets).length,
+    },
+    templateUsage: templateUsageMap,
+    recentAuditLogs: auditLogs.slice(0, 15),
+    settings,
+    serverTime: new Date().toISOString(),
+  });
+});
+
+// 10. GET /api/ads/admin/audit-logs
+app.get('/api/ads/admin/audit-logs', (req, res) => {
+  const admin = verifyAdAdmin(req, res);
+  if (!admin) return;
+
+  const { actionType, search, limit } = req.query;
+  let logs = loadAdAuditLogs();
+
+  if (actionType && actionType !== 'ALL') {
+    logs = logs.filter((l) => l.actionType === actionType);
+  }
+  if (search) {
+    const q = (search as string).toLowerCase();
+    logs = logs.filter(
+      (l) =>
+        l.details.toLowerCase().includes(q) ||
+        (l.performedByName && l.performedByName.toLowerCase().includes(q)) ||
+        (l.targetId && l.targetId.toLowerCase().includes(q))
+    );
+  }
+
+  const max = Number(limit) || 100;
+  res.json({ success: true, logs: logs.slice(0, max) });
+});
+
+// 11. GET /api/ads/admin/settings
+app.get('/api/ads/admin/settings', (req, res) => {
+  const admin = verifyAdAdmin(req, res);
+  if (!admin) return;
+
+  res.json({ success: true, settings: loadAdSettings() });
+});
+
+// 12. POST /api/ads/admin/settings
+app.post('/api/ads/admin/settings', (req, res) => {
+  const admin = verifyAdAdmin(req, res);
+  if (!admin) return;
+
+  const current = loadAdSettings();
+  const updated: AdSystemSettings = {
+    ...current,
+    ...req.body,
+  };
+
+  saveAdSettings(updated);
+
+  recordAdAuditLog({
+    actionType: 'SETTINGS_UPDATED',
+    performedBy: admin.id,
+    performedByName: admin.name,
+    details: 'App Admin updated advertising system configuration & safety thresholds.',
+    metadata: req.body,
+  });
+
+  res.json({ success: true, settings: updated });
+});
+
+// 13. POST /api/ads/admin/offers/batch (Multi-Feature Offer Manager from Requirement 3)
+app.post('/api/ads/admin/offers/batch', (req, res) => {
+  const admin = verifyAdAdmin(req, res);
+  if (!admin) return;
+
+  const {
+    title,
+    titleUrdu,
+    description,
+    templateIds, // array of selected template IDs (Requirement 3: e.g. [Live Banner, Lower Third, Sponsor Card, etc.])
+    discountType,
+    discountValue,
+    startDate,
+    endDate,
+    targetAudience,
+  } = req.body;
+
+  if (!title || !templateIds || !Array.isArray(templateIds) || templateIds.length === 0 || !discountType || !startDate || !endDate) {
+    return res.status(400).json({ error: 'Title, selected templates, discount type, and valid dates are required.' });
+  }
+
+  const offers = loadAdOffers();
+  const createdOffers: any[] = [];
+
+  templateIds.forEach((tmplId: string) => {
+    const newOffer = {
+      id: `off_${Date.now()}_${Math.random().toString(36).substring(2, 6)}_${tmplId.substring(0, 8)}`,
+      title,
+      titleUrdu: titleUrdu || title,
+      description: description || `Batch scheduled offer for ${tmplId}`,
+      templateId: tmplId,
+      discountType,
+      discountValue: Number(discountValue) || 0,
+      startDate: new Date(startDate).toISOString(),
+      endDate: new Date(endDate).toISOString(),
+      targetAudience: targetAudience || 'ALL_USERS',
+      active: true,
+      createdAt: new Date().toISOString(),
+      batchCreated: true,
+    };
+    offers.unshift(newOffer);
+    createdOffers.push(newOffer);
+  });
+
+  saveAdOffers(offers);
+
+  recordAdAuditLog({
+    actionType: 'OFFER_CREATED',
+    performedBy: admin.id,
+    performedByName: admin.name,
+    details: `Batch created ${createdOffers.length} offer(s) for "${title}" (${discountType}: ${discountValue}) until ${endDate}`,
+    metadata: { templateIds, discountType, discountValue },
+  });
+
+  res.json({ success: true, count: createdOffers.length, offers: createdOffers });
+});
+
+// 14. POST /api/ads/admin/campaigns/:id/review (Approve or Reject with reason)
+app.post('/api/ads/admin/campaigns/:id/review', (req, res) => {
+  const admin = verifyAdAdmin(req, res);
+  if (!admin) return;
+
+  const { action, failureReason } = req.body;
+  if (!action || (action !== 'APPROVE' && action !== 'REJECT')) {
+    return res.status(400).json({ error: 'Valid action (APPROVE or REJECT) is required.' });
+  }
+
+  const allCampaigns = loadAdCampaigns();
+  const campaign = allCampaigns[req.params.id];
+  if (!campaign) {
+    return res.status(404).json({ error: 'Campaign not found.' });
+  }
+
+  if (action === 'APPROVE') {
+    campaign.status = 'APPROVED';
+    campaign.moderatedBy = admin.id;
+    campaign.moderatedAt = new Date().toISOString();
+    delete campaign.failureReason;
+
+    recordAdAuditLog({
+      actionType: 'CAMPAIGN_APPROVED',
+      performedBy: admin.id,
+      performedByName: admin.name,
+      details: `Admin approved campaign ${campaign.id} for live broadcast`,
+      targetId: campaign.id,
+      targetType: 'CAMPAIGN',
+    });
+  } else {
+    // REJECT: Automatically refund user coins if spent
+    campaign.status = 'REJECTED';
+    campaign.failureReason = failureReason || 'Creative does not meet broadcast advertising guidelines.';
+    campaign.moderatedBy = admin.id;
+    campaign.moderatedAt = new Date().toISOString();
+
+    if (campaign.totalCoinsSpent > 0 && !campaign.compensatedCoins) {
+      const walletsStore = loadAdWallets();
+      const userWallet = walletsStore.wallets[campaign.userId];
+      if (userWallet) {
+        const balBefore = userWallet.coinBalance;
+        userWallet.coinBalance += campaign.totalCoinsSpent;
+        userWallet.updatedAt = new Date().toISOString();
+
+        walletsStore.ledger.push({
+          id: `led_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+          userId: campaign.userId,
+          amount: campaign.totalCoinsSpent,
+          type: 'CREDIT_COMPENSATION',
+          campaignId: campaign.id,
+          balanceBefore: balBefore,
+          balanceAfter: userWallet.coinBalance,
+          timestamp: new Date().toISOString(),
+          note: `Full refund for rejected ad: ${campaign.failureReason}`,
+        });
+
+        saveAdWallets(walletsStore);
+        campaign.compensatedCoins = campaign.totalCoinsSpent;
+
+        recordAdAuditLog({
+          actionType: 'COINS_REFUNDED',
+          performedBy: admin.id,
+          performedByName: admin.name,
+          details: `Refunded ${campaign.totalCoinsSpent} coins to user ${campaign.userId} upon ad rejection`,
+          targetId: campaign.id,
+          targetType: 'CAMPAIGN',
+        });
+      }
+    }
+
+    recordAdAuditLog({
+      actionType: 'CAMPAIGN_REJECTED',
+      performedBy: admin.id,
+      performedByName: admin.name,
+      details: `Admin rejected campaign ${campaign.id}: ${campaign.failureReason}`,
+      targetId: campaign.id,
+      targetType: 'CAMPAIGN',
+    });
+  }
+
+  campaign.updatedAt = new Date().toISOString();
+  saveAdCampaigns(allCampaigns);
+
+  res.json({ success: true, campaign });
+});
+
+// 15. POST /api/ads/admin/campaigns/:id/refund (Manual Administrative Compensation)
+app.post('/api/ads/admin/campaigns/:id/refund', (req, res) => {
+  const admin = verifyAdAdmin(req, res);
+  if (!admin) return;
+
+  const { refundCoins, note } = req.body;
+  const coinsToCredit = Math.max(1, Number(refundCoins) || 0);
+
+  const allCampaigns = loadAdCampaigns();
+  const campaign = allCampaigns[req.params.id];
+  if (!campaign) {
+    return res.status(404).json({ error: 'Campaign not found.' });
+  }
+
+  const walletsStore = loadAdWallets();
+  const userWallet = walletsStore.wallets[campaign.userId];
+  if (!userWallet) {
+    return res.status(404).json({ error: 'User wallet not found.' });
+  }
+
+  const balBefore = userWallet.coinBalance;
+  userWallet.coinBalance += coinsToCredit;
+  userWallet.updatedAt = new Date().toISOString();
+
+  walletsStore.ledger.push({
+    id: `led_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    userId: campaign.userId,
+    amount: coinsToCredit,
+    type: 'CREDIT_COMPENSATION',
+    campaignId: campaign.id,
+    balanceBefore: balBefore,
+    balanceAfter: userWallet.coinBalance,
+    timestamp: new Date().toISOString(),
+    note: note || `Admin manual goodwill compensation: ${coinsToCredit} coins`,
+  });
+
+  saveAdWallets(walletsStore);
+  campaign.compensatedCoins = (campaign.compensatedCoins || 0) + coinsToCredit;
+  campaign.status = 'REFUNDED';
+  campaign.updatedAt = new Date().toISOString();
+  saveAdCampaigns(allCampaigns);
+
+  recordAdAuditLog({
+    actionType: 'COINS_REFUNDED',
+    performedBy: admin.id,
+    performedByName: admin.name,
+    details: `Manual admin credit of ${coinsToCredit} coins to user ${campaign.userId}. Note: ${note || 'Admin credit'}`,
+    targetId: campaign.id,
+    targetType: 'CAMPAIGN',
+  });
+
+  res.json({ success: true, campaign, wallet: userWallet });
 });
 
 

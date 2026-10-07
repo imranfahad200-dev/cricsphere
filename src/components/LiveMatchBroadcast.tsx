@@ -56,6 +56,7 @@ interface LiveMatchBroadcastProps {
   onOpenTournamentHub?: () => void;
   onBackToBoard?: (boardId: string) => void;
   onScoringModeChange?: (isScoringActive: boolean) => void;
+  onOpenAdvertising?: (matchId: string) => void;
 }
 
 export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
@@ -67,6 +68,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
   onOpenTournamentHub,
   onBackToBoard,
   onScoringModeChange,
+  onOpenAdvertising,
 }) => {
   const getPlayerName = (id: string): string => {
     if (!id) return '';
@@ -686,6 +688,20 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
             <RotateCw className={`w-3.5 h-3.5 text-sky-400 ${isRefreshing ? 'animate-spin' : ''}`} />
             <span>{isRefreshing ? 'Syncing...' : 'Refresh'}</span>
           </button>
+
+          {/* 📢 ADVERTISE ON THIS LIVE BUTTON */}
+          {onOpenAdvertising && (
+            <button
+              type="button"
+              onClick={() => onOpenAdvertising(match.id)}
+              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 via-emerald-500/20 to-cyan-500/20 hover:from-amber-500/30 hover:to-cyan-500/30 text-amber-300 hover:text-amber-200 border border-amber-500/40 text-xs font-black transition flex items-center gap-1.5 shadow-sm"
+              title="Advertise on This Live • اس لائیو میچ میں اپنا اشتہار دکھائیں"
+            >
+              <span className="text-sm">📢</span>
+              <span className="hidden sm:inline">Advertise on This Live</span>
+              <span className="sm:hidden">Advertise</span>
+            </button>
+          )}
 
           {/* Share Match Button */}
           <button

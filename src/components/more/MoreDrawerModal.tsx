@@ -23,6 +23,7 @@ import {
   ShieldAlert,
   CreditCard,
   Zap,
+  Radio,
 } from 'lucide-react';
 import { UserAccount } from '../../types';
 import { canAccessBroadcast, canAccessAiCommand, canManageThemes, isAppAdmin } from '../../utils/rbac';
@@ -43,6 +44,8 @@ interface MoreDrawerModalProps {
   onNavigateToAiCommand?: () => void;
   onNavigateToBroadcast?: () => void;
   onNavigateToBoards?: () => void;
+  onNavigateToAdvertising?: () => void;
+  onNavigateToAdminAdvertising?: () => void;
 }
 
 export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
@@ -61,6 +64,8 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
   onNavigateToAiCommand,
   onNavigateToBroadcast,
   onNavigateToBoards,
+  onNavigateToAdvertising,
+  onNavigateToAdminAdvertising,
 }) => {
   if (!isOpen) return null;
 
@@ -254,6 +259,25 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
                 <div className="flex items-center gap-2.5">
                   <Shield className="w-4 h-4 text-emerald-400" />
                   <span>Cricket Boards &amp; Governance</span>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+            )}
+
+            {onNavigateToAdvertising && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onNavigateToAdvertising();
+                }}
+                className="w-full p-2.5 rounded-xl bg-gradient-to-r from-amber-500/10 via-emerald-500/10 to-teal-500/10 border border-amber-500/30 hover:border-amber-500/50 flex items-center justify-between text-xs text-amber-300 transition my-1"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Radio className="w-4 h-4 text-amber-400 animate-pulse" />
+                  <div>
+                    <span className="font-bold">Live Ad Creative Marketplace</span>
+                    <span className="text-[10px] text-slate-400 block" dir="rtl">اپنا کاروبار لائیو دکھائیں</span>
+                  </div>
                 </div>
                 <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
               </button>

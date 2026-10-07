@@ -32,6 +32,7 @@ import { BroadcastOverlayView } from './components/BroadcastOverlayView';
 import { PublicBroadcastOverlay } from './components/broadcast/PublicBroadcastOverlay';
 import { BroadcastCenterView } from './components/broadcast/BroadcastCenterView';
 import { GroundScreenDisplay } from './components/broadcast/GroundScreenDisplay';
+import { LiveAdMarketplaceView } from './components/advertising/LiveAdMarketplaceView';
 
 // Modals
 import { AuthModal } from './components/AuthModal';
@@ -57,6 +58,7 @@ import { SecurityCenterModal } from './components/security/SecurityCenterModal';
 import { CheckoutModal } from './components/payment/CheckoutModal';
 import { UserPurchasesModal } from './components/payment/UserPurchasesModal';
 import { AdminPaymentDashboardModal } from './components/payment/AdminPaymentDashboardModal';
+import { AdminAdvertisingControlCenterModal } from './components/advertising/AdminAdvertisingControlCenterModal';
 
 export default function App() {
   const { theme, settings } = useAppTheme();
@@ -127,6 +129,9 @@ export default function App() {
       if (params.get('view') === 'board_dashboard') {
         return 'board_dashboard';
       }
+      if (params.get('view') === 'advertising' || params.get('view') === 'ads') {
+        return 'advertising';
+      }
     }
     return 'workspace';
   });
@@ -190,6 +195,13 @@ export default function App() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       return params.get('view') === 'admin_payments' || params.get('view') === 'revenue';
+    }
+    return false;
+  });
+  const [isAdminAdvertisingModalOpen, setIsAdminAdvertisingModalOpen] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('view') === 'admin_advertising' || params.get('view') === 'ad_admin';
     }
     return false;
   });
@@ -346,6 +358,7 @@ export default function App() {
           }}
           onOpenPurchases={() => setIsUserPurchasesModalOpen(true)}
           onOpenAdminPayments={() => setIsAdminPaymentModalOpen(true)}
+          onOpenAdminAdvertising={() => setIsAdminAdvertisingModalOpen(true)}
           onOpenThemeManager={() => setIsThemeModalOpen(true)}
           onOpenBrandIdentity={() => setIsBrandIdentityModalOpen(true)}
           onSelectMatch={(mId) => {
@@ -576,6 +589,11 @@ export default function App() {
                 setCurrentView('live_match');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
+              onOpenAdvertising={(mId) => {
+                if (mId) setSelectedMatchId(mId);
+                setCurrentView('advertising');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
               canScore={!!currentUser}
             />
           </div>
@@ -588,6 +606,11 @@ export default function App() {
             isPublicView={false}
             currentRole={currentUser?.role || 'admin'}
             onScoringModeChange={setIsLiveScoringActive}
+            onOpenAdvertising={(mId) => {
+              if (mId) setSelectedMatchId(mId);
+              setCurrentView('advertising');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onBackToDashboard={() => {
               setIsLiveScoringActive(false);
               setCurrentView('workspace');
@@ -715,6 +738,26 @@ export default function App() {
             user={currentUser}
             initialMatchId={selectedMatchId || undefined}
             onSelectMatch={(mId) => setSelectedMatchId(mId)}
+          />
+        )}
+
+        {/* VIEW: LIVE ADVERTISING CREATIVE MARKETPLACE */}
+        {currentView === 'advertising' && (
+          <LiveAdMarketplaceView
+            initialMatchId={selectedMatchId || undefined}
+            onBack={() => {
+              if (selectedMatchId) {
+                setCurrentView('public_scoreboard');
+              } else {
+                setCurrentView('workspace');
+              }
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            currentUser={currentUser}
+            onOpenCheckout={(productId) => {
+              setCheckoutProductId(productId);
+              setIsCheckoutModalOpen(true);
+            }}
           />
         )}
 
@@ -1072,6 +1115,10 @@ export default function App() {
           setCurrentView('boards');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
+        onNavigateToAdvertising={() => {
+          setCurrentView('advertising');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
       />
 
       {/* CricSphere Central Security Center & App Admin Master Modal */}
@@ -1110,6 +1157,13 @@ export default function App() {
       <AdminPaymentDashboardModal
         isOpen={isAdminPaymentModalOpen}
         onClose={() => setIsAdminPaymentModalOpen(false)}
+        currentUser={currentUser}
+      />
+
+      {/* App Admin Advertising Control Center Modal */}
+      <AdminAdvertisingControlCenterModal
+        isOpen={isAdminAdvertisingModalOpen}
+        onClose={() => setIsAdminAdvertisingModalOpen(false)}
         currentUser={currentUser}
       />
     </div>

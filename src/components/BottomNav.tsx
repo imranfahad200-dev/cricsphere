@@ -42,7 +42,8 @@ export type NavTab =
   | 'sessions'
   | 'plans'
   | 'ai_coach'
-  | 'public_scoreboard';
+  | 'public_scoreboard'
+  | 'advertising';
 
 export type MainTab = NavTab;
 
@@ -304,6 +305,19 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 <Building className="w-4 h-4 text-emerald-400" />
                 <div className="font-bold text-white">Cricket Boards</div>
                 <div className="text-[10px] text-slate-400">Governance &amp; Affiliations</div>
+              </button>
+
+              {/* Live Advertising Marketplace */}
+              <button
+                onClick={() => {
+                  setIsMoreOpen(false);
+                  onTabChange('advertising');
+                }}
+                className="p-3 rounded-2xl bg-gradient-to-br from-amber-950/40 via-emerald-950/40 to-slate-900 hover:bg-slate-800 border border-amber-500/30 text-left space-y-1 transition"
+              >
+                <Radio className="w-4 h-4 text-amber-400 animate-pulse" />
+                <div className="font-bold text-amber-300">Live Ad Marketplace</div>
+                <div className="text-[10px] text-slate-400">اپنا کاروبار لائیو دکھائیں</div>
               </button>
 
               {/* Theme Manager */}
