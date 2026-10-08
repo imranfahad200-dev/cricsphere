@@ -22,6 +22,7 @@ export type BroadcastEventType =
   | 'PLAYING_XI'
   | 'REVIEW'
   | 'DRINKS_BREAK'
+  | 'STRATEGIC_TIMEOUT'
   | 'RAIN_DELAY'
   | 'TECHNICAL_DELAY'
   | 'MATCH_RESUMED'
@@ -284,7 +285,88 @@ export type BroadcastGraphicType =
   | 'CORNER_SPONSOR'
   | 'LOWER_THIRD_SPONSOR'
   | 'FULLSCREEN_SPONSOR'
-  | 'CUSTOM_ALERT';
+  | 'CUSTOM_ALERT'
+
+  // --- 12. UNIFIED CRICSPHERE OVERHAUL GRAPHIC TYPES ---
+  | 'MATCH_INTRO'
+  | 'TEAM_A_VS_TEAM_B'
+  | 'TEAM_LOGOS'
+  | 'TEAM_COMPARISON'
+  | 'TOSS_RESULT'
+  | 'BATTING_XI'
+  | 'BOWLING_XI'
+  | 'VENUE_CARD'
+  | 'MATCH_INFORMATION'
+  | 'MAIN_SCOREBUG'
+  | 'COMPACT_SCOREBUG'
+  | 'SCORE_TICKER'
+  | 'SCOREBAR'
+  | 'STRIKER_CARD'
+  | 'NON_STRIKER_CARD'
+  | 'LAST_OVER'
+  | 'WICKETS_REMAINING'
+  | 'FULL_SCORECARD'
+  | 'EXTRAS'
+  | 'EXTRAS_BREAKDOWN'
+  | 'BATTING_ANALYSIS'
+  | 'BOWLING_ANALYSIS'
+  | 'PLAYER_STATISTICS'
+  | 'OUT'
+  | 'CATCH_CELEBRATION'
+  | 'DIRECT_HIT'
+  | 'DOT_BALL'
+  | 'SUPER_OVER'
+  | 'BATTER_250_PLUS'
+  | 'HALF_CENTURY'
+  | 'DOUBLE_CENTURY'
+  | 'BOWLER_10_WICKETS'
+  | 'NEW_PARTNERSHIP'
+  | 'PARTNERSHIP_25'
+  | 'PARTNERSHIP_50'
+  | 'PARTNERSHIP_100'
+  | 'PARTNERSHIP_150_PLUS'
+  | 'HIGHEST_PARTNERSHIP'
+  | 'PARTNERSHIP_ENDED'
+  | 'CURRENT_PARTNERSHIP'
+  | 'INNINGS_START'
+  | 'POWERPLAY_START'
+  | 'CHASE_BEGINS'
+  | 'REVISED_TARGET'
+  | 'INNINGS_COMPLETE'
+  | 'MATCH_WON'
+  | 'MATCH_LOST'
+  | 'MATCH_TIE'
+  | 'MATCH_ABANDONED'
+  | 'SUPER_OVER_RESULT'
+  | 'BEST_FIELDER'
+  | 'FINAL_RESULT'
+  | 'TOURNAMENT_INTRO'
+  | 'LEAGUE_INTRO'
+  | 'STANDINGS'
+  | 'NRR_ANALYSIS'
+  | 'UPCOMING_MATCHES'
+  | 'TOURNAMENT_RESULTS'
+  | 'PLAYER_LEADERBOARD'
+  | 'TEAM_LEADERBOARD'
+  | 'QUALIFICATION_STATUS'
+  | 'SEMI_FINAL_MATCHUP'
+  | 'FINAL_MATCHUP'
+  | 'CHAMPION_CELEBRATION'
+  | 'MAIN_SPONSOR'
+  | 'CO_SPONSOR'
+  | 'TEAM_SPONSOR'
+  | 'PLAYER_SPONSOR'
+  | 'OVER_SPONSOR'
+  | 'BOUNDARY_SPONSOR'
+  | 'WICKET_SPONSOR'
+  | 'AD_LOWER_THIRD'
+  | 'SPONSORED_FOUR'
+  | 'SPONSORED_SIX'
+  | 'SPONSORED_WICKET'
+  | 'SPONSORED_PARTNERSHIP'
+  | 'TARGET_SET'
+  | 'NO_RESULT'
+  | 'LIVE_AD_TAKEOVER';
 
 export type BroadcastOutputType =
   | 'LOWER_THIRD'
@@ -298,7 +380,15 @@ export type BroadcastOutputType =
   | 'STADIUM_SCREEN';
 
 export type BroadcastTemplateFamily =
-  // --- 14 CRICSPHERE CORE PROFESSIONAL FAMILIES ---
+  // --- 6 MANDATORY CRICSPHERE CORE THEMES ---
+  | 'cricsphere_classic'
+  | 'cricsphere_modern'
+  | 'cricsphere_glass'
+  | 'cricsphere_bold'
+  | 'cricsphere_premium'
+  | 'cricsphere_cricket'
+
+  // --- CRICSPHERE PROFESSIONAL FAMILIES ---
   | 'cricsphere_international'
   | 'cricsphere_premium'
   | 'cricsphere_broadcast'
@@ -400,6 +490,7 @@ export interface BroadcastSponsor {
   name: string;
   tagline?: string;
   logoUrl?: string;
+  logo?: string;
   bannerUrl?: string;
   slots: SponsorSlot[];
   campaignActive: boolean;
@@ -791,8 +882,8 @@ export interface BroadcastOverlayConfig {
   enabled: boolean;
   token: string;
   lifecycleStatus?: BroadcastLifecycle;
-  layoutStyle?: 'lower_third' | 'top_bar' | 'compact_bug' | 'premium' | 'minimal' | 'vertical_safe';
-  theme?: 'transparent' | 'dark_broadcast' | 'chroma_green';
+  layoutStyle?: 'lower_third' | 'top_bar' | 'compact_bug' | 'premium' | 'minimal' | 'vertical_safe' | 'ticker' | 'scorebar' | string;
+  theme?: 'transparent' | 'dark_broadcast' | 'chroma_green' | BroadcastTemplateFamily | string;
   templateId?: string;
   templateFamily?: BroadcastTemplateFamily;
   templateSource?: 'tournament_default' | 'board_default' | 'custom_template';

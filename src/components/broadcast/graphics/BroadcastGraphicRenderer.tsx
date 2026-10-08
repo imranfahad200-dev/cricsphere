@@ -6,58 +6,31 @@ import {
   BroadcastTemplateConfig,
 } from '../../../types';
 import { broadcastTemplateRegistry } from '../../../services/broadcastTemplateRegistry';
+import { CricSphereScorebug } from './CricSphereScorebug';
+import { CricSphereEventGraphic } from './CricSphereEventGraphics';
+import { CricSphereScorecardGraphic } from './CricSphereScorecardGraphics';
+import { CricSphereTeamAndMatchGraphic } from './CricSphereTeamAndMatchGraphics';
+import { BoardOfficialGraphic } from './BoardOfficialGraphics';
+import { LiveAdBroadcastGraphic } from './LiveAdBroadcastGraphic';
 import {
-  StandardScorebug,
-  CompactScorebug,
-  PremiumScorebug,
-  MinimalScorebug,
-  VerticalSafeScorebug,
-  TopBarScorebug,
-  WideScorebug,
-  ChaseScorebug,
-  TeamVsTeamScorebug,
-  MatchStatusScorebug,
-  InternationalModernScorebug,
   StyleA_CompactHorizontalScorebug,
   StyleB_PremiumLayeredScorebug,
   StyleC_MinimalModernScorebug,
   StyleD_TeamColourScorebug,
   StyleE_DarkStadiumScorebug,
   StyleF_TournamentSponsorScorebug,
+  InternationalModernScorebug,
+  WideScorebug,
+  ChaseScorebug,
+  TeamVsTeamScorebug,
+  MatchStatusScorebug,
+  CompactScorebug,
+  PremiumScorebug,
+  MinimalScorebug,
+  VerticalSafeScorebug,
+  TopBarScorebug,
+  StandardScorebug,
 } from './ScorebugVariations';
-import {
-  WicketGraphic,
-  BoundaryGraphic,
-  StreakSixesGraphic,
-  HatTrickGraphic,
-  BatterGraphic,
-  BowlerGraphic,
-  PartnershipGraphic,
-  OverSummaryGraphic,
-  MatchSituationGraphic,
-  InningsBreakGraphic,
-  MatchResultGraphic,
-  TossAndTeamGraphic,
-  ReviewAndDelayGraphic,
-  LeagueVersusMatchupGraphic,
-  ExtrasGraphic,
-  MilestoneCelebrationGraphic,
-} from './FullscreenAndLowerThirdGraphics';
-import {
-  InningsBestBowlerGraphic,
-  FeaturedBatterGraphic,
-  Top5BattersGraphic,
-  OverEndPerformanceGraphic,
-  BoardPerformanceGraphic,
-} from './PerformanceGraphicsPack';
-import { ExpandedBroadcastGraphic } from './ExpandedGraphicPacks';
-import { BoardOfficialGraphic } from './BoardOfficialGraphics';
-import { TournamentAndTeamGraphic } from './TournamentAndTeamGraphics';
-import {
-  TournamentTop2BattersGraphic,
-  TournamentTop2BowlersGraphic,
-} from './TournamentTopPerformersGraphics';
-import { LiveAdBroadcastGraphic } from './LiveAdBroadcastGraphic';
 
 interface BroadcastGraphicRendererProps {
   matchState: BroadcastMatchState;
@@ -120,424 +93,138 @@ export const BroadcastGraphicRenderer: React.FC<BroadcastGraphicRendererProps> =
   const boundarySponsor = activeSponsors.find((s) => s.slots.includes('boundary_sponsor') && s.campaignActive);
   const wicketSponsor = activeSponsors.find((s) => s.slots.includes('wicket_sponsor') && s.campaignActive);
   const milestoneSponsor = activeSponsors.find((s) => s.slots.includes('milestone_sponsor') && s.campaignActive);
+  const relevantSponsor = milestoneSponsor || boundarySponsor || wicketSponsor || scorebugSponsor;
 
   // If a temporary broadcast event / graphic is active:
   if (activeGraphic && !activeGraphic.type.startsWith('SCOREBUG')) {
-    switch (activeGraphic.type) {
-      case 'WICKET':
-        return (
-          <WicketGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={wicketSponsor}
-          />
-        );
-      case 'FOUR':
-      case 'BOUNDARY_FOUR':
-        return (
-          <BoundaryGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={boundarySponsor}
-            isSix={false}
-          />
-        );
-      case 'SIX':
-      case 'BOUNDARY_SIX':
-        return (
-          <BoundaryGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={boundarySponsor}
-            isSix={true}
-          />
-        );
-      case 'NO_BALL':
-      case 'EXTRA_NO_BALL':
-        return (
-          <ExtrasGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-            extraKind="no_ball"
-          />
-        );
-      case 'WIDE':
-      case 'EXTRA_WIDE':
-        return (
-          <ExtrasGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-            extraKind="wide"
-          />
-        );
-      case 'FREE_HIT':
-        return (
-          <ExtrasGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-            extraKind="free_hit"
-          />
-        );
-      case 'FIFTY':
-        return (
-          <MilestoneCelebrationGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-            milestoneKind="fifty"
-          />
-        );
-      case 'CENTURY':
-        return (
-          <MilestoneCelebrationGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-            milestoneKind="century"
-          />
-        );
-      case 'FIVE_WICKETS':
-      case 'BOWLER_FIVE_WICKETS':
-        return (
-          <MilestoneCelebrationGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-            milestoneKind="five_wickets"
-          />
-        );
-      case 'MILESTONE':
-        return (
-          <MilestoneCelebrationGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-            milestoneKind="generic"
-          />
-        );
-      case 'THREE_SIXES_STREAK':
-        return (
-          <StreakSixesGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={boundarySponsor}
-            streakCount={3}
-          />
-        );
-      case 'FIVE_SIXES_STREAK':
-        return (
-          <StreakSixesGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={boundarySponsor}
-            streakCount={5}
-          />
-        );
-      case 'SIX_SIXES_STREAK':
-        return (
-          <StreakSixesGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={boundarySponsor}
-            streakCount={6}
-          />
-        );
-      case 'HAT_TRICK':
-        return (
-          <HatTrickGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={wicketSponsor}
-          />
-        );
-      case 'BATTER_UPDATE':
-      case 'BATTER_MILESTONE':
-      case 'BATTER_OUT':
-        return (
-          <BatterGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-          />
-        );
-      case 'BOWLER_SPELL':
-      case 'BOWLER_MILESTONE':
-        return (
-          <BowlerGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-          />
-        );
-      case 'PARTNERSHIP':
-        return (
-          <PartnershipGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-          />
-        );
-      case 'END_OF_OVER':
-      case 'OVER_SUMMARY':
-        return (
-          <OverSummaryGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-          />
-        );
-      case 'TARGET':
-      case 'MATCH_SITUATION':
-      case 'PROJECTED_SCORE':
-        return (
-          <MatchSituationGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-          />
-        );
-      case 'INNINGS_BREAK':
-        return (
-          <InningsBreakGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-          />
-        );
-      case 'MATCH_RESULT':
-      case 'MATCH_SUMMARY':
-        return (
-          <MatchResultGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-          />
-        );
-      case 'TOSS':
-      case 'PLAYING_XI':
-      case 'TEAM_SHEET':
-        return (
-          <TossAndTeamGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-          />
-        );
-      case 'MATCHUP_VERSUS_LEAGUE':
-        return (
-          <LeagueVersusMatchupGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-          />
-        );
-      case 'DRS_REVIEW':
-      case 'DRINKS_BREAK':
-      case 'RAIN_DELAY':
-        return (
-          <ReviewAndDelayGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-          />
-        );
-      case 'INNINGS_BEST_BOWLER':
-      case 'BEST_BOWLER':
-        return (
-          <InningsBestBowlerGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-          />
-        );
-      case 'TOP_SCORER':
-        return (
-          <FeaturedBatterGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-          />
-        );
-      case 'TOP_5_BATTERS':
-        return (
-          <Top5BattersGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-          />
-        );
-      case 'BATTER_30_PLUS':
-      case 'BOWLER_3_WICKETS':
-        return (
-          <OverEndPerformanceGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-          />
-        );
-      case 'BOARD_TOP_PERFORMER':
-      case 'BOARD_TOP_BATTERS':
-      case 'BOARD_TOP_BOWLERS':
-      case 'BOARD_TOP_KEEPERS':
-        return (
-          <BoardPerformanceGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor}
-          />
-        );
-      case 'OFFICIAL_PRESIDENT':
-      case 'OFFICIAL_CHAIRMAN':
-      case 'OFFICIAL_GENERAL_SECRETARY':
-      case 'OFFICIAL_VICE_PRESIDENT':
-      case 'OFFICIAL_TREASURER':
-      case 'OFFICIAL_SELECTION_PANEL':
-      case 'OFFICIAL_SCHEDULING_PANEL':
-      case 'OFFICIAL_UMPIRES_PANEL':
-      case 'OFFICIAL_DISCIPLINARY_PANEL':
-      case 'OFFICIAL_TOURNAMENT_COMMITTEE':
-      case 'OFFICIAL_CRICKET_COMMITTEE':
-      case 'OFFICIAL_CHIEF_EXECUTIVE':
-      case 'OFFICIAL_COMPETITION_DIRECTOR':
-      case 'OFFICIAL_HEAD_OF_OFFICIALS':
-      case 'OFFICIAL_EXECUTIVE_COMMITTEE':
-      case 'OFFICIAL_FULL_LEADERSHIP':
-      case 'OFFICIAL_COMMITTEE_MEMBERS':
-      case 'OFFICIAL_MEDIA_MANAGER':
-      case 'OFFICIAL_CRICKET_OPERATIONS':
-      case 'OFFICIAL_EXECUTIVE_MEMBER':
-      case 'OFFICIAL_DIGNITARY':
-      case 'OFFICIAL_COMMITTEE_LINEUP':
-      case 'OFFICIAL_PROFILE':
-      case 'OFFICIAL_APPOINTMENT':
-      case 'OFFICIAL_CEREMONY':
-      case 'OFFICIAL_AWARD_PRESENTER':
-        return (
-          <BoardOfficialGraphic
-            type={activeGraphic.type}
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor || scorebugSponsor}
-          />
-        );
-      case 'TOURNAMENT_TOP_2_BATTERS':
-      case 'TOURNAMENT_TOP_BATTERS':
-      case 'TOURNAMENT_TOP_SCORER':
-        return (
-          <TournamentTop2BattersGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor || scorebugSponsor}
-          />
-        );
-      case 'TOURNAMENT_TOP_2_BOWLERS':
-      case 'TOURNAMENT_TOP_BOWLERS':
-      case 'TOURNAMENT_TOP_WICKET_TAKER':
-        return (
-          <TournamentTop2BowlersGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor || scorebugSponsor}
-          />
-        );
-      case 'TOURNAMENT_TOP_PERFORMERS':
-        return activeGraphic.data?.performerType === 'bowlers' ? (
-          <TournamentTop2BowlersGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor || scorebugSponsor}
-          />
-        ) : (
-          <TournamentTop2BattersGraphic
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor || scorebugSponsor}
-          />
-        );
-      case 'POINTS_TABLE':
-      case 'TOURNAMENT_POINTS_TABLE':
-      case 'POOL_POINTS_TABLE':
-      case 'POOL_A_POINTS_TABLE':
-      case 'POOL_B_POINTS_TABLE':
-      case 'KNOCKOUT_BRACKET':
-      case 'PLAYER_PROFILE':
-      case 'PLAYER_RECORD':
-      case 'PLAYER_CAREER':
-      case 'SPONSOR_BRAND_TAKEOVER':
-      case 'LIVE_AD_STRAP':
-      case 'LIVE_AD':
-      case 'LIVE_AD_TAKEOVER':
-        return (
-          <LiveAdBroadcastGraphic
-            activeGraphic={activeGraphic}
-            template={template}
-            matchState={matchState}
-          />
-        );
-      case 'SPONSOR_GRAPHIC':
-      case 'SPONSOR_SPOTLIGHT':
-        // If it's a verified live advertiser campaign, render with LiveAdBroadcastGraphic
-        if (activeGraphic.data?.isVerifiedAd || activeGraphic.data?.campaignId) {
-          return (
-            <LiveAdBroadcastGraphic
-              activeGraphic={activeGraphic}
-              template={template}
-              matchState={matchState}
-            />
-          );
-        }
-        return (
-          <TournamentAndTeamGraphic
-            type={activeGraphic.type}
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor || scorebugSponsor}
-          />
-        );
-      default:
-        // Render via ExpandedBroadcastGraphic for all 90+ specialized catalog items
-        return (
-          <ExpandedBroadcastGraphic
-            type={activeGraphic.type}
-            matchState={matchState}
-            activeGraphic={activeGraphic}
-            template={template}
-            sponsor={milestoneSponsor || scorebugSponsor}
-          />
-        );
+    const graphicType = activeGraphic.type;
+    const gTypeStr = graphicType as string;
+
+    // 1. SCORECARDS & STATISTICAL SUMMARIES
+    if (
+      gTypeStr === 'BATTING_SCORECARD' ||
+      gTypeStr === 'BOWLING_SCORECARD' ||
+      gTypeStr === 'FULL_SCORECARD' ||
+      gTypeStr === 'FULL_SCOREBOARD' ||
+      gTypeStr === 'FALL_OF_WICKETS' ||
+      gTypeStr === 'EXTRAS' ||
+      gTypeStr === 'EXTRAS_BREAKDOWN' ||
+      gTypeStr === 'INNINGS_SUMMARY' ||
+      gTypeStr === 'MATCH_SUMMARY' ||
+      gTypeStr === 'END_OF_MATCH' ||
+      gTypeStr === 'BATTING_ANALYSIS' ||
+      gTypeStr === 'BOWLING_ANALYSIS' ||
+      gTypeStr === 'PLAYER_STATISTICS' ||
+      gTypeStr === 'PLAYER_STATS' ||
+      gTypeStr === 'PARTNERSHIP_CARD' ||
+      gTypeStr === 'PARTNERSHIP_BREAKDOWN'
+    ) {
+      return (
+        <CricSphereScorecardGraphic
+          type={graphicType}
+          matchState={matchState}
+          activeGraphic={activeGraphic}
+          template={template}
+          sponsor={relevantSponsor}
+        />
+      );
     }
+
+    // 2. MATCH INTRO, TEAMS, TOSS, OFFICIALS & TOURNAMENT STANDINGS
+    if (
+      gTypeStr === 'MATCH_INTRO' ||
+      gTypeStr === 'MATCH_PREVIEW' ||
+      gTypeStr === 'TEAM_A_VS_TEAM_B' ||
+      gTypeStr === 'MATCHUP_VERSUS_LEAGUE' ||
+      gTypeStr === 'TEAM_LOGOS' ||
+      gTypeStr === 'TEAM_LINEUP' ||
+      gTypeStr === 'TEAM_SHEET' ||
+      gTypeStr === 'PLAYING_XI' ||
+      gTypeStr === 'BATTING_XI' ||
+      gTypeStr === 'BOWLING_XI' ||
+      gTypeStr === 'SQUAD' ||
+      gTypeStr === 'TEAM_SQUAD' ||
+      gTypeStr === 'SQUAD_LINEUP' ||
+      gTypeStr === 'TEAM_COMPARISON' ||
+      gTypeStr === 'HEAD_TO_HEAD' ||
+      gTypeStr === 'TOSS' ||
+      gTypeStr === 'TOSS_RESULT' ||
+      gTypeStr === 'OFFICIALS' ||
+      gTypeStr === 'MATCH_OFFICIALS' ||
+      gTypeStr === 'VENUE' ||
+      gTypeStr === 'VENUE_CARD' ||
+      gTypeStr === 'MATCH_INFORMATION' ||
+      gTypeStr === 'MATCH_CONDITIONS' ||
+      gTypeStr === 'TOURNAMENT_INTRO' ||
+      gTypeStr === 'LEAGUE_INTRO' ||
+      gTypeStr === 'POINTS_TABLE' ||
+      gTypeStr === 'TOURNAMENT_POINTS_TABLE' ||
+      gTypeStr === 'STANDINGS' ||
+      gTypeStr === 'NRR_ANALYSIS' ||
+      gTypeStr === 'NET_RUN_RATE' ||
+      gTypeStr === 'UPCOMING_MATCHES' ||
+      gTypeStr === 'UPCOMING_MATCH' ||
+      gTypeStr === 'TOURNAMENT_RESULTS' ||
+      gTypeStr === 'RESULTS_ROUNDUP' ||
+      gTypeStr === 'PLAYER_LEADERBOARD' ||
+      gTypeStr === 'TEAM_LEADERBOARD' ||
+      gTypeStr === 'QUALIFICATION_STATUS' ||
+      gTypeStr === 'SEMI_FINAL_MATCHUP' ||
+      gTypeStr === 'FINAL_MATCHUP' ||
+      gTypeStr === 'CHAMPION_CELEBRATION' ||
+      gTypeStr === 'CHAMPIONS_CUP'
+    ) {
+      return (
+        <CricSphereTeamAndMatchGraphic
+          type={graphicType}
+          matchState={matchState}
+          activeGraphic={activeGraphic}
+          template={template}
+          sponsor={relevantSponsor}
+        />
+      );
+    }
+
+    // 3. BOARD OFFICIALS PROFILES
+    if (gTypeStr.startsWith('OFFICIAL_')) {
+      return (
+        <BoardOfficialGraphic
+          type={graphicType}
+          matchState={matchState}
+          activeGraphic={activeGraphic}
+          template={template}
+          sponsor={relevantSponsor}
+        />
+      );
+    }
+
+    // 4. VERIFIED COMMERCIAL AD STRAPS & BRAND TAKEOVERS
+    if (
+      gTypeStr === 'SPONSOR_BRAND_TAKEOVER' ||
+      gTypeStr === 'LIVE_AD_STRAP' ||
+      gTypeStr === 'LIVE_AD' ||
+      gTypeStr === 'LIVE_AD_TAKEOVER' ||
+      (activeGraphic.data?.isVerifiedAd && (gTypeStr === 'SPONSOR_GRAPHIC' || gTypeStr === 'SPONSOR_SPOTLIGHT'))
+    ) {
+      return (
+        <LiveAdBroadcastGraphic
+          activeGraphic={activeGraphic}
+          template={template}
+          matchState={matchState}
+        />
+      );
+    }
+
+    // 5. UNIFIED EVENT GRAPHIC: BOUNDARIES, WICKETS, MILESTONES, PARTNERSHIPS, INNINGS, MATCH RESULTS, LIVE SCORE LOWER-THIRDS & SPONSORS
+    return (
+      <CricSphereEventGraphic
+        type={graphicType}
+        matchState={matchState}
+        activeGraphic={activeGraphic}
+        template={template}
+        sponsor={relevantSponsor}
+      />
+    );
   }
 
   // Baseline Scorebug variations
@@ -677,68 +364,51 @@ export const BroadcastGraphicRenderer: React.FC<BroadcastGraphicRendererProps> =
     );
   }
 
-  if (layout === 'compact_bug' || scorebugType === 'SCOREBUG_COMPACT') {
+  const layoutStr = layout as string;
+  if (layoutStr === 'compact_bug' || layoutStr === 'compact' || scorebugType === 'SCOREBUG_COMPACT') {
     return (
-      <CompactScorebug
+      <CricSphereScorebug
         matchState={matchState}
         overlayConfig={overlayConfig}
         template={template}
         activeSponsor={scorebugSponsor}
+        layoutVariant="compact"
       />
     );
   }
 
-  if (layout === 'premium' || scorebugType === 'SCOREBUG_PREMIUM') {
+  if (layoutStr === 'top_bar' || layoutStr === 'scorebar' || scorebugType === 'SCOREBUG_TOP_BAR') {
     return (
-      <PremiumScorebug
+      <CricSphereScorebug
         matchState={matchState}
         overlayConfig={overlayConfig}
         template={template}
         activeSponsor={scorebugSponsor}
+        layoutVariant="scorebar"
       />
     );
   }
 
-  if (layout === 'minimal' || scorebugType === 'SCOREBUG_MINIMAL') {
+  if (layoutStr === 'ticker' || scorebugType === 'SCOREBUG_BOTTOM_TICKER') {
     return (
-      <MinimalScorebug
+      <CricSphereScorebug
         matchState={matchState}
         overlayConfig={overlayConfig}
         template={template}
         activeSponsor={scorebugSponsor}
+        layoutVariant="ticker"
       />
     );
   }
 
-  if (layout === 'vertical_safe' || scorebugType === 'SCOREBUG_VERTICAL_SAFE') {
-    return (
-      <VerticalSafeScorebug
-        matchState={matchState}
-        overlayConfig={overlayConfig}
-        template={template}
-        activeSponsor={scorebugSponsor}
-      />
-    );
-  }
-
-  if (layout === 'top_bar' || scorebugType === 'SCOREBUG_TOP_BAR') {
-    return (
-      <TopBarScorebug
-        matchState={matchState}
-        overlayConfig={overlayConfig}
-        template={template}
-        activeSponsor={scorebugSponsor}
-      />
-    );
-  }
-
-  // Default: Standard Lower Third
+  // Default: Unified CricSphere Main Lower Third Scorebug
   return (
-    <StandardScorebug
+    <CricSphereScorebug
       matchState={matchState}
       overlayConfig={overlayConfig}
       template={template}
       activeSponsor={scorebugSponsor}
+      layoutVariant="main"
     />
   );
 };

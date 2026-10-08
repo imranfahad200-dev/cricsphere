@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { CricketMatch, MatchInnings, DetailedBall } from '../types';
+import { CricketMatch, MatchInnings, DetailedBall, BroadcastOverlayConfig } from '../types';
 import { cricketEngine } from '../services/cricketEngine';
+import { broadcastService } from '../services/broadcastService';
 import { Radio, AlertCircle, Shield, Award } from 'lucide-react';
+import { BroadcastGraphicRenderer } from './broadcast/graphics/BroadcastGraphicRenderer';
 import { LiveAdBroadcastGraphic } from './broadcast/graphics/LiveAdBroadcastGraphic';
 
 interface BroadcastOverlayViewProps {
@@ -193,6 +195,31 @@ export const BroadcastOverlayView: React.FC<BroadcastOverlayViewProps> = ({
       activeGraphic.type === 'SPONSOR_SPOTLIGHT' ||
       activeGraphic.type === 'SPONSOR_GRAPHIC' ||
       activeGraphic.data?.isVerifiedAd);
+
+  const broadcastMatchState = broadcastService.getBroadcastState(match.id);
+
+  if (broadcastMatchState) {
+    const effectiveOverlayConfig: BroadcastOverlayConfig = {
+      ...(overlayConfig || {
+        token: token || 'live',
+        layoutStyle: (layoutParam as any) || 'lower_third',
+        theme: (themeParam as any) || 'cricsphere_modern',
+      }),
+      layoutStyle: (layoutParam as any) || overlayConfig?.layoutStyle || 'lower_third',
+      theme: (themeParam as any) || overlayConfig?.theme || 'cricsphere_modern',
+      enabled: true,
+    };
+
+    return (
+      <div className={`relative min-h-screen w-full overflow-hidden select-none font-sans ${bgStyle}`}>
+        {/* Unified CricSphere Professional Broadcast Graphics Engine */}
+        <BroadcastGraphicRenderer
+          matchState={broadcastMatchState}
+          overlayConfig={effectiveOverlayConfig}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className={`relative min-h-screen w-full overflow-hidden select-none font-sans ${bgStyle}`}>

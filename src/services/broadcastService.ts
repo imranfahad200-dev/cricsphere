@@ -1204,6 +1204,30 @@ class BroadcastService {
     return this.activeGraphics.get(matchId) || null;
   }
 
+  /**
+   * One-touch trigger graphic helper for CricSphere Broadcast Studio & Operators.
+   */
+  public triggerGraphic(
+    matchId: string,
+    graphicType: BroadcastGraphicType,
+    durationSeconds = 6,
+    options?: {
+      source?: string;
+      title?: string;
+      description?: string;
+      data?: Record<string, any>;
+    }
+  ): BroadcastActiveGraphic {
+    return this.setActiveGraphic(matchId, {
+      type: graphicType,
+      durationSeconds,
+      title: options?.title,
+      subtitle: options?.description,
+      data: options?.data,
+      priority: 999,
+    });
+  }
+
   // ============================================================
   // MANUAL GRAPHICS CONTROL CENTER & STAGING QUEUE
   // ============================================================

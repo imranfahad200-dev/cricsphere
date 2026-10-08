@@ -99,7 +99,7 @@ export const LiveAdScoreboardBanner: React.FC<LiveAdScoreboardBannerProps> = ({
   // CASE A: AN ADVERTISER CAMPAIGN IS LIVE ON THIS MATCH
   // -------------------------------------------------------------------------
   if (activeAd) {
-    const snap = activeAd.creativeSnapshot || {};
+    const snap: any = activeAd.creativeSnapshot || {};
     const matchedTheme =
       CREATIVE_THEMES.find((th) => th.id === activeAd.themeId) ||
       CREATIVE_THEMES.find((th) => th.id === 'PREMIUM') ||

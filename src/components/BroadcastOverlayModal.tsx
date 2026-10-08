@@ -41,12 +41,12 @@ export const BroadcastOverlayModal: React.FC<BroadcastOverlayModalProps> = ({
   const existingConfig = match.broadcastOverlay;
 
   const [layoutStyle, setLayoutStyle] = useState<
-    'lower_third' | 'top_bar' | 'compact_bug' | 'premium' | 'minimal' | 'vertical_safe'
+    'lower_third' | 'top_bar' | 'compact_bug' | 'premium' | 'minimal' | 'vertical_safe' | 'ticker'
   >(
-    existingConfig?.layoutStyle || 'lower_third'
+    (existingConfig?.layoutStyle as any) || 'lower_third'
   );
-  const [theme, setTheme] = useState<'transparent' | 'dark_broadcast' | 'chroma_green'>(
-    existingConfig?.theme || 'transparent'
+  const [theme, setTheme] = useState<string>(
+    existingConfig?.theme || 'cricsphere_modern'
   );
   const [showSponsor, setShowSponsor] = useState<boolean>(existingConfig?.showSponsor ?? true);
   const [sponsorName, setSponsorName] = useState<string>(
@@ -204,11 +204,12 @@ export const BroadcastOverlayModal: React.FC<BroadcastOverlayModalProps> = ({
             <Layers className="w-3.5 h-3.5 text-indigo-400" />
             Scoreboard Graphic Layout
           </label>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {[
-              { id: 'lower_third', name: 'Lower Third', desc: 'Star Sports style bottom bar' },
-              { id: 'top_bar', name: 'Top Ribbon', desc: 'Sleek top ticker scoreboard' },
-              { id: 'compact_bug', name: 'Corner Bug', desc: 'Floating corner widget' },
+              { id: 'lower_third', name: 'Main Lower Third', desc: 'Dual-pod broadcast overlay' },
+              { id: 'compact_bug', name: 'Compact Corner Bug', desc: 'Mobile/minimal bug widget' },
+              { id: 'ticker', name: 'Score Ticker', desc: 'Full-width bottom score ticker' },
+              { id: 'top_bar', name: 'Top Ribbon Bar', desc: 'Sleek top score ribbon' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -218,7 +219,7 @@ export const BroadcastOverlayModal: React.FC<BroadcastOverlayModalProps> = ({
                 }}
                 className={`p-3 rounded-xl border text-left transition ${
                   layoutStyle === item.id
-                    ? 'bg-indigo-600/20 border-indigo-500 text-white shadow-md'
+                    ? 'bg-indigo-600/20 border-indigo-500 text-white shadow-md ring-1 ring-indigo-500'
                     : 'bg-slate-800/40 border-slate-800 text-slate-400 hover:text-white'
                 }`}
               >
@@ -229,25 +230,28 @@ export const BroadcastOverlayModal: React.FC<BroadcastOverlayModalProps> = ({
           </div>
         </div>
 
-        {/* Theme / Background Options */}
+        {/* CricSphere 6 Original Themes */}
         <div className="space-y-2">
           <label className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
             <Palette className="w-3.5 h-3.5 text-purple-400" />
-            Background Mode
+            CricSphere Broadcast Theme (Original Broadcast Standards)
           </label>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {[
-              { id: 'transparent', name: 'Transparent Alpha', desc: 'Default for OBS/Prism' },
-              { id: 'dark_broadcast', name: 'Dark Semi-Glass', desc: 'Grounded dark contrast' },
-              { id: 'chroma_green', name: 'Chroma Green (#00b140)', desc: 'For color-key filter' },
+              { id: 'cricsphere_classic', name: 'CricSphere Classic', desc: 'Navy sapphire & gold' },
+              { id: 'cricsphere_modern', name: 'CricSphere Modern', desc: 'Midnight slate & cyan neon' },
+              { id: 'cricsphere_glass', name: 'CricSphere Glass', desc: 'Frosted glassmorphic sheen' },
+              { id: 'cricsphere_bold', name: 'CricSphere Bold', desc: 'High-contrast athletic energy' },
+              { id: 'cricsphere_premium', name: 'CricSphere Premium', desc: 'Obsidian & champagne gold' },
+              { id: 'cricsphere_cricket', name: 'CricSphere Cricket', desc: 'Heritage turf & seam leather' },
             ].map((item) => (
               <button
                 key={item.id}
                 disabled={!isAdminOrOwner}
-                onClick={() => setTheme(item.id as any)}
+                onClick={() => setTheme(item.id)}
                 className={`p-2.5 rounded-xl border text-left transition ${
                   theme === item.id
-                    ? 'bg-purple-600/20 border-purple-500 text-white'
+                    ? 'bg-purple-600/25 border-purple-400 text-white ring-1 ring-purple-400'
                     : 'bg-slate-800/40 border-slate-800 text-slate-400 hover:text-white'
                 }`}
               >

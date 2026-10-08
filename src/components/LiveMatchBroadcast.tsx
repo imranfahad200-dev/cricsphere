@@ -14,6 +14,7 @@ import { BroadcastOverlayModal } from './BroadcastOverlayModal';
 import { SponsorAdSlot } from './sponsors/SponsorAdSlot';
 import { MatchWorkflowModal } from './MatchWorkflowModal';
 import { ProScoringConsole } from './scoring/ProScoringConsole';
+import { CricSphereGraphicsStudio } from './broadcast/CricSphereGraphicsStudio';
 import {
   Radio,
   Share2,
@@ -93,7 +94,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
     );
   };
 
-  const [activeTab, setActiveTab] = useState<'live_feed' | 'scorecard' | 'commentary' | 'info'>('live_feed');
+  const [activeTab, setActiveTab] = useState<'live_feed' | 'scorecard' | 'commentary' | 'info' | 'graphics_studio'>('live_feed');
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isBroadcastOverlayModalOpen, setIsBroadcastOverlayModalOpen] = useState(false);
   const [isScorerOpen, setIsScorerOpen] = useState(!isPublicView);
@@ -1744,7 +1745,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
         </div>
       )}
 
-      {/* TABS: FEED vs FULL SCORECARD vs COMMENTARY vs INFO */}
+      {/* TABS: FEED vs FULL SCORECARD vs COMMENTARY vs INFO vs GRAPHICS STUDIO */}
       <div className="space-y-4">
         <div className="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto no-scrollbar">
           {[
@@ -1754,6 +1755,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
             { id: 'scorecard', label: 'Full Scorecard' },
             { id: 'commentary', label: 'Ball-by-Ball Commentary' },
             { id: 'info', label: 'Match Info & Rules' },
+            { id: 'graphics_studio', label: '📺 Broadcast Studio & 128 Graphics' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -1768,6 +1770,11 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
             </button>
           ))}
         </div>
+
+        {/* TAB: GRAPHICS STUDIO */}
+        {activeTab === 'graphics_studio' && (
+          <CricSphereGraphicsStudio match={match} />
+        )}
 
         {/* TAB: SCORECARD */}
         {activeTab === 'scorecard' && <ScorecardView match={match} />}
