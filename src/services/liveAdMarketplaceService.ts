@@ -1203,11 +1203,11 @@ class LiveAdMarketplaceService {
       try {
         const { broadcastService } = await import('./broadcastService');
         const themeObj = this.getThemeById(params.themeId);
-        broadcastService.addToQueue(params.matchId, {
+        const graphicPayload = {
           type: 'SPONSOR_BRAND_TAKEOVER' as any,
           title: params.creativeSnapshot.businessOrPersonName || 'Live Sponsor',
           subtitle: params.creativeSnapshot.headline || 'Match Presentation Partner',
-          category: 'SPONSOR',
+          category: 'SPONSOR' as any,
           durationSeconds: Math.min(20, params.purchasedDurationSeconds),
           data: {
             placement: params.requestedPlacement,
@@ -1218,11 +1218,24 @@ class LiveAdMarketplaceService {
             contactNumber: params.creativeSnapshot.contactNumber,
             location: params.creativeSnapshot.location,
             imageUrl: params.creativeSnapshot.imageUrl,
+            themeId: params.themeId,
             themeColor: themeObj.primaryColor,
             themeGradient: themeObj.gradientClass,
             isVerifiedAd: true,
           },
-        });
+        };
+
+        // 1. Add to broadcast staging queue
+        broadcastService.addToQueue(params.matchId, graphicPayload);
+
+        // 2. Immediately trigger on air if no other higher priority operator override is running
+        const activeNow = broadcastService.getActiveGraphic(params.matchId);
+        if (!activeNow || activeNow.type.startsWith('SCOREBUG')) {
+          broadcastService.setActiveGraphic(params.matchId, {
+            ...graphicPayload,
+            priority: 850,
+          });
+        }
       } catch (broadcastErr) {
         console.warn('Queue broadcast injection fallback', broadcastErr);
       }

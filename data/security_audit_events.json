@@ -1,5 +1,14 @@
 [
   {
+    "id": "sec_evt_1791361287915_kfg3",
+    "timestamp": "2026-10-07T08:21:27.915Z",
+    "eventType": "CAMPAIGN_ORDER_SUCCESS",
+    "userId": "usr_guest",
+    "details": "Campaign camp_1791361287915_h24wf ordered: 1000 coins deducted. New balance: 1500.",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  },
+  {
     "id": "sec_evt_1791176782618_7m0n",
     "timestamp": "2026-10-05T05:06:22.618Z",
     "eventType": "REFUND_COMPLETED",

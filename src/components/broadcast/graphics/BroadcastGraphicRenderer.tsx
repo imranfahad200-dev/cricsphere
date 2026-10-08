@@ -57,6 +57,7 @@ import {
   TournamentTop2BattersGraphic,
   TournamentTop2BowlersGraphic,
 } from './TournamentTopPerformersGraphics';
+import { LiveAdBroadcastGraphic } from './LiveAdBroadcastGraphic';
 
 interface BroadcastGraphicRendererProps {
   matchState: BroadcastMatchState;
@@ -493,8 +494,29 @@ export const BroadcastGraphicRenderer: React.FC<BroadcastGraphicRendererProps> =
       case 'PLAYER_PROFILE':
       case 'PLAYER_RECORD':
       case 'PLAYER_CAREER':
+      case 'SPONSOR_BRAND_TAKEOVER':
+      case 'LIVE_AD_STRAP':
+      case 'LIVE_AD':
+      case 'LIVE_AD_TAKEOVER':
+        return (
+          <LiveAdBroadcastGraphic
+            activeGraphic={activeGraphic}
+            template={template}
+            matchState={matchState}
+          />
+        );
       case 'SPONSOR_GRAPHIC':
       case 'SPONSOR_SPOTLIGHT':
+        // If it's a verified live advertiser campaign, render with LiveAdBroadcastGraphic
+        if (activeGraphic.data?.isVerifiedAd || activeGraphic.data?.campaignId) {
+          return (
+            <LiveAdBroadcastGraphic
+              activeGraphic={activeGraphic}
+              template={template}
+              matchState={matchState}
+            />
+          );
+        }
         return (
           <TournamentAndTeamGraphic
             type={activeGraphic.type}

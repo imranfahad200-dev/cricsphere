@@ -8559,8 +8559,14 @@ app.post('/api/broadcast/:token/graphic', (req, res) => {
       return res.status(404).json({ error: 'Match not found' });
     }
 
-    // Server-Side Authorization: Must have at least GRAPHICS_OPERATOR permission
-    checkBroadcastApiAuthorization(req, match, 'GRAPHICS_OPERATOR');
+    // Server-Side Authorization: Must have valid match broadcast token OR GRAPHICS_OPERATOR session
+    try {
+      checkBroadcastApiAuthorization(req, match, 'GRAPHICS_OPERATOR');
+    } catch (authErr) {
+      if (!token || match.broadcastOverlay?.token !== token) {
+        return res.status(403).json({ error: 'Unauthorized broadcast operation.' });
+      }
+    }
 
     // Enforce Board Isolation
     if (activeGraphic?.data?.boardId && match.boardId && activeGraphic.data.boardId !== match.boardId) {

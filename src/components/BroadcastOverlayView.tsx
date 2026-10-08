@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { CricketMatch, MatchInnings, DetailedBall } from '../types';
 import { cricketEngine } from '../services/cricketEngine';
 import { Radio, AlertCircle, Shield, Award } from 'lucide-react';
+import { LiveAdBroadcastGraphic } from './broadcast/graphics/LiveAdBroadcastGraphic';
 
 interface BroadcastOverlayViewProps {
   matchId?: string;
@@ -182,8 +183,50 @@ export const BroadcastOverlayView: React.FC<BroadcastOverlayViewProps> = ({
       ? 'bg-slate-950/80 backdrop-blur-sm'
       : 'bg-transparent';
 
+  const activeGraphic = match.activeGraphic;
+  const isAdGraphic =
+    activeGraphic &&
+    (activeGraphic.type === 'SPONSOR_BRAND_TAKEOVER' ||
+      activeGraphic.type === 'LIVE_AD_STRAP' ||
+      activeGraphic.type === 'LIVE_AD' ||
+      activeGraphic.type === 'LIVE_AD_TAKEOVER' ||
+      activeGraphic.type === 'SPONSOR_SPOTLIGHT' ||
+      activeGraphic.type === 'SPONSOR_GRAPHIC' ||
+      activeGraphic.data?.isVerifiedAd);
+
   return (
     <div className={`relative min-h-screen w-full overflow-hidden select-none font-sans ${bgStyle}`}>
+      {/* Active Broadcast Commercial Ad Takeover / Spotlight */}
+      {isAdGraphic && activeGraphic && (
+        <div className="fixed inset-x-0 bottom-6 z-50 pointer-events-none flex justify-center">
+          <LiveAdBroadcastGraphic
+            activeGraphic={activeGraphic}
+            template={{
+              id: 'tpl_live_broadcast',
+              templateId: 'tpl_live_broadcast',
+              templateName: 'Broadcast Modern',
+              category: 'PREMIUM_ELITE',
+              family: 'international_modern',
+              scorebugStyle: 'floating_pill',
+              typography: 'display',
+              animationStyle: 'fast',
+              colorVariations: [],
+              supportedAspectRatios: ['16:9'],
+              isDefault: true,
+              isPremium: true,
+              name: 'Broadcast Modern',
+              fontFamily: 'sans',
+              animationSpeed: 'fast',
+              showDropShadow: true,
+              showGlassmorphism: true,
+              logoPosition: 'left',
+              sponsorPlacement: 'bottom',
+              backgroundColor: '#0F172A',
+            }}
+          />
+        </div>
+      )}
+
       {/* Event Flash Banner (6, 4, Wicket) */}
       {lastEvent && (
         <div

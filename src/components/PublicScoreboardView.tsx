@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
+import { LiveAdScoreboardBanner } from './broadcast/graphics/LiveAdScoreboardBanner';
 
 interface PublicScoreboardViewProps {
   matchId: string;
@@ -256,39 +257,11 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
         </div>
       </div>
 
-      {/* 📢 ADVERTISE ON THIS LIVE INTERACTIVE CALLOUT */}
-      {onOpenAdvertising && (
-        <div
-          onClick={() => onOpenAdvertising(match.id)}
-          className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-950/40 via-emerald-950/40 to-slate-900 border border-amber-500/30 hover:border-amber-500/60 transition cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg group"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0 text-lg group-hover:scale-105 transition">
-              📢
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h4 className="font-extrabold text-xs sm:text-sm text-white group-hover:text-amber-300 transition">
-                  Advertise on This Live Match
-                </h4>
-                <span className="text-[10px] text-amber-400/90 font-bold" dir="rtl">
-                  اس لائیو میچ میں اپنا اشتہار دکھائیں
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-300">
-                Put your shop, brand, or personal greeting in front of cricket fans while the match is live.
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 font-black text-xs transition shadow shrink-0 self-end sm:self-center"
-          >
-            Create Ad Now
-          </button>
-        </div>
-      )}
+      {/* 📢 LIVE ADVERTISER ROTATOR & PROMOTION BANNER */}
+      <LiveAdScoreboardBanner
+        matchId={match.id}
+        onOpenAdvertising={onOpenAdvertising}
+      />
 
       {/* Active Batting & Bowling Cards (if match in progress) */}
       {currentInnings && (

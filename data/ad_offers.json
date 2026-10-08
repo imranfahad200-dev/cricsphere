@@ -1,0 +1,29 @@
+[
+  {
+    "id": "offer_welcome_launch_free",
+    "title": "Grand Platform Launch — Free Live Banner",
+    "titleUrdu": "گرینڈ لانچ آفر — مفت لائیو بینر",
+    "description": "First-time match advertisers get 100% off (Free 2-minute live broadcast appearance).",
+    "discountType": "FREE",
+    "discountValue": 100,
+    "startDate": "2026-10-06T08:21:27.914Z",
+    "endDate": "2026-10-21T08:21:27.914Z",
+    "targetAudience": "ALL_USERS",
+    "active": true,
+    "createdAt": "2026-10-07T08:21:27.914Z"
+  },
+  {
+    "id": "offer_local_shop_50",
+    "title": "Local Retailer & Shop 50% Off Flash Sale",
+    "titleUrdu": "مقامی دکانوں کے لیے فلیٹ 50% رعایت",
+    "description": "Half-price coin rate on all lower strap scoreboard banners.",
+    "templateId": "tmpl_biz_shop_ticker",
+    "discountType": "PERCENTAGE_DISCOUNT",
+    "discountValue": 50,
+    "startDate": "2026-10-06T08:21:27.914Z",
+    "endDate": "2026-10-14T08:21:27.914Z",
+    "targetAudience": "ALL_USERS",
+    "active": true,
+    "createdAt": "2026-10-07T08:21:27.914Z"
+  }
+]

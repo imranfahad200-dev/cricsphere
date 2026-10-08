@@ -1,0 +1,41 @@
+{
+  "camp_1791361287915_h24wf": {
+    "id": "camp_1791361287915_h24wf",
+    "userId": "usr_guest",
+    "matchId": "match_live_demo_1",
+    "templateId": "tmpl_live_banner",
+    "themeId": "PREMIUM",
+    "creativeId": "crt_1791361287915",
+    "coinOrderId": "adord_1791361287915_yusd5",
+    "purchasedDurationSeconds": 120,
+    "scheduledDurationSeconds": 120,
+    "actualPlayDurationSeconds": 0,
+    "remainingDurationSeconds": 120,
+    "numberOfPlays": 0,
+    "campaignStartTime": "2026-10-07T08:21:27.915Z",
+    "requestedPlacement": "SCOREBUG_LOWER_STRAP",
+    "rateCoinsPerMinute": 500,
+    "totalCoinsSpent": 1000,
+    "status": "APPROVED",
+    "compensationPolicy": "REFUND_COINS",
+    "estimatedAudienceReach": 1450,
+    "deliveryEvents": [
+      {
+        "timestamp": "2026-10-07T08:21:27.915Z",
+        "action": "ORDER_CONFIRMED_AND_QUEUED",
+        "durationSeconds": 0
+      }
+    ],
+    "creativeSnapshot": {
+      "businessOrPersonName": "Al-Rehman Biryani Lahore",
+      "headline": "Special 20% Off During This Match!",
+      "offerText": "Use code CRIC20 on WhatsApp",
+      "contactNumber": "0300-1234567",
+      "location": "Gulberg, Lahore",
+      "socialHandle": "",
+      "imageUrl": ""
+    },
+    "createdAt": "2026-10-07T08:21:27.915Z",
+    "updatedAt": "2026-10-07T08:21:27.915Z"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "wallets": {
+    "usr_guest": {
+      "userId": "usr_guest",
+      "coinBalance": 1500,
+      "totalCoinsSpent": 1000,
+      "totalAdsCreated": 1,
+      "lastRechargedAt": "2026-10-07T08:21:27.915Z",
+      "updatedAt": "2026-10-07T08:21:27.915Z"
+    }
+  },
+  "ledger": [
+    {
+      "id": "led_1791361287915_5vbtu",
+      "userId": "usr_guest",
+      "amount": -1000,
+      "type": "DEBIT_CAMPAIGN",
+      "campaignId": "camp_1791361287915_h24wf",
+      "orderId": "adord_1791361287915_yusd5",
+      "balanceBefore": 2500,
+      "balanceAfter": 1500,
+      "timestamp": "2026-10-07T08:21:27.915Z",
+      "note": "Airtime: 120s on match match_live_demo_1"
+    }
+  ]
+}
