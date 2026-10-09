@@ -51,6 +51,7 @@ import {
   Globe,
   Clock,
   Shield,
+  ShieldCheck,
   Layers,
   Settings,
   X,

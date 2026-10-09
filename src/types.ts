@@ -1334,6 +1334,19 @@ export interface MatchSquad {
   playingXI: string[];
   substitutes: string[];
   isConfirmed: boolean;
+  playerSnapshots?: Record<
+    string,
+    {
+      id: string;
+      name: string;
+      role?: string;
+      primaryRole?: string;
+      battingStyle?: string;
+      bowlingStyle?: string;
+      photoUrl?: string;
+      status?: string;
+    }
+  >;
 }
 
 export interface MatchToss {
@@ -1398,20 +1411,27 @@ export interface InningsBowler {
 
 export interface DetailedBall {
   id: string;
+  deliveryId?: string;
   matchId: string;
+  inningsId?: string;
   inningsNumber: 1 | 2;
+  sequenceNumber?: number;
   deliveryNumber?: number; // 1-indexed total delivery/event in innings
   legalBallSequence: number; // 1-indexed count of legal deliveries in innings
   legalDelivery?: boolean; // true if legal delivery, false if wide/noball/penalty
   overNumber: number; // 0-indexed (e.g. 0 = 1st over)
   ballNumber?: number; // 1-6 for legal balls, or legal balls bowled in over for extras
   ballNumberInOver: number; // 1-indexed (e.g. 1..6)
+  legalBallNumber?: number;
   strikerId: string;
   strikerName: string;
   nonStrikerId: string;
   nonStrikerName: string;
   bowlerId: string;
   bowlerName: string;
+  runs?: number;
+  extras?: number;
+  dismissedPlayerId?: string;
 
   // Authoritative MCC/ICC Delivery Model
   deliveryType?: DeliveryType;
@@ -1477,6 +1497,7 @@ export interface PartnershipRecord {
 }
 
 export interface MatchInnings {
+  id?: string;
   inningsNumber: 1 | 2;
   battingTeamId: string;
   battingTeamName: string;

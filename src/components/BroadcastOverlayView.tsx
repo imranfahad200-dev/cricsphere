@@ -188,9 +188,9 @@ export const BroadcastOverlayView: React.FC<BroadcastOverlayViewProps> = ({
   const activeGraphic = match.activeGraphic;
   const isAdGraphic =
     activeGraphic &&
-    (activeGraphic.type === 'SPONSOR_BRAND_TAKEOVER' ||
-      activeGraphic.type === 'LIVE_AD_STRAP' ||
-      activeGraphic.type === 'LIVE_AD' ||
+    ((activeGraphic.type as string) === 'SPONSOR_BRAND_TAKEOVER' ||
+      (activeGraphic.type as string) === 'LIVE_AD_STRAP' ||
+      (activeGraphic.type as string) === 'LIVE_AD' ||
       activeGraphic.type === 'LIVE_AD_TAKEOVER' ||
       activeGraphic.type === 'SPONSOR_SPOTLIGHT' ||
       activeGraphic.type === 'SPONSOR_GRAPHIC' ||
@@ -234,13 +234,10 @@ export const BroadcastOverlayView: React.FC<BroadcastOverlayViewProps> = ({
               templateName: 'Broadcast Modern',
               category: 'PREMIUM_ELITE',
               family: 'international_modern',
-              scorebugStyle: 'floating_pill',
+              scorebugStyle: 'glass_capsule',
               typography: 'display',
               animationStyle: 'fast',
               colorVariations: [],
-              supportedAspectRatios: ['16:9'],
-              isDefault: true,
-              isPremium: true,
               name: 'Broadcast Modern',
               fontFamily: 'sans',
               animationSpeed: 'fast',
@@ -249,7 +246,7 @@ export const BroadcastOverlayView: React.FC<BroadcastOverlayViewProps> = ({
               logoPosition: 'left',
               sponsorPlacement: 'bottom',
               backgroundColor: '#0F172A',
-            }}
+            } as any}
           />
         </div>
       )}
