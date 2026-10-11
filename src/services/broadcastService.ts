@@ -109,6 +109,13 @@ class BroadcastService {
         this.onAuthoritativeBallUndone(event.matchId);
         return;
       }
+      if (event?.type === 'BALL_SCORED' && event.matchId && event.ball) {
+        const match = cricketEngine.getMatch(event.matchId);
+        if (match) {
+          this.onAuthoritativeBallScored(match, event.ball);
+          return;
+        }
+      }
       if (event?.matchId) {
         this.notifyStateListeners(event.matchId);
         return;
@@ -2090,7 +2097,7 @@ class BroadcastService {
     if (b.extraType === 'noball') {
       this.emitEvent(match.id, {
         id: `ev_${match.id}_inn${inningsNumber}_ov${overNumber}_b${ballNumber}_noball`,
-        type: 'BALL_SCORED',
+        type: 'NO_BALL',
         title: 'NO BALL!',
         description: `No ball bowled by ${b.bowlerName}. Free hit coming up!`,
         inningsNumber,
@@ -2111,7 +2118,7 @@ class BroadcastService {
     if (b.extraType === 'wide') {
       this.emitEvent(match.id, {
         id: `ev_${match.id}_inn${inningsNumber}_ov${overNumber}_b${ballNumber}_wide`,
-        type: 'BALL_SCORED',
+        type: 'WIDE',
         title: 'WIDE BALL',
         description: `Wide delivery bowled by ${b.bowlerName}`,
         inningsNumber,
@@ -2128,25 +2135,76 @@ class BroadcastService {
       return;
     }
 
-    // 4. REGULAR BALL SCORED (Updates scorebug display)
-    this.emitEvent(match.id, {
-      id: `ev_${match.id}_inn${inningsNumber}_ov${overNumber}_b${ballNumber}_scored`,
-      type: 'BALL_SCORED',
-      title: 'BALL SCORED',
-      description: `${b.totalBallRuns ?? (b.batterRuns + (b.extraRuns || 0))} runs`,
-      inningsNumber,
-      overNumber,
-      ballNumber,
-      source: 'AUTO',
-      data: {
-        batterRuns: b.batterRuns,
-        extraRuns: b.extraRuns,
-        totalRuns: b.totalBallRuns,
-        strikerName: b.strikerName,
-        bowlerName: b.bowlerName,
-        commentary: b.commentary,
-      },
-    });
+    // 4. DOT BALL DETECTION
+    const isDotBall = !b.isWicket && b.batterRuns === 0 && (!b.extraRuns || b.extraRuns === 0);
+    if (isDotBall) {
+      this.emitEvent(match.id, {
+        id: `ev_${match.id}_inn${inningsNumber}_ov${overNumber}_b${ballNumber}_dot`,
+        type: 'DOT_BALL',
+        title: 'DOT BALL',
+        description: `No run scored off ${b.bowlerName}'s delivery`,
+        inningsNumber,
+        overNumber,
+        ballNumber,
+        source: 'AUTO',
+        data: {
+          strikerName: b.strikerName,
+          bowlerName: b.bowlerName,
+          commentary: b.commentary,
+        },
+      });
+    } else {
+      // 5. REGULAR RUNS SCORED
+      this.emitEvent(match.id, {
+        id: `ev_${match.id}_inn${inningsNumber}_ov${overNumber}_b${ballNumber}_scored`,
+        type: 'BALL_SCORED',
+        title: 'BALL SCORED',
+        description: `${b.totalBallRuns ?? (b.batterRuns + (b.extraRuns || 0))} runs`,
+        inningsNumber,
+        overNumber,
+        ballNumber,
+        source: 'AUTO',
+        data: {
+          batterRuns: b.batterRuns,
+          extraRuns: b.extraRuns,
+          totalRuns: b.totalBallRuns,
+          strikerName: b.strikerName,
+          bowlerName: b.bowlerName,
+          commentary: b.commentary,
+        },
+      });
+    }
+
+    // 6. MAIDEN OVER DETECTION AT OVER CONCLUSION
+    const ballsPerOver = match.rules?.ballsPerOver || 6;
+    if (
+      currentInnings.legalBallsBowled > 0 &&
+      currentInnings.legalBallsBowled % ballsPerOver === 0 &&
+      allBalls.length >= ballsPerOver
+    ) {
+      const overDeliveries = allBalls.filter((del) => del.overNumber === overNumber);
+      const totalOverRuns = overDeliveries.reduce(
+        (acc, del) => acc + (del.totalBallRuns ?? (del.batterRuns + (del.extraRuns || 0))),
+        0
+      );
+      if (totalOverRuns === 0) {
+        this.emitEvent(match.id, {
+          id: `ev_${match.id}_inn${inningsNumber}_ov${overNumber}_maiden`,
+          type: 'OVER_MAIDEN',
+          title: 'MAIDEN OVER!',
+          description: `Superb maiden over by ${b.bowlerName}! 0 runs conceded.`,
+          inningsNumber,
+          overNumber,
+          ballNumber,
+          source: 'AUTO',
+          data: {
+            bowlerName: b.bowlerName,
+            bowlerId: b.bowlerId,
+            overNumber,
+          },
+        });
+      }
+    }
   }
 
   public onAuthoritativeBallScored(match: CricketMatch, ball: DetailedBall) {
@@ -2154,14 +2212,54 @@ class BroadcastService {
     if (!currentInnings) return;
 
     this.processAuthoritativeBallEvent(match, currentInnings, currentInnings.balls || [], ball);
+    this.detectMilestones(match, currentInnings);
     this.notifyStateListeners(match.id);
   }
 
   public onAuthoritativeBallUndone(matchId: string) {
+    // 1. Clear any active graphic from the undone ball
     const active = this.activeGraphics.get(matchId);
-    if (active && active.source === 'AUTOPILOT') {
+    if (active) {
       this.clearActiveGraphic(matchId, true);
     }
+
+    // 2. Roll back milestones achieved on the undone delivery so they can genuinely re-trigger if crossed again
+    const match = cricketEngine.getMatch(matchId);
+    if (match) {
+      const currentInnings = match.currentInningsNumber === 2 && match.innings2 ? match.innings2 : match.innings1;
+      if (currentInnings) {
+        const recalculatedMilestones = new Set<string>();
+        const thresholds = [25, 50, 75, 100, 150, 200];
+        for (const b of currentInnings.batsmen || []) {
+          for (const th of thresholds) {
+            if (b.runs >= th) {
+              recalculatedMilestones.add(`batter_${b.playerId}_${th}`);
+            }
+          }
+        }
+        for (const bw of currentInnings.bowlers || []) {
+          for (const wth of [3, 5, 10]) {
+            if (bw.wickets >= wth) {
+              recalculatedMilestones.add(`bowler_${bw.playerId}_${wth}w`);
+            }
+          }
+        }
+        const currentPart = currentInnings.partnerships?.find((p: any) => p.isCurrent);
+        if (currentPart) {
+          for (const pth of [25, 50, 100, 150, 200]) {
+            if (currentPart.runs >= pth) {
+              recalculatedMilestones.add(`partnership_${currentInnings.currentInningsNumber || 1}_${pth}`);
+            }
+          }
+        }
+        this.achievedMilestones.set(matchId, recalculatedMilestones);
+      }
+    }
+
+    // 3. Clear pending queue items associated with the undone delivery
+    const queue = this.getQueue(matchId).filter((q) => q.status !== 'PENDING');
+    this.saveQueue(matchId, queue);
+
     this.notifyStateListeners(matchId);
   }
 
@@ -2177,51 +2275,110 @@ class BroadcastService {
           if (!matchMilestones.has(key)) {
             matchMilestones.add(key);
             const batterPhoto = resolvePlayerBroadcastImage(b.playerId, b);
+            const milestoneType =
+              th === 25
+                ? 'BATTER_25'
+                : th === 50
+                ? 'BATTER_50'
+                : th === 75
+                ? 'BATTER_75'
+                : th === 100
+                ? 'BATTER_100'
+                : th === 150
+                ? 'BATTER_150'
+                : 'BATTER_200';
+
             this.emitEvent(match.id, {
-              type: 'BATTER_MILESTONE',
+              id: `ev_${match.id}_inn${currentInnings.currentInningsNumber || 1}_batter_${b.playerId}_${th}`,
+              type: milestoneType,
               title: `${th} RUNS MILESTONE!`,
               description: `${b.name} reaches ${th} runs (${b.balls}b, 4s:${b.fours}, 6s:${b.sixes})`,
-              data: { runs: b.runs, balls: b.balls, batterName: b.name, batterPhoto, milestone: th },
+              data: {
+                runs: b.runs,
+                balls: b.balls,
+                fours: b.fours,
+                sixes: b.sixes,
+                strikeRate: b.strikeRate,
+                batterName: b.name,
+                playerName: b.name,
+                batterPhoto,
+                playerPhoto: batterPhoto,
+                milestone: th,
+              },
             });
           }
         }
       }
     }
 
-    // Bowler milestones (3 wickets, 5 wickets)
+    // Bowler milestones (3 wickets, 5 wickets, 10 wickets)
     for (const bw of currentInnings.bowlers || []) {
-      const wThresholds = [3, 5];
+      const wThresholds = [3, 5, 10];
       for (const wth of wThresholds) {
         if (bw.wickets >= wth) {
           const key = `bowler_${bw.playerId}_${wth}w`;
           if (!matchMilestones.has(key)) {
             matchMilestones.add(key);
             const bowlerPhoto = resolvePlayerBroadcastImage(bw.playerId, bw);
+            const milestoneType =
+              wth === 10
+                ? 'BOWLER_10_WICKETS'
+                : wth === 5
+                ? 'BOWLER_5_WICKETS'
+                : 'BOWLER_3_WICKETS';
+
             this.emitEvent(match.id, {
-              type: 'BOWLER_MILESTONE',
+              id: `ev_${match.id}_inn${currentInnings.currentInningsNumber || 1}_bowler_${bw.playerId}_${wth}w`,
+              type: milestoneType,
               title: `${wth}-WICKET HAUL!`,
               description: `${bw.name} takes ${bw.wickets} wickets for ${bw.runs} runs (${bw.overs} ov)`,
-              data: { wickets: bw.wickets, runs: bw.runs, bowlerName: bw.name, bowlerPhoto },
+              data: {
+                wickets: bw.wickets,
+                runs: bw.runs,
+                overs: bw.overs,
+                economy: bw.economy,
+                bowlerName: bw.name,
+                playerName: bw.name,
+                bowlerPhoto,
+                playerPhoto: bowlerPhoto,
+              },
             });
           }
         }
       }
     }
 
-    // Partnership milestone (50, 100, 150)
+    // Partnership milestone (25, 50, 100, 150, 200)
     const currentPart = currentInnings.partnerships?.find((p: any) => p.isCurrent);
     if (currentPart) {
-      const pThresholds = [50, 100, 150, 200];
+      const pThresholds = [25, 50, 100, 150, 200];
       for (const pth of pThresholds) {
         if (currentPart.runs >= pth) {
           const key = `partnership_${currentInnings.currentInningsNumber || 1}_${pth}`;
           if (!matchMilestones.has(key)) {
             matchMilestones.add(key);
+            const milestoneType =
+              pth === 25
+                ? 'PARTNERSHIP_25'
+                : pth === 50
+                ? 'PARTNERSHIP_50'
+                : pth === 100
+                ? 'PARTNERSHIP_100'
+                : 'PARTNERSHIP_150_PLUS';
+
             this.emitEvent(match.id, {
-              type: 'PARTNERSHIP_MILESTONE',
+              id: `ev_${match.id}_inn${currentInnings.currentInningsNumber || 1}_part_${pth}`,
+              type: milestoneType,
               title: `${pth} RUNS PARTNERSHIP!`,
               description: `${currentPart.runs} runs off ${currentPart.balls} balls`,
-              data: { runs: currentPart.runs, balls: currentPart.balls },
+              data: {
+                runs: currentPart.runs,
+                balls: currentPart.balls,
+                fours: currentPart.fours,
+                sixes: currentPart.sixes,
+                partnershipRuns: currentPart.runs,
+                partnershipBalls: currentPart.balls,
+              },
             });
           }
         }

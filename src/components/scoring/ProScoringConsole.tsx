@@ -26,6 +26,7 @@ import {
   Check,
 } from 'lucide-react';
 import { CurrentOverDisplay, CurrentOverDisplayPreset } from '../broadcast/graphics/CurrentOverDisplay';
+import { cricketEngine } from '../../services/cricketEngine';
 
 export type ExtraType = 'wide' | 'noBall' | 'noball' | 'bye' | 'legBye' | 'legbye' | 'penalty';
 
@@ -638,7 +639,7 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
         </span>
 
         <CurrentOverDisplay
-          balls={currentInnings.balls}
+          balls={cricketEngine.getThisOverDeliveriesFromInnings(match, currentInnings)}
           stylePreset={currentTheme.overPreset}
           maxBalls={8}
           className="flex-1 justify-end"

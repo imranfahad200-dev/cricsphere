@@ -584,7 +584,72 @@ export const CricSphereEventGraphic: React.FC<EventGraphicProps> = ({
   }
 
   // -------------------------------------------------------------------------
-  // 7. MATCH RESULT: MATCH WON, MATCH LOST, TIE, SUPER OVER, PLAYER OF MATCH
+  // 7A. PLAYER OF THE MATCH (Dedicated Grand Award Card)
+  // -------------------------------------------------------------------------
+  if (type === 'PLAYER_OF_MATCH') {
+    const potmName = data.playerName || data.batterName || data.bowlerName || striker.name;
+    const potmPhoto = data.playerPhoto || playerPhotoSrc;
+    const potmRole = data.playerRole || 'All-Round Masterclass';
+    const potmBatting = data.battingStats || `${striker.runs} (${striker.balls}b, ${striker.fours}×4, ${striker.sixes}×6)`;
+    const potmBowling = data.bowlingStats || (bowler.wickets > 0 ? `${bowler.wickets}/${bowler.runs} (${bowler.overs} ov)` : undefined);
+
+    return (
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-fade-zoom">
+        <div
+          className={`${theme.cardBg} border-2 border-amber-400 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans w-[420px] sm:w-[520px]`}
+        >
+          <div className="bg-gradient-to-r from-amber-600 via-yellow-500 to-amber-600 px-5 py-2.5 flex items-center justify-between text-slate-950 font-black border-b border-amber-300">
+            <div className="flex items-center gap-2 text-base sm:text-lg uppercase tracking-widest">
+              <Star className="w-5 h-5 text-slate-950 fill-slate-950 animate-bounce" />
+              <span>PLAYER OF THE MATCH</span>
+            </div>
+            <span className="text-xs font-mono font-bold bg-slate-950/20 px-2 py-0.5 rounded">
+              OFFICIAL AWARD
+            </span>
+          </div>
+
+          <div className="p-4 flex items-center gap-4">
+            <div className="relative w-20 h-20 rounded-2xl overflow-hidden bg-slate-900 border-2 border-amber-400 shadow-xl shrink-0">
+              <img
+                src={potmPhoto}
+                alt={potmName}
+                onError={() => setPlayerPhotoSrc(CRICSPHERE_DEFAULT_PLAYER_SILHOUETTE)}
+                className="w-full h-full object-cover object-top"
+              />
+              <span className="absolute bottom-0 inset-x-0 bg-amber-500 text-[8px] font-black uppercase text-center py-0.5 text-slate-950">
+                MVP
+              </span>
+            </div>
+
+            <div className="flex-1 min-w-0">
+              <div className="text-[10px] uppercase font-bold text-amber-300 tracking-wider">
+                {potmRole}
+              </div>
+              <div className="text-xl font-black text-white truncate">{potmName}</div>
+              <div className="text-xs font-mono text-slate-200 mt-1 flex flex-col gap-0.5">
+                <span className="text-amber-300 font-bold">🏏 Bat: {potmBatting}</span>
+                {potmBowling && <span className="text-cyan-300 font-bold">⚡ Bowl: {potmBowling}</span>}
+              </div>
+            </div>
+
+            {sponsor && (
+              <div className="text-right pl-3 border-l border-white/15 shrink-0">
+                <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">PRESENTED BY</div>
+                {sponsor.logo ? (
+                  <img src={sponsor.logo} alt="" className="h-6 max-w-[80px] object-contain ml-auto mt-0.5" />
+                ) : (
+                  <span className="text-xs font-black text-amber-300">{sponsor.name}</span>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // 7B. MATCH RESULT: MATCH WON, MATCH LOST, TIE, FINAL RESULT
   // -------------------------------------------------------------------------
   if (
     type === 'MATCH_RESULT' ||
@@ -592,11 +657,10 @@ export const CricSphereEventGraphic: React.FC<EventGraphicProps> = ({
     type === 'MATCH_WON' ||
     type === 'MATCH_LOST' ||
     type === 'MATCH_TIE' ||
-    type === 'FINAL_RESULT' ||
-    type === 'PLAYER_OF_MATCH'
+    type === 'FINAL_RESULT'
   ) {
     return (
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none animate-in fade-in zoom-in-95 duration-200">
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-fade-zoom">
         <div
           className={`${theme.cardBg} border-2 border-emerald-500/80 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans w-[390px] sm:w-[500px]`}
         >
@@ -632,7 +696,117 @@ export const CricSphereEventGraphic: React.FC<EventGraphicProps> = ({
   }
 
   // -------------------------------------------------------------------------
-  // 8. DOT BALL, FREE HIT & MAIDEN OVER SPECIALS
+  // 7C. RAIN INTERRUPTION / WEATHER DELAY
+  // -------------------------------------------------------------------------
+  if (type === 'RAIN_INTERRUPTION' || (type as string) === 'RAIN_DELAY') {
+    return (
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-slide-up">
+        <div
+          className={`${theme.cardBg} border-2 border-sky-400/80 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans w-[390px] sm:w-[480px]`}
+        >
+          <div className="bg-gradient-to-r from-sky-700 via-blue-600 to-sky-700 px-5 py-2.5 flex items-center justify-between text-white font-black border-b border-sky-300">
+            <div className="flex items-center gap-2 text-base sm:text-lg uppercase tracking-widest">
+              <CloudRain className="w-5 h-5 text-sky-200 animate-pulse" />
+              <span>MATCH INTERRUPTED — WEATHER</span>
+            </div>
+            <span className="text-xs font-mono bg-white/20 px-2 py-0.5 rounded">DELAY</span>
+          </div>
+
+          <div className="p-4 text-center space-y-1.5">
+            <div className="text-base font-bold text-sky-200">Play suspended due to rain</div>
+            <div className="text-xs font-mono text-slate-300">
+              Current score: <strong className="text-white">{battingTeamName} {runs}/{wickets}</strong> ({overs} ov)
+            </div>
+            <div className="text-[11px] font-mono text-amber-300 pt-1">
+              {target ? `DLS / Revised Target Evaluation In Progress` : `Match Officials monitoring conditions`}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // 7D. SUPER OVER (Shootout / Tie-Breaker)
+  // -------------------------------------------------------------------------
+  if (type === 'SUPER_OVER' || (type as string) === 'SUPER_OVER_RESULT') {
+    return (
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-impact-slam">
+        <div
+          className={`${theme.cardBg} border-2 border-rose-500 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans w-[390px] sm:w-[480px]`}
+        >
+          <div className="bg-gradient-to-r from-rose-700 via-red-600 to-rose-700 px-5 py-2.5 flex items-center justify-between text-white font-black border-b border-rose-400">
+            <div className="flex items-center gap-2 text-base sm:text-lg uppercase tracking-widest">
+              <Flame className="w-5 h-5 text-amber-300 animate-bounce" />
+              <span>SUPER OVER ELIMINATOR!</span>
+            </div>
+            <span className="text-xs font-mono bg-black/40 px-2 py-0.5 rounded text-amber-300">TIE-BREAKER</span>
+          </div>
+
+          <div className="p-4 text-center space-y-2">
+            <div className="text-sm font-bold text-slate-200 uppercase">Match Tied After Regulation Overs</div>
+            <div className="text-2xl font-black text-rose-300 font-mono">1 OVER PER SIDE SHOOTOUT</div>
+            <div className="text-xs font-mono text-slate-300">
+              3 Batters Nominated • Maximum 2 Wickets
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // 8A. EXTRAS: WIDE & NO-BALL BROADCAST CARDS
+  // -------------------------------------------------------------------------
+  if (type === 'WIDE' || (type as string) === 'WIDE_BALL') {
+    return (
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-slide-up">
+        <div
+          className={`${theme.cardBg} border-2 border-amber-400/90 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans px-6 py-3 flex items-center gap-4 min-w-[340px]`}
+        >
+          <div className="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-400 flex items-center justify-center font-black text-amber-300 text-sm">
+            W
+          </div>
+          <div>
+            <div className="text-lg font-black uppercase text-amber-300 tracking-wider flex items-center gap-2">
+              <span>WIDE BALL (+1 EXTRA)</span>
+            </div>
+            <div className="text-xs text-slate-300 font-mono">
+              Bowled by {data.bowlerName || bowler.name} • {runs}/{wickets} ({overs} ov)
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (type === 'NO_BALL' || (type as string) === 'NOBALL') {
+    return (
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-impact-slam">
+        <div
+          className={`${theme.cardBg} border-2 border-purple-500/90 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans px-6 py-3 flex items-center gap-4 min-w-[360px]`}
+        >
+          <div className="w-9 h-9 rounded-xl bg-purple-500/20 border border-purple-400 flex items-center justify-center font-black text-purple-300 text-sm">
+            NB
+          </div>
+          <div>
+            <div className="text-lg font-black uppercase text-purple-300 tracking-wider flex items-center gap-2">
+              <span>NO BALL (+1 EXTRA)</span>
+              <span className="text-[10px] font-black uppercase bg-emerald-500 text-slate-950 px-2 py-0.5 rounded animate-pulse">
+                FREE HIT NEXT
+              </span>
+            </div>
+            <div className="text-xs text-slate-300 font-mono">
+              Bowled by {data.bowlerName || bowler.name} • Free Hit incoming!
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // 8B. DOT BALL, FREE HIT & MAIDEN OVER SPECIALS
   // -------------------------------------------------------------------------
   const isDotOrSpecial =
     (type as string) === 'DOT_BALL' ||
@@ -645,7 +819,7 @@ export const CricSphereEventGraphic: React.FC<EventGraphicProps> = ({
     const isMaiden = (type as string) === 'MAIDEN_OVER' || (type as string) === 'OVER_MAIDEN';
 
     return (
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none animate-in fade-in zoom-in-95 duration-200">
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-slide-up">
         <div
           className={`${theme.cardBg} ${
             isFreeHit
@@ -671,8 +845,10 @@ export const CricSphereEventGraphic: React.FC<EventGraphicProps> = ({
             </div>
             <div className="text-xs text-slate-300 font-mono mt-0.5">
               {isMaiden
-                ? `${bowler.name} bowled 6 dot balls • 0 runs conceded`
-                : `${battingTeamShort || battingTeamName} ${runs}/${wickets} (${overs} ov)`}
+                ? `${data.bowlerName || bowler.name} bowled 6 dot balls • 0 runs conceded`
+                : isFreeHit
+                ? `Batsman cannot be dismissed bowled, caught, or LBW!`
+                : `${battingTeamShort || battingTeamName} ${runs}/{wickets} (${overs} ov)`}
             </div>
           </div>
         </div>

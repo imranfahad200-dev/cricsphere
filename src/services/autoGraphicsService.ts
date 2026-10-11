@@ -862,19 +862,38 @@ class AutoGraphicsService {
 
       const matchId = event.matchId;
 
-      // Handle triggers based on engine events
+      // Handle triggers based on authoritative engine events
       if (event.type === 'OVER_COMPLETED' || event.isOverComplete) {
         this.triggerSequenceForMatch(matchId, 'AFTER_EVERY_OVER');
       } else if (event.type === 'INNINGS_COMPLETED' || event.isInningsComplete) {
         this.triggerSequenceForMatch(matchId, 'END_OF_INNINGS');
       } else if (event.type === 'MATCH_COMPLETED' || event.isMatchComplete) {
         this.triggerSequenceForMatch(matchId, 'MATCH_RESULT');
-      } else if (event.isWicket) {
-        this.triggerSequenceForMatch(matchId, 'WICKET', { wicketDetails: event.wicketDetails });
-      } else if (event.totalRuns === 6 || event.runs === 6) {
+      } else if (event.isWicket || event.ball?.isWicket) {
+        this.triggerSequenceForMatch(matchId, 'WICKET', {
+          wicketDetails: event.wicketDetails || event.ball?.wicketDetails,
+          dismissalType: event.dismissalType || event.ball?.wicketDetails?.type || event.ball?.wicketType,
+        });
+      } else if (
+        (event.batterRuns === 6 || event.ball?.batterRuns === 6) &&
+        event.extraType !== 'wide' &&
+        event.ball?.extraType !== 'wide' &&
+        event.extraType !== 'bye' &&
+        event.extraType !== 'legbye'
+      ) {
         this.triggerSequenceForMatch(matchId, 'BOUNDARY_SIX');
-      } else if (event.totalRuns === 4 || event.runs === 4) {
+      } else if (
+        (event.batterRuns === 4 || event.ball?.batterRuns === 4) &&
+        event.extraType !== 'wide' &&
+        event.ball?.extraType !== 'wide' &&
+        event.extraType !== 'bye' &&
+        event.extraType !== 'legbye'
+      ) {
         this.triggerSequenceForMatch(matchId, 'BOUNDARY_FOUR');
+      } else if (event.milestone === 100 || event.type === 'BATTER_100') {
+        this.triggerSequenceForMatch(matchId, 'MILESTONE_CENTURY', event.data);
+      } else if (event.milestone === 50 || event.type === 'BATTER_50') {
+        this.triggerSequenceForMatch(matchId, 'MILESTONE_FIFTY', event.data);
       }
     });
   }

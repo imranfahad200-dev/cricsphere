@@ -35,10 +35,40 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
 }) => {
   const user = authService.getUser();
 
+  const registeredTeams = cricketEngine.getTeams();
+  const [teamAId, setTeamAId] = useState('');
+  const [teamBId, setTeamBId] = useState('');
   const [teamAName, setTeamAName] = useState('');
   const [teamAShort, setTeamAShort] = useState('');
   const [teamBName, setTeamBName] = useState('');
   const [teamBShort, setTeamBShort] = useState('');
+
+  const handleSelectTeamA = (id: string) => {
+    if (!id || id === 'custom') {
+      setTeamAId('');
+      return;
+    }
+    const t = registeredTeams.find((item) => item.id === id);
+    if (t) {
+      setTeamAId(t.id);
+      setTeamAName(t.name);
+      setTeamAShort(t.shortName);
+    }
+  };
+
+  const handleSelectTeamB = (id: string) => {
+    if (!id || id === 'custom') {
+      setTeamBId('');
+      return;
+    }
+    const t = registeredTeams.find((item) => item.id === id);
+    if (t) {
+      setTeamBId(t.id);
+      setTeamBName(t.name);
+      setTeamBShort(t.shortName);
+    }
+  };
+
   const [matchTitle, setMatchTitle] = useState('');
   const [venue, setVenue] = useState('National Cricket Stadium');
   const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
@@ -92,6 +122,8 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
         ballType,
         teamAName: teamAName.trim(),
         teamBName: teamBName.trim(),
+        teamAId: teamAId || undefined,
+        teamBId: teamBId || undefined,
         teamAShort: teamAShort.trim() || teamAName.trim().substring(0, 4).toUpperCase(),
         teamBShort: teamBShort.trim() || teamBName.trim().substring(0, 4).toUpperCase(),
         tournamentId,
@@ -147,11 +179,29 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
               <label className="block text-xs font-bold text-emerald-400 mb-1">
                 Team A (Batting / Home) <span className="text-red-400">*</span>
               </label>
+              {registeredTeams.length > 0 && (
+                <select
+                  value={teamAId}
+                  onChange={(e) => handleSelectTeamA(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-200 mb-2 focus:outline-none focus:border-emerald-500"
+                >
+                  <option value="">-- Choose Existing Team or Type --</option>
+                  {registeredTeams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.shortName}) [{t.squadPlayerIds?.length || 0} ply]
+                    </option>
+                  ))}
+                  <option value="custom">+ Type Custom Team</option>
+                </select>
+              )}
               <input
                 type="text"
                 required
                 value={teamAName}
-                onChange={(e) => setTeamAName(e.target.value)}
+                onChange={(e) => {
+                  setTeamAName(e.target.value);
+                  setTeamAId('');
+                }}
                 placeholder="e.g. Lahore Qalandars"
                 className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition mb-2"
               />
@@ -169,11 +219,29 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
               <label className="block text-xs font-bold text-amber-400 mb-1">
                 Team B (Bowling / Away) <span className="text-red-400">*</span>
               </label>
+              {registeredTeams.length > 0 && (
+                <select
+                  value={teamBId}
+                  onChange={(e) => handleSelectTeamB(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-200 mb-2 focus:outline-none focus:border-emerald-500"
+                >
+                  <option value="">-- Choose Existing Team or Type --</option>
+                  {registeredTeams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.shortName}) [{t.squadPlayerIds?.length || 0} ply]
+                    </option>
+                  ))}
+                  <option value="custom">+ Type Custom Team</option>
+                </select>
+              )}
               <input
                 type="text"
                 required
                 value={teamBName}
-                onChange={(e) => setTeamBName(e.target.value)}
+                onChange={(e) => {
+                  setTeamBName(e.target.value);
+                  setTeamBId('');
+                }}
                 placeholder="e.g. Rawalpindi XI"
                 className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition mb-2"
               />

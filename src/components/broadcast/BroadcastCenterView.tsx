@@ -19,6 +19,7 @@ import { GroundScreenDisplay } from './GroundScreenDisplay';
 import { BroadcastHealthAndAuditPanel } from './BroadcastHealthAndAuditPanel';
 import { AutoLiveGraphicsStudio } from './AutoLiveGraphicsStudio';
 import { GraphicsDesignerStudio } from './GraphicsDesignerStudio';
+import { CricSphereGraphicsStudio } from './CricSphereGraphicsStudio';
 import {
   Radio,
   Tv,
@@ -66,7 +67,7 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
   });
 
   const [activeTab, setActiveTab] = useState<
-    'console' | 'auto_graphics' | 'autopilot' | 'templates' | 'designer' | 'sponsors' | 'social' | 'ground_screen' | 'health_audit' | 'config' | 'telemetry' | 'roadmap'
+    'console' | 'auto_graphics' | 'graphics_library' | 'autopilot' | 'templates' | 'designer' | 'sponsors' | 'social' | 'ground_screen' | 'health_audit' | 'config' | 'telemetry' | 'roadmap'
   >('console');
   const [filterStatus, setFilterStatus] = useState<'ALL' | 'LIVE' | 'FIXTURE' | 'COMPLETED'>('ALL');
   const [copied, setCopied] = useState<boolean>(false);
@@ -360,6 +361,16 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
             }`}
           >
             <Trophy className="w-4 h-4" /> Auto Live Graphics Studio
+          </button>
+          <button
+            onClick={() => setActiveTab('graphics_library')}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl transition-all shrink-0 ${
+              activeTab === 'graphics_library'
+                ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 font-black shadow-md shadow-cyan-500/20'
+                : 'text-cyan-400 hover:text-cyan-300 hover:bg-slate-900 border border-cyan-500/30'
+            }`}
+          >
+            <Layers className="w-4 h-4" /> Graphics Library (128+)
           </button>
           <button
             onClick={() => setActiveTab('autopilot')}
@@ -861,6 +872,13 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
           <AutoLiveGraphicsStudio
             currentMatchId={selectedMatchId}
             onNotify={showNotification}
+          />
+        )}
+
+        {/* TAB: COMPLETE GRAPHICS LIBRARY & ALPHA PREVIEW CATALOG (128 GRAPHICS) */}
+        {activeTab === 'graphics_library' && selectedMatch && (
+          <CricSphereGraphicsStudio
+            match={selectedMatch}
           />
         )}
         {activeTab === 'config' && selectedMatch && (

@@ -485,7 +485,195 @@ export const CricSphereTeamAndMatchGraphic: React.FC<TeamAndMatchGraphicProps> =
   }
 
   // -------------------------------------------------------------------------
-  // 9. KNOCKOUT MATCHUPS & CHAMPION CELEBRATION
+  // 9A. TOURNAMENT LEADERBOARDS & TOP PERFORMERS
+  // -------------------------------------------------------------------------
+  const isLeaderboardGroup =
+    typeStr === 'TOP_RUN_SCORER' ||
+    typeStr === 'TOP_WICKET_TAKER' ||
+    typeStr === 'MOST_SIXES' ||
+    typeStr === 'BEST_ECONOMY' ||
+    typeStr === 'BEST_STRIKE_RATE' ||
+    typeStr === 'PLAYER_LEADERBOARD' ||
+    typeStr === 'TEAM_LEADERBOARD' ||
+    typeStr === 'TOURNAMENT_TOP_2_BATTERS' ||
+    typeStr === 'TOURNAMENT_TOP_2_BOWLERS';
+
+  if (isLeaderboardGroup) {
+    const isWickets = typeStr === 'TOP_WICKET_TAKER' || typeStr.includes('BOWLER');
+    const isSixes = typeStr === 'MOST_SIXES';
+    const isEconomy = typeStr === 'BEST_ECONOMY';
+    const boardTitle =
+      typeStr === 'TOP_RUN_SCORER' || typeStr === 'TOURNAMENT_TOP_2_BATTERS'
+        ? 'TOURNAMENT LEADING RUN SCORERS'
+        : typeStr === 'TOP_WICKET_TAKER' || typeStr === 'TOURNAMENT_TOP_2_BOWLERS'
+        ? 'TOURNAMENT LEADING WICKET TAKERS'
+        : typeStr === 'MOST_SIXES'
+        ? 'MAXIMUM SIXES LEADERBOARD'
+        : typeStr === 'BEST_ECONOMY'
+        ? 'BEST BOWLING ECONOMY LEADERS'
+        : typeStr === 'TEAM_LEADERBOARD'
+        ? 'TEAM POWER RANKINGS'
+        : 'TOURNAMENT LEADERBOARD';
+
+    const defaultLeaderboard = isWickets
+      ? [
+          { rank: 1, name: 'S. Afridi', team: 'LHE', value: '14 Wkts', sub: 'Econ: 6.80' },
+          { rank: 2, name: 'H. Rauf', team: 'LHE', value: '12 Wkts', sub: 'Econ: 7.20' },
+          { rank: 3, name: 'N. Shah', team: 'ISL', value: '11 Wkts', sub: 'Econ: 7.45' },
+          { rank: 4, name: 'M. Amir', team: 'KHI', value: '10 Wkts', sub: 'Econ: 7.10' },
+        ]
+      : isSixes
+      ? [
+          { rank: 1, name: 'F. Zaman', team: 'LHE', value: '18 Sixes', sub: 'SR: 168.4' },
+          { rank: 2, name: 'K. Pollard', team: 'KHI', value: '15 Sixes', sub: 'SR: 174.2' },
+          { rank: 3, name: 'I. Wasim', team: 'ISL', value: '12 Sixes', sub: 'SR: 155.0' },
+          { rank: 4, name: 'S. Ayub', team: 'PES', value: '11 Sixes', sub: 'SR: 151.8' },
+        ]
+      : [
+          { rank: 1, name: 'B. Azam', team: 'PES', value: '348 Runs', sub: 'Avg: 58.0' },
+          { rank: 2, name: 'M. Rizwan', team: 'MUL', value: '312 Runs', sub: 'Avg: 52.0' },
+          { rank: 3, name: 'F. Zaman', team: 'LHE', value: '286 Runs', sub: 'Avg: 47.6' },
+          { rank: 4, name: 'S. Malik', team: 'KHI', value: '245 Runs', sub: 'Avg: 40.8' },
+        ];
+
+    const leadersList = data.leaders || data.topPerformers || defaultLeaderboard;
+
+    return (
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-slide-up">
+        <div
+          className={`${theme.cardBg} ${theme.cardBorder} border-2 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans w-[420px] sm:w-[520px]`}
+        >
+          <div className={`${theme.headerGradient} px-5 py-2.5 flex items-center justify-between border-b border-white/15`}>
+            <div className="flex items-center gap-2">
+              <Medal className="w-5 h-5 text-amber-400" />
+              <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-white">
+                {boardTitle}
+              </span>
+            </div>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-bold uppercase">
+              OFFICIAL
+            </span>
+          </div>
+
+          <div className="p-3 space-y-1.5 font-mono text-xs bg-black/40">
+            {leadersList.slice(0, 4).map((item: any, idx: number) => (
+              <div
+                key={idx}
+                className={`flex items-center justify-between px-3 py-1.5 rounded-xl border ${
+                  idx === 0
+                    ? 'bg-amber-500/15 border-amber-400/40 text-amber-300'
+                    : 'bg-white/5 border-white/5 text-slate-200'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-5 h-5 rounded-full flex items-center justify-center font-black text-[10px] ${
+                      idx === 0
+                        ? 'bg-amber-400 text-slate-950 shadow-md'
+                        : 'bg-white/10 text-slate-400'
+                    }`}
+                  >
+                    {item.rank || idx + 1}
+                  </span>
+                  <div className="truncate">
+                    <span className="font-bold text-white text-xs truncate block">{item.name}</span>
+                    <span className="text-[9px] text-slate-400 uppercase">{item.team} • {item.sub}</span>
+                  </div>
+                </div>
+
+                <div className="text-right pl-3 shrink-0">
+                  <span className="font-black text-sm text-cyan-300">{item.value}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // 9B. UPCOMING MATCHES FIXTURE CARD
+  // -------------------------------------------------------------------------
+  if (typeStr === 'UPCOMING_MATCHES' || typeStr === 'UPCOMING_MATCH') {
+    const nextMatch = data.upcomingMatch || {
+      matchup: `${awayTeam} vs ${homeTeam}`,
+      time: 'Tomorrow, 7:30 PM PKT',
+      stage: 'Group Stage • Match 14',
+      venue: venue || 'Gaddafi Stadium, Lahore',
+    };
+
+    return (
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-slide-up">
+        <div
+          className={`${theme.cardBg} ${theme.cardBorder} border-2 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans w-[400px] sm:w-[500px]`}
+        >
+          <div className={`${theme.headerGradient} px-5 py-2.5 flex items-center justify-between border-b border-white/15`}>
+            <div className="flex items-center gap-2">
+              <Calendar className="w-5 h-5 text-cyan-300" />
+              <span className="text-sm font-black uppercase tracking-wider text-white">
+                NEXT MATCH FIXTURE
+              </span>
+            </div>
+            <span className="text-xs font-mono font-bold text-slate-300">{format || 'T20'}</span>
+          </div>
+
+          <div className="p-4 text-center space-y-1.5">
+            <div className="text-xs font-mono text-cyan-300 uppercase font-bold">{nextMatch.stage}</div>
+            <div className="text-xl font-black text-white">{nextMatch.matchup}</div>
+            <div className="text-xs font-mono text-amber-300 flex items-center justify-center gap-1.5 mt-1">
+              <Clock className="w-3.5 h-3.5" />
+              <span>{nextMatch.time}</span>
+            </div>
+            <div className="text-[11px] text-slate-400 font-mono mt-0.5">{nextMatch.venue}</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // 9C. TOURNAMENT RESULTS ROUNDUP
+  // -------------------------------------------------------------------------
+  if (typeStr === 'TOURNAMENT_RESULTS' || typeStr === 'RESULTS_ROUNDUP') {
+    return (
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-slide-up">
+        <div
+          className={`${theme.cardBg} ${theme.cardBorder} border-2 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans w-[420px] sm:w-[520px]`}
+        >
+          <div className={`${theme.headerGradient} px-5 py-2.5 flex items-center justify-between border-b border-white/15`}>
+            <div className="flex items-center gap-2">
+              <Trophy className="w-5 h-5 text-amber-400" />
+              <span className="text-sm font-black uppercase tracking-wider text-white">
+                RECENT TOURNAMENT RESULTS
+              </span>
+            </div>
+            <span className="text-xs font-mono font-bold text-amber-300">COMPLETED</span>
+          </div>
+
+          <div className="p-3 space-y-1.5 font-mono text-xs bg-black/40">
+            <div className="p-2 rounded-xl bg-white/5 border border-white/5 flex items-center justify-between">
+              <div>
+                <span className="text-white font-bold">LHE 189/5 beat KHI 174/8</span>
+                <span className="text-[10px] text-slate-400 block">Match 12 • Lahore won by 15 runs</span>
+              </div>
+              <span className="text-emerald-400 font-bold text-xs">WON</span>
+            </div>
+            <div className="p-2 rounded-xl bg-white/5 border border-white/5 flex items-center justify-between">
+              <div>
+                <span className="text-white font-bold">PES 165/4 beat ISL 164/9</span>
+                <span className="text-[10px] text-slate-400 block">Match 11 • Peshawar won by 6 wickets</span>
+              </div>
+              <span className="text-emerald-400 font-bold text-xs">WON</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // 9D. KNOCKOUT MATCHUPS & CHAMPION CELEBRATION
   // -------------------------------------------------------------------------
   const isKnockoutGroup =
     typeStr === 'SEMI_FINAL_MATCHUP' ||
@@ -496,8 +684,29 @@ export const CricSphereTeamAndMatchGraphic: React.FC<TeamAndMatchGraphicProps> =
 
   if (isKnockoutGroup) {
     const isChampion = typeStr === 'CHAMPION_CELEBRATION' || typeStr === 'CHAMPIONS_CUP';
+    const isQual = typeStr === 'QUALIFICATION_STATUS';
+
+    if (isQual) {
+      return (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-slide-up">
+          <div
+            className={`${theme.cardBg} border-2 border-emerald-400 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans w-[420px] sm:w-[500px] p-5`}
+          >
+            <div className="flex items-center gap-2 text-emerald-400 font-black text-xs uppercase tracking-wider mb-2">
+              <CheckCircle className="w-4 h-4" />
+              <span>PLAYOFF QUALIFICATION STATUS</span>
+            </div>
+            <div className="text-xl font-black text-white">{homeTeam}: QUALIFIED FOR PLAYOFFS!</div>
+            <div className="text-xs font-mono text-slate-300 mt-1">
+              Top 2 finish guaranteed • Secured place in Qualifier 1
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none animate-in fade-in zoom-in-95 duration-200">
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-champions-flip">
         <div
           className={`${theme.cardBg} border-2 border-amber-400 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans w-[420px] sm:w-[540px] text-center p-6`}
         >
@@ -522,7 +731,7 @@ export const CricSphereTeamAndMatchGraphic: React.FC<TeamAndMatchGraphicProps> =
   // 10. DEFAULT CARD FOR OTHER MATCH ITEMS
   // -------------------------------------------------------------------------
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-fade-zoom">
       <div
         className={`${theme.cardBg} ${theme.cardBorder} border-2 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans w-[390px] sm:w-[480px] p-4 text-center`}
       >

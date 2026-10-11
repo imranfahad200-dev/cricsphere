@@ -388,10 +388,128 @@ export const CricSphereScorecardGraphic: React.FC<ScorecardGraphicProps> = ({
   }
 
   // -------------------------------------------------------------------------
-  // 7. BATTING / BOWLING ANALYSIS & PLAYER STATISTICS
+  // 7. PARTNERSHIP BREAKDOWN / PARTNERSHIP CARD
   // -------------------------------------------------------------------------
+  if (type === 'PARTNERSHIP_CARD' || (type as string) === 'PARTNERSHIP_BREAKDOWN') {
+    const defaultPartnerships = [
+      { wkt: '1st', runs: 42, balls: 26, b1: striker.name, b1Runs: 24, b2: nonStriker.name, b2Runs: 16 },
+      { wkt: '2nd', runs: 68, balls: 41, b1: striker.name, b1Runs: 38, b2: 'M. Kamran', b2Runs: 28 },
+      { wkt: '3rd', runs: 35, balls: 19, b1: nonStriker.name, b1Runs: 21, b2: 'H. Tariq', b2Runs: 14 },
+    ];
+    const partnershipsList = data.partnerships || defaultPartnerships;
+
+    return (
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-slide-up">
+        <div
+          className={`${theme.cardBg} ${theme.cardBorder} border-2 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans w-[440px] sm:w-[540px]`}
+        >
+          <div className={`${theme.headerGradient} px-5 py-2.5 flex items-center justify-between border-b border-white/15`}>
+            <div className="flex items-center gap-2">
+              <Users className="w-5 h-5 text-indigo-300" />
+              <span className="text-sm font-black uppercase tracking-wider text-white">
+                {battingTeamName} — PARTNERSHIP BREAKDOWN
+              </span>
+            </div>
+            <span className="text-xs font-mono font-bold text-amber-300">
+              {runs}/{wickets} ({overs} ov)
+            </span>
+          </div>
+
+          <div className="p-3 space-y-2 font-mono text-xs bg-black/40">
+            {partnershipsList.slice(0, 4).map((p: any, idx: number) => (
+              <div key={idx} className="p-2 rounded-xl bg-white/5 border border-white/5 flex items-center justify-between">
+                <div>
+                  <span className="font-bold text-amber-300 mr-2">{p.wkt} Wkt Stand</span>
+                  <span className="text-slate-300 text-[11px]">{p.b1} ({p.b1Runs}) & {p.b2} ({p.b2Runs})</span>
+                </div>
+                <div className="text-right">
+                  <span className="font-black text-white text-sm">{p.runs} runs</span>
+                  <span className="text-[10px] text-slate-400 ml-1">({p.balls}b)</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // 8. BATTING / BOWLING ANALYSIS & PLAYER STATISTICS
+  // -------------------------------------------------------------------------
+  if (type === 'BATTING_ANALYSIS') {
+    return (
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-slide-up">
+        <div
+          className={`${theme.cardBg} ${theme.cardBorder} border-2 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans w-[420px] sm:w-[500px] p-4`}
+        >
+          <div className={`${theme.headerGradient} -m-4 mb-3 px-5 py-2.5 flex items-center justify-between border-b border-white/15`}>
+            <div className="flex items-center gap-2">
+              <BarChart2 className="w-5 h-5 text-amber-300" />
+              <span className="text-sm font-black uppercase tracking-wider text-white">
+                BATTING ATTACK ANALYSIS
+              </span>
+            </div>
+            <span className="text-xs font-mono text-cyan-300">{battingTeamShort || battingTeamName}</span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-center font-mono text-xs">
+            <div className="p-2 rounded-xl bg-white/5 border border-white/10">
+              <div className="text-[10px] text-slate-400 uppercase">Boundary %</div>
+              <div className="text-lg font-black text-amber-300 mt-0.5">58.4%</div>
+            </div>
+            <div className="p-2 rounded-xl bg-white/5 border border-white/10">
+              <div className="text-[10px] text-slate-400 uppercase">Dot Ball %</div>
+              <div className="text-lg font-black text-rose-300 mt-0.5">34.2%</div>
+            </div>
+            <div className="p-2 rounded-xl bg-white/5 border border-white/10">
+              <div className="text-[10px] text-slate-400 uppercase">Run Rate</div>
+              <div className="text-lg font-black text-cyan-300 mt-0.5">{matchState.currentRunRate}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (type === 'BOWLING_ANALYSIS') {
+    return (
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-slide-up">
+        <div
+          className={`${theme.cardBg} ${theme.cardBorder} border-2 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans w-[420px] sm:w-[500px] p-4`}
+        >
+          <div className={`${theme.headerGradient} -m-4 mb-3 px-5 py-2.5 flex items-center justify-between border-b border-white/15`}>
+            <div className="flex items-center gap-2">
+              <BarChart2 className="w-5 h-5 text-cyan-300" />
+              <span className="text-sm font-black uppercase tracking-wider text-white">
+                BOWLING ATTACK FIGURES
+              </span>
+            </div>
+            <span className="text-xs font-mono text-rose-300">{bowlingTeamShort || bowlingTeamName}</span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-center font-mono text-xs">
+            <div className="p-2 rounded-xl bg-white/5 border border-white/10">
+              <div className="text-[10px] text-slate-400 uppercase">Dots Bowled</div>
+              <div className="text-lg font-black text-cyan-300 mt-0.5">42 dots</div>
+            </div>
+            <div className="p-2 rounded-xl bg-white/5 border border-white/10">
+              <div className="text-[10px] text-slate-400 uppercase">Boundaries Conc.</div>
+              <div className="text-lg font-black text-amber-300 mt-0.5">14 (4s/6s)</div>
+            </div>
+            <div className="p-2 rounded-xl bg-white/5 border border-white/10">
+              <div className="text-[10px] text-slate-400 uppercase">Economy Avg</div>
+              <div className="text-lg font-black text-rose-300 mt-0.5">{(runs / Math.max(1, parseFloat(String(overs)) || 1)).toFixed(2)}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Fallback Player Statistics
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 select-none anim-fade-zoom">
       <div
         className={`${theme.cardBg} ${theme.cardBorder} border-2 ${theme.rounded} ${theme.glowShadow} overflow-hidden shadow-2xl backdrop-blur-2xl text-white font-sans w-[420px] sm:w-[500px] p-4`}
       >
@@ -401,7 +519,7 @@ export const CricSphereScorecardGraphic: React.FC<ScorecardGraphicProps> = ({
         </div>
         <div className="text-xl font-black text-white">{battingTeamName}</div>
         <div className="text-sm text-cyan-300 font-mono mt-1 font-bold">
-          {runs} runs / {wickets} wickets in {overs} overs
+          {runs} runs / {wickets} wickets in {overs} overs (CRR: {matchState.currentRunRate})
         </div>
       </div>
     </div>

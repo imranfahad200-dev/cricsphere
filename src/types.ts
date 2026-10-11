@@ -1069,6 +1069,7 @@ export interface TournamentTeam {
   location?: string;
   captainId?: string;
   viceCaptainId?: string;
+  wicketkeeperId?: string;
   squadPlayerIds: string[];
   createdBy?: string;
   ownerId?: string;
@@ -1453,7 +1454,6 @@ export interface DetailedBall {
   nonStrikerEndAfter?: PhysicalEnd;
   wicket?: boolean;
   wicketType?: WicketType;
-  legalBallNumber?: number;
 
   // Compatibility & existing fields
   batterRuns: number;
