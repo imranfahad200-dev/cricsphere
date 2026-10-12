@@ -17,6 +17,9 @@ import { VideoQualityGateModal } from './ai/VideoQualityGateModal';
 import { VideoRecordingAssistantModal } from './ai/VideoRecordingAssistantModal';
 import { CoachReviewModal } from './ai/CoachReviewModal';
 import { BowlingVisionStudio } from './ai/BowlingVisionStudio';
+import { UniversalVideoUploader } from './common/UniversalVideoUploader';
+import { VideoMetadata, ExtractedVideoFrame } from '../services/videoIngestionService';
+import { VideoQualityResult } from '../types/aiCoachTypes';
 import {
   Sparkles,
   Camera,
@@ -78,6 +81,12 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
   const [coachNotes, setCoachNotes] = useState<string>(
     initialProblem || 'Front knee collapses on landing; losing trajectory pace and line control.'
   );
+
+  // Real Ingested Video State
+  const [primaryAttachment, setPrimaryAttachment] = useState<MultiViewVideoAttachment | null>(null);
+  const [primaryMetadata, setPrimaryMetadata] = useState<VideoMetadata | null>(null);
+  const [primaryQuality, setPrimaryQuality] = useState<VideoQualityResult | null>(null);
+  const [primaryFrames, setPrimaryFrames] = useState<ExtractedVideoFrame[]>([]);
 
   const [isLoading, setIsLoading] = useState(false);
   const [currentSession, setCurrentSession] = useState<PlayerAnalysisSession | null>(null);
@@ -156,18 +165,19 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
   const handleRunAnalysis = async () => {
     setIsLoading(true);
     try {
-      const videos: MultiViewVideoAttachment[] = [
-        {
-          id: `vid-${Date.now()}-1`,
-          angle: cameraAngle,
-          url: videoUrl,
-          label: `${cameraAngle} View`,
-          durationSec: 3.5,
-          fps: 120,
-          quality: 'GOOD',
-          isPrimary: true,
-        },
-      ];
+      const primary: MultiViewVideoAttachment = primaryAttachment || {
+        id: `vid-${Date.now()}-1`,
+        angle: cameraAngle,
+        url: videoUrl,
+        label: `${cameraAngle} View (Sample Resource)`,
+        durationSec: 3.5,
+        fps: 120,
+        quality: 'GOOD',
+        isPrimary: true,
+        isRealVideo: false,
+      };
+
+      const videos: MultiViewVideoAttachment[] = [primary];
 
       if (hasSecondaryView && secondaryVideoUrl) {
         videos.push({
@@ -178,15 +188,18 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
           durationSec: 3.5,
           fps: 120,
           quality: 'GOOD',
+          isRealVideo: false,
         });
       }
 
-      const qualityCheck = aiCoachService.evaluateVideoQuality({
-        detectedAngle: cameraAngle,
-        frameRateFps: 120,
-        cameraStability: 'STABLE_TRIPOD',
-        resolution: '1080p',
-      });
+      const qualityCheck =
+        primaryQuality ||
+        aiCoachService.evaluateVideoQuality({
+          detectedAngle: cameraAngle,
+          frameRateFps: primaryMetadata?.estimatedFps || 120,
+          cameraStability: 'STABLE_TRIPOD',
+          resolution: primaryMetadata?.resolutionLabel || '1080p',
+        });
 
       const response = await fetch('/api/ai/analyze-player-video', {
         method: 'POST',
@@ -198,6 +211,14 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
           subSkillOrShotType: subSkillOrShot,
           videos,
           qualityChecklist: qualityCheck.checklist,
+          isRealVideo: !!primary.isRealVideo,
+          videoMetadata: primaryMetadata,
+          extractedFrames: primaryFrames.map((f) => ({
+            frameIndex: f.frameIndex,
+            timestampSec: f.timestampSec,
+            blurVariance: f.blurVariance,
+            meanLuminance: f.meanLuminance,
+          })),
           playerContext: {
             playerId: activePlayer?.id,
             name: activePlayer?.name,
@@ -414,41 +435,33 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
               </div>
             </div>
 
-            {/* Video Inputs (Multi-Angle Support) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              {/* Primary Video / Image View */}
-              <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-emerald-400 flex items-center gap-1.5">
-                    <Video className="w-3.5 h-3.5" /> Primary Camera View
-                  </span>
-                  <select
-                    value={cameraAngle}
-                    onChange={(e) => setCameraAngle(e.target.value as CameraAngle)}
-                    className="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[10px] text-cyan-300 font-bold focus:outline-none"
-                  >
-                    <option value="SIDE_ON">Side-On (90° Sagittal)</option>
-                    <option value="FRONT_ON">Front-On (Stump Line)</option>
-                    <option value="BACK_ON">Back-On (Behind Bowler)</option>
-                    <option value="BOWLER_END">Bowler-End View</option>
-                    <option value="STRIKER_END">Striker-End View</option>
-                    <option value="ELEVATED">Elevated Tower Angle</option>
-                  </select>
-                </div>
-                <input
-                  type="text"
-                  value={videoUrl}
-                  onChange={(e) => setVideoUrl(e.target.value)}
-                  placeholder="Paste video/photo URL or upload clip..."
-                  className="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-white focus:outline-none"
-                />
-              </div>
+            {/* Real Video Ingestion Pipeline */}
+            <div className="pt-1">
+              <UniversalVideoUploader
+                label={`Select or Drop Video (${subSkillOrShot})`}
+                selectedAngle={cameraAngle}
+                onAngleChange={setCameraAngle}
+                existingAttachment={primaryAttachment}
+                onVideoIngested={({ attachment, metadata, quality, frames }) => {
+                  setPrimaryAttachment(attachment);
+                  setPrimaryMetadata(metadata);
+                  setPrimaryQuality(quality);
+                  setPrimaryFrames(frames);
+                  setVideoUrl(attachment.url);
+                }}
+                onClear={() => {
+                  setPrimaryAttachment(null);
+                  setPrimaryMetadata(null);
+                  setPrimaryQuality(null);
+                  setPrimaryFrames([]);
+                }}
+              />
 
-              {/* Secondary View (Multi-Angle Evidence Fusion) */}
-              <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+              {/* Secondary View Option (Multi-Angle Evidence Fusion) */}
+              <div className="mt-3 p-3 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-purple-400 flex items-center gap-1.5">
-                    <Split className="w-3.5 h-3.5" /> Secondary Corroborating View
+                    <Split className="w-3.5 h-3.5" /> Secondary Corroborating View (Dual-Angle Fusion)
                   </span>
                   <label className="flex items-center gap-1.5 text-[10px] text-slate-400 cursor-pointer">
                     <input
@@ -462,12 +475,12 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
                 </div>
 
                 {hasSecondaryView ? (
-                  <div className="space-y-1.5">
+                  <div className="space-y-1.5 pt-1">
                     <div className="flex items-center gap-2">
                       <select
                         value={secondaryAngle}
                         onChange={(e) => setSecondaryAngle(e.target.value as CameraAngle)}
-                        className="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[10px] text-purple-300 font-bold focus:outline-none"
+                        className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[10px] text-purple-300 font-bold focus:outline-none"
                       >
                         <option value="FRONT_ON">Front-On (Stump Line)</option>
                         <option value="SIDE_ON">Side-On (90° Sagittal)</option>
@@ -478,14 +491,14 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
                         type="text"
                         value={secondaryVideoUrl}
                         onChange={(e) => setSecondaryVideoUrl(e.target.value)}
-                        placeholder="Secondary camera angle URL..."
+                        placeholder="Secondary camera angle video URL or cloud asset..."
                         className="flex-1 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-white focus:outline-none"
                       />
                     </div>
                   </div>
                 ) : (
-                  <p className="text-[10px] text-slate-500 pt-1">
-                    Multi-angle analysis fuses side-on and front-on views to eliminate parallax errors.
+                  <p className="text-[10px] text-slate-500">
+                    Dual-angle fusion combines side-on and front-on views to correlate sagittal stride and frontal head alignment.
                   </p>
                 )}
               </div>

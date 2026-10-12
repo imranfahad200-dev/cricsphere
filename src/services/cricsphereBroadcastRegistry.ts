@@ -2814,7 +2814,11 @@ export const CRICSPHERE_GRAPHICS_CATALOG: CricSphereGraphicItem[] = [
 
 export function getGraphicItem(graphicIdOrType: string): CricSphereGraphicItem | undefined {
   return CRICSPHERE_GRAPHICS_CATALOG.find(
-    (g) => g.graphicId === graphicIdOrType || g.graphicType === graphicIdOrType
+    (g) =>
+      g.graphicId === graphicIdOrType ||
+      g.graphicType === graphicIdOrType ||
+      g.category === graphicIdOrType ||
+      g.eventType === graphicIdOrType
   );
 }
 

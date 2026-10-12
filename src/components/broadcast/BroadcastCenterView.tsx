@@ -876,10 +876,16 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
         )}
 
         {/* TAB: COMPLETE GRAPHICS LIBRARY & ALPHA PREVIEW CATALOG (128 GRAPHICS) */}
-        {activeTab === 'graphics_library' && selectedMatch && (
-          <CricSphereGraphicsStudio
-            match={selectedMatch}
-          />
+        {activeTab === 'graphics_library' && (
+          selectedMatch ? (
+            <CricSphereGraphicsStudio match={selectedMatch} />
+          ) : matches.length > 0 ? (
+            <CricSphereGraphicsStudio match={matches[0]} />
+          ) : (
+            <div className="p-12 text-center text-slate-400 bg-slate-900/60 border border-slate-800 rounded-2xl">
+              No active match found. Create or select a match from the dropdown above to preview graphics with live context.
+            </div>
+          )
         )}
         {activeTab === 'config' && selectedMatch && (
           <div className="p-6 bg-slate-900/90 border border-slate-800 rounded-2xl shadow-xl space-y-6">

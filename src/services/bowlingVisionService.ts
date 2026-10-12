@@ -73,15 +73,21 @@ export class BowlingVisionService {
     };
   }
 
-  // ================= 2. LINE & LENGTH CLASSIFIERS =================
-  public classifyLine(lateralOffsetCm: number, bowlerHand: 'RIGHT_ARM' | 'LEFT_ARM' = 'RIGHT_ARM'): BowlingLine {
+  public classifyLine(
+    lateralOffsetCm: number,
+    bowlerHand: 'RIGHT_ARM' | 'LEFT_ARM' = 'RIGHT_ARM',
+    batterStance: 'RIGHT_HAND' | 'LEFT_HAND' = 'RIGHT_HAND'
+  ): BowlingLine {
     // lateralOffsetCm is relative to middle stump (0cm).
     // For Right-Handed Batter: Negative = Off Side, Positive = Leg Side
-    if (lateralOffsetCm > 18) return 'DOWN_LEG';
-    if (lateralOffsetCm >= 6) return 'LEG_STUMP';
-    if (lateralOffsetCm >= -6) return 'MIDDLE_STUMP';
-    if (lateralOffsetCm >= -18) return 'OFF_STUMP';
-    if (lateralOffsetCm >= -36) return 'OUTSIDE_OFF';
+    // For Left-Handed Batter: Signs invert
+    const effectiveOffset = batterStance === 'LEFT_HAND' ? -lateralOffsetCm : lateralOffsetCm;
+
+    if (effectiveOffset > 18) return 'DOWN_LEG';
+    if (effectiveOffset >= 6) return 'LEG_STUMP';
+    if (effectiveOffset >= -6) return 'MIDDLE_STUMP';
+    if (effectiveOffset >= -18) return 'OFF_STUMP';
+    if (effectiveOffset >= -36) return 'OUTSIDE_OFF';
     return 'WIDE_OUTSIDE_OFF';
   }
 
@@ -439,6 +445,8 @@ export class BowlingVisionService {
         targetFeedback: targetEval.feedback,
         overallConfidence: 'HIGH',
         videoClipUrl: 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=800&auto=format&fit=crop&q=80',
+        isDemoDelivery: true,
+        batterStance: 'RIGHT_HAND',
       });
     }
 
@@ -452,6 +460,8 @@ export class BowlingVisionService {
       sessionDate: new Date().toISOString().split('T')[0],
       bowlerHand,
       bowlingStyle: 'Right-arm Fast Medium',
+      batterStance: 'RIGHT_HAND',
+      isDemoSession: true,
       cameraRole: 'BOWLER_END',
       cameraCount: 1,
       calibration,

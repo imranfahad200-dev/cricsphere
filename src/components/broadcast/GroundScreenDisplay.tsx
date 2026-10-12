@@ -3,6 +3,7 @@ import { BroadcastMatchState } from '../../types';
 import { broadcastService } from '../../services/broadcastService';
 import { cricketEngine } from '../../services/cricketEngine';
 import { Maximize2, Minimize2, Sun, Moon, ShieldAlert } from 'lucide-react';
+import { BroadcastGraphicRenderer } from './graphics/BroadcastGraphicRenderer';
 
 interface GroundScreenDisplayProps {
   matchId?: string;
@@ -301,6 +302,15 @@ export const GroundScreenDisplay: React.FC<GroundScreenDisplayProps> = ({
           </div>
         </div>
       </div>
+
+      {/* ACTIVE EVENT GRAPHIC OVERLAY (FOUR, SIX, WICKET, MILESTONES, SPONSORS) */}
+      {state.activeGraphic && !state.activeGraphic.type.startsWith('SCOREBUG') && (
+        <div className="fixed inset-0 pointer-events-none z-50 flex items-end justify-center pb-12">
+          <BroadcastGraphicRenderer
+            matchState={state}
+          />
+        </div>
+      )}
     </div>
   );
 };

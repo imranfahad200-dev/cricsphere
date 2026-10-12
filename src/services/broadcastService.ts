@@ -565,7 +565,14 @@ class BroadcastService {
   public emitEvent(
     matchId: string,
     eventData: Partial<BroadcastEvent> & Omit<BroadcastEvent, 'id' | 'timestamp' | 'matchId'>
-  ): BroadcastEvent {
+  ): BroadcastEvent | null {
+    if (eventData.id) {
+      const history = this.eventHistory.get(matchId) || [];
+      if (history.some((e) => e.id === eventData.id)) {
+        return null; // Reject duplicate event ID for idempotency
+      }
+    }
+
     const event: BroadcastEvent = {
       id: eventData.id || `bevt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       matchId,
@@ -2248,7 +2255,7 @@ class BroadcastService {
         if (currentPart) {
           for (const pth of [25, 50, 100, 150, 200]) {
             if (currentPart.runs >= pth) {
-              recalculatedMilestones.add(`partnership_${currentInnings.currentInningsNumber || 1}_${pth}`);
+              recalculatedMilestones.add(`partnership_${match.currentInningsNumber || 1}_${pth}`);
             }
           }
         }

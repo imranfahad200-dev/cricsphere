@@ -95,6 +95,12 @@ export interface MultiViewVideoAttachment {
   fps: number;
   quality: VideoQualityRating;
   isPrimary?: boolean;
+  isRealVideo?: boolean;
+  fileName?: string;
+  fileSizeBytes?: number;
+  videoWidth?: number;
+  videoHeight?: number;
+  videoIngestionStatus?: 'queued' | 'validating' | 'ready' | 'processing' | 'complete' | 'failed';
 }
 
 export interface BiomechanicalMeasurement {
@@ -230,6 +236,7 @@ export interface PlayerAnalysisSession {
   coachFeedback?: string;
   coachReviewedBy?: string;
   reviewedAt?: string;
+  isDemoSession?: boolean;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -347,6 +354,8 @@ export interface BowlingDeliveryRecord {
   targetFeedback: string; // e.g. "✓ TARGET HIT" or "✗ OUTSIDE OFF" or "✗ TOO FULL"
   overallConfidence: ConfidenceGrade;
   videoClipUrl?: string;
+  isDemoDelivery?: boolean;
+  batterStance?: 'RIGHT_HAND' | 'LEFT_HAND';
   coachOverride?: {
     originalLine: BowlingLine;
     originalLength: BowlingLength;
@@ -380,6 +389,8 @@ export interface BowlingVisionSession {
   sessionDate: string;
   bowlerHand: 'RIGHT_ARM' | 'LEFT_ARM';
   bowlingStyle: string;
+  batterStance?: 'RIGHT_HAND' | 'LEFT_HAND';
+  isDemoSession?: boolean;
   cameraRole: 'BOWLER_END' | 'STRIKER_END' | 'SIDE_ON' | 'ELEVATED';
   cameraCount: number;
   calibration: PitchCalibrationData;

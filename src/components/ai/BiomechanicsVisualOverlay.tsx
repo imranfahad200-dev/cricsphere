@@ -74,8 +74,8 @@ export const BiomechanicsVisualOverlay: React.FC<BiomechanicsVisualOverlayProps>
           <Activity className="w-3 h-3 text-amber-400 animate-pulse" />
           {currentFrame.phaseLabel}
         </span>
-        <span className="px-2 py-0.5 rounded-lg bg-slate-900/80 text-slate-300 border border-slate-700/60 text-[10px] font-mono backdrop-blur">
-          T: {currentFrame.timestampSec.toFixed(2)}s
+        <span className="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9px] font-bold">
+          REFERENCE POSE MODEL
         </span>
       </div>
 
@@ -120,11 +120,20 @@ export const BiomechanicsVisualOverlay: React.FC<BiomechanicsVisualOverlayProps>
       {/* Media Canvas & SVG Overlay */}
       <div className="relative w-full aspect-video sm:aspect-[16/9] bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 flex items-center justify-center overflow-hidden">
         {mediaUrl && (
-          <img
-            src={mediaUrl}
-            alt="Cricket Biomechanical Frame"
-            className="absolute inset-0 w-full h-full object-cover opacity-65 filter contrast-125"
-          />
+          mediaUrl.startsWith('blob:') || mediaUrl.includes('.mp4') || mediaUrl.includes('.webm') || mediaUrl.includes('.mov') ? (
+            <video
+              src={mediaUrl}
+              playsInline
+              controls
+              className="absolute inset-0 w-full h-full object-contain opacity-75"
+            />
+          ) : (
+            <img
+              src={mediaUrl}
+              alt="Cricket Biomechanical Frame"
+              className="absolute inset-0 w-full h-full object-cover opacity-65 filter contrast-125"
+            />
+          )
         )}
 
         <svg
