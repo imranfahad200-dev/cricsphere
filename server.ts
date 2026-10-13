@@ -6673,26 +6673,39 @@ Return JSON only.`;
     const topPriority = findings.filter((f) => f.priority === 'TOP_PRIORITY');
     const secondary = findings.filter((f) => f.priority !== 'TOP_PRIORITY');
 
-    // Build normalized pose skeleton keyframe overlay
+    // Build normalized pose skeleton keyframe overlay with honest confidence
+    const frame1Time =
+      req.body.extractedFrames && req.body.extractedFrames[0]
+        ? req.body.extractedFrames[0].timestampSec
+        : 1.25;
+    const frame2Time =
+      req.body.extractedFrames && req.body.extractedFrames[req.body.extractedFrames.length - 1]
+        ? req.body.extractedFrames[req.body.extractedFrames.length - 1].timestampSec
+        : 2.1;
+    const isRealVideo = !!req.body.isRealVideo;
+    const poseConfidence = isRealVideo ? 0.65 : 0.95; // Provisional keyframe guide for real videos pending on-device inference
+
     const visualAnnotations = [
       {
-        timestampSec: 1.25,
-        phaseLabel: skill === 'BOWLING' ? 'Gather & Bound' : 'Stance & Trigger',
+        timestampSec: frame1Time,
+        phaseLabel:
+          (skill === 'BOWLING' ? 'Gather & Bound' : 'Stance & Trigger') +
+          (isRealVideo ? ' (Provisional Pose Guide)' : ''),
         points: {
-          head: { x: 0.48, y: 0.18, confidence: 0.95 },
-          neck: { x: 0.48, y: 0.24, confidence: 0.94 },
-          leftShoulder: { x: 0.44, y: 0.28, confidence: 0.92 },
-          rightShoulder: { x: 0.52, y: 0.28, confidence: 0.93 },
-          leftElbow: { x: 0.41, y: 0.38, confidence: 0.88 },
-          rightElbow: { x: 0.55, y: 0.39, confidence: 0.89 },
-          leftWrist: { x: 0.39, y: 0.48, confidence: 0.85 },
-          rightWrist: { x: 0.57, y: 0.49, confidence: 0.86 },
-          leftHip: { x: 0.46, y: 0.52, confidence: 0.92 },
-          rightHip: { x: 0.51, y: 0.52, confidence: 0.93 },
-          leftKnee: { x: 0.45, y: 0.69, confidence: 0.91 },
-          rightKnee: { x: 0.53, y: 0.70, confidence: 0.92 },
-          leftAnkle: { x: 0.44, y: 0.88, confidence: 0.90 },
-          rightAnkle: { x: 0.54, y: 0.89, confidence: 0.90 },
+          head: { x: 0.48, y: 0.18, confidence: poseConfidence },
+          neck: { x: 0.48, y: 0.24, confidence: poseConfidence },
+          leftShoulder: { x: 0.44, y: 0.28, confidence: poseConfidence },
+          rightShoulder: { x: 0.52, y: 0.28, confidence: poseConfidence },
+          leftElbow: { x: 0.41, y: 0.38, confidence: poseConfidence },
+          rightElbow: { x: 0.55, y: 0.39, confidence: poseConfidence },
+          leftWrist: { x: 0.39, y: 0.48, confidence: poseConfidence },
+          rightWrist: { x: 0.57, y: 0.49, confidence: poseConfidence },
+          leftHip: { x: 0.46, y: 0.52, confidence: poseConfidence },
+          rightHip: { x: 0.51, y: 0.52, confidence: poseConfidence },
+          leftKnee: { x: 0.45, y: 0.69, confidence: poseConfidence },
+          rightKnee: { x: 0.53, y: 0.70, confidence: poseConfidence },
+          leftAnkle: { x: 0.44, y: 0.88, confidence: poseConfidence },
+          rightAnkle: { x: 0.54, y: 0.89, confidence: poseConfidence },
         },
         referenceLines: [
           { id: 'ref-spine', label: 'Spine Axis', from: { x: 0.48, y: 0.18 }, to: { x: 0.48, y: 0.52 }, color: '#10b981' },
@@ -6703,23 +6716,25 @@ Return JSON only.`;
         ],
       },
       {
-        timestampSec: 2.1,
-        phaseLabel: skill === 'BOWLING' ? 'Release & Extension' : 'Impact Point',
+        timestampSec: frame2Time,
+        phaseLabel:
+          (skill === 'BOWLING' ? 'Release & Extension' : 'Impact Point') +
+          (isRealVideo ? ' (Provisional Pose Guide)' : ''),
         points: {
-          head: { x: 0.49, y: 0.20, confidence: 0.96 },
-          neck: { x: 0.49, y: 0.26, confidence: 0.95 },
-          leftShoulder: { x: 0.45, y: 0.30, confidence: 0.93 },
-          rightShoulder: { x: 0.53, y: 0.28, confidence: 0.94 },
-          leftElbow: { x: 0.42, y: 0.42, confidence: 0.89 },
-          rightElbow: { x: 0.58, y: 0.22, confidence: 0.92 },
-          leftWrist: { x: 0.40, y: 0.50, confidence: 0.87 },
-          rightWrist: { x: 0.62, y: 0.15, confidence: 0.94 },
-          leftHip: { x: 0.47, y: 0.53, confidence: 0.93 },
-          rightHip: { x: 0.52, y: 0.53, confidence: 0.94 },
-          leftKnee: { x: 0.46, y: 0.68, confidence: 0.95 },
-          rightKnee: { x: 0.55, y: 0.72, confidence: 0.88 },
-          leftAnkle: { x: 0.45, y: 0.89, confidence: 0.92 },
-          rightAnkle: { x: 0.58, y: 0.91, confidence: 0.89 },
+          head: { x: 0.49, y: 0.20, confidence: poseConfidence },
+          neck: { x: 0.49, y: 0.26, confidence: poseConfidence },
+          leftShoulder: { x: 0.45, y: 0.30, confidence: poseConfidence },
+          rightShoulder: { x: 0.53, y: 0.28, confidence: poseConfidence },
+          leftElbow: { x: 0.42, y: 0.42, confidence: poseConfidence },
+          rightElbow: { x: 0.58, y: 0.22, confidence: poseConfidence },
+          leftWrist: { x: 0.40, y: 0.50, confidence: poseConfidence },
+          rightWrist: { x: 0.62, y: 0.15, confidence: poseConfidence },
+          leftHip: { x: 0.47, y: 0.53, confidence: poseConfidence },
+          rightHip: { x: 0.52, y: 0.53, confidence: poseConfidence },
+          leftKnee: { x: 0.46, y: 0.68, confidence: poseConfidence },
+          rightKnee: { x: 0.55, y: 0.72, confidence: poseConfidence },
+          leftAnkle: { x: 0.45, y: 0.89, confidence: poseConfidence },
+          rightAnkle: { x: 0.58, y: 0.91, confidence: poseConfidence },
         },
         referenceLines: [
           { id: 'ref-release', label: 'Release Vector', from: { x: 0.62, y: 0.15 }, to: { x: 0.85, y: 0.45 }, color: '#ef4444' },
@@ -6763,6 +6778,7 @@ Return JSON only.`;
       visualAnnotations,
       playerContext,
       coachReviewStatus: 'PENDING_REVIEW',
+      isDemoSession: !isRealVideo,
       version: 1,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),

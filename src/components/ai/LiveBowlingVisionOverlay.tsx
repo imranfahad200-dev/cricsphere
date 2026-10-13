@@ -106,6 +106,15 @@ export const LiveBowlingVisionOverlay: React.FC<LiveBowlingVisionOverlayProps> =
         <span className="px-2.5 py-1 rounded-xl bg-slate-900/80 text-slate-300 font-mono text-[11px] backdrop-blur border border-slate-850">
           Delivery #{currentDelivery?.deliveryNumber || 1}
         </span>
+        {currentDelivery?.isDemoDelivery ? (
+          <span className="px-2.5 py-1 rounded-xl bg-amber-500/20 text-amber-300 font-mono text-[10px] font-bold backdrop-blur border border-amber-500/30">
+            DEMO BENCHMARK
+          </span>
+        ) : (
+          <span className="px-2.5 py-1 rounded-xl bg-emerald-500/20 text-emerald-300 font-mono text-[10px] font-bold backdrop-blur border border-emerald-500/30">
+            REAL VIDEO
+          </span>
+        )}
       </div>
 
       {/* Top Right Controls & Honest Confidence */}
@@ -128,11 +137,28 @@ export const LiveBowlingVisionOverlay: React.FC<LiveBowlingVisionOverlayProps> =
 
       {/* Live Video Canvas Simulation with Calibrated SVG Overlay */}
       <div className="relative aspect-video max-h-[380px] w-full flex items-center justify-center bg-black">
-        <img
-          src={currentDelivery?.videoClipUrl || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=1000&auto=format&fit=crop&q=80'}
-          alt="Live Camera Feed"
-          className="w-full h-full object-cover opacity-45"
-        />
+        {currentDelivery?.videoClipUrl && currentDelivery.videoClipUrl.startsWith('blob:') ? (
+          <video
+            src={currentDelivery.videoClipUrl}
+            muted
+            playsInline
+            autoPlay
+            loop
+            className="w-full h-full object-contain opacity-75"
+          />
+        ) : (
+          <img
+            src={currentDelivery?.videoClipUrl || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=1000&auto=format&fit=crop&q=80'}
+            alt="Live Camera Feed"
+            className="w-full h-full object-cover opacity-45"
+          />
+        )}
+
+        {currentDelivery?.isDemoDelivery && (
+          <div className="absolute bottom-3 left-3 z-20 px-2.5 py-1 rounded-lg bg-black/75 border border-amber-500/30 text-amber-300 text-[10px] font-mono backdrop-blur">
+            ⚠ Simulated trajectory visualization (Demo Benchmark)
+          </div>
+        )}
 
         {/* Calibrated Overlay SVG */}
         <svg viewBox={`0 0 ${svgW} ${svgH}`} className="absolute inset-0 w-full h-full pointer-events-none select-none">

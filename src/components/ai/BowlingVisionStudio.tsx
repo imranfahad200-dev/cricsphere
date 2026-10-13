@@ -9,7 +9,15 @@ import {
   BowlingLine,
   BowlingLength,
   ConfidenceGrade,
+  CameraAngle,
+  MultiViewVideoAttachment,
 } from '../../types/aiCoachTypes';
+import { UniversalVideoUploader } from '../common/UniversalVideoUploader';
+import {
+  VideoMetadata,
+  ExtractedVideoFrame,
+  VideoQualityResult,
+} from '../../services/videoIngestionService';
 import { bowlingVisionService } from '../../services/bowlingVisionService';
 import { PitchCalibrationModal } from './PitchCalibrationModal';
 import { TargetZoneSelectorModal } from './TargetZoneSelectorModal';
@@ -19,6 +27,7 @@ import { PitchMapInteractive } from './PitchMapInteractive';
 import { LiveBowlingVisionOverlay } from './LiveBowlingVisionOverlay';
 import {
   Activity,
+  Upload,
   ShieldAlert,
   AlertTriangle,
   CheckCircle2,
@@ -67,6 +76,8 @@ export const BowlingVisionStudio: React.FC<BowlingVisionStudioProps> = ({
   const [isCameraModalOpen, setIsCameraModalOpen] = useState(false);
   const [isCalibrationModalOpen, setIsCalibrationModalOpen] = useState(false);
   const [isTargetModalOpen, setIsTargetModalOpen] = useState(false);
+  const [isUploadVideoModalOpen, setIsUploadVideoModalOpen] = useState(false);
+  const [uploadAngle, setUploadAngle] = useState<CameraAngle>('BOWLER_END');
   const [selectedClipDelivery, setSelectedClipDelivery] = useState<BowlingDeliveryRecord | null>(null);
 
   // Active Session State
@@ -187,6 +198,54 @@ export const BowlingVisionStudio: React.FC<BowlingVisionStudioProps> = ({
     }
   };
 
+  const handleRealVideoIngested = (res: {
+    attachment: MultiViewVideoAttachment;
+    metadata: VideoMetadata;
+    quality: VideoQualityResult;
+    frames: ExtractedVideoFrame[];
+  }) => {
+    if (!session) return;
+    const activePlayerId = player?.id || 'ACADEMY-PLAYER-001';
+    const activePlayerName = player?.name || 'Academy Player';
+    const handedness = player?.bowlingStyle?.toLowerCase().includes('left') ? 'LEFT_ARM' : 'RIGHT_ARM';
+
+    const videoResult = {
+      metadata: res.metadata,
+      quality: res.quality,
+      frames: res.frames,
+      objectUrl: res.attachment.url,
+      cameraAngle: uploadAngle,
+    };
+
+    let updatedSession: BowlingVisionSession;
+    if (session.isDemoSession) {
+      // Ingesting a real delivery replaces the demo synthetic benchmark
+      updatedSession = bowlingVisionService.createRealDeliverySession(
+        activePlayerId,
+        activePlayerName,
+        videoResult,
+        handedness,
+        session.target
+      );
+    } else {
+      // Append real delivery to ongoing real session
+      updatedSession = bowlingVisionService.appendRealDeliveryToSession(
+        session,
+        videoResult
+      );
+    }
+
+    setSession(updatedSession);
+    setSelectedDeliveryId(
+      updatedSession.deliveries[updatedSession.deliveries.length - 1]?.deliveryId || 'DEL-001'
+    );
+    setIsUploadVideoModalOpen(false);
+    setPlanSuccessMessage(
+      `Real video delivery ingested (${res.metadata.fileName}, ${res.frames.length} frames). Delivery timeline and quality gate ready.`
+    );
+    setTimeout(() => setPlanSuccessMessage(null), 5000);
+  };
+
   if (!session) {
     return (
       <div className="p-8 rounded-3xl bg-slate-900 border border-slate-800 text-center text-slate-400 text-xs">
@@ -209,18 +268,35 @@ export const BowlingVisionStudio: React.FC<BowlingVisionStudioProps> = ({
                 <h3 className="text-sm font-black text-white tracking-wide">
                   CRICSPHERE AI BOWLING VISION & DELIVERY ANALYSIS ENGINE
                 </h3>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">
-                  Part 2 Active
-                </span>
+                {session.isDemoSession ? (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30">
+                    DEMO BENCHMARK
+                  </span>
+                ) : (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30 flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                    REAL VIDEO
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-400">
-                Calibrated 22-Yard Strike Plane, Ball Flight Trajectory & Live Target vs Actual Tracking
+                {session.isDemoSession
+                  ? 'Simulated benchmark deliveries. Ingest real bowling delivery footage to analyze actual player video.'
+                  : `Active Video Session: ${session.deliveries.length} real video deliveries with extracted frame timestamps.`}
               </p>
             </div>
           </div>
 
           {/* Action Modals Launchers */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            <button
+              onClick={() => setIsUploadVideoModalOpen(true)}
+              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black transition flex items-center gap-1.5 shadow"
+            >
+              <Upload className="w-3.5 h-3.5 text-slate-950" />
+              Upload Delivery Video
+            </button>
+
             <button
               onClick={() => setIsCameraModalOpen(true)}
               className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 text-slate-200 font-bold transition flex items-center gap-1.5 shadow-sm"
@@ -248,10 +324,11 @@ export const BowlingVisionStudio: React.FC<BowlingVisionStudioProps> = ({
             <button
               onClick={handleIngestNewDeliveries}
               disabled={isSimulatingProcessing}
-              className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black transition flex items-center gap-1.5 shadow"
+              className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 text-slate-300 font-bold transition flex items-center gap-1.5 shadow-sm"
+              title="Generate simulated benchmark spell"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              {isSimulatingProcessing ? processingStage : 'Track New Deliveries'}
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+              {isSimulatingProcessing ? processingStage : 'Simulate Demo Spell'}
             </button>
           </div>
         </div>
@@ -412,8 +489,17 @@ export const BowlingVisionStudio: React.FC<BowlingVisionStudioProps> = ({
                         isSelected ? 'bg-slate-800/70 border-l-2 border-emerald-500' : ''
                       }`}
                     >
-                      <td className="py-2.5 px-3 font-mono font-bold text-white">
-                        {d.deliveryId}
+                      <td className="py-2.5 px-3 font-mono font-bold text-white flex items-center gap-1.5">
+                        <span>{d.deliveryId}</span>
+                        {d.isDemoDelivery ? (
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30">
+                            DEMO
+                          </span>
+                        ) : (
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">
+                            REAL
+                          </span>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-slate-200">
                         {d.line.replace(/_/g, ' ')}
@@ -808,6 +894,40 @@ export const BowlingVisionStudio: React.FC<BowlingVisionStudioProps> = ({
               });
           }}
         />
+      )}
+
+      {/* REAL VIDEO INGESTION MODAL */}
+      {isUploadVideoModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                  <Upload className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white">Ingest Real Bowling Delivery Video</h3>
+                  <p className="text-xs text-slate-400">
+                    Extract frames at true timestamps & evaluate pixel quality for {player?.name || 'Academy Bowler'}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsUploadVideoModalOpen(false)}
+                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition"
+              >
+                <XCircle className="w-5 h-5" />
+              </button>
+            </div>
+
+            <UniversalVideoUploader
+              label="Select or Drop Bowling Delivery Video (MP4 / MOV / WebM)"
+              selectedAngle={uploadAngle}
+              onAngleChange={(ang) => setUploadAngle(ang)}
+              onVideoIngested={handleRealVideoIngested}
+            />
+          </div>
+        </div>
       )}
     </div>
   );

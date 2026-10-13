@@ -74,6 +74,8 @@ export interface VideoQualityGateChecklist {
   motionBlur: 'MINIMAL' | 'MODERATE' | 'SEVERE';
   cameraDistanceMeters: number;
   framing: 'COMPLETE' | 'CROPPED' | 'TIGHT';
+  automatedVerificationItems?: string[];
+  pendingManualVerification?: string[];
 }
 
 export interface VideoQualityResult {
@@ -391,6 +393,8 @@ export interface BowlingVisionSession {
   bowlingStyle: string;
   batterStance?: 'RIGHT_HAND' | 'LEFT_HAND';
   isDemoSession?: boolean;
+  sourceVideo?: MultiViewVideoAttachment;
+  notes?: string;
   cameraRole: 'BOWLER_END' | 'STRIKER_END' | 'SIDE_ON' | 'ELEVATED';
   cameraCount: number;
   calibration: PitchCalibrationData;
