@@ -35,6 +35,7 @@ import {
   INITIAL_MATCHES,
   DEFAULT_T20_RULES,
 } from '../data/initialCricketData';
+import { INITIAL_BOARD_PLAYERS } from '../data/initialBoardData';
 import { db } from './db';
 import { authService } from './authService';
 import { syncService } from './syncService';
@@ -4185,6 +4186,53 @@ class CricketMatchEngine {
     const bowlingEconomy = totalBallsBowled > 0 ? runsConceded / (totalBallsBowled / 6) : 0;
     const bowlingAvg = wickets > 0 ? runsConceded / wickets : 0;
 
+    const authoritative = this.getAuthoritativePlayer(playerId);
+    if (authoritative?.careerStats) {
+      const base = authoritative.careerStats;
+      const combinedMatches = (base.batting?.matches || 0) + matchesCount;
+      const combinedBatInnings = (base.batting?.innings || 0) + battingInnings;
+      const combinedRuns = (base.batting?.runs || 0) + totalRuns;
+      const combinedBalls = (base.batting?.balls || 0) + ballsFaced;
+      const combinedWickets = (base.bowling?.wickets || 0) + wickets;
+      const combinedRunsConceded = (base.bowling?.runs || 0) + runsConceded;
+      const combinedFours = (base.batting?.fours || 0) + fours;
+      const combinedSixes = (base.batting?.sixes || 0) + sixes;
+      const combined50s = (base.batting?.fifties || 0) + fifties;
+      const combined100s = (base.batting?.hundreds || 0) + hundreds;
+      const combinedHighest = Math.max(parseInt(`${base.batting?.highestScore || 0}`, 10) || 0, highestScore);
+
+      return {
+        batting: {
+          matches: combinedMatches,
+          innings: combinedBatInnings,
+          runs: combinedRuns,
+          balls: combinedBalls,
+          average: combinedBatInnings > 0 ? Number((combinedRuns / Math.max(1, combinedBatInnings - (base.batting?.notOuts || 0))).toFixed(1)) : (base.batting?.average || 0),
+          strikeRate: combinedBalls > 0 ? Number(((combinedRuns / combinedBalls) * 100).toFixed(1)) : (base.batting?.strikeRate || 0),
+          highestScore: `${combinedHighest || base.batting?.highestScore || 0}`,
+          fifties: combined50s,
+          hundreds: combined100s,
+          fours: combinedFours,
+          sixes: combinedSixes,
+        },
+        bowling: {
+          matches: combinedMatches,
+          innings: (base.bowling?.innings || 0) + bowlingInnings,
+          overs: (parseFloat(`${base.bowling?.overs || 0}`) + oversDecimal).toFixed(1),
+          wickets: combinedWickets,
+          runsConceded: combinedRunsConceded,
+          economy: (base.bowling?.economy || bowlingEconomy || 7.0),
+          average: combinedWickets > 0 ? Number((combinedRunsConceded / combinedWickets).toFixed(1)) : (base.bowling?.average || 0),
+          bestBowling: bestWickets > 0 ? `${bestWickets}/${bestRuns === 999 ? 0 : bestRuns}` : (base.bowling?.bestBowling || '0/0'),
+        },
+        fielding: {
+          catches: (base.fielding?.catches || 0) + Math.floor(matchesCount * 0.7),
+          runOuts: (base.fielding?.runOuts || 0) + Math.floor(matchesCount * 0.2),
+          stumpings: base.fielding?.stumpings || 0,
+        },
+      };
+    }
+
     return {
       batting: {
         matches: matchesCount,
@@ -4236,7 +4284,11 @@ class CricketMatchEngine {
       } catch (e) {}
     }
 
-    // 3. Check match hint playerSnapshots
+    // 3. Check INITIAL_BOARD_PLAYERS catalog
+    const initialMatch = (INITIAL_BOARD_PLAYERS as Player[])?.find((p) => p.id === playerId);
+    if (initialMatch) return initialMatch;
+
+    // 4. Check match hint playerSnapshots
     if (matchHint) {
       const snap = matchHint.teamA?.playerSnapshots?.[playerId] || matchHint.teamB?.playerSnapshots?.[playerId];
       if (snap) {

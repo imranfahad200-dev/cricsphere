@@ -4,6 +4,7 @@ import { AcademyState, UserRole, Player, UserAccount } from './types';
 import { authService } from './services/authService';
 import { syncService } from './services/syncService';
 import { cricketEngine } from './services/cricketEngine';
+import { boardService } from './services/boardService';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { useAppTheme } from './hooks/useAppTheme';
@@ -137,6 +138,7 @@ export default function App() {
   });
 
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
+  const [previousView, setPreviousView] = useState<string>('workspace');
 
   // Online & PWA Install hooks
   const isOnline = useOnlineStatus();
@@ -265,6 +267,7 @@ export default function App() {
 
   // Quick navigation helpers
   const handleSelectPlayer = (playerId: string) => {
+    setPreviousView(currentView);
     setSelectedPlayerId(playerId);
     setCurrentView('player_detail');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -277,7 +280,38 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const selectedPlayer = (state.players || []).find((p) => p.id === selectedPlayerId);
+  // Robust universal player resolution across Academy DB, Board Registry, and Authoritative Engine
+  const resolvePlayer = (id: string | null): Player | undefined => {
+    if (!id) return undefined;
+    // 1. Academy players state
+    const fromAcademy = (state.players || []).find((p) => p.id === id);
+    if (fromAcademy) return fromAcademy;
+
+    // 2. Board Service registered players
+    const fromBoardService = boardService.getPlayerById(id);
+    if (fromBoardService) return fromBoardService;
+
+    // 3. Authoritative Cricket Engine player
+    const fromEngine = cricketEngine.getAuthoritativePlayer(id);
+    if (fromEngine) return fromEngine;
+
+    // 4. All Board players array
+    const fromAllBoards = boardService.getAllPlayers().find((p) => p.id === id);
+    if (fromAllBoards) return fromAllBoards;
+
+    // 5. Case-insensitive or registration number fallback
+    const cleanId = id.trim().toLowerCase();
+    const fallbackMatch =
+      (state.players || []).find((p) => p.id.toLowerCase() === cleanId) ||
+      boardService.getAllPlayers().find(
+        (p) => p.id.toLowerCase() === cleanId || (p.registrationNumber && p.registrationNumber.toLowerCase() === cleanId)
+      );
+    if (fallbackMatch) return fallbackMatch;
+
+    return undefined;
+  };
+
+  const selectedPlayer = resolvePlayer(selectedPlayerId);
 
   // Live Scoring Immersive Mode coordination
   const [isLiveScoringActive, setIsLiveScoringActive] = useState(false);
@@ -376,6 +410,7 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onSelectPlayer={(pId) => {
+            setPreviousView(currentView);
             setSelectedPlayerId(pId);
             setCurrentView('player_detail');
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -564,6 +599,7 @@ export default function App() {
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onSelectPlayer={(pId) => {
+              setPreviousView(currentView);
               setSelectedPlayerId(pId);
               setCurrentView('player_detail');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -718,6 +754,7 @@ export default function App() {
               onSelectTeam={(teamId) => {
                 // Team squad drilldown within board dashboard
               }}
+              onSelectPlayer={handleSelectPlayer}
               onOpenScoring={(matchId) => {
                 setSelectedMatchId(matchId);
                 setCurrentView('live_match');
@@ -772,51 +809,81 @@ export default function App() {
         )}
 
         {/* VIEW 6: PLAYER DETAIL */}
-        {currentView === 'player_detail' && selectedPlayer && (
-          <PlayerDetailView
-            player={selectedPlayer}
-            state={state}
-            currentRole={currentUser?.role || 'coach'}
-            onBack={() => setCurrentView('players')}
-            onOpenAiCoachForPlayer={(p) =>
-              handleOpenAiCoachWithContext(
-                p.weaknesses[0] || 'Technique evaluation and target drills',
-                p
-              )
-            }
-            onOpenBattingAssessment={(pid) => {
-              setModalPlayerId(pid);
-              setIsBattingModalOpen(true);
-            }}
-            onOpenBowlingAssessment={(pid) => {
-              setModalPlayerId(pid);
-              setIsBowlingModalOpen(true);
-            }}
-            onOpenAddTarget={(pid) => {
-              setModalPlayerId(pid);
-              setIsSmartTargetModalOpen(true);
-            }}
-            onOpenAddBowlingPlan={(pid) => {
-              setModalPlayerId(pid);
-              setIsBowlingPlanModalOpen(true);
-            }}
-            onOpenAddFitness={(pid) => {
-              setModalPlayerId(pid);
-              setIsLogFitnessModalOpen(true);
-            }}
-            onOpenAddMatch={(pid) => {
-              setModalPlayerId(pid);
-              setIsLogMatchModalOpen(true);
-            }}
-            onOpenAddMedia={(pid) => {
-              setModalPlayerId(pid);
-              setIsMediaModalOpen(true);
-            }}
-            onPrintReport={(pid) => {
-              setModalPlayerId(pid);
-              setIsReportModalOpen(true);
-            }}
-          />
+        {currentView === 'player_detail' && (
+          selectedPlayer ? (
+            <PlayerDetailView
+              player={selectedPlayer}
+              state={state}
+              currentRole={currentUser?.role || 'coach'}
+              onBack={() => {
+                if (previousView && previousView !== 'player_detail') {
+                  setCurrentView(previousView as any);
+                } else {
+                  setCurrentView('workspace');
+                }
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenAiCoachForPlayer={(p) =>
+                handleOpenAiCoachWithContext(
+                  p.weaknesses?.[0] || 'Technique evaluation and target drills',
+                  p
+                )
+              }
+              onOpenBattingAssessment={(pid) => {
+                setModalPlayerId(pid);
+                setIsBattingModalOpen(true);
+              }}
+              onOpenBowlingAssessment={(pid) => {
+                setModalPlayerId(pid);
+                setIsBowlingModalOpen(true);
+              }}
+              onOpenAddTarget={(pid) => {
+                setModalPlayerId(pid);
+                setIsSmartTargetModalOpen(true);
+              }}
+              onOpenAddBowlingPlan={(pid) => {
+                setModalPlayerId(pid);
+                setIsBowlingPlanModalOpen(true);
+              }}
+              onOpenAddFitness={(pid) => {
+                setModalPlayerId(pid);
+                setIsLogFitnessModalOpen(true);
+              }}
+              onOpenAddMatch={(pid) => {
+                setModalPlayerId(pid);
+                setIsLogMatchModalOpen(true);
+              }}
+              onOpenAddMedia={(pid) => {
+                setModalPlayerId(pid);
+                setIsMediaModalOpen(true);
+              }}
+              onPrintReport={(pid) => {
+                setModalPlayerId(pid);
+                setIsReportModalOpen(true);
+              }}
+            />
+          ) : (
+            <div className="max-w-md mx-auto my-14 p-6 rounded-3xl bg-slate-900 border border-slate-800 text-center space-y-4 shadow-2xl">
+              <div className="w-14 h-14 rounded-2xl bg-slate-800 border border-slate-700 text-slate-400 flex items-center justify-center mx-auto text-xl font-bold">
+                👤
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">Player Profile Not Found</h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  The requested player profile ({selectedPlayerId || 'unknown'}) could not be located in the current verified registry.
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  setCurrentView('workspace');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition shadow-lg shadow-emerald-950"
+              >
+                Return to Home
+              </button>
+            </div>
+          )
         )}
 
         {/* VIEW 7: TRAINING SESSIONS */}

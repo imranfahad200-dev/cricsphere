@@ -60,6 +60,7 @@ interface BoardDashboardViewProps {
   user: UserAccount | null;
   onBack: () => void;
   onSelectTeam?: (teamId: string) => void;
+  onSelectPlayer?: (playerId: string) => void;
   onOpenScoring?: (matchId: string) => void;
   onOpenPublicScorecard?: (matchId: string) => void;
 }
@@ -69,6 +70,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   user,
   onBack,
   onSelectTeam,
+  onSelectPlayer,
   onOpenScoring,
   onOpenPublicScorecard,
 }) => {
@@ -787,14 +789,19 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                         <tr key={player.id} className="hover:bg-slate-850/50 transition-colors">
                           {/* Player info */}
                           <td className="py-3 px-4">
-                            <div className="flex items-center gap-3">
+                            <div
+                              onClick={() => onSelectPlayer && onSelectPlayer(player.id)}
+                              className={`flex items-center gap-3 ${onSelectPlayer ? 'cursor-pointer group' : ''}`}
+                            >
                               <img
                                 src={player.photoUrl}
                                 alt={player.name}
-                                className="w-9 h-9 rounded-full object-cover border border-emerald-500/40 shrink-0"
+                                className="w-9 h-9 rounded-full object-cover border border-emerald-500/40 shrink-0 group-hover:border-emerald-400 transition"
                               />
                               <div>
-                                <span className="text-xs font-bold text-white block">{player.name}</span>
+                                <span className="text-xs font-bold text-white block group-hover:text-emerald-300 transition">
+                                  {player.name}
+                                </span>
                                 <span className="text-[10px] font-mono text-emerald-400 font-semibold">
                                   {player.registrationNumber || 'PLY-REG'}
                                 </span>

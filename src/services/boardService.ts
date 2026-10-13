@@ -132,7 +132,15 @@ class BoardService {
         const data = localStorage.getItem(STORAGE_KEY_PLAYERS);
         if (data) {
           const parsed = JSON.parse(data);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed.map((p: Player) => {
+              const init = (INITIAL_BOARD_PLAYERS as Player[]).find((ib) => ib.id === p.id);
+              if (init && !p.careerStats && init.careerStats) {
+                return { ...p, careerStats: init.careerStats };
+              }
+              return p;
+            });
+          }
         }
       }
     } catch (e) {

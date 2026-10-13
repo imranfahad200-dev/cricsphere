@@ -15,9 +15,10 @@ import {
   ArrowRight,
   Shield,
 } from 'lucide-react';
-import { UserAccount } from '../../types';
+import { UserAccount, Player } from '../../types';
 import { cricketEngine } from '../../services/cricketEngine';
 import { boardService } from '../../services/boardService';
+import { db } from '../../services/db';
 import { canAccessBroadcast, canAccessAiCommand, canManageThemes } from '../../utils/rbac';
 
 interface GlobalCommandBarProps {
@@ -76,8 +77,19 @@ export const GlobalCommandBar: React.FC<GlobalCommandBarProps> = ({
   const matches = cricketEngine.getMatches();
   const tournaments = cricketEngine.getTournaments();
   const boards = boardService.getAllBoards();
-  const players = boardService.getAllPlayers();
   const teams = cricketEngine.getTeams();
+
+  // Unified directory of both Board registered players and Academy players
+  const allPlayers: Player[] = (() => {
+    const map = new Map<string, Player>();
+    boardService.getAllPlayers().forEach((p) => {
+      if (p && p.id) map.set(p.id, p);
+    });
+    (db.getState().players || []).forEach((p) => {
+      if (p && p.id && !map.has(p.id)) map.set(p.id, p);
+    });
+    return Array.from(map.values());
+  })();
 
   const cleanQuery = query.trim().toLowerCase();
 
@@ -111,9 +123,24 @@ export const GlobalCommandBar: React.FC<GlobalCommandBarProps> = ({
     : [];
 
   const filteredPlayers = cleanQuery
-    ? players
-        .filter((p) => (p.name || '').toLowerCase().includes(cleanQuery))
-        .slice(0, 4)
+    ? allPlayers
+        .filter((p) => {
+          const name = (p.name || '').toLowerCase();
+          const regNo = (p.registrationNumber || '').toLowerCase();
+          const pId = (p.id || '').toLowerCase();
+          const role = (p.primaryRole || '').toLowerCase();
+          const father = (p.fatherName || p.guardianName || '').toLowerCase();
+          const team = p.teamId ? (boardService.getTeamById(p.teamId)?.name || '').toLowerCase() : '';
+          return (
+            name.includes(cleanQuery) ||
+            regNo.includes(cleanQuery) ||
+            pId.includes(cleanQuery) ||
+            role.includes(cleanQuery) ||
+            father.includes(cleanQuery) ||
+            team.includes(cleanQuery)
+          );
+        })
+        .slice(0, 6)
     : [];
 
   const hasResults =
@@ -380,30 +407,66 @@ export const GlobalCommandBar: React.FC<GlobalCommandBarProps> = ({
               {filteredPlayers.length > 0 && (
                 <div>
                   <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2 mb-1.5 flex items-center gap-1.5">
-                    <User className="w-3 h-3 text-blue-400" /> Players
+                    <User className="w-3 h-3 text-blue-400" /> Players ({filteredPlayers.length})
                   </div>
                   <div className="space-y-1">
-                    {filteredPlayers.map((p) => (
-                      <button
-                        key={p.id}
-                        onClick={() => {
-                          setIsOpen(false);
-                          onSelectPlayer(p.id);
-                        }}
-                        className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-slate-800 border border-transparent hover:border-slate-700 text-left text-xs transition"
-                      >
-                        <div className="flex items-center gap-2">
-                          <div className="w-5 h-5 rounded-full bg-blue-900/60 text-blue-300 font-bold text-[9px] flex items-center justify-center">
-                            {p.name.charAt(0)}
+                    {filteredPlayers.map((p) => {
+                      const pTeam = p.teamId ? boardService.getTeamById(p.teamId) : undefined;
+                      return (
+                        <button
+                          key={p.id}
+                          onClick={() => {
+                            setIsOpen(false);
+                            onSelectPlayer(p.id);
+                          }}
+                          className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-slate-800 border border-transparent hover:border-slate-700 text-left text-xs transition group"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {p.photoUrl ? (
+                              <img
+                                src={p.photoUrl}
+                                alt={p.name}
+                                className="w-7 h-7 rounded-full object-cover border border-emerald-500/40 shrink-0"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                }}
+                              />
+                            ) : (
+                              <div className="w-7 h-7 rounded-full bg-blue-900/60 text-blue-300 font-bold text-[10px] flex items-center justify-center shrink-0 border border-blue-700/40">
+                                {p.name.charAt(0)}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-semibold text-white group-hover:text-emerald-300 transition truncate">
+                                  {p.name}
+                                </span>
+                                {p.registrationNumber && (
+                                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 font-mono hidden sm:inline">
+                                    {p.registrationNumber}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] text-slate-400 truncate flex items-center gap-1.5">
+                                <span>{p.primaryRole || 'Player'}</span>
+                                {pTeam && (
+                                  <>
+                                    <span>•</span>
+                                    <span className="text-slate-300 font-medium">{pTeam.name}</span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
                           </div>
-                          <span className="font-semibold text-white">{p.name}</span>
-                          <span className="text-[10px] text-slate-400">
-                            {p.primaryRole || p.battingStyle || 'Player'}
-                          </span>
-                        </div>
-                        <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
-                      </button>
-                    ))}
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-[10px] text-emerald-400 font-semibold opacity-0 group-hover:opacity-100 transition hidden sm:inline">
+                              View Profile & Stats
+                            </span>
+                            <ArrowRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-emerald-400 transition" />
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}

@@ -18,6 +18,7 @@ import {
 } from '../types';
 import { db } from '../services/db';
 import { cricketEngine } from '../services/cricketEngine';
+import { boardService } from '../services/boardService';
 import {
   ArrowLeft,
   Award,
@@ -38,6 +39,7 @@ import {
   Trash2,
   Edit,
   X,
+  Trophy,
 } from 'lucide-react';
 import { UniversalImageUploader } from './common/UniversalImageUploader';
 
@@ -87,33 +89,119 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
 
-  const evaluation = db.calculatePlayer100PointScore(player.id);
+  // Safe evaluation calculation: falls back to player's ratings if db score is 0
+  const evaluation = (() => {
+    const raw = db.calculatePlayer100PointScore(player.id);
+    if (raw && raw.totalScore > 0) return raw;
 
-  const playerTargets = state.targets.filter((t) => t.playerId === player.id);
-  const playerPlans = state.bowlingPlans.filter((p) => p.playerId === player.id);
-  const playerBattingAssessments = state.battingAssessments.filter((b) => b.playerId === player.id);
-  const playerBowlingAssessments = state.bowlingAssessments.filter((b) => b.playerId === player.id);
-  const playerFieldingAssessments = state.fieldingAssessments.filter((f) => f.playerId === player.id);
-  const playerWkAssessments = state.wicketkeepingAssessments.filter((w) => w.playerId === player.id);
-  const playerFitness = state.fitnessRecords.filter((f) => f.playerId === player.id);
-  const playerMatches = state.matches.filter((m) => m.playerId === player.id);
-  const playerMedia = state.media.filter((m) => m.playerId === player.id);
+    const baseRating = player.overallRating || 82;
+    const battingR = player.battingRating || baseRating;
+    const bowlingR = player.bowlingRating || 70;
+    const fitnessR = player.fitnessRating || baseRating;
+    const matchR = player.matchRating || baseRating;
+    const fieldingR = player.fieldingRating || 80;
+    const mentalR = player.mentalRating || 80;
+    const attendanceR = player.attendanceRating || 90;
+
+    const weights = state.evaluationWeights || {
+      attendance: 15,
+      warmupFitness: 15,
+      matchPerformance: 30,
+      fieldingAttitude: 15,
+      disciplineConduct: 15,
+      academyResponsibilities: 10,
+    };
+
+    const attendanceScore = Math.round(((attendanceR / 100) * weights.attendance) * 10) / 10;
+    const fitnessScore = Math.round(((fitnessR / 100) * weights.warmupFitness) * 10) / 10;
+    const matchScore = Math.round(((matchR / 100) * weights.matchPerformance) * 10) / 10;
+    const fieldingScore = Math.round(((fieldingR / 100) * weights.fieldingAttitude) * 10) / 10;
+    const disciplineScore = Math.round(((mentalR / 100) * weights.disciplineConduct) * 10) / 10;
+    const academyScore = Math.round(((baseRating / 100) * weights.academyResponsibilities) * 10) / 10;
+
+    const totalScore = Math.round(attendanceScore + fitnessScore + matchScore + fieldingScore + disciplineScore + academyScore);
+
+    return {
+      totalScore,
+      breakdown: {
+        attendance: { score: attendanceScore, weight: weights.attendance, actualPercentage: attendanceR },
+        warmupFitness: { score: fitnessScore, weight: weights.warmupFitness, actualRating: fitnessR },
+        matchPerformance: { score: matchScore, weight: weights.matchPerformance, actualRating: matchR },
+        fieldingAttitude: { score: fieldingScore, weight: weights.fieldingAttitude, actualRating: fieldingR },
+        disciplineConduct: { score: disciplineScore, weight: weights.disciplineConduct, actualRating: mentalR },
+        academyResponsibilities: { score: academyScore, weight: weights.academyResponsibilities, actualRating: baseRating },
+      },
+      level: (totalScore >= 90 ? 'Elite' : totalScore >= 80 ? 'Performance' : totalScore >= 70 ? 'Development' : 'Beginner') as 'Elite' | 'Performance' | 'Development' | 'Beginner',
+    };
+  })();
+
+  const playerTargets = (state.targets || []).filter((t) => t.playerId === player.id);
+  const playerPlans = (state.bowlingPlans || []).filter((p) => p.playerId === player.id);
+  const playerBattingAssessments = (state.battingAssessments || []).filter((b) => b.playerId === player.id);
+  const playerBowlingAssessments = (state.bowlingAssessments || []).filter((b) => b.playerId === player.id);
+  const playerFieldingAssessments = (state.fieldingAssessments || []).filter((f) => f.playerId === player.id);
+  const playerWkAssessments = (state.wicketkeepingAssessments || []).filter((w) => w.playerId === player.id);
+  const playerFitness = (state.fitnessRecords || []).filter((f) => f.playerId === player.id);
+  const playerMatches = (state.matches || []).filter((m) => m.playerId === player.id);
+  const playerMedia = (state.media || []).filter((m) => m.playerId === player.id);
 
   // Sessions where player participated
-  const playerSessions = state.sessions.filter((s) => s.records.some((r) => r.playerId === player.id));
+  const playerSessions = (state.sessions || []).filter((s) => (s.records || []).some((r) => r.playerId === player.id));
+
+  // Resolved Career Stats from engine or player record
+  const engineCareer = cricketEngine.getPlayerCareerStats(player.id);
+  const careerBatting = player.careerStats?.batting || engineCareer?.batting || {
+    matches: 0,
+    innings: 0,
+    runs: 0,
+    balls: 0,
+    average: 0,
+    strikeRate: 0,
+    highestScore: '0',
+    fifties: 0,
+    hundreds: 0,
+    fours: 0,
+    sixes: 0,
+  };
+  const careerBowling = player.careerStats?.bowling || engineCareer?.bowling || {
+    matches: 0,
+    innings: 0,
+    overs: '0.0',
+    wickets: 0,
+    runsConceded: 0,
+    economy: 0,
+    average: 0,
+    bestBowling: '0/0',
+  };
+  const careerFielding = player.careerStats?.fielding || engineCareer?.fielding || {
+    catches: 0,
+    runOuts: 0,
+    stumpings: 0,
+  };
+
+  const tournMatches = cricketEngine.getMatchesForPlayer(player.id);
+  const totalMatchesCount = Math.max(
+    playerMatches.length,
+    tournMatches.length,
+    careerBatting.matches || 0,
+    careerBowling.matches || 0
+  );
+
+  const playerTeam = player.teamId ? boardService.getTeamById(player.teamId) : undefined;
+  const playerBoard = player.boardId ? boardService.getBoardById(player.boardId) : undefined;
 
   // Auto calculate BMI
-  const heightM = player.heightCm / 100;
-  const bmi = heightM > 0 ? (player.weightKg / (heightM * heightM)).toFixed(1) : '22.0';
+  const heightM = (player.heightCm || 178) / 100;
+  const bmi = heightM > 0 ? ((player.weightKg || 72) / (heightM * heightM)).toFixed(1) : '22.0';
 
   const tabs: { id: TabType; label: string; count?: number }[] = [
-    { id: 'overview', label: '100-Pt Dev' },
-    { id: 'batting', label: 'Batting', count: playerBattingAssessments.length },
+    { id: 'overview', label: 'Overview & Stats' },
+    { id: 'matches', label: 'Career Stats & Matches', count: totalMatchesCount },
+    { id: 'batting', label: 'Batting Assessments', count: playerBattingAssessments.length },
     { id: 'bowling', label: 'Bowling & Flaws', count: playerPlans.length },
     { id: 'fielding_wk', label: 'Fielding & WK' },
     { id: 'fitness', label: 'Fitness & Tests', count: playerFitness.length },
     { id: 'targets', label: 'SMART Targets', count: playerTargets.filter((t) => t.status !== 'Completed').length },
-    { id: 'matches', label: 'Matches', count: playerMatches.length },
     { id: 'media', label: 'Video Analysis', count: playerMedia.length },
     { id: 'attendance', label: 'Attendance' },
   ];
@@ -177,12 +265,16 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 relative z-10">
           <div className="relative">
             <img
-              src={player.photoUrl}
+              src={player.photoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
               alt={player.name}
               className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-amber-400 shadow-xl"
+              onError={(e) => {
+                (e.currentTarget as HTMLImageElement).src =
+                  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80';
+              }}
             />
             <span className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-full bg-slate-950 text-[10px] font-bold text-amber-400 border border-amber-500/40">
-              {player.group}
+              {player.group || 'Performance'}
             </span>
           </div>
 
@@ -192,32 +284,66 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
               <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold border border-emerald-500/30">
                 ID: {player.id}
               </span>
+              {player.registrationNumber && (
+                <span className="text-[10px] px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 font-mono font-bold border border-cyan-800">
+                  Reg: {player.registrationNumber}
+                </span>
+              )}
+              {player.status && (
+                <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase ${
+                  player.status === 'ACTIVE'
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                    : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                }`}>
+                  {player.status}
+                </span>
+              )}
             </div>
 
             <p className="text-xs text-emerald-300 font-semibold">
-              {player.primaryRole} {player.secondaryRole ? `• ${player.secondaryRole}` : ''}
+              {player.primaryRole || 'Cricket Player'} {player.secondaryRole ? `• ${player.secondaryRole}` : ''}
             </p>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1 text-[11px] text-slate-300 pt-1">
-              <div><span className="text-slate-500">Batting:</span> {player.battingStyle}</div>
-              <div><span className="text-slate-500">Bowling:</span> {player.bowlingStyle}</div>
-              <div><span className="text-slate-500">Age:</span> {player.age} yrs (DOB: {player.dob})</div>
-              <div><span className="text-slate-500">Physical:</span> {player.heightCm}cm / {player.weightKg}kg (BMI {bmi})</div>
+              <div><span className="text-slate-500">Batting:</span> {player.battingStyle || 'Right-hand bat'}</div>
+              <div><span className="text-slate-500">Bowling:</span> {player.bowlingStyle || 'Right-arm medium'}</div>
+              <div><span className="text-slate-500">Age:</span> {player.age || 22} yrs {player.dob ? `(DOB: ${player.dob})` : ''}</div>
+              <div><span className="text-slate-500">Physical:</span> {player.heightCm || 178}cm / {player.weightKg || 72}kg (BMI {bmi})</div>
             </div>
 
-            <div className="flex items-center gap-3 text-[11px] text-slate-400 pt-1 flex-wrap">
-              <span className="flex items-center gap-1">
-                <Phone className="w-3 h-3 text-emerald-400" /> {player.phone}
-              </span>
-              <span>•</span>
-              <span>Guardian: {player.guardianName} ({player.guardianPhone})</span>
+            <div className="flex items-center gap-2.5 text-[11px] text-slate-400 pt-1 flex-wrap">
+              {playerTeam && (
+                <span className="font-semibold text-emerald-400 flex items-center gap-1">
+                  <Shield className="w-3 h-3 text-emerald-400" /> Club: {playerTeam.name}
+                </span>
+              )}
+              {playerBoard && (
+                <>
+                  <span>•</span>
+                  <span className="text-slate-300 font-medium">Board: {playerBoard.name}</span>
+                </>
+              )}
+              {player.phone && (
+                <>
+                  <span>•</span>
+                  <span className="flex items-center gap-1">
+                    <Phone className="w-3 h-3 text-emerald-400" /> {player.phone}
+                  </span>
+                </>
+              )}
+              {player.guardianName && (
+                <>
+                  <span>•</span>
+                  <span>Guardian: {player.guardianName}</span>
+                </>
+              )}
             </div>
           </div>
 
           {/* Development Score Badge */}
           <div className="bg-slate-950/80 p-3 rounded-2xl border border-slate-800 text-center sm:text-right min-w-[120px] self-stretch sm:self-auto flex flex-col justify-center">
             <div className="text-3xl font-black text-amber-400 tracking-tight leading-none">
-              {player.overallRating}
+              {player.overallRating || evaluation.totalScore || 82}
             </div>
             <div className="text-[10px] uppercase tracking-wider font-bold text-slate-400 mt-1">
               Rating / 100
@@ -266,6 +392,110 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
       {/* TAB 1: 100-POINT DEVELOPMENT & OVERVIEW */}
       {activeTab === 'overview' && (
         <div className="space-y-4">
+          {/* Official Cricket Career Statistics Card */}
+          <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 border border-emerald-500/40 rounded-2xl p-4 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold border border-amber-500/30">
+                  <Trophy className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-1.5">
+                    Official Career Statistics
+                  </h3>
+                  <p className="text-[10px] text-emerald-400 font-medium">
+                    Verified Match Performance Ledger
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <span className="px-2.5 py-1 rounded-xl bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 text-[10px] font-black">
+                  {careerBatting.matches || careerBowling.matches || totalMatchesCount || 0} Matches
+                </span>
+                <span className="px-2.5 py-1 rounded-xl bg-slate-950 text-slate-300 border border-slate-800 text-[10px] font-bold">
+                  {careerBatting.innings || 0} Innings
+                </span>
+              </div>
+            </div>
+
+            {/* Batting Ledger */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-extrabold text-emerald-400 uppercase tracking-wider">
+                  Batting Career
+                </span>
+                <span className="text-[10px] text-slate-400">
+                  {player.battingStyle || 'Right-hand bat'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-[9px] uppercase font-bold text-slate-400">Total Runs</div>
+                  <div className="text-lg font-black text-white">{careerBatting.runs ?? 0}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-[9px] uppercase font-bold text-slate-400">Average</div>
+                  <div className="text-lg font-black text-emerald-400">{(careerBatting.average ?? 0).toFixed(1)}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-[9px] uppercase font-bold text-slate-400">Strike Rate</div>
+                  <div className="text-lg font-black text-cyan-400">{(careerBatting.strikeRate ?? 0).toFixed(1)}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-[9px] uppercase font-bold text-slate-400">Highest Score</div>
+                  <div className="text-lg font-black text-amber-400">{careerBatting.highestScore ?? '0'}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-[9px] uppercase font-bold text-slate-400">50s / 100s</div>
+                  <div className="text-lg font-black text-white">{careerBatting.fifties ?? 0} / {careerBatting.hundreds ?? 0}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-[9px] uppercase font-bold text-slate-400">4s / 6s</div>
+                  <div className="text-lg font-black text-white">{careerBatting.fours ?? 0} / {careerBatting.sixes ?? 0}</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Bowling Ledger */}
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-extrabold text-sky-400 uppercase tracking-wider">
+                  Bowling Career
+                </span>
+                <span className="text-[10px] text-slate-400">
+                  {player.bowlingStyle || 'Right-arm medium'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-[9px] uppercase font-bold text-slate-400">Wickets</div>
+                  <div className="text-lg font-black text-sky-400">{careerBowling.wickets ?? 0}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-[9px] uppercase font-bold text-slate-400">Overs</div>
+                  <div className="text-lg font-black text-white">{careerBowling.overs ?? '0.0'}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-[9px] uppercase font-bold text-slate-400">Economy</div>
+                  <div className="text-lg font-black text-white">{(careerBowling.economy ?? 0).toFixed(2)}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-[9px] uppercase font-bold text-slate-400">Average</div>
+                  <div className="text-lg font-black text-white">{(careerBowling.average ?? 0).toFixed(1)}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-[9px] uppercase font-bold text-slate-400">Best Bowling</div>
+                  <div className="text-lg font-black text-amber-400">{careerBowling.bestBowling || '0/0'}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-[9px] uppercase font-bold text-slate-400">Catches</div>
+                  <div className="text-lg font-black text-white">{careerFielding.catches ?? 0}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           {/* 100-Point Formula Card */}
           <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-lg">
             <div className="flex items-center justify-between mb-3">
@@ -802,7 +1032,11 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
 
       {/* TAB 7: MATCH PERFORMANCE */}
       {activeTab === 'matches' && (() => {
-        const career = cricketEngine.getPlayerCareerStats(player.id);
+        const career = {
+          batting: careerBatting,
+          bowling: careerBowling,
+          fielding: careerFielding,
+        };
         const tournMatches = cricketEngine.getMatchesForPlayer(player.id);
 
         return (
