@@ -135,7 +135,7 @@ class BoardService {
           if (Array.isArray(parsed) && parsed.length > 0) {
             return parsed.map((p: Player) => {
               const init = (INITIAL_BOARD_PLAYERS as Player[]).find((ib) => ib.id === p.id);
-              if (init && !p.careerStats && init.careerStats) {
+              if (init && (!p.careerStats || (p.careerStats.batting?.matches === 0 && (init.careerStats?.batting?.matches || 0) > 0))) {
                 return { ...p, careerStats: init.careerStats };
               }
               return p;
@@ -539,13 +539,7 @@ class BoardService {
 
     const candidateName = playerData.name.trim();
 
-    // Context-aware duplicate check: within this team squad
-    const squadPlayers = this.getPlayersByTeamId(teamId);
-    if (isDuplicatePlayerInTeam(candidateName, squadPlayers)) {
-      throw new Error(DUPLICATE_ERROR_MESSAGE);
-    }
-
-    // Check duplicate CNIC within this board
+    // Check duplicate CNIC within this board (prevents accidental double submission of same person)
     if (playerData.cnic?.trim()) {
       const normCnic = playerData.cnic.trim().replace(/-/g, '');
       const cnicDuplicate = this.players.find(
@@ -558,12 +552,22 @@ class BoardService {
 
     const newPlayerId = `bply-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
 
+    // Generate guaranteed unique registration number
+    const boardCode = (this.getBoardById(boardId)?.name || 'PCB').substring(0, 4).toUpperCase().replace(/[^A-Z]/g, '') || 'REG';
+    let regNumber = playerData.registrationNumber?.trim();
+    if (!regNumber) {
+      regNumber = `${boardCode}-PLY-${Math.floor(10000 + Math.random() * 90000)}`;
+    }
+    while (this.players.some((p) => p.registrationNumber?.toLowerCase() === regNumber?.toLowerCase())) {
+      regNumber = `${boardCode}-PLY-${Math.floor(10000 + Math.random() * 90000)}`;
+    }
+
     const newPlayer: Player = {
       id: newPlayerId,
       name: candidateName,
       fatherName: playerData.fatherName.trim(),
       cnic: playerData.cnic.trim(),
-      registrationNumber: playerData.registrationNumber?.trim() || `PLY-${Math.floor(1000 + Math.random() * 9000)}`,
+      registrationNumber: regNumber,
       teamId,
       boardId,
       photoUrl: playerData.photoUrl!.trim(),
@@ -596,6 +600,42 @@ class BoardService {
       attendanceRating: 90,
       strengths: ['Solid technique', 'Disciplined preparation'],
       weaknesses: ['Late order pressure management'],
+      careerStats: {
+        batting: {
+          matches: 0,
+          innings: 0,
+          runs: 0,
+          balls: 0,
+          highestScore: 0,
+          notOuts: 0,
+          average: 0,
+          strikeRate: 0,
+          hundreds: 0,
+          fifties: 0,
+          fours: 0,
+          sixes: 0,
+          ducks: 0,
+        },
+        bowling: {
+          matches: 0,
+          innings: 0,
+          overs: 0,
+          maidens: 0,
+          runs: 0,
+          wickets: 0,
+          bestBowling: '0/0',
+          economy: 0,
+          average: 0,
+          strikeRate: 0,
+          fourWickets: 0,
+          fiveWickets: 0,
+        },
+        fielding: {
+          catches: 0,
+          runOuts: 0,
+          stumpings: 0,
+        },
+      },
       createdBy: user.id,
       ownerId: user.id,
     };
@@ -611,6 +651,12 @@ class BoardService {
 
     this.persist();
 
+    try {
+      db.addPlayer(newPlayer);
+    } catch (e) {
+      console.warn('Synced new board player to db', e);
+    }
+
     return newPlayer;
   }
 
@@ -620,14 +666,6 @@ class BoardService {
 
     const current = this.players[idx];
     checkOwnerAuthorization(current, user, 'Player');
-
-    if (data.name) {
-      const candidateName = data.name.trim();
-      const squadPlayers = this.getPlayersByTeamId(current.teamId || '');
-      if (isDuplicatePlayerInTeam(candidateName, squadPlayers, playerId)) {
-        throw new Error(DUPLICATE_ERROR_MESSAGE);
-      }
-    }
 
     const updated: Player = {
       ...this.players[idx],

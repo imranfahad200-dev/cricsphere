@@ -273,7 +273,7 @@ class AcademyDatabase {
 
   public getPlayer(id: string): Player | undefined {
     if (!id) return undefined;
-    return this.state.players.find(
+    const inState = this.state.players.find(
       (p) =>
         p.id === id ||
         p.samplePlayerId === id ||
@@ -284,6 +284,20 @@ class AcademyDatabase {
         (id === 'ACADEMY-DEMO-PLAYER-002' && p.id === 'player-2') ||
         (id === 'ACADEMY-DEMO-PLAYER-003' && p.id === 'player-3')
     );
+    if (inState) return inState;
+
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('cricsphere_board_players_v1');
+        if (raw) {
+          const bp: Player[] = JSON.parse(raw);
+          const found = bp.find((p) => p.id === id || p.registrationNumber?.toLowerCase() === id.toLowerCase() || p.name?.toLowerCase() === id.toLowerCase());
+          if (found) return found;
+        }
+      } catch (e) {}
+    }
+
+    return undefined;
   }
 
   public createPlayer(player: any): Player {
@@ -686,7 +700,7 @@ class AcademyDatabase {
     };
     level: 'Elite' | 'Performance' | 'Development' | 'Beginner';
   } {
-    const player = (this.state.players || []).find((p) => p.id === playerId);
+    const player = (this.state.players || []).find((p) => p.id === playerId) || this.getPlayer(playerId);
     const weights = this.state.evaluationWeights;
 
     if (!player) {

@@ -225,6 +225,9 @@ export const RegisterBoardPlayerModal: React.FC<RegisterBoardPlayerModalProps> =
                 placeholder="e.g. Hamza Khan"
                 className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-750 rounded-xl text-sm text-white focus:outline-none focus:border-emerald-500"
               />
+              <span className="text-[10px] text-emerald-400/90 block mt-1">
+                ✓ Multiple players with the same name are permitted in squad & clubs (uniquely identified by Registration ID & Father's Name).
+              </span>
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">

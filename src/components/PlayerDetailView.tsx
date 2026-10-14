@@ -70,6 +70,12 @@ type TabType =
   | 'media'
   | 'attendance';
 
+// Safe number formatting helper: prevents toFixed crashes on strings or NaN
+const safeFixed = (val: any, digits: number = 1): string => {
+  const num = typeof val === 'number' ? val : parseFloat(val);
+  return isNaN(num) ? (0).toFixed(digits) : num.toFixed(digits);
+};
+
 export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
   player,
   state,
@@ -436,11 +442,11 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
                   <div className="text-[9px] uppercase font-bold text-slate-400">Average</div>
-                  <div className="text-lg font-black text-emerald-400">{(careerBatting.average ?? 0).toFixed(1)}</div>
+                  <div className="text-lg font-black text-emerald-400">{safeFixed(careerBatting.average, 1)}</div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
                   <div className="text-[9px] uppercase font-bold text-slate-400">Strike Rate</div>
-                  <div className="text-lg font-black text-cyan-400">{(careerBatting.strikeRate ?? 0).toFixed(1)}</div>
+                  <div className="text-lg font-black text-cyan-400">{safeFixed(careerBatting.strikeRate, 1)}</div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
                   <div className="text-[9px] uppercase font-bold text-slate-400">Highest Score</div>
@@ -478,11 +484,11 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
                   <div className="text-[9px] uppercase font-bold text-slate-400">Economy</div>
-                  <div className="text-lg font-black text-white">{(careerBowling.economy ?? 0).toFixed(2)}</div>
+                  <div className="text-lg font-black text-white">{safeFixed(careerBowling.economy, 2)}</div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
                   <div className="text-[9px] uppercase font-bold text-slate-400">Average</div>
-                  <div className="text-lg font-black text-white">{(careerBowling.average ?? 0).toFixed(1)}</div>
+                  <div className="text-lg font-black text-white">{safeFixed(careerBowling.average, 1)}</div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
                   <div className="text-[9px] uppercase font-bold text-slate-400">Best Bowling</div>
@@ -872,7 +878,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
             </div>
           </div>
 
-          {player.primaryRole.includes('Wicketkeeper') && (
+          {Boolean(player.primaryRole?.includes('Wicketkeeper') || player.isWicketkeeper) && (
             <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-lg space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
                 Wicketkeeping Technical Metrics
@@ -1067,11 +1073,11 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
                     <span className="text-[10px] text-slate-500 uppercase font-bold">Average</span>
-                    <p className="text-base font-black text-emerald-400">{(career.batting?.average ?? 0).toFixed(1)}</p>
+                    <p className="text-base font-black text-emerald-400">{safeFixed(career.batting?.average, 1)}</p>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
                     <span className="text-[10px] text-slate-500 uppercase font-bold">SR</span>
-                    <p className="text-base font-black text-white">{(career.batting?.strikeRate ?? 0).toFixed(1)}</p>
+                    <p className="text-base font-black text-white">{safeFixed(career.batting?.strikeRate, 1)}</p>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
                     <span className="text-[10px] text-slate-500 uppercase font-bold">Highest</span>
@@ -1112,7 +1118,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
                     <span className="text-[10px] text-slate-500 uppercase font-bold">Econ</span>
-                    <p className="text-base font-black text-white">{(career.bowling?.economy ?? 0).toFixed(2)}</p>
+                    <p className="text-base font-black text-white">{safeFixed(career.bowling?.economy, 2)}</p>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
                     <span className="text-[10px] text-slate-500 uppercase font-bold">BBI</span>
@@ -1120,7 +1126,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
                     <span className="text-[10px] text-slate-500 uppercase font-bold">Average</span>
-                    <p className="text-base font-black text-white">{(career.bowling?.average ?? 0).toFixed(1)}</p>
+                    <p className="text-base font-black text-white">{safeFixed(career.bowling?.average, 1)}</p>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
                     <span className="text-[10px] text-slate-500 uppercase font-bold">Catches</span>

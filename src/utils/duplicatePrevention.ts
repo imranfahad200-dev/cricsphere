@@ -129,18 +129,17 @@ export function isDuplicateTeamName(
 }
 
 /**
- * Checks if a player name already exists within the same team squad.
- * Note: Players with the same name are permitted across DIFFERENT teams or clubs,
- * but duplicate within the same squad is prevented to avoid confusion.
+ * Player Name Check:
+ * In cricket club and tournament ecosystems, multiple players can legitimately share the exact same name
+ * within a team squad or across different registered clubs. Each player maintains a distinct unique identity
+ * via their system Player ID, unique Registration Number, CNIC/B-Form, and Father's Name.
+ * 
+ * Therefore, duplicate names are fully permitted. This function returns false to allow registration.
  */
 export function isDuplicatePlayerInTeam(
-  candidateName: string,
-  teamPlayers: Array<{ id: string; name: string }>,
-  excludeId?: string
+  _candidateName: string,
+  _teamPlayers: Array<{ id: string; name: string }>,
+  _excludeId?: string
 ): boolean {
-  const norm = normalizeName(candidateName);
-  if (!norm) return false;
-  return teamPlayers.some(
-    (p) => p.id !== excludeId && normalizeName(p.name) === norm
-  );
+  return false;
 }

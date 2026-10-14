@@ -308,6 +308,12 @@ export default function App() {
       );
     if (fallbackMatch) return fallbackMatch;
 
+    // 6. Name match fallback
+    const byName =
+      (state.players || []).find((p) => p.name?.toLowerCase() === cleanId) ||
+      boardService.getAllPlayers().find((p) => p.name?.toLowerCase() === cleanId);
+    if (byName) return byName;
+
     return undefined;
   };
 

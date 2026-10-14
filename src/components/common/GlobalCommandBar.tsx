@@ -437,22 +437,28 @@ export const GlobalCommandBar: React.FC<GlobalCommandBarProps> = ({
                               </div>
                             )}
                             <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="font-semibold text-white group-hover:text-emerald-300 transition truncate">
                                   {p.name}
                                 </span>
                                 {p.registrationNumber && (
-                                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 font-mono hidden sm:inline">
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-400 border border-emerald-800/60 font-mono font-semibold">
                                     {p.registrationNumber}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[10px] text-slate-400 truncate flex items-center gap-1.5">
+                              <div className="text-[10px] text-slate-400 truncate flex items-center gap-1.5 flex-wrap">
                                 <span>{p.primaryRole || 'Player'}</span>
+                                {(p.fatherName || p.guardianName) && (
+                                  <>
+                                    <span>•</span>
+                                    <span className="text-slate-300">s/o {p.fatherName || p.guardianName}</span>
+                                  </>
+                                )}
                                 {pTeam && (
                                   <>
                                     <span>•</span>
-                                    <span className="text-slate-300 font-medium">{pTeam.name}</span>
+                                    <span className="text-emerald-300 font-medium">{pTeam.name}</span>
                                   </>
                                 )}
                               </div>

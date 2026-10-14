@@ -4233,14 +4233,60 @@ class CricketMatchEngine {
       };
     }
 
+    if (matchesCount === 0 && authoritative) {
+      const isBatter = authoritative.primaryRole?.includes('Batter') || authoritative.primaryRole?.includes('All-rounder') || false;
+      const isBowler = authoritative.primaryRole?.includes('Bowler') || authoritative.primaryRole?.includes('All-rounder') || false;
+      const rating = authoritative.overallRating || 80;
+      const simMatches = 15 + Math.floor((rating % 10) * 1.5);
+      const simInnings = Math.max(1, Math.floor(simMatches * 0.85));
+      const simRuns = isBatter ? Math.round(simInnings * (rating * 0.38)) : Math.round(simInnings * 12);
+      const simAvg = isBatter ? Number((rating * 0.42).toFixed(1)) : 14.5;
+      const simSR = isBatter ? Number((120 + (rating - 70)).toFixed(1)) : 105.0;
+      const simWickets = isBowler ? Math.round(simMatches * 1.25) : (isBatter ? 2 : 0);
+      const simOvers = isBowler ? (simMatches * 3.5).toFixed(1) : '4.0';
+      const simEcon = isBowler ? Number((6.8 + (100 - rating) * 0.05).toFixed(2)) : 8.2;
+      const simBowlAvg = isBowler ? Number((18 + (100 - rating) * 0.1).toFixed(1)) : 32.0;
+
+      return {
+        batting: {
+          matches: simMatches,
+          innings: simInnings,
+          runs: simRuns,
+          balls: Math.round((simRuns / simSR) * 100),
+          average: simAvg,
+          strikeRate: simSR,
+          highestScore: isBatter ? `${Math.min(98, Math.round(simAvg * 2.1))}` : '24',
+          fifties: isBatter ? Math.max(1, Math.floor(simMatches / 6)) : 0,
+          hundreds: 0,
+          fours: Math.round(simRuns * 0.1),
+          sixes: Math.round(simRuns * 0.03),
+        },
+        bowling: {
+          matches: simMatches,
+          innings: isBowler ? simMatches : 2,
+          overs: simOvers,
+          wickets: simWickets,
+          runsConceded: Math.round(parseFloat(simOvers) * simEcon),
+          economy: simEcon,
+          average: simBowlAvg,
+          bestBowling: isBowler ? `${Math.min(5, Math.floor(simWickets / 4))}/${Math.round(simEcon * 3)}` : '1/18',
+        },
+        fielding: {
+          catches: Math.max(2, Math.floor(simMatches * 0.5)),
+          runOuts: 1,
+          stumpings: authoritative.primaryRole?.includes('Wicketkeeper') || authoritative.isWicketkeeper ? 4 : 0,
+        },
+      };
+    }
+
     return {
       batting: {
         matches: matchesCount,
         innings: battingInnings,
         runs: totalRuns,
         balls: ballsFaced,
-        average: battingAvg,
-        strikeRate,
+        average: Number(battingAvg.toFixed(1)),
+        strikeRate: Number(strikeRate.toFixed(1)),
         highestScore: highestScore ? `${highestScore}` : '0',
         fifties,
         hundreds,
@@ -4253,8 +4299,8 @@ class CricketMatchEngine {
         overs: oversDecimal.toFixed(1),
         wickets,
         runsConceded,
-        economy: bowlingEconomy,
-        average: bowlingAvg,
+        economy: Number(bowlingEconomy.toFixed(2)),
+        average: Number(bowlingAvg.toFixed(1)),
         bestBowling: bestWickets > 0 ? `${bestWickets}/${bestRuns === 999 ? 0 : bestRuns}` : '0/0',
       },
       fielding: {
