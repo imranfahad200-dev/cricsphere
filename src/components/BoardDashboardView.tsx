@@ -802,9 +802,17 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                                 <span className="text-xs font-bold text-white block group-hover:text-emerald-300 transition">
                                   {player.name}
                                 </span>
-                                <span className="text-[10px] font-mono text-emerald-400 font-semibold">
-                                  {player.registrationNumber || 'PLY-REG'}
-                                </span>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-[10px] font-mono text-emerald-400 font-semibold">
+                                    {player.registrationNumber || player.id}
+                                  </span>
+                                  {playerTeam && (
+                                    <span className="inline-flex items-center gap-1 text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700/60 font-medium">
+                                      <Shield className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
+                                      {playerTeam.name}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </div>
                           </td>

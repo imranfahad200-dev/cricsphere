@@ -1597,11 +1597,34 @@ class CricketMatchEngine {
     const user = authService.getUser();
     const candidateName = (params.name || 'New Cricket Team').trim();
 
+    // If team with this ID already exists, update/merge it cleanly
+    if (params.id) {
+      const existingIdx = this.teams.findIndex((t) => t.id === params.id);
+      if (existingIdx !== -1) {
+        if (params.name && isDuplicateTeamName(candidateName, this.teams, {
+          tournamentId: params.tournamentId || this.teams[existingIdx].tournamentId,
+          leagueId: params.leagueId || this.teams[existingIdx].leagueId,
+          boardId: params.boardId || this.teams[existingIdx].boardId,
+        }, params.id)) {
+          throw new Error(DUPLICATE_ERROR_MESSAGE);
+        }
+
+        const merged: TournamentTeam = {
+          ...this.teams[existingIdx],
+          ...params,
+          updatedAt: new Date().toISOString(),
+        };
+        this.teams[existingIdx] = merged;
+        this.writeMetadataToStorage();
+        return merged;
+      }
+    }
+
     if (isDuplicateTeamName(candidateName, this.teams, {
       tournamentId: params.tournamentId,
       leagueId: params.leagueId,
       boardId: params.boardId,
-    })) {
+    }, params.id)) {
       throw new Error(DUPLICATE_ERROR_MESSAGE);
     }
 

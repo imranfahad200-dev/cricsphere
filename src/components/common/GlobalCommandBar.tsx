@@ -449,18 +449,17 @@ export const GlobalCommandBar: React.FC<GlobalCommandBarProps> = ({
                               </div>
                               <div className="text-[10px] text-slate-400 truncate flex items-center gap-1.5 flex-wrap">
                                 <span>{p.primaryRole || 'Player'}</span>
-                                {(p.fatherName || p.guardianName) && (
-                                  <>
-                                    <span>•</span>
-                                    <span className="text-slate-300">s/o {p.fatherName || p.guardianName}</span>
-                                  </>
-                                )}
                                 {pTeam && (
                                   <>
                                     <span>•</span>
-                                    <span className="text-emerald-300 font-medium">{pTeam.name}</span>
+                                    <span className="inline-flex items-center gap-1 text-emerald-300 font-medium">
+                                      <Shield className="w-2.5 h-2.5 shrink-0" />
+                                      {pTeam.name}
+                                    </span>
                                   </>
                                 )}
+                                <span>•</span>
+                                <span className="font-mono text-[9px] text-slate-400">ID: {p.id}</span>
                               </div>
                             </div>
                           </div>
