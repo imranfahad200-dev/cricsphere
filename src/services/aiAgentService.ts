@@ -1468,11 +1468,17 @@ class AiAgentService {
     const commandId = `cmd_${Date.now()}`;
     this.updateAgentState('orchestrator', 'WORKING', `Analyzing: "${command}"`);
 
-    // First attempt to call the backend server Agentic Orchestrator if available
+    // First attempt to call the backend server Agentic Orchestrator
     try {
+      const token = authService.getToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
       const serverRes = await fetch('/api/ai/command', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           command,
           user: currentUser.name,
@@ -1481,48 +1487,62 @@ class AiAgentService {
           researchDepth: options?.researchDepth,
         }),
       });
-      if (serverRes.ok) {
-        const sData = await serverRes.json();
-        if (sData.success) {
-          this.updateAgentState('orchestrator', 'IDLE');
-          if (sData.changeRequestCreated) {
-            this.addChangeRequest(sData.changeRequestCreated);
-          }
 
-          // Execute client-side tool action if plan steps match Universal Tool Registry
-          const results: any = {};
-          try {
-            const plan = universalToolRegistry.planCommand(command, currentUser);
-            if (plan.steps.length > 0) {
-              const execRes = await universalToolRegistry.executeCommandPlan(plan, currentUser);
-              results.toolPlan = plan;
-              results.toolExecution = execRes.results;
-            }
-          } catch (toolPlanErr) {
-            console.warn('Universal Tool client execution note:', toolPlanErr);
+      if (!serverRes.ok) {
+        let errMessage = `Server responded with ${serverRes.status} ${serverRes.statusText}`;
+        try {
+          const errData = await serverRes.json();
+          if (errData && errData.error) {
+            errMessage = errData.error;
           }
-
-          return {
-            success: true,
-            commandId: sData.commandId || commandId,
-            interpretedIntent: sData.interpretedIntent || 'Agentic AI Orchestration',
-            dispatchedAgents: sData.dispatchedAgents || ['orchestrator'],
-            workflow: sData.workflow || [],
-            currentStep: 'COMPLETED',
-            results: {
-              serverAgentic: sData.agenticExecution,
-              researchSession: sData.researchSession,
-              ...results,
-            },
-            changeRequestCreated: sData.changeRequestCreated,
-            requiresAdminApproval: sData.requiresAdminApproval,
-            auditLogId: sData.auditLogId,
-            summary: sData.summary,
-          };
-        }
+        } catch {}
+        this.updateAgentState('orchestrator', 'ERROR', errMessage);
+        throw new Error(errMessage);
       }
-    } catch (apiErr) {
-      console.warn('Backend /api/ai/command fallback to local processor:', apiErr);
+
+      const sData = await serverRes.json();
+      if (sData.success) {
+        this.updateAgentState('orchestrator', 'IDLE');
+        if (sData.changeRequestCreated) {
+          this.addChangeRequest(sData.changeRequestCreated);
+        }
+
+        // Execute client-side tool action if plan steps match Universal Tool Registry
+        const results: any = {};
+        try {
+          const plan = universalToolRegistry.planCommand(command, currentUser);
+          if (plan.steps.length > 0) {
+            const execRes = await universalToolRegistry.executeCommandPlan(plan, currentUser);
+            results.toolPlan = plan;
+            results.toolExecution = execRes.results;
+          }
+        } catch (toolPlanErr) {
+          console.warn('Universal Tool client execution note:', toolPlanErr);
+        }
+
+        return {
+          success: true,
+          commandId: sData.commandId || commandId,
+          interpretedIntent: sData.interpretedIntent || 'Agentic AI Orchestration',
+          dispatchedAgents: sData.dispatchedAgents || ['orchestrator'],
+          workflow: sData.workflow || [],
+          currentStep: 'COMPLETED',
+          results: {
+            serverAgentic: sData.agenticExecution,
+            researchSession: sData.researchSession,
+            ...results,
+          },
+          changeRequestCreated: sData.changeRequestCreated,
+          requiresAdminApproval: sData.requiresAdminApproval,
+          auditLogId: sData.auditLogId,
+          summary: sData.summary,
+        };
+      }
+    } catch (apiErr: any) {
+      if (apiErr.message?.includes('Authentication required') || apiErr.message?.includes('Forbidden') || apiErr.message?.includes('Command must be')) {
+        throw apiErr;
+      }
+      console.warn('Backend /api/ai/command unavailable, local fallback:', apiErr);
     }
 
     const dispatchedAgents: AgentId[] = [];
@@ -1921,8 +1941,10 @@ class AiAgentService {
       filesChanged: changeRequestCreated ? changeRequestCreated.filesToModify : [],
       databaseChanges: [],
       apiChanges: [],
-      testsPassed: qaResults ? qaResults.filter((q) => q.passed).length : 12,
-      testsFailed: 0,
+      testsPassed: qaResults ? qaResults.filter((q) => q.passed).length : 0,
+      testsFailed: qaResults ? qaResults.filter((q) => !q.passed).length : 0,
+      testsExecuted: !!qaResults,
+      testEvidence: qaResults ? 'QA_SUITE_EXECUTED' : 'NO_AUTOMATED_TESTS_EXECUTED',
       approvalStatus: requiresAdminApproval ? 'PENDING' as any : 'AUTO_LEVEL_1',
       deploymentStatus: requiresAdminApproval ? 'PENDING' : 'DEPLOYED',
       errors: [],
@@ -1975,9 +1997,41 @@ class AiAgentService {
     }
   }
 
+  public async fetchApprovalsFromServer(): Promise<ChangeRequest[]> {
+    try {
+      const token = authService.getToken();
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      const res = await fetch('/api/ai/approvals', { headers });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.approvals)) {
+          if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+            try {
+              localStorage.setItem(APPROVALS_KEY, JSON.stringify(data.approvals));
+            } catch {}
+          }
+          this.notify();
+          return data.approvals;
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to fetch approvals from server:', err);
+    }
+    return this.getChangeRequests();
+  }
+
   public addChangeRequest(cr: ChangeRequest) {
     const list = this.getChangeRequests();
-    list.unshift(cr);
+    // Prevent duplicate entries by ID
+    const existingIndex = list.findIndex((c) => c.id === cr.id);
+    if (existingIndex >= 0) {
+      list[existingIndex] = { ...list[existingIndex], ...cr };
+    } else {
+      list.unshift(cr);
+    }
     if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
       try {
         localStorage.setItem(APPROVALS_KEY, JSON.stringify(list));
@@ -1986,73 +2040,97 @@ class AiAgentService {
     this.notify();
   }
 
-  public reviewChangeRequest(
+  public async reviewChangeRequest(
     id: string,
     action: 'APPROVE' | 'REJECT' | 'REQUEST_CHANGES',
-    reviewerName: string,
-    notes?: string
-  ): ChangeRequest | null {
+    reviewerName?: string,
+    notes?: string,
+    expectedDiffHash?: string
+  ): Promise<ChangeRequest> {
+    const token = authService.getToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const res = await fetch(`/api/ai/approvals/${encodeURIComponent(id)}/review`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action, notes, expectedDiffHash }),
+    });
+
+    if (!res.ok) {
+      let errMsg = `Failed to review change request: ${res.status} ${res.statusText}`;
+      try {
+        const errData = await res.json();
+        if (errData && errData.error) {
+          errMsg = errData.error;
+        }
+      } catch {}
+      throw new Error(errMsg);
+    }
+
+    const data = await res.json();
+    const updatedItem: ChangeRequest = data.changeRequest;
+
+    // Synchronize local cache with authoritative server record
     const list = this.getChangeRequests();
-    const item = list.find((c) => c.id === id);
-    if (!item) return null;
-
-    if (action === 'APPROVE') {
-      item.status = 'APPROVED';
-      // If item is a theme mutation, apply it immediately to the app
-      if ((item as any).mutationType === 'THEME_CHANGE' || (item as any).payload?.themeId) {
-        const targetTheme = (item as any).payload?.themeId || 'cyber_stadium';
-        themeService.applyTheme(targetTheme, reviewerName);
-      }
-      // Record in Audit Log
-      this.addAuditLog({
-        id: `log_appr_${Date.now()}`,
-        timestamp: new Date().toISOString(),
-        userOrAdmin: reviewerName,
-        agentId: item.agentId,
-        command: `Admin Approval for ${item.id}: ${item.title}`,
-        action: 'APPROVED_AND_EXECUTED',
-        filesChanged: item.filesToModify,
-        databaseChanges: [item.databaseImpact],
-        apiChanges: [item.apiImpact],
-        testsPassed: 8,
-        testsFailed: 0,
-        approvalStatus: 'APPROVED',
-        deploymentStatus: 'DEPLOYED',
-        errors: [],
-        level: item.permissionLevelRequired
-      });
-    } else if (action === 'REJECT') {
-      item.status = 'REJECTED';
-      this.addAuditLog({
-        id: `log_rej_${Date.now()}`,
-        timestamp: new Date().toISOString(),
-        userOrAdmin: reviewerName,
-        agentId: item.agentId,
-        command: `Admin Rejected ${item.id}: ${item.title}`,
-        action: 'REJECTED',
-        filesChanged: [],
-        databaseChanges: [],
-        apiChanges: [],
-        testsPassed: 0,
-        testsFailed: 0,
-        approvalStatus: 'REJECTED',
-        deploymentStatus: 'SKIPPED',
-        errors: [],
-        level: item.permissionLevelRequired
-      });
+    const idx = list.findIndex((c) => c.id === id);
+    if (idx >= 0) {
+      list[idx] = updatedItem;
     } else {
-      item.status = 'CHANGES_REQUESTED';
+      list.unshift(updatedItem);
     }
 
-    item.reviewedBy = reviewerName;
-    item.reviewedAt = new Date().toISOString();
-    item.adminNotes = notes;
-
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(APPROVALS_KEY, JSON.stringify(list));
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(APPROVALS_KEY, JSON.stringify(list));
+      } catch {}
     }
+
+    // If item is a theme mutation and was approved, apply theme client-side as well
+    if (action === 'APPROVE' && (updatedItem.mutationType === 'THEME_CHANGE' || (updatedItem as any).payload?.themeId)) {
+      const targetTheme = (updatedItem as any).payload?.themeId || 'cyber_stadium';
+      themeService.applyTheme(targetTheme, updatedItem.reviewedBy || reviewerName || 'Admin');
+    }
+
     this.notify();
-    return item;
+    return updatedItem;
+  }
+
+  public async stageControlledCodeChange(
+    targetFile: string,
+    targetContent: string,
+    replacementContent: string,
+    title?: string,
+    reason?: string
+  ): Promise<{ success: boolean; changeRequest: ChangeRequest; patchResult: any; verificationResults: any[] }> {
+    const token = authService.getToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const res = await fetch('/api/ai/dev/executor/stage-change', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ targetFile, targetContent, replacementContent, title, reason }),
+    });
+
+    if (!res.ok) {
+      let errMsg = `Failed to stage controlled code change: ${res.status} ${res.statusText}`;
+      try {
+        const errData = await res.json();
+        if (errData && errData.error) {
+          errMsg = errData.error;
+        }
+      } catch {}
+      throw new Error(errMsg);
+    }
+
+    const data = await res.json();
+    this.addChangeRequest(data.changeRequest);
+    return data;
   }
 
   // 8. AUDIT LOGS METHODS
@@ -2154,8 +2232,10 @@ class AiAgentService {
       filesChanged: [],
       databaseChanges: [],
       apiChanges: [],
-      testsPassed: 8,
+      testsPassed: 0,
       testsFailed: 0,
+      testsExecuted: false,
+      testEvidence: 'PERF_PROFILER_NO_TEST_PROCESS',
       approvalStatus: 'AUTO_LEVEL_1',
       deploymentStatus: 'DEPLOYED',
       errors: [],
@@ -2189,8 +2269,10 @@ class AiAgentService {
       filesChanged: [],
       databaseChanges: [],
       apiChanges: [],
-      testsPassed: 6,
+      testsPassed: 0,
       testsFailed: 0,
+      testsExecuted: false,
+      testEvidence: 'SYNC_FLUSH_NO_TESTS',
       approvalStatus: 'AUTO_LEVEL_1',
       deploymentStatus: 'DEPLOYED',
       errors: [],
@@ -2217,8 +2299,10 @@ class AiAgentService {
       filesChanged: [],
       databaseChanges: ['Live match score reconciliation'],
       apiChanges: [],
-      testsPassed: 4,
+      testsPassed: 0,
       testsFailed: 0,
+      testsExecuted: false,
+      testEvidence: 'MANUAL_RECONCILIATION_NO_TESTS',
       approvalStatus: 'APPROVED',
       deploymentStatus: 'DEPLOYED',
       errors: [],
@@ -2248,8 +2332,10 @@ class AiAgentService {
       filesChanged: [],
       databaseChanges: [],
       apiChanges: [],
-      testsPassed: 2,
+      testsPassed: 0,
       testsFailed: 0,
+      testsExecuted: false,
+      testEvidence: 'ANALYTICS_QUERY_NO_TESTS',
       approvalStatus: 'AUTO_LEVEL_1',
       deploymentStatus: 'DEPLOYED',
       errors: [],
@@ -2291,8 +2377,10 @@ class AiAgentService {
       filesChanged: [],
       databaseChanges: [],
       apiChanges: [],
-      testsPassed: 3,
+      testsPassed: 0,
       testsFailed: 0,
+      testsExecuted: false,
+      testEvidence: 'SOCIAL_DRAFT_NO_TESTS',
       approvalStatus: 'AUTO_LEVEL_1',
       deploymentStatus: 'PENDING',
       errors: [],
@@ -2315,8 +2403,10 @@ class AiAgentService {
       filesChanged: [],
       databaseChanges: [],
       apiChanges: [],
-      testsPassed: 1,
+      testsPassed: 0,
       testsFailed: 0,
+      testsExecuted: false,
+      testEvidence: 'SOCIAL_APPROVAL_NO_TESTS',
       approvalStatus: 'APPROVED',
       deploymentStatus: 'PENDING',
       errors: [],
@@ -2344,8 +2434,10 @@ class AiAgentService {
       filesChanged: [],
       databaseChanges: [],
       apiChanges: ['External Social API request'],
-      testsPassed: 1,
+      testsPassed: 0,
       testsFailed: res.success ? 0 : 1,
+      testsExecuted: false,
+      testEvidence: 'SOCIAL_API_DISPATCH_NO_TESTS',
       approvalStatus: 'APPROVED',
       deploymentStatus: res.success ? 'DEPLOYED' : 'PENDING',
       errors: res.success ? [] : [res.message],
@@ -2550,8 +2642,10 @@ class AiAgentService {
       filesChanged: [],
       databaseChanges: [],
       apiChanges: [],
-      testsPassed: 22,
+      testsPassed: 0,
       testsFailed: 0,
+      testsExecuted: false,
+      testEvidence: 'SUBSYSTEM_PROBE_NO_TEST_PROCESS',
       approvalStatus: 'AUTO_LEVEL_1',
       deploymentStatus: 'DEPLOYED',
       errors: [],

@@ -341,6 +341,98 @@ export class ServerUniversalToolRegistry {
         };
       },
     });
+
+    // 10. Controlled Coding Executor: Inspect Allowlisted Source File
+    this.registerTool({
+      toolId: 'dev_inspect_file',
+      name: 'Inspect Allowlisted Source File',
+      description: 'Reads an allowlisted source file from an active isolated Git worktree for analysis.',
+      module: 'CODE_DEV',
+      action: 'INSPECT_FILE',
+      parameters: [
+        { name: 'taskId', type: 'string', required: true },
+        { name: 'filePath', type: 'string', required: true },
+      ],
+      riskLevel: 'LOW',
+      requiresConfirmation: false,
+      readOrWrite: 'READ',
+      handler: async (args) => {
+        const { controlledCodingExecutor } = await import('./serverControlledCodingExecutor');
+        return await controlledCodingExecutor.inspectAllowlistedFile(args.taskId, args.filePath);
+      },
+    });
+
+    // 11. Controlled Coding Executor: Apply Validated Patch
+    this.registerTool({
+      toolId: 'dev_apply_patch',
+      name: 'Apply Validated Patch to Worktree',
+      description: 'Applies a bounded, validated patch strictly inside an isolated Git worktree and computes real git diff.',
+      module: 'CODE_DEV',
+      action: 'APPLY_PATCH',
+      parameters: [
+        { name: 'taskId', type: 'string', required: true },
+        { name: 'filePath', type: 'string', required: true },
+        { name: 'targetContent', type: 'string', required: true },
+        { name: 'replacementContent', type: 'string', required: true },
+      ],
+      riskLevel: 'HIGH',
+      requiresConfirmation: true,
+      readOrWrite: 'WRITE',
+      handler: async (args) => {
+        const { controlledCodingExecutor } = await import('./serverControlledCodingExecutor');
+        return await controlledCodingExecutor.applyValidatedPatch(
+          args.taskId,
+          args.filePath,
+          args.targetContent,
+          args.replacementContent
+        );
+      },
+    });
+
+    // 12. Controlled Coding Executor: Run Approved Verification Command
+    this.registerTool({
+      toolId: 'dev_run_verification',
+      name: 'Run Approved Verification Command',
+      description: 'Executes a fixed, allowlisted build/test verification command inside the isolated worktree.',
+      module: 'CODE_DEV',
+      action: 'RUN_VERIFICATION',
+      parameters: [
+        { name: 'taskId', type: 'string', required: true },
+        { name: 'verificationType', type: 'string', required: true },
+      ],
+      riskLevel: 'MEDIUM',
+      requiresConfirmation: false,
+      readOrWrite: 'READ',
+      handler: async (args) => {
+        const { controlledCodingExecutor } = await import('./serverControlledCodingExecutor');
+        return await controlledCodingExecutor.runApprovedVerification(args.taskId, args.verificationType);
+      },
+    });
+
+    // 13. Controlled Coding Executor: Get Worktree Diff
+    this.registerTool({
+      toolId: 'dev_get_diff',
+      name: 'Get Worktree Diff and Hash',
+      description: 'Retrieves the real git diff and cryptographic SHA-256 diff hash for an active worktree.',
+      module: 'CODE_DEV',
+      action: 'GET_DIFF',
+      parameters: [{ name: 'taskId', type: 'string', required: true }],
+      riskLevel: 'LOW',
+      requiresConfirmation: false,
+      readOrWrite: 'READ',
+      handler: async (args) => {
+        const { controlledCodingExecutor } = await import('./serverControlledCodingExecutor');
+        const task = controlledCodingExecutor.getTaskRecord(args.taskId);
+        if (!task) throw new Error(`Workspace not found for taskId "${args.taskId}"`);
+        return {
+          taskId: task.taskId,
+          actualDiff: task.actualDiff || '',
+          diffHash: task.diffHash || '',
+          status: task.status,
+          productionUntouched: task.productionUntouched,
+        };
+      },
+    });
   }
 
   // Execute Tool by toolId with parameters
@@ -350,9 +442,23 @@ export class ServerUniversalToolRegistry {
       throw new Error(`Tool "${toolId}" is not registered in Universal Tool Registry.`);
     }
 
-    // Role check and broadcast permission check
+    // Role check and broadcast/dev permission check
     const userRole = (user?.role || 'public_viewer').toLowerCase();
-    const isSuperAdmin = userRole === 'admin' || userRole === 'super_admin' || user?.id === 'usr_muhammad_imran';
+    const isSuperAdmin =
+      userRole === 'admin' ||
+      userRole === 'super_admin' ||
+      user?.isAppAdmin === true ||
+      user?.id === 'usr_muhammad_imran' ||
+      user?.id === 'usr_cricsphere_admin' ||
+      user?.email?.toLowerCase() === 'admin@cricsphere.com';
+
+    if (tool.module === 'CODE_DEV') {
+      if (!isSuperAdmin) {
+        throw new Error(
+          `Permission Denied: Code Development AI tool "${tool.name}" requires authorized App Admin or Super Admin authentication.`
+        );
+      }
+    }
 
     if (tool.module === 'BROADCAST') {
       const userBroadcastPerm = (user as any)?.broadcastPermission;

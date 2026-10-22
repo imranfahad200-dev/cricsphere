@@ -132,6 +132,9 @@ export type ChangeRequestStatus =
   | 'DEPLOYED'
   | 'ROLLED_BACK'
   | 'PENDING'
+  | 'AWAITING_APPROVAL'
+  | 'VERIFIED'
+  | 'PATCH_READY'
   | 'APPROVED'
   | 'CHANGES_REQUESTED'
   | 'EXECUTED';
@@ -172,9 +175,27 @@ export interface ChangeRequest {
   beforeSnippet?: string;
   afterSnippet?: string;
   reviewedBy?: string;
+  reviewedByUserId?: string;
+  reviewedByUserRole?: string;
   reviewedAt?: string;
   adminNotes?: string;
   permissionLevelRequired?: AgentPermissionLevel;
+  synthetic?: boolean;
+  phase?: string;
+  note?: string;
+  requestedByUserId?: string;
+  mutationType?: string;
+  payload?: any;
+  diffHash?: string;
+  baseCommit?: string;
+  actualDiff?: string;
+  verificationResults?: any[];
+  productionUntouched?: boolean;
+  worktreeBranch?: string;
+  testEvidence?: string;
+  testsPassed?: number;
+  testsFailed?: number;
+  testsExecuted?: boolean;
 }
 
 export type TaskQueueStatus =
@@ -205,6 +226,8 @@ export interface AuditLogEntry {
   id: string;
   timestamp: string;
   userOrAdmin: string;
+  userId?: string;
+  userRole?: string;
   agentId: AgentId;
   command: string;
   action: string;
@@ -213,8 +236,12 @@ export interface AuditLogEntry {
   apiChanges: string[];
   testsPassed: number;
   testsFailed: number;
-  approvalStatus: 'N/A' | 'APPROVED' | 'REJECTED' | 'AUTO_LEVEL_1';
-  deploymentStatus: 'DEPLOYED' | 'SKIPPED' | 'ROLLED_BACK' | 'PENDING';
+  testsExecuted?: boolean;
+  testEvidence?: string;
+  diffHash?: string;
+  baseCommit?: string;
+  approvalStatus: 'N/A' | 'APPROVED' | 'REJECTED' | 'AUTO_LEVEL_1' | 'PENDING' | 'CHANGES_REQUESTED' | 'AWAITING_APPROVAL';
+  deploymentStatus: 'DEPLOYED' | 'SKIPPED' | 'ROLLED_BACK' | 'PENDING' | 'CONFIG_APPLIED' | 'NOT_DEPLOYED_PHASE_1' | 'APPROVED_NO_DEPLOY_PHASE_1' | 'APPROVED_AWAITING_MANUAL_DEPLOY';
   errors: string[];
   level: AgentPermissionLevel;
 }
@@ -1281,7 +1308,7 @@ export interface AgenticExecutionResult {
     callArgs: any;
     output: any;
     durationMs: number;
-    status: 'SUCCESS' | 'ERROR';
+    status: 'SUCCESS' | 'ERROR' | 'SYNTHETIC_STUB' | 'SKIPPED';
   }[];
   verificationNotes: string[];
   finalAnswer: string;

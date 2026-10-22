@@ -45,6 +45,7 @@ import { FullResearchActivityModal } from './FullResearchActivityModal';
 import { ThemeResearchCard } from './ThemeResearchCard';
 import { UniversalAppControlCard } from './UniversalAppControlCard';
 import { UniversalToolRegistryTab } from './UniversalToolRegistryTab';
+import { CompetitorParityTab } from './CompetitorParityTab';
 import { ShareMatchModal } from '../ShareMatchModal';
 import { cricketEngine } from '../../services/cricketEngine';
 import { ResearchSession } from '../../types/aiAgentTypes';
@@ -96,6 +97,7 @@ import {
   Award,
   Wrench,
   Brain,
+  Compass,
 } from 'lucide-react';
 
 interface AiCommandCenterViewProps {
@@ -138,7 +140,8 @@ type TabType =
   | 'INCIDENTS'
   | 'LOGS'
   | 'TASKS'
-  | 'KNOWLEDGE';
+  | 'KNOWLEDGE'
+  | 'COMPETITOR_PARITY';
 
 export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   user,
@@ -181,6 +184,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   // Active Research modal session state
   const [activeResearchModalSession, setActiveResearchModalSession] = useState<ResearchSession | null>(null);
   const [toastNotification, setToastNotification] = useState<string | null>(null);
+  const [approvalError, setApprovalError] = useState<string | null>(null);
 
   const refreshFoundationState = () => {
     setFreezeState(aiCommandCenterService.getFreezeState());
@@ -258,6 +262,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
 
   useEffect(() => {
     fetchHealth();
+    aiAgentService.fetchApprovalsFromServer();
 
     const unsub = aiAgentService.subscribe(() => {
       setAgents(aiAgentService.getAgents());
@@ -301,17 +306,25 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     }
   };
 
-  const handleReviewApproval = (
+  const handleReviewApproval = async (
     id: string,
     action: 'APPROVE' | 'REJECT' | 'REQUEST_CHANGES',
-    notes?: string
+    notes?: string,
+    expectedDiffHash?: string
   ) => {
-    aiAgentService.reviewChangeRequest(
-      id,
-      action,
-      user?.name || 'CricSphere Administrator',
-      notes
-    );
+    setApprovalError(null);
+    try {
+      await aiAgentService.reviewChangeRequest(
+        id,
+        action,
+        user?.name || 'CricSphere Administrator',
+        notes,
+        expectedDiffHash
+      );
+    } catch (err: any) {
+      console.error('Failed to review change request on server:', err);
+      setApprovalError(err.message || 'Server rejected change request review.');
+    }
   };
 
   const handleResolveIncident = (id: string, notes?: string) => {
@@ -479,6 +492,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs">
         {[
           { id: 'OVERVIEW', label: 'Command Console', icon: <Terminal className="w-3.5 h-3.5" /> },
+          { id: 'COMPETITOR_PARITY', label: 'Competitor Parity & Upgrade Engine', icon: <Compass className="w-3.5 h-3.5" />, badge: '5 Apps' },
           { id: 'TOOL_REGISTRY', label: 'Universal Tool Registry', icon: <Wrench className="w-3.5 h-3.5" />, badge: 'Universal Control' },
           { id: 'MULTI_MODEL_OS', label: 'Multi-Model AI OS (5 Models)', icon: <Brain className="w-3.5 h-3.5" />, badge: 'Points 1-28' },
           { id: 'ACCEPTANCE_TESTS', label: '14-Step Acceptance Suite', icon: <CheckCheck className="w-3.5 h-3.5" />, badge: '14 Tests' },
@@ -858,6 +872,17 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
         </div>
       )}
 
+      {/* COMPETITOR PARITY & CONTINUOUS UPGRADE TAB */}
+      {activeTab === 'COMPETITOR_PARITY' && (
+        <CompetitorParityTab
+          adminName={user?.name}
+          onStageChangeSuccess={() => {
+            setActiveTab('APPROVALS');
+            aiAgentService.fetchApprovalsFromServer();
+          }}
+        />
+      )}
+
       {/* UNIVERSAL TOOL REGISTRY TAB */}
       {activeTab === 'TOOL_REGISTRY' && (
         <UniversalToolRegistryTab />
@@ -947,6 +972,8 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
           changeRequests={changeRequests}
           onReview={handleReviewApproval}
           currentUserRole={user?.role || 'super_admin'}
+          errorMessage={approvalError}
+          onClearError={() => setApprovalError(null)}
         />
       )}
 

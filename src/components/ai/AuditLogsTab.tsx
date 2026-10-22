@@ -184,8 +184,16 @@ export const AuditLogsTab: React.FC<AuditLogsTabProps> = ({ logs }) => {
                     </td>
 
                     <td className="py-3 px-3 whitespace-nowrap font-mono text-[11px]">
-                      <span className="text-emerald-400 font-bold">{log.testsPassed}P</span>
-                      {log.testsFailed > 0 && <span className="text-red-400 font-bold ml-1">{log.testsFailed}F</span>}
+                      {log.testsExecuted === false ? (
+                        <span className="text-slate-500 font-medium" title={log.testEvidence || 'No automated test process run'}>
+                          None Run
+                        </span>
+                      ) : (
+                        <>
+                          <span className="text-emerald-400 font-bold">{log.testsPassed}P</span>
+                          {log.testsFailed > 0 && <span className="text-red-400 font-bold ml-1">{log.testsFailed}F</span>}
+                        </>
+                      )}
                     </td>
 
                     <td className="py-3 px-3 whitespace-nowrap">

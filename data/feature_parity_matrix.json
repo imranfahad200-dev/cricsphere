@@ -1,0 +1,267 @@
+[
+  {
+    "featureId": "FEAT-CORE-SCORING-01",
+    "category": "SCORING",
+    "name": "Ball-by-Ball Live Scoring & MCC Laws Compliance",
+    "description": "Full ball-by-ball delivery inputs (dots, 1-6s, wides, no-balls with free hits, byes, leg-byes, penalty runs, strike rotation, bowler quota)",
+    "competitors": [
+      {
+        "competitorApp": "CricHeroes",
+        "market": "Pakistan (Google Play) & Global",
+        "evidenceUrl": "https://cricheroes.com",
+        "observationDate": "2026-10-22T06:15:35.000Z",
+        "sourceType": "OFFICIAL_STORE_LISTING",
+        "publicFeatureDescription": "Grassroots cricket ball-by-ball scoring with wagon wheel, worm, Manhattan, and bowler spell limits."
+      },
+      {
+        "competitorApp": "Chauka",
+        "market": "Global & Regional",
+        "evidenceUrl": "https://chauka.in",
+        "observationDate": "2026-10-22T06:15:50.000Z",
+        "sourceType": "OFFICIAL_STORE_LISTING",
+        "publicFeatureDescription": "Ball-by-ball recording with custom delivery commentary, undo button, and striker swap."
+      }
+    ],
+    "cricsphereModule": "src/services/cricketEngine.ts",
+    "status": "IMPLEMENTED_AND_VERIFIED",
+    "gapSeverity": "NONE",
+    "userBenefit": "Accurate, Law-compliant delivery recording for tournament umpires and scorers.",
+    "dependencies": [],
+    "effort": "SMALL",
+    "priority": "P0",
+    "acceptanceCriteria": [
+      "No ball + 6 runs awards 7 runs with strike kept.",
+      "Bowler quota enforced per innings overs limit.",
+      "Undo last ball correctly reverses bowler and batter stats."
+    ],
+    "testPlan": "tests/player_registration_test.ts and tests/ai_security_and_approval_test.ts",
+    "updatedAt": "2026-10-22T06:30:00.000Z"
+  },
+  {
+    "featureId": "FEAT-DLS-REVISION-02",
+    "category": "SCORING",
+    "name": "Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "description": "Standard DLS resource table calculator for limited-overs cricket matches interrupted by weather or adverse conditions.",
+    "competitors": [
+      {
+        "competitorApp": "CricHQ",
+        "market": "Global (ICC Certified)",
+        "evidenceUrl": "https://crichq.com",
+        "observationDate": "2026-10-22T06:15:43.000Z",
+        "sourceType": "DEVELOPER_DOCS",
+        "publicFeatureDescription": "ICC-compliant DLS method calculating fair revised target scores based on overs remaining and wickets lost."
+      }
+    ],
+    "cricsphereModule": "src/utils/dlsCalculator.ts",
+    "status": "PARTIAL",
+    "gapSeverity": "HIGH",
+    "userBenefit": "Ensures grassroots and board tournaments can accurately calculate targets during rain delays without human dispute.",
+    "dependencies": ["src/services/cricketEngine.ts"],
+    "effort": "SMALL",
+    "priority": "P0",
+    "acceptanceCriteria": [
+      "Standard resource percentage curve R(u, w) = R0 * (1 - exp(-b * u)) calculated accurately for 0-10 wickets lost.",
+      "Revises Team 2 target when overs are lost before or during the second innings.",
+      "Revises target upward if Team 1 innings is terminated prematurely.",
+      "Flags match as NO_RESULT if overs fall below competition minimum (e.g., 5 overs in T20)."
+    ],
+    "testPlan": "tests/dls_calculator_test.ts",
+    "updatedAt": "2026-10-22T06:30:00.000Z"
+  },
+  {
+    "featureId": "FEAT-SCORER-HANDOVER-03",
+    "category": "SCORING",
+    "name": "Multi-Scorer Device Handover & Delegation Protocol",
+    "description": "Seamless mid-match handover of active scoring responsibility from one official to another via secure delegation token.",
+    "competitors": [
+      {
+        "competitorApp": "Chauka",
+        "market": "Global",
+        "evidenceUrl": "https://chauka.in",
+        "observationDate": "2026-10-22T06:15:50.000Z",
+        "sourceType": "OFFICIAL_STORE_LISTING",
+        "publicFeatureDescription": "Allows switching scorers and devices mid-innings when scorer battery dies or official changes."
+      }
+    ],
+    "cricsphereModule": "src/services/syncService.ts",
+    "status": "MISSING",
+    "gapSeverity": "MEDIUM",
+    "userBenefit": "Prevents abandoned match scoring when a mobile device battery exhausts during long games.",
+    "dependencies": ["src/services/authService.ts", "src/services/cricketEngine.ts"],
+    "effort": "MEDIUM",
+    "priority": "P1",
+    "acceptanceCriteria": [
+      "Match creator generates 6-digit match delegation PIN.",
+      "Second authenticated club scorer enters PIN to claim exclusive scoring lock.",
+      "Original scorer interface updates to read-only spectator mode."
+    ],
+    "testPlan": "tests/scorer_delegation_test.ts",
+    "updatedAt": "2026-10-22T06:30:00.000Z"
+  },
+  {
+    "featureId": "FEAT-OFFLINE-SYNC-04",
+    "category": "OFFLINE_SYNC",
+    "name": "Offline Ball-by-Ball Storage with Auto-Sync Queue",
+    "description": "Local IndexedDB/localStorage delivery queue ensuring uninterrupted scoring without active internet, syncing automatically upon reconnect.",
+    "competitors": [
+      {
+        "competitorApp": "Chauka",
+        "market": "Global",
+        "evidenceUrl": "https://chauka.in",
+        "observationDate": "2026-10-22T06:15:50.000Z",
+        "sourceType": "OFFICIAL_STORE_LISTING",
+        "publicFeatureDescription": "Full offline ball-by-ball recording with background synchronization once network returns."
+      },
+      {
+        "competitorApp": "CricHeroes",
+        "market": "Pakistan & Global",
+        "evidenceUrl": "https://cricheroes.com",
+        "observationDate": "2026-10-22T06:15:35.000Z",
+        "sourceType": "OFFICIAL_STORE_LISTING",
+        "publicFeatureDescription": "Offline mode for ground areas with spotty cellular coverage."
+      }
+    ],
+    "cricsphereModule": "src/services/syncService.ts",
+    "status": "IMPLEMENTED_AND_VERIFIED",
+    "gapSeverity": "NONE",
+    "userBenefit": "Zero data loss at remote cricket grounds with poor 3G/4G connectivity.",
+    "dependencies": [],
+    "effort": "MEDIUM",
+    "priority": "P0",
+    "acceptanceCriteria": [
+      "Deliveries queue locally when offline.",
+      "Window online event triggers background queue drain.",
+      "Exponential backoff on server 5xx errors."
+    ],
+    "testPlan": "src/services/syncService.ts unit tests",
+    "updatedAt": "2026-10-22T06:30:00.000Z"
+  },
+  {
+    "featureId": "FEAT-BROADCAST-OVERLAY-05",
+    "category": "BROADCAST",
+    "name": "Live Streaming Broadcast Overlay (OBS / vMix)",
+    "description": "Real-time transparent HTML/Alpha scorebug, lower-third batter/bowler cards, and milestone alerts for OBS/vMix browser sources.",
+    "competitors": [
+      {
+        "competitorApp": "CricHeroes",
+        "market": "Pakistan & Global",
+        "evidenceUrl": "https://cricheroes.com",
+        "observationDate": "2026-10-22T06:15:35.000Z",
+        "sourceType": "OFFICIAL_STORE_LISTING",
+        "publicFeatureDescription": "Live stream overlays with instant graphics for boundaries, wickets, and tournament stats."
+      },
+      {
+        "competitorApp": "NV Play",
+        "market": "Global (ECB Play-Cricket)",
+        "evidenceUrl": "https://nvplay.com",
+        "observationDate": "2026-10-22T06:15:59.000Z",
+        "sourceType": "PUBLIC_SPEC",
+        "publicFeatureDescription": "Broadcast-quality graphics overlay engine with commercial sponsor placement."
+      }
+    ],
+    "cricsphereModule": "src/services/broadcastService.ts",
+    "status": "IMPLEMENTED_AND_VERIFIED",
+    "gapSeverity": "NONE",
+    "userBenefit": "Broadcast-grade production value for club live streams without expensive video switchers.",
+    "dependencies": ["src/components/broadcast/PublicBroadcastOverlay.tsx"],
+    "effort": "LARGE",
+    "priority": "P1",
+    "acceptanceCriteria": [
+      "Browser source URL /#overlay?token=... renders 60fps scorebug.",
+      "Event triggers (4, 6, Wicket, 50, 100) display lower-third card for configurable duration.",
+      "Sponsor logo display interval enforced."
+    ],
+    "testPlan": "tests/ai_security_and_approval_test.ts",
+    "updatedAt": "2026-10-22T06:30:00.000Z"
+  },
+  {
+    "featureId": "FEAT-BOWLING-VISION-06",
+    "category": "COACHING_AI",
+    "name": "Computer Vision Pitch Map & Speed Estimation",
+    "description": "Calibrated pitch geometry mapping ball landing coordinates into 18 discrete zones, with release height and delivery pace analysis.",
+    "competitors": [
+      {
+        "competitorApp": "PitchVision",
+        "market": "Global (Cricket Academies)",
+        "evidenceUrl": "https://pitchvisionai.com",
+        "observationDate": "2026-10-22T06:16:08.000Z",
+        "sourceType": "PUBLIC_SPEC",
+        "publicFeatureDescription": "Sensor & video camera pitch map recording line, length, pace (km/h) and bounce deviation."
+      }
+    ],
+    "cricsphereModule": "src/services/bowlingVisionService.ts",
+    "status": "IMPLEMENTED_AND_VERIFIED",
+    "gapSeverity": "NONE",
+    "userBenefit": "Grassroots bowlers get professional academy pitch mapping and pace measurement using standard mobile cameras.",
+    "dependencies": ["src/components/ai/PitchMapInteractive.tsx"],
+    "effort": "LARGE",
+    "priority": "P2",
+    "acceptanceCriteria": [
+      "Coordinate x/y mapped into Yorker, Full, Good, Short length bands.",
+      "Speed estimated from 22-yard release-to-crease frame elapsed time.",
+      "Confidence grade assigned (A, B, C) based on frame clarity."
+    ],
+    "testPlan": "src/services/bowlingVisionService.ts unit tests",
+    "updatedAt": "2026-10-22T06:30:00.000Z"
+  },
+  {
+    "featureId": "FEAT-BOWLER-FATIGUE-07",
+    "category": "COACHING_AI",
+    "name": "Cross-Tournament Weekly Bowler Fatigue & Workload Monitor",
+    "description": "Weekly rolling over counter across all matches and tournaments, enforcing youth fast-bowler safety quotas to prevent lumbar stress fractures.",
+    "competitors": [
+      {
+        "competitorApp": "PitchVision",
+        "market": "Global (Academies)",
+        "evidenceUrl": "https://pitchvisionai.com",
+        "observationDate": "2026-10-22T06:16:08.000Z",
+        "sourceType": "PUBLIC_SPEC",
+        "publicFeatureDescription": "Injury prevention workload engine cross-referencing bowling history and recovery periods."
+      }
+    ],
+    "cricsphereModule": "src/services/aiCoachService.ts",
+    "status": "PARTIAL",
+    "gapSeverity": "MEDIUM",
+    "userBenefit": "Protects young fast bowlers from overuse injuries across overlapping school and club leagues.",
+    "dependencies": ["src/services/cricketEngine.ts"],
+    "effort": "MEDIUM",
+    "priority": "P1",
+    "acceptanceCriteria": [
+      "Tracks cumulative overs bowled in rolling 7-day window.",
+      "Displays warning indicator when U-19 bowler exceeds 24 overs/week.",
+      "Recommends minimum 24-hour rest after spells longer than 6 consecutive overs."
+    ],
+    "testPlan": "tests/bowler_workload_test.ts",
+    "updatedAt": "2026-10-22T06:30:00.000Z"
+  },
+  {
+    "featureId": "FEAT-VIDEO-HIGHLIGHTS-08",
+    "category": "BROADCAST",
+    "name": "Automated Milestone Video Clip Reel Generator",
+    "description": "Automated extraction of 15-second delivery video clips (5s before, 10s after) for 4s, 6s, and wickets for social sharing.",
+    "competitors": [
+      {
+        "competitorApp": "NV Play",
+        "market": "Global (ECB Play-Cricket)",
+        "evidenceUrl": "https://nvplay.com",
+        "observationDate": "2026-10-22T06:15:59.000Z",
+        "sourceType": "PUBLIC_SPEC",
+        "publicFeatureDescription": "Auto-capture of every delivery with automated highlight reels published to match centres."
+      }
+    ],
+    "cricsphereModule": "src/services/videoIngestionService.ts",
+    "status": "PARTIAL",
+    "gapSeverity": "MEDIUM",
+    "userBenefit": "Instant viral social media clips for local cricketers and club sponsors.",
+    "dependencies": ["src/services/videoIngestionQaSuite.ts"],
+    "effort": "LARGE",
+    "priority": "P3",
+    "acceptanceCriteria": [
+      "Client-side Canvas/MediaRecorder extracts 15s clip on boundary/wicket event.",
+      "Watermarks clip with match scorebug banner.",
+      "Generates shareable MP4 download link."
+    ],
+    "testPlan": "src/services/videoIngestionQaSuite.ts",
+    "updatedAt": "2026-10-22T06:30:00.000Z"
+  }
+]

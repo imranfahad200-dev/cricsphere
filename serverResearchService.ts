@@ -2323,9 +2323,14 @@ export async function executeAgenticOrchestration(params: {
     toolExecutions.push({
       toolName: 'changeRequestGenerator',
       callArgs: { command },
-      output: { status: 'PENDING_APPROVAL', level: 'LEVEL_2_ADMIN_APPROVAL' },
-      durationMs: 110,
-      status: 'SUCCESS',
+      output: {
+        status: 'PENDING_APPROVAL',
+        level: 'LEVEL_2_ADMIN_APPROVAL',
+        syntheticPlanningStub: true,
+        note: 'Planning proposal stub for Phase 1. No autonomous code generation or tool execution in this phase.',
+      },
+      durationMs: 0,
+      status: 'SYNTHETIC_STUB',
     });
     verificationNotes.push('Production Safety Gate enforced: Change Request submitted for Level 2 Admin review. Zero code executed directly.');
     finalAnswer = `Agentic Orchestrator formulated feature proposal under ${reasoningMode} mode. Because this requests code or architectural evolution, Level 2 Admin Approval is strictly required. A formal Change Request has been created in the Approval Center for review and authorization.`;

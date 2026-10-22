@@ -19,14 +19,18 @@ import {
 
 interface ApprovalCenterTabProps {
   changeRequests: ChangeRequest[];
-  onReview: (id: string, action: 'APPROVE' | 'REJECT' | 'REQUEST_CHANGES', notes?: string) => void;
+  onReview: (id: string, action: 'APPROVE' | 'REJECT' | 'REQUEST_CHANGES', notes?: string, expectedDiffHash?: string) => void;
   currentUserRole?: string;
+  errorMessage?: string | null;
+  onClearError?: () => void;
 }
 
 export const ApprovalCenterTab: React.FC<ApprovalCenterTabProps> = ({
   changeRequests,
   onReview,
   currentUserRole = 'super_admin',
+  errorMessage = null,
+  onClearError,
 }) => {
   const [selectedRequest, setSelectedRequest] = useState<ChangeRequest | null>(null);
   const [reviewNotes, setReviewNotes] = useState('');
@@ -34,6 +38,7 @@ export const ApprovalCenterTab: React.FC<ApprovalCenterTabProps> = ({
 
   const filteredRequests = changeRequests.filter((cr) => {
     if (activeFilter === 'ALL') return true;
+    if (activeFilter === 'PENDING') return cr.status === 'PENDING' || cr.status === 'AWAITING_APPROVAL';
     return cr.status === activeFilter;
   });
 
@@ -60,11 +65,25 @@ export const ApprovalCenterTab: React.FC<ApprovalCenterTabProps> = ({
             PENDING APPROVAL
           </span>
         );
+      case 'AWAITING_APPROVAL':
+        return (
+          <span className="flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 animate-pulse">
+            <ShieldAlert className="w-3 h-3 text-cyan-400" />
+            AWAITING APPROVAL (VERIFIED IN WORKTREE)
+          </span>
+        );
+      case 'VERIFIED':
+        return (
+          <span className="flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+            <CheckCircle2 className="w-3 h-3" />
+            VERIFIED IN ISOLATED WORKTREE
+          </span>
+        );
       case 'APPROVED':
         return (
           <span className="flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
             <CheckCircle2 className="w-3 h-3" />
-            APPROVED & EXECUTED
+            APPROVED
           </span>
         );
       case 'REJECTED':
@@ -124,6 +143,25 @@ export const ApprovalCenterTab: React.FC<ApprovalCenterTabProps> = ({
           ))}
         </div>
       </div>
+
+      {/* Error Alert Banner */}
+      {errorMessage && (
+        <div className="p-4 rounded-xl bg-red-950/80 border border-red-800 text-red-200 text-xs flex items-center justify-between gap-3 shadow-lg">
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+            <span className="font-medium">{errorMessage}</span>
+          </div>
+          {onClearError && (
+            <button
+              onClick={onClearError}
+              className="text-red-400 hover:text-red-200 p-1 rounded transition"
+              title="Dismiss error"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* List of Change Requests */}
       {filteredRequests.length === 0 ? (
@@ -239,8 +277,65 @@ export const ApprovalCenterTab: React.FC<ApprovalCenterTabProps> = ({
                 </div>
               </div>
 
-              {/* Code comparison if available */}
-              {cr.beforeSnippet && cr.afterSnippet && (
+              {/* Real Git Diff Display & Diff Hash Binding */}
+              {cr.actualDiff && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-slate-950 border border-slate-800">
+                    <span className="text-[11px] font-bold text-cyan-300 flex items-center gap-1.5">
+                      <FileCode className="w-3.5 h-3.5 text-cyan-400" />
+                      Real Git Diff (Isolated Worktree Execution)
+                    </span>
+                    {cr.diffHash && (
+                      <span className="text-[10px] font-mono text-cyan-400 bg-cyan-950/80 px-2 py-0.5 rounded border border-cyan-800/50">
+                        SHA-256: {cr.diffHash.slice(0, 16)}...
+                      </span>
+                    )}
+                  </div>
+                  <pre className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 overflow-x-auto text-[11px] font-mono whitespace-pre-wrap max-h-60 overflow-y-auto">
+                    {cr.actualDiff}
+                  </pre>
+                  {cr.productionUntouched && (
+                    <div className="p-2 rounded-lg bg-emerald-950/30 border border-emerald-900/40 text-emerald-300 text-[10px] flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Production Directory Guarantee: 100% clean and untouched. Change exists solely in isolated worktree snapshot.</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Subprocess Verification Results Evidence */}
+              {cr.verificationResults && cr.verificationResults.length > 0 && (
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                    Subprocess Verification Evidence ({cr.testsPassed || 0} Passed, {cr.testsFailed || 0} Failed):
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {cr.verificationResults.map((vr: any, idx: number) => (
+                      <div key={idx} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800/80 text-[11px]">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-slate-200">{vr.name}</span>
+                          <span
+                            className={`px-1.5 py-0.2 rounded font-mono font-bold text-[9px] ${
+                              vr.passed
+                                ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                                : 'bg-red-950 text-red-300 border border-red-800'
+                            }`}
+                          >
+                            {vr.passed ? `PASS (exit 0)` : `FAIL (exit ${vr.exitCode})`}
+                          </span>
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-400 mt-1 truncate">
+                          $ {vr.command} ({vr.durationMs}ms)
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Code comparison if available and no actualDiff */}
+              {!cr.actualDiff && cr.beforeSnippet && cr.afterSnippet && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
                   <div className="p-2.5 rounded-lg bg-red-950/20 border border-red-900/30">
                     <span className="text-[10px] text-red-400 font-bold block mb-1">[-] Current Code:</span>
@@ -253,16 +348,17 @@ export const ApprovalCenterTab: React.FC<ApprovalCenterTabProps> = ({
                 </div>
               )}
 
-              {/* Actions for PENDING requests */}
-              {cr.status === 'PENDING' && (
+              {/* Actions for PENDING and AWAITING_APPROVAL requests */}
+              {(cr.status === 'PENDING' || cr.status === 'AWAITING_APPROVAL') && (
                 <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => onReview(cr.id, 'APPROVE')}
+                      onClick={() => onReview(cr.id, 'APPROVE', undefined, cr.diffHash)}
                       className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-emerald-950/40 transition"
+                      title="Authorize change proposal bound to reviewed diff hash (Level 2 approval gate)"
                     >
                       <Check className="w-3.5 h-3.5" />
-                      <span>APPROVE & DEPLOY</span>
+                      <span>AUTHORIZE PROPOSAL (Level 2)</span>
                     </button>
 
                     <button
