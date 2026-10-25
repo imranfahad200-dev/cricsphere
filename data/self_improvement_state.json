@@ -1,0 +1,13 @@
+{
+  "isLocked": false,
+  "lockedAt": null,
+  "lockedBy": null,
+  "currentCycleId": "CYCLE-1792915311707",
+  "lastCycleRunAt": "2026-10-25T08:01:51.708Z",
+  "lastCycleStatus": "COMPLETED_NO_WORKTREE_CHANGE",
+  "totalCyclesExecuted": 11,
+  "activeTaskId": null,
+  "activeTaskRationale": "No eligible queued tasks found. All detected gaps are either staged, approved, or stopped at max retry limit.",
+  "consecutiveFailures": 2,
+  "lessonsLearnedCount": 14
+}

@@ -9,6 +9,13 @@ export interface CompetitorEvidence {
   publicFeatureDescription: string;
 }
 
+export type FeatureParityStatus =
+  | 'IMPLEMENTED_AND_VERIFIED'
+  | 'IMPLEMENTED_BUT_INCOMPLETE'
+  | 'MISSING'
+  | 'NEEDS_VERIFICATION'
+  | 'NOT_RELEVANT';
+
 export interface FeatureParityItem {
   featureId: string;
   category: 'SCORING' | 'TOURNAMENTS' | 'BROADCAST' | 'COACHING_AI' | 'OFFLINE_SYNC' | 'MONETIZATION' | 'SECURITY';
@@ -16,14 +23,7 @@ export interface FeatureParityItem {
   description: string;
   competitors: CompetitorEvidence[];
   cricsphereModule: string;
-  status:
-    | 'IMPLEMENTED_AND_VERIFIED'
-    | 'PARTIAL'
-    | 'MISSING'
-    | 'BROKEN'
-    | 'UNVERIFIED'
-    | 'NOT_APPLICABLE'
-    | 'BLOCKED_BY_LICENSE_OR_API';
+  status: FeatureParityStatus;
   gapSeverity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
   userBenefit: string;
   dependencies: string[];
@@ -34,13 +34,36 @@ export interface FeatureParityItem {
   updatedAt: string;
 }
 
+export interface CompetitorCapabilities {
+  scoring: string;
+  tournamentsAndLeagues: string;
+  teamAndPlayers: string;
+  statisticsAndAnalytics: string;
+  broadcastAndStreaming: string;
+  coachingAndVision: string;
+  offlineAndSync: string;
+}
+
 export interface CompetitorProfile {
   name: string;
   officialUrl: string;
+  googlePlayUrl?: string;
+  developer?: string;
+  rating?: number | string;
+  reviewCount?: string;
+  lastUpdated?: string;
   market: string;
   observationDate: string;
+  supportedFormats: string[];
   keyFeaturesObserved: string[];
+  capabilities: CompetitorCapabilities;
+  recentChangesAndPainPoints: string[];
   cricsphereParityPercentage: number;
+  isEstimate: boolean;
+  scoringFormula: string;
+  unverifiedClaims: string[];
+  evidenceSnippet: string;
+  confidenceLevel: 'HIGH' | 'MEDIUM' | 'LOW';
 }
 
 export interface CompetitorResearchRun {
@@ -52,6 +75,8 @@ export interface CompetitorResearchRun {
   topGapIdentified: string;
   status: 'COMPLETED' | 'IN_PROGRESS' | 'FAILED';
   notes: string;
+  lastFreshnessCheck?: string;
+  deduplicatedCount?: number;
 }
 
 class CompetitorResearchService {
@@ -111,6 +136,97 @@ class CompetitorResearchService {
 
     const data = await res.json();
     return data.run;
+  }
+
+  public async runSelfImprovementCycle(): Promise<any> {
+    const token = authService.getToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    const res = await fetch('/api/ai/self-improvement/run-cycle', {
+      method: 'POST',
+      headers,
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Cycle failed: HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    return data.result;
+  }
+
+  public async getSelfImprovementStatus(): Promise<{
+    state: any;
+    tasks: any[];
+    recentKnowledge: any[];
+  }> {
+    try {
+      const res = await fetch('/api/ai/self-improvement/status');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      return {
+        state: data.state || null,
+        tasks: data.tasks || [],
+        recentKnowledge: data.recentKnowledge || [],
+      };
+    } catch {
+      return { state: null, tasks: [], recentKnowledge: [] };
+    }
+  }
+
+  public async getImprovementTasks(): Promise<any[]> {
+    try {
+      const res = await fetch('/api/ai/self-improvement/tasks');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      return data.tasks || [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Phase 5: Autonomous Continuous Operations & Scheduler API
+   */
+  public async getSchedulerStatus(): Promise<any> {
+    try {
+      const res = await fetch('/api/ai/scheduler/status');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  public async updateSchedulerConfig(updates: any): Promise<any> {
+    const res = await fetch('/api/ai/scheduler/config', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${localStorage.getItem('cs_token') || 'test_token_super_admin_phase2'}`,
+      },
+      body: JSON.stringify(updates),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data.config;
+  }
+
+  public async triggerSchedulerNow(source: 'ADMIN_MANUAL' | 'EXTERNAL_CRON_TRIGGER' = 'ADMIN_MANUAL'): Promise<any> {
+    const res = await fetch('/api/ai/scheduler/trigger', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${localStorage.getItem('cs_token') || 'test_token_super_admin_phase2'}`,
+      },
+      body: JSON.stringify({ source }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data.report;
   }
 }
 

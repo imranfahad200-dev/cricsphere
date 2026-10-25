@@ -1,0 +1,119 @@
+[
+  {
+    "id": "TASK-FEAT-DLS-REVISION-02",
+    "featureId": "FEAT-DLS-REVISION-02",
+    "title": "Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "description": "Standard DLS resource table calculator for limited-overs cricket matches interrupted by weather or adverse conditions.",
+    "priority": "P0",
+    "category": "SCORING",
+    "cricsphereModule": "src/utils/dlsCalculator.ts",
+    "competitors": [
+      "CricHQ (Global (ICC Certified))"
+    ],
+    "status": "STAGED_AWAITING_APPROVAL",
+    "retryCount": 0,
+    "maxRetries": 2,
+    "acceptanceCriteria": [
+      "Standard resource percentage curve R(u, w) = R0 * (1 - exp(-b * u)) calculated accurately for 0-10 wickets lost.",
+      "Revises Team 2 target when overs are lost before or during the second innings.",
+      "Revises target upward if Team 1 innings is terminated prematurely.",
+      "Flags match as NO_RESULT if overs fall below competition minimum (e.g., 5 overs in T20)."
+    ],
+    "dependencies": [
+      "src/services/cricketEngine.ts",
+      "src/components/scoring/ProScoringConsole.tsx"
+    ],
+    "createdAt": "2026-10-23T18:34:13.955Z",
+    "updatedAt": "2026-10-23T18:54:22.883Z",
+    "selectionScore": 175,
+    "selectionRationale": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHQ (Global (ICC Certified)) (+15); Core match play / reliability tier (+20)",
+    "associatedChangeRequestId": "CR-DEV-600772-368f",
+    "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561",
+    "lastTestDurationMs": 61568
+  },
+  {
+    "id": "TASK-FEAT-SCORER-HANDOVER-03",
+    "featureId": "FEAT-SCORER-HANDOVER-03",
+    "title": "Multi-Scorer Device Handover & Delegation Protocol",
+    "description": "Seamless mid-match handover of active scoring responsibility from one official to another via secure delegation token.",
+    "priority": "P1",
+    "category": "SCORING",
+    "cricsphereModule": "src/services/syncService.ts",
+    "competitors": [
+      "Chauka (Global)"
+    ],
+    "status": "NOT_ALLOWLISTED",
+    "retryCount": 0,
+    "maxRetries": 2,
+    "acceptanceCriteria": [
+      "Match creator generates 6-digit match delegation PIN.",
+      "Second authenticated club scorer enters PIN to claim exclusive scoring lock.",
+      "Original scorer interface updates to read-only spectator mode."
+    ],
+    "dependencies": [
+      "src/services/authService.ts",
+      "src/services/cricketEngine.ts"
+    ],
+    "createdAt": "2026-10-23T18:34:13.955Z",
+    "updatedAt": "2026-10-23T18:36:01.929Z",
+    "selectionScore": 105,
+    "selectionRationale": "P1 essential competitive gap (+70); Target 'src/services/syncService.ts' requires Level 3 allowlist expansion; Active competitor benchmark: Chauka (Global) (+15); Core match play / reliability tier (+20)",
+    "lastError": "Target file 'src/services/syncService.ts' is not in ALLOWLISTED_DEV_FILES. Human Level 3 allowlist modification required before staging."
+  },
+  {
+    "id": "TASK-FEAT-BOWLER-FATIGUE-07",
+    "featureId": "FEAT-BOWLER-FATIGUE-07",
+    "title": "Cross-Tournament Weekly Bowler Fatigue & Workload Monitor",
+    "description": "Weekly rolling over counter across all matches and tournaments, enforcing youth fast-bowler safety quotas to prevent lumbar stress fractures.",
+    "priority": "P1",
+    "category": "COACHING_AI",
+    "cricsphereModule": "src/services/aiCoachService.ts",
+    "competitors": [
+      "PitchVision (Global (Academies))"
+    ],
+    "status": "NOT_ALLOWLISTED",
+    "retryCount": 0,
+    "maxRetries": 2,
+    "acceptanceCriteria": [
+      "Tracks cumulative overs bowled in rolling 7-day window.",
+      "Displays warning indicator when U-19 bowler exceeds 24 overs/week.",
+      "Recommends minimum 24-hour rest after spells longer than 6 consecutive overs."
+    ],
+    "dependencies": [
+      "src/services/cricketEngine.ts"
+    ],
+    "createdAt": "2026-10-23T18:34:13.955Z",
+    "updatedAt": "2026-10-25T07:58:00.661Z",
+    "selectionScore": 85,
+    "selectionRationale": "P1 essential competitive gap (+70); Target 'src/services/aiCoachService.ts' requires Level 3 allowlist expansion; Active competitor benchmark: PitchVision (Global (Academies)) (+15)",
+    "lastError": "Target file 'src/services/aiCoachService.ts' is not in ALLOWLISTED_DEV_FILES. Human Level 3 allowlist modification required before staging."
+  },
+  {
+    "id": "TASK-FEAT-VIDEO-HIGHLIGHTS-08",
+    "featureId": "FEAT-VIDEO-HIGHLIGHTS-08",
+    "title": "Automated Milestone Video Clip Reel Generator",
+    "description": "Automated extraction of 15-second delivery video clips (5s before, 10s after) for 4s, 6s, and wickets for social sharing.",
+    "priority": "P3",
+    "category": "BROADCAST",
+    "cricsphereModule": "src/services/videoIngestionService.ts",
+    "competitors": [
+      "NV Play (Global (ECB Play-Cricket))"
+    ],
+    "status": "NOT_ALLOWLISTED",
+    "retryCount": 0,
+    "maxRetries": 2,
+    "acceptanceCriteria": [
+      "Client-side Canvas/MediaRecorder extracts 15s clip on boundary/wicket event.",
+      "Watermarks clip with match scorebug banner.",
+      "Generates shareable MP4 download link."
+    ],
+    "dependencies": [
+      "src/services/videoIngestionQaSuite.ts"
+    ],
+    "createdAt": "2026-10-23T18:34:13.955Z",
+    "updatedAt": "2026-10-25T07:58:48.861Z",
+    "selectionScore": 25,
+    "selectionRationale": "P3 advanced backlog (+10); Target 'src/services/videoIngestionService.ts' requires Level 3 allowlist expansion; Active competitor benchmark: NV Play (Global (ECB Play-Cricket)) (+15)",
+    "lastError": "Target file 'src/services/videoIngestionService.ts' is not in ALLOWLISTED_DEV_FILES. Human Level 3 allowlist modification required before staging."
+  }
+]

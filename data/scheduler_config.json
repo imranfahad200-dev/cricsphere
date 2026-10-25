@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "intervalMinutes": 15,
+  "autoExecuteResearch": true,
+  "maxRetriesPerTask": 2,
+  "hostingMode": "HYBRID_AUTONOMOUS",
+  "updatedAt": "2026-10-23T18:53:20.761Z"
+}

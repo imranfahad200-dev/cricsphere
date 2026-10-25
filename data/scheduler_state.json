@@ -1,0 +1,25 @@
+{
+  "currentStage": "IDLE",
+  "isExecuting": false,
+  "activeExecutionId": null,
+  "lastRunStartedAt": "2026-10-23T18:44:22.988Z",
+  "lastRunCompletedAt": "2026-10-23T18:54:22.972Z",
+  "lastRunStatus": "IDLE",
+  "lastRunCycleId": "CYCLE-1792781600772",
+  "lastRunError": null,
+  "lastRunOutcome": {
+    "cycleId": "CYCLE-1792781600772",
+    "selectedTaskId": "TASK-FEAT-DLS-REVISION-02",
+    "selectedTaskTitle": "Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "changeRequestId": "CR-DEV-600772-368f",
+    "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561",
+    "testsPassed": 2,
+    "testsFailed": 0
+  },
+  "nextScheduledRunAt": "2026-10-23T19:09:22.972Z",
+  "totalScheduledRuns": 3,
+  "successfulRuns": 3,
+  "failedRuns": 0,
+  "consecutiveFailures": 0,
+  "pendingApprovalsCount": 8
+}

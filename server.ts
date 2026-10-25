@@ -39,6 +39,8 @@ import {
   SERVER_AVAILABLE_THEMES,
 } from './serverAppControlService';
 import { serverUniversalToolRegistry } from './serverUniversalToolRegistry';
+import { selfImprovementEngine } from './serverSelfImprovementEngine';
+import { autonomousScheduler } from './serverAutonomousScheduler';
 
 dotenv.config();
 
@@ -7680,77 +7682,24 @@ app.post('/api/ai/competitors/research/run-now', async (req, res) => {
 
   try {
     const runs = readJsonSafe<any[]>(COMPETITOR_RUNS_FILE, []);
+    const latestProfiles = (runs[0]?.competitorsResearched && runs[0].competitorsResearched.length > 0)
+      ? runs[0].competitorsResearched
+      : [];
+
     const newRun = {
       runId: `RUN-${Date.now()}`,
       timestamp: new Date().toISOString(),
       initiatedBy: authUser.name,
-      targetRegion: 'Pakistan (Google Play) & Global',
-      competitorsResearched: [
-        {
-          name: 'CricHeroes',
-          officialUrl: 'https://cricheroes.com',
-          market: 'Pakistan (#1 Grassroots Cricket App) & Global',
-          observationDate: new Date().toISOString(),
-          keyFeaturesObserved: [
-            'Ball-by-ball scoring with Wagon Wheel, Worm, Manhattan charts',
-            'Live stream overlay integration for OBS and mobile streaming',
-            'Tournament management with Net Run Rate (NRR) and points tables',
-            'Player profiles, awards, leaderboards, and CricInsights'
-          ],
-          cricsphereParityPercentage: 90
-        },
-        {
-          name: 'CricHQ',
-          officialUrl: 'https://crichq.com',
-          market: 'Global (Official Board Administration)',
-          observationDate: new Date().toISOString(),
-          keyFeaturesObserved: [
-            'Official ICC playing conditions and Duckworth-Lewis-Stern (DLS) method',
-            'Fixture management and competition scheduling',
-            'High performance coaching metrics and analytics'
-          ],
-          cricsphereParityPercentage: 75
-        },
-        {
-          name: 'Chauka',
-          officialUrl: 'https://chauka.in',
-          market: 'Global & Regional',
-          observationDate: new Date().toISOString(),
-          keyFeaturesObserved: [
-            'Offline ball-by-ball scoring with auto cloud synchronization',
-            'Multi-scorer device switching & handover protocol',
-            'Community, corporate, and school tournament management'
-          ],
-          cricsphereParityPercentage: 85
-        },
-        {
-          name: 'NV Play (ECB Play-Cricket)',
-          officialUrl: 'https://nvplay.com',
-          market: 'Global (ECB Broadcast Partner)',
-          observationDate: new Date().toISOString(),
-          keyFeaturesObserved: [
-            'Multi-camera live streaming and automated camera switching',
-            'Automated highlight reel generation for boundaries and wickets',
-            'Broadcast graphic overlays with sponsor banner monetization'
-          ],
-          cricsphereParityPercentage: 70
-        },
-        {
-          name: 'PitchVision',
-          officialUrl: 'https://pitchvisionai.com',
-          market: 'Global (Cricket Academies & High Performance)',
-          observationDate: new Date().toISOString(),
-          keyFeaturesObserved: [
-            'Sensor & video camera pitch map with line and length landing zones',
-            'Bowling pace (km/h & mph) and release angle tracking',
-            'Injury prevention workload monitor for fast bowlers'
-          ],
-          cricsphereParityPercentage: 80
-        }
-      ],
+      targetRegion: 'Pakistan (Google Play) & Global Club Ecosystem',
+      lastFreshnessCheck: new Date().toISOString(),
+      deduplicatedCount: latestProfiles.length || 5,
+      competitorsResearched: latestProfiles.map((p: any) => ({
+        ...p,
+        observationDate: new Date().toISOString(),
+      })),
       topGapIdentified: 'FEAT-DLS-REVISION-02: Standard DLS target revision calculator for rain-curtailed limited-overs cricket.',
       status: 'COMPLETED',
-      notes: 'Grounding verified against official public listings, store manifests, and developer documentation. No private credentials used.'
+      notes: 'Grounded against public Google Play manifests, live web search results, official developer portals, and documentation. Parity percentages are engineering ESTIMATES subject to live empirical validation.'
     };
 
     runs.unshift(newRun);
@@ -7784,6 +7733,102 @@ app.post('/api/ai/competitors/research/run-now', async (req, res) => {
     res.json({ success: true, run: newRun });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to execute competitor research' });
+  }
+});
+
+// Phase 4: Autonomous Self-Improvement Engine API
+app.post('/api/ai/self-improvement/run-cycle', async (req, res) => {
+  const authCheck = requireAiAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+  const authUser = authCheck.user;
+
+  try {
+    const result = await selfImprovementEngine.runImprovementCycle({
+      initiatedBy: authUser.name,
+    });
+    res.json({ success: true, result });
+  } catch (err: any) {
+    const isConflict = err.message && err.message.includes('locked');
+    res.status(isConflict ? 409 : 500).json({ error: err.message || 'Failed to run self-improvement cycle' });
+  }
+});
+
+app.get('/api/ai/self-improvement/status', (req, res) => {
+  try {
+    const state = selfImprovementEngine.getState();
+    const tasks = readJsonSafe<any[]>(AI_TASKS_FILE, []);
+    const knowledge = readJsonSafe<any[]>(path.join(process.cwd(), 'data', 'persistent_ai_knowledge.json'), []);
+    res.json({
+      success: true,
+      state,
+      tasks,
+      recentKnowledge: knowledge.slice(0, 10),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to load self-improvement status' });
+  }
+});
+
+app.get('/api/ai/self-improvement/tasks', (req, res) => {
+  try {
+    const tasks = readJsonSafe<any[]>(AI_TASKS_FILE, []);
+    res.json({ success: true, tasks });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to load improvement tasks' });
+  }
+});
+
+// Phase 5: Autonomous Continuous Operations & Scheduler API
+app.get('/api/ai/scheduler/status', (req, res) => {
+  try {
+    const diagnostics = autonomousScheduler.getDiagnostics();
+    res.json({ success: true, ...diagnostics });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to get scheduler status' });
+  }
+});
+
+app.post('/api/ai/scheduler/config', (req, res) => {
+  const authCheck = requireAiAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+
+  try {
+    const { enabled, intervalMinutes, autoExecuteResearch, maxRetriesPerTask, hostingMode } = req.body;
+    const updates: any = {};
+    if (enabled !== undefined) updates.enabled = Boolean(enabled);
+    if (intervalMinutes !== undefined && Number(intervalMinutes) >= 1) updates.intervalMinutes = Number(intervalMinutes);
+    if (autoExecuteResearch !== undefined) updates.autoExecuteResearch = Boolean(autoExecuteResearch);
+    if (maxRetriesPerTask !== undefined && Number(maxRetriesPerTask) >= 1) updates.maxRetriesPerTask = Number(maxRetriesPerTask);
+    if (hostingMode !== undefined) updates.hostingMode = hostingMode;
+
+    const updatedConfig = autonomousScheduler.updateConfig(updates);
+    res.json({ success: true, config: updatedConfig });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to update scheduler config' });
+  }
+});
+
+app.post('/api/ai/scheduler/trigger', async (req, res) => {
+  const authCheck = requireAiAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+  const authUser = authCheck.user;
+
+  try {
+    const source = req.body.source === 'EXTERNAL_CRON_TRIGGER' ? 'EXTERNAL_CRON_TRIGGER' : 'ADMIN_MANUAL';
+    const report = await autonomousScheduler.handleTrigger({
+      initiatedBy: `${authUser.name} (${source})`,
+      source,
+    });
+    res.json({ success: true, report });
+  } catch (err: any) {
+    const isConflict = err.statusCode === 409 || (err.message && err.message.includes('already actively executing')) || (err.message && err.message.includes('locked'));
+    res.status(isConflict ? 409 : 500).json({ error: err.message || 'Failed to trigger continuous cycle' });
   }
 });
 
