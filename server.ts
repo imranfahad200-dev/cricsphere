@@ -41,6 +41,7 @@ import {
 import { serverUniversalToolRegistry } from './serverUniversalToolRegistry';
 import { selfImprovementEngine } from './serverSelfImprovementEngine';
 import { autonomousScheduler } from './serverAutonomousScheduler';
+import { serverApprovalStore } from './serverApprovalStore';
 
 dotenv.config();
 
@@ -7389,11 +7390,11 @@ app.get('/api/ai/approvals', (req, res) => {
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
-  const approvals = readJsonSafe<any[]>(AI_APPROVALS_FILE, []);
+  const approvals = serverApprovalStore.getApprovalsSync();
   res.json({ success: true, approvals });
 });
 
-app.post('/api/ai/approvals/:id/review', (req, res) => {
+app.post('/api/ai/approvals/:id/review', async (req, res) => {
   const authCheck = requireAiAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
@@ -7405,7 +7406,7 @@ app.post('/api/ai/approvals/:id/review', (req, res) => {
     return res.status(400).json({ error: 'Invalid change request ID format.' });
   }
 
-  const { action, notes } = req.body;
+  const { action, notes, expectedDiffHash, expectedBaseCommit } = req.body;
   const validActions = ['APPROVE', 'REJECT', 'CHANGES_REQUESTED', 'REQUEST_CHANGES'];
   if (!action || !validActions.includes(action)) {
     return res.status(400).json({ error: 'Invalid action. Must be APPROVE, REJECT, or REQUEST_CHANGES.' });
@@ -7415,95 +7416,67 @@ app.post('/api/ai/approvals/:id/review', (req, res) => {
     return res.status(400).json({ error: 'Notes must be a string up to 2000 characters.' });
   }
 
-  const approvals = readJsonSafe<any[]>(AI_APPROVALS_FILE, []);
-  const item = approvals.find((a) => a.id === id);
+  try {
+    const normalizedAction: 'APPROVE' | 'REJECT' | 'CHANGES_REQUESTED' =
+      action === 'REQUEST_CHANGES' ? 'CHANGES_REQUESTED' : (action as any);
 
-  if (!item) {
-    return res.status(404).json({ error: 'Change request not found' });
-  }
-
-  // Prevent duplicate/replayed approval requests and validate state transitions
-  if (item.status === 'APPROVED') {
-    return res.status(409).json({ error: `Conflict: Change request ${id} has already been approved and cannot be reviewed again.` });
-  }
-  if (item.status === 'REJECTED') {
-    return res.status(409).json({ error: `Conflict: Change request ${id} has already been rejected and cannot be reviewed again.` });
-  }
-  if (item.status !== 'PENDING' && item.status !== 'AWAITING_APPROVAL' && item.status !== 'CHANGES_REQUESTED') {
-    return res.status(409).json({ error: `Conflict: Change request is in status '${item.status}' and cannot be reviewed.` });
-  }
-
-  // Phase 2 & 3 Binding: Verify that expected diff hash and base commit match if provided
-  const { expectedDiffHash, expectedBaseCommit } = req.body;
-  if (item.diffHash && expectedDiffHash && expectedDiffHash !== item.diffHash) {
-    return res.status(409).json({
-      error: 'Conflict: Reviewed patch diff hash does not match current change request. Re-approval required.',
+    const result = await serverApprovalStore.reviewChangeRequestAtomically(id, {
+      action: normalizedAction,
+      reviewerName: authUser.name,
+      reviewerUserId: authUser.id,
+      reviewerUserRole: authUser.role,
+      notes,
+      expectedDiffHash,
+      expectedBaseCommit,
     });
-  }
-  if (item.baseCommit && expectedBaseCommit && expectedBaseCommit !== item.baseCommit) {
-    return res.status(409).json({
-      error: 'Conflict: Reviewed base commit does not match current change request. Re-approval required.',
-    });
-  }
 
-  const normalizedAction = action === 'REQUEST_CHANGES' ? 'CHANGES_REQUESTED' : action;
+    const item = result.changeRequest;
 
-  if (normalizedAction === 'APPROVE') {
-    item.status = 'APPROVED';
-    // If this change request has an associated safe app configuration mutation (e.g., THEME_CHANGE), apply settings only
-    if (item.mutationType === 'THEME_CHANGE' || item.payload?.themeId) {
-      try {
-        const themeId = item.payload?.themeId || 'cyber_stadium';
-        updateAppTheme(themeId, authUser.name);
-      } catch (err) {
-        console.error('Failed to auto-apply theme mutation on approval:', err);
+    if (normalizedAction === 'APPROVE') {
+      if (item.mutationType === 'THEME_CHANGE' || item.payload?.themeId) {
+        try {
+          const themeId = item.payload?.themeId || 'cyber_stadium';
+          updateAppTheme(themeId, authUser.name);
+        } catch (err) {
+          console.error('Failed to auto-apply theme mutation on approval:', err);
+        }
       }
     }
-  } else if (normalizedAction === 'REJECT') {
-    item.status = 'REJECTED';
-  } else {
-    item.status = 'CHANGES_REQUESTED';
+
+    // Append to audit log with TRUTHFUL, UNFABRICATED metrics
+    const auditLogs = readJsonSafe<any[]>(AI_AUDIT_LOGS_FILE, []);
+    auditLogs.unshift({
+      id: `log_appr_${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      userOrAdmin: authUser.name,
+      userId: authUser.id,
+      userRole: authUser.role,
+      agentId: item.agentId || 'development',
+      command: `Admin ${normalizedAction} for ${item.id}`,
+      action: item.diffHash ? `CODE_DEV_${normalizedAction}` : `CHANGE_REQUEST_${normalizedAction}`,
+      filesChanged: item.diffHash ? (item.filesToModify || []) : [],
+      databaseChanges: item.mutationType === 'THEME_CHANGE' ? ['app_global_settings.json'] : [],
+      apiChanges: [],
+      testsPassed: item.testsPassed !== undefined ? item.testsPassed : 0,
+      testsFailed: item.testsFailed !== undefined ? item.testsFailed : 0,
+      testsExecuted: item.testsExecuted || false,
+      testEvidence: item.testEvidence || 'NO_AUTOMATED_TESTS_RUN_ON_APPROVAL_PHASE_1',
+      diffHash: item.diffHash,
+      baseCommit: item.baseCommit,
+      approvalStatus: item.status,
+      deploymentStatus: normalizedAction === 'APPROVE'
+        ? (item.diffHash ? 'APPROVED_AWAITING_MANUAL_DEPLOY' : (item.mutationType === 'THEME_CHANGE' ? 'CONFIG_APPLIED' : 'APPROVED_NO_DEPLOY_PHASE_1'))
+        : 'SKIPPED',
+      errors: [],
+      level: item.permissionLevelRequired || 'LEVEL_2_ADMIN_APPROVAL',
+    });
+    writeJsonSafe(AI_AUDIT_LOGS_FILE, auditLogs.slice(0, 500));
+
+    res.json({ success: true, changeRequest: item });
+  } catch (err: any) {
+    const statusCode = err.statusCode || (err.message?.includes('Conflict') ? 409 : 500);
+    res.status(statusCode).json({ error: err.message || 'Review failed.' });
   }
-
-  // Use authoritative session identity, NEVER trust req.body.reviewerName
-  item.reviewedBy = authUser.name;
-  item.reviewedByUserId = authUser.id;
-  item.reviewedByUserRole = authUser.role;
-  item.reviewedAt = new Date().toISOString();
-  item.adminNotes = (notes || '').trim();
-
-  writeJsonSafe(AI_APPROVALS_FILE, approvals);
-
-  // Append to audit log with TRUTHFUL, UNFABRICATED metrics
-  const auditLogs = readJsonSafe<any[]>(AI_AUDIT_LOGS_FILE, []);
-  auditLogs.unshift({
-    id: `log_appr_${Date.now()}`,
-    timestamp: new Date().toISOString(),
-    userOrAdmin: authUser.name,
-    userId: authUser.id,
-    userRole: authUser.role,
-    agentId: item.agentId || 'development',
-    command: `Admin ${normalizedAction} for ${item.id}`,
-    action: item.diffHash ? `CODE_DEV_${normalizedAction}` : `CHANGE_REQUEST_${normalizedAction}`,
-    filesChanged: item.diffHash ? (item.filesToModify || []) : [],
-    databaseChanges: item.mutationType === 'THEME_CHANGE' ? ['app_global_settings.json'] : [],
-    apiChanges: [],
-    testsPassed: item.testsPassed !== undefined ? item.testsPassed : 0,
-    testsFailed: item.testsFailed !== undefined ? item.testsFailed : 0,
-    testsExecuted: item.testsExecuted || false,
-    testEvidence: item.testEvidence || 'NO_AUTOMATED_TESTS_RUN_ON_APPROVAL_PHASE_1',
-    diffHash: item.diffHash,
-    baseCommit: item.baseCommit,
-    approvalStatus: item.status,
-    deploymentStatus: normalizedAction === 'APPROVE'
-      ? (item.diffHash ? 'APPROVED_AWAITING_MANUAL_DEPLOY' : (item.mutationType === 'THEME_CHANGE' ? 'CONFIG_APPLIED' : 'APPROVED_NO_DEPLOY_PHASE_1'))
-      : 'SKIPPED',
-    errors: [],
-    level: item.permissionLevelRequired || 'LEVEL_2_ADMIN_APPROVAL'
-  });
-  writeJsonSafe(AI_AUDIT_LOGS_FILE, auditLogs.slice(0, 500));
-
-  res.json({ success: true, changeRequest: item });
 });
 
 // Phase 2 & 3 Controlled Coding Executor: Stage real code change in isolated worktree
@@ -7518,7 +7491,7 @@ app.post('/api/ai/dev/executor/stage-change', async (req, res) => {
   let executorInstance: any = null;
 
   try {
-    const { targetFile, targetContent, replacementContent, title, reason, verificationChecks } = req.body;
+    const { targetFile, targetContent, replacementContent, title, reason, verificationChecks, taskId: clientTaskId } = req.body;
     if (!targetFile || typeof targetFile !== 'string') {
       return res.status(400).json({ error: 'targetFile is required and must be an allowlisted path.' });
     }
@@ -7597,10 +7570,18 @@ app.post('/api/ai/dev/executor/stage-change', async (req, res) => {
       note: 'Change prepared and verified in isolated Git worktree. Awaiting Level 2 Admin authorization.',
     };
 
-    // 7. Save change request in approvals store
-    const approvals = readJsonSafe<any[]>(AI_APPROVALS_FILE, []);
-    approvals.unshift(changeRequest);
-    writeJsonSafe(AI_APPROVALS_FILE, approvals);
+    // 7. Save change request in approvals store with atomic deduplication
+    const taskKey = (clientTaskId && typeof clientTaskId === 'string' && clientTaskId.trim())
+      ? clientTaskId.trim()
+      : `stage_${targetFile.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+
+    const stagingResult = await serverApprovalStore.stageChangeRequestAtomically(changeRequest, {
+      taskId: taskKey,
+      filesToModify: [targetFile],
+      diffHash: patchResult.diffHash,
+      baseCommit: patchResult.baseCommit,
+    });
+    const finalChangeRequest = stagingResult.changeRequest;
 
     // 8. Record in audit log
     const auditLogs = readJsonSafe<any[]>(AI_AUDIT_LOGS_FILE, []);
@@ -7611,7 +7592,7 @@ app.post('/api/ai/dev/executor/stage-change', async (req, res) => {
       userId: authUser.id,
       userRole: authUser.role,
       agentId: 'development',
-      command: `Stage code change for ${targetFile}`,
+      command: `Stage code change for ${targetFile}${stagingResult.isDuplicate ? ' (deduplicated existing pending request)' : ''}`,
       action: 'STAGE_VALIDATED_CODE_CHANGE',
       filesChanged: [targetFile],
       databaseChanges: [],
@@ -7622,7 +7603,7 @@ app.post('/api/ai/dev/executor/stage-change', async (req, res) => {
       testEvidence: 'REAL_EXECUTION_IN_ISOLATED_WORKTREE',
       diffHash: patchResult.diffHash,
       baseCommit: patchResult.baseCommit,
-      approvalStatus: 'AWAITING_APPROVAL',
+      approvalStatus: finalChangeRequest.status,
       deploymentStatus: 'PENDING',
       errors: taskRecord.testsFailed > 0 ? ['One or more verification checks failed'] : [],
       level: 'LEVEL_2_ADMIN_APPROVAL',
@@ -7631,10 +7612,11 @@ app.post('/api/ai/dev/executor/stage-change', async (req, res) => {
 
     res.json({
       success: true,
-      changeRequest,
+      changeRequest: finalChangeRequest,
       patchResult,
       verificationResults,
       productionUntouched: true,
+      isDuplicate: stagingResult.isDuplicate,
     });
   } catch (err: any) {
     const isSecurity =

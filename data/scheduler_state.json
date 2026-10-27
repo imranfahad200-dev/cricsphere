@@ -2,24 +2,24 @@
   "currentStage": "IDLE",
   "isExecuting": false,
   "activeExecutionId": null,
-  "lastRunStartedAt": "2026-10-23T18:44:22.988Z",
-  "lastRunCompletedAt": "2026-10-23T18:54:22.972Z",
+  "lastRunStartedAt": "2026-10-27T08:34:57.431Z",
+  "lastRunCompletedAt": "2026-10-27T08:44:57.416Z",
   "lastRunStatus": "IDLE",
-  "lastRunCycleId": "CYCLE-1792781600772",
+  "lastRunCycleId": "CYCLE-1793090669858",
   "lastRunError": null,
   "lastRunOutcome": {
-    "cycleId": "CYCLE-1792781600772",
+    "cycleId": "CYCLE-1793090669858",
     "selectedTaskId": "TASK-FEAT-DLS-REVISION-02",
     "selectedTaskTitle": "Duckworth-Lewis-Stern (DLS) Target Revision Engine",
-    "changeRequestId": "CR-DEV-600772-368f",
+    "changeRequestId": "CR-DEV-632571-02c8",
     "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561",
     "testsPassed": 2,
     "testsFailed": 0
   },
-  "nextScheduledRunAt": "2026-10-23T19:09:22.972Z",
-  "totalScheduledRuns": 3,
-  "successfulRuns": 3,
+  "nextScheduledRunAt": "2026-10-27T08:59:57.416Z",
+  "totalScheduledRuns": 8,
+  "successfulRuns": 8,
   "failedRuns": 0,
   "consecutiveFailures": 0,
-  "pendingApprovalsCount": 8
+  "pendingApprovalsCount": 77
 }

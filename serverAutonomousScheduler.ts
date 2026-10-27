@@ -177,8 +177,8 @@ export class AutonomousScheduler {
       updatedAt: new Date().toISOString(),
     };
 
-    // If interval was modified, recalculate nextScheduledRunAt
-    if (updates.intervalMinutes && updates.intervalMinutes !== current.intervalMinutes) {
+    // If interval was specified, recalculate nextScheduledRunAt
+    if (updates.intervalMinutes !== undefined) {
       const state = this.getState();
       state.nextScheduledRunAt = new Date(Date.now() + updated.intervalMinutes * 60000).toISOString();
       this.saveState(state);

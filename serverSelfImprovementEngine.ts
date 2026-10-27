@@ -23,6 +23,7 @@ import {
   ALLOWLISTED_DEV_FILES,
   AllowlistedFile,
 } from './serverControlledCodingExecutor';
+import { serverApprovalStore } from './serverApprovalStore';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const AI_TASKS_FILE = path.join(DATA_DIR, 'ai_tasks.json');
@@ -518,20 +519,24 @@ export function sanitizeEntityName(rawName: string): string {
         note: 'Tested and verified in isolated worktree. Awaiting Level 2 Admin authorization.',
       };
 
-      const approvals = readJsonSafe<any[]>(AI_APPROVALS_FILE, []);
-      approvals.unshift(changeRequest);
-      writeJsonSafe(AI_APPROVALS_FILE, approvals);
+      const stagingResult = await serverApprovalStore.stageChangeRequestAtomically(changeRequest, {
+        taskId: task.id,
+        filesToModify: [targetFile],
+        diffHash: patchResult.diffHash,
+        baseCommit: patchResult.baseCommit,
+      });
 
-      // Update task record
+      // Update task record with authoritative (or deduplicated) changeRequestId
+      const activeChangeRequestId = stagingResult.changeRequest.id;
       task.status = 'STAGED_AWAITING_APPROVAL';
-      task.associatedChangeRequestId = taskId;
+      task.associatedChangeRequestId = activeChangeRequestId;
       task.diffHash = patchResult.diffHash;
       task.lastTestDurationMs = verificationResults.reduce((acc, vr) => acc + (vr.durationMs || 0), 0);
       task.updatedAt = new Date().toISOString();
 
       return {
         success: true,
-        changeRequestId: taskId,
+        changeRequestId: activeChangeRequestId,
         diffHash: patchResult.diffHash,
         verificationResults,
       };

@@ -24,12 +24,12 @@
       "src/components/scoring/ProScoringConsole.tsx"
     ],
     "createdAt": "2026-10-23T18:34:13.955Z",
-    "updatedAt": "2026-10-23T18:54:22.883Z",
+    "updatedAt": "2026-10-27T08:44:57.386Z",
     "selectionScore": 175,
     "selectionRationale": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHQ (Global (ICC Certified)) (+15); Core match play / reliability tier (+20)",
-    "associatedChangeRequestId": "CR-DEV-600772-368f",
+    "associatedChangeRequestId": "CR-DEV-632571-02c8",
     "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561",
-    "lastTestDurationMs": 61568
+    "lastTestDurationMs": 27290
   },
   {
     "id": "TASK-FEAT-SCORER-HANDOVER-03",
