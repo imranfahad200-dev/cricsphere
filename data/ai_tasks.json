@@ -1,5 +1,35 @@
 [
   {
+    "id": "task_test_approval_gated_1793176967868",
+    "title": "Approval Gated Task",
+    "type": "CODE_REFINEMENT",
+    "category": "RELIABILITY",
+    "targetFile": "src/utils/dlsCalculator.ts",
+    "status": "WAITING_APPROVAL",
+    "executionStatus": "VERIFYING",
+    "approvalStatus": "AWAITING_APPROVAL",
+    "verificationStatus": "VERIFIED",
+    "deliveryStatus": "STAGED_ONLY",
+    "retryCount": 0,
+    "updatedAt": "2026-10-28T08:12:47.868Z"
+  },
+  {
+    "id": "task_test_retry_boundary_1793176967867",
+    "title": "Retry Boundary Test Task",
+    "type": "CODE_REFINEMENT",
+    "category": "RELIABILITY",
+    "targetFile": "src/utils/dlsCalculator.ts",
+    "status": "BLOCKED_FAILED",
+    "executionStatus": "BLOCKED",
+    "approvalStatus": "NOT_REQUIRED",
+    "verificationStatus": "FAILED",
+    "deliveryStatus": "NONE",
+    "retryCount": 2,
+    "maxRetries": 2,
+    "updatedAt": "2026-10-28T08:42:47.868Z",
+    "lastError": "Max retries (2) exhausted. Blocked from automatic execution."
+  },
+  {
     "id": "task_test_approval_gated_1793175727003",
     "title": "Approval Gated Task",
     "type": "CODE_REFINEMENT",
@@ -71,7 +101,7 @@
       "CricHQ (Global (ICC Certified))"
     ],
     "status": "QUEUED",
-    "retryCount": 1,
+    "retryCount": 2,
     "maxRetries": 2,
     "acceptanceCriteria": [
       "Standard resource percentage curve R(u, w) = R0 * (1 - exp(-b * u)) calculated accurately for 0-10 wickets lost.",
@@ -84,17 +114,17 @@
       "src/components/scoring/ProScoringConsole.tsx"
     ],
     "createdAt": "2026-10-23T18:34:13.955Z",
-    "updatedAt": "2026-10-28T08:21:10.961Z",
-    "selectionScore": 175,
-    "selectionRationale": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHQ (Global (ICC Certified)) (+15); Core match play / reliability tier (+20)",
+    "updatedAt": "2026-10-28T08:42:47.868Z",
+    "selectionScore": 150,
+    "selectionRationale": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHQ (Global (ICC Certified)) (+15); Core match play / reliability tier (+20); Previous retry penalty (-25)",
     "executionStatus": "QUEUED",
     "approvalStatus": "NOT_REQUIRED",
     "verificationStatus": "UNVERIFIED",
     "deliveryStatus": "NONE",
-    "lastError": "Recovered from interrupted execution (Attempt 1/2)",
-    "associatedChangeRequestId": "CR-DEV-426144-d4d8",
+    "lastError": "Recovered from interrupted execution (Attempt 2/2)",
+    "associatedChangeRequestId": "CR-DEV-824168-4a20",
     "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561",
-    "lastTestDurationMs": 27940
+    "lastTestDurationMs": 30138
   },
   {
     "id": "TASK-FEAT-SCORER-HANDOVER-03",
