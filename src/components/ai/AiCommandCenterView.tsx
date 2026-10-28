@@ -28,6 +28,7 @@ import { CustomerSupportTab } from './CustomerSupportTab';
 import { NotificationsModal } from './NotificationsModal';
 import { ResearchEngineTab } from './ResearchEngineTab';
 import { ResearchLibraryTab } from './ResearchLibraryTab';
+import { ApprovalRequiredModal } from './ApprovalRequiredModal';
 import { AiLearningTab } from './AiLearningTab';
 import { AiEvolutionHistoryTab } from './AiEvolutionHistoryTab';
 import { FeatureDiscoveryTab } from './FeatureDiscoveryTab';
@@ -185,6 +186,8 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   const [activeResearchModalSession, setActiveResearchModalSession] = useState<ResearchSession | null>(null);
   const [toastNotification, setToastNotification] = useState<string | null>(null);
   const [approvalError, setApprovalError] = useState<string | null>(null);
+  const [dismissedApprovalIds, setDismissedApprovalIds] = useState<string[]>([]);
+  const [activeModalCrId, setActiveModalCrId] = useState<string | null>(null);
 
   const refreshFoundationState = () => {
     setFreezeState(aiCommandCenterService.getFreezeState());
@@ -263,6 +266,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   useEffect(() => {
     fetchHealth();
     aiAgentService.fetchApprovalsFromServer();
+    aiAgentService.fetchTasksFromServer();
 
     const unsub = aiAgentService.subscribe(() => {
       setAgents(aiAgentService.getAgents());
@@ -273,7 +277,15 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       setNotifications(aiAgentService.getNotifications());
     });
 
-    return () => unsub();
+    const pollInterval = setInterval(() => {
+      aiAgentService.fetchApprovalsFromServer();
+      aiAgentService.fetchTasksFromServer();
+    }, 10000);
+
+    return () => {
+      unsub();
+      clearInterval(pollInterval);
+    };
   }, []);
 
   const handleExecuteCommand = async (cmdToRun?: string) => {
@@ -331,7 +343,13 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     aiAgentService.resolveIncident(id, notes);
   };
 
-  const pendingApprovalsCount = changeRequests.filter((c) => c.status === 'PENDING').length;
+  const pendingApprovals = changeRequests.filter(
+    (c) => c.status === 'PENDING' || (c as any).approvalStatus === 'AWAITING_APPROVAL'
+  );
+  const pendingApprovalsCount = pendingApprovals.length;
+  const activePendingApproval =
+    changeRequests.find((c) => (c.changeId || c.id) === activeModalCrId) ||
+    pendingApprovals.find((c) => !dismissedApprovalIds.includes(c.changeId || c.id || ''));
 
   const quickPrompts = [
     'ایپ کی Theme کو بدلو لیکن پہلے انٹرنیٹ پر ریسرچ کرو کہ کونسی تھیم بہتر رہے گی ہماری ایپ کے لیے',
@@ -475,7 +493,12 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
           </button>
 
           <button
-            onClick={() => setActiveTab('APPROVALS')}
+            onClick={() => {
+              if (pendingApprovals.length > 0) {
+                setActiveModalCrId(pendingApprovals[0].changeId || pendingApprovals[0].id || null);
+              }
+              setActiveTab('APPROVALS');
+            }}
             className={`px-3 py-2 rounded-xl border text-center transition ${
               pendingApprovalsCount > 0
                 ? 'bg-amber-950/60 border-amber-700/60 text-amber-300 hover:bg-amber-900/40 animate-pulse'

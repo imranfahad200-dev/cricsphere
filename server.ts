@@ -7874,10 +7874,37 @@ app.get('/api/ai/incidents', (req, res) => {
   res.json({ success: true, incidents });
 });
 
-// 7. AI Task Queue
+// 7. AI Task Queue & Truthful Execution Evidence
 app.get('/api/ai/tasks', (req, res) => {
+  const authCheck = requireAiAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   const tasks = readJsonSafe<any[]>(AI_TASKS_FILE, []);
   res.json({ success: true, tasks });
+});
+
+app.get('/api/ai/tasks/:id/evidence', (req, res) => {
+  const authCheck = requireAiAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+  const { id } = req.params;
+  const tasks = readJsonSafe<any[]>(AI_TASKS_FILE, []);
+  const task = tasks.find((t: any) => t.id === id);
+  if (!task) {
+    return res.status(404).json({ error: `Task ${id} not found.` });
+  }
+  res.json({
+    success: true,
+    taskId: task.id,
+    taskType: task.type || task.action,
+    executionStatus: task.executionStatus || task.status,
+    approvalStatus: task.approvalStatus || 'NOT_REQUIRED',
+    verificationStatus: task.verificationStatus || 'UNVERIFIED',
+    deliveryStatus: task.deliveryStatus || 'NONE',
+    evidence: task.evidence || null,
+  });
 });
 
 // ======================== AI COMMAND CENTER FOUNDATION (PART 1) ========================

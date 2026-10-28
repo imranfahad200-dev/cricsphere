@@ -201,11 +201,60 @@ export interface ChangeRequest {
 export type TaskQueueStatus =
   | 'QUEUED'
   | 'RUNNING'
+  | 'VERIFYING'
   | 'WAITING_APPROVAL'
+  | 'STAGED_AWAITING_APPROVAL'
   | 'TESTING'
   | 'COMPLETED'
   | 'FAILED'
+  | 'BLOCKED'
+  | 'UNVERIFIED'
   | 'ROLLED_BACK';
+
+export interface SubprocessVerificationCheck {
+  checkId: string;
+  name: string;
+  command: string;
+  executed: boolean;
+  status: 'PASSED' | 'FAILED' | 'NOT_RUN';
+  exitCode: number | null;
+  durationMs: number;
+  executedAt: string | null;
+  stdoutSnippet: string;
+  stderrSnippet: string;
+}
+
+export interface TaskExecutionEvidence {
+  evidenceId: string;
+  correlationId: string;
+  taskId: string;
+  taskTitle: string;
+  executionStatus: 'QUEUED' | 'RUNNING' | 'VERIFYING' | 'FAILED' | 'BLOCKED';
+  approvalStatus: 'NOT_REQUIRED' | 'AWAITING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'CHANGES_REQUESTED';
+  verificationStatus: 'UNVERIFIED' | 'VERIFIED' | 'FAILED';
+  deliveryStatus: 'NONE' | 'STAGED_ONLY' | 'APPLIED' | 'DEPLOYED';
+  startedAt: string;
+  completedAt: string | null;
+  durationMs: number;
+  actionInvoked: string;
+  targetFiles: string[];
+  worktreeBranch: string;
+  actualDiffHash: string;
+  baseCommit: string;
+  verificationChecks: SubprocessVerificationCheck[];
+  independentVerification: {
+    verifiedIndependently: boolean;
+    verifiedAt: string;
+    worktreeDiffMatches: boolean;
+    productionRemainedClean: boolean;
+    baseCommitMatches: boolean;
+    allChecksExitedZero: boolean;
+    verifierNotes: string;
+  };
+  associatedChangeRequestId?: string;
+  failureOrBlockingReason?: string;
+  [key: string]: any;
+}
 
 export interface AgentTask {
   id: string;
@@ -220,6 +269,7 @@ export interface AgentTask {
   progress: number; // 0 - 100
   logs: string[];
   workflowStep?: string;
+  evidence?: TaskExecutionEvidence;
 }
 
 export interface AuditLogEntry {

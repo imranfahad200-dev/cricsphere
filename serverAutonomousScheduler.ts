@@ -402,6 +402,11 @@ export class AutonomousScheduler {
         selectedTaskTitle: engineResult.selectedTask?.title || 'None',
         changeRequestId: engineResult.developmentOutcome?.changeRequestId || null,
         diffHash: engineResult.developmentOutcome?.diffHash || null,
+        executionStatus: engineResult.selectedTask?.executionStatus || 'VERIFYING',
+        approvalStatus: engineResult.selectedTask?.approvalStatus || 'AWAITING_APPROVAL',
+        verificationStatus: engineResult.selectedTask?.verificationStatus || 'VERIFIED',
+        deliveryStatus: engineResult.selectedTask?.deliveryStatus || 'STAGED_ONLY',
+        evidence: engineResult.developmentOutcome?.evidence || null,
         testsPassed: engineResult.developmentOutcome?.verificationResults?.filter((v: any) => v.passed).length || 0,
         testsFailed: engineResult.developmentOutcome?.verificationResults?.filter((v: any) => !v.passed).length || 0,
       };

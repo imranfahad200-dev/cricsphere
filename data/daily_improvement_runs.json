@@ -1,5 +1,65 @@
 [
   {
+    "runId": "CYCLE-1793175603781",
+    "startedAt": "2026-10-28T08:20:03.781Z",
+    "completedAt": "2026-10-28T08:20:32.012Z",
+    "initiatedBy": "App Administrator (EXTERNAL_CRON_TRIGGER)",
+    "overallStatus": "COMPLETED_STAGED_AWAITING_APPROVAL",
+    "selectedTaskTitle": "Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "selectedTaskId": "TASK-FEAT-DLS-REVISION-02",
+    "selectionRationale": "Selected 'Duckworth-Lewis-Stern (DLS) Target Revision Engine' (Score: 175): P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHQ (Global (ICC Certified)) (+15); Core match play / reliability tier (+20)",
+    "changeRequestId": "CR-DEV-426144-d4d8",
+    "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561"
+  },
+  {
+    "runId": "CYCLE-1793175541459",
+    "startedAt": "2026-10-28T08:19:01.459Z",
+    "completedAt": "2026-10-28T08:19:01.459Z",
+    "initiatedBy": "App Administrator (EXTERNAL_CRON_TRIGGER)",
+    "overallStatus": "COMPLETED_NO_WORKTREE_CHANGE",
+    "selectedTaskTitle": "None",
+    "selectedTaskId": null,
+    "selectionRationale": "No eligible queued tasks found. All detected gaps are either staged, approved, or stopped at max retry limit.",
+    "changeRequestId": null,
+    "diffHash": null
+  },
+  {
+    "runId": "CYCLE-1793175473767",
+    "startedAt": "2026-10-28T08:17:53.767Z",
+    "completedAt": "2026-10-28T08:18:24.241Z",
+    "initiatedBy": "App Administrator",
+    "overallStatus": "COMPLETED_STAGED_AWAITING_APPROVAL",
+    "selectedTaskTitle": "Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "selectedTaskId": "TASK-FEAT-DLS-REVISION-02",
+    "selectionRationale": "Selected 'Duckworth-Lewis-Stern (DLS) Target Revision Engine' (Score: 150): P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHQ (Global (ICC Certified)) (+15); Core match play / reliability tier (+20); Previous retry penalty (-25)",
+    "changeRequestId": "CR-DEV-426144-d4d8",
+    "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561"
+  },
+  {
+    "runId": "CYCLE-1793175426142",
+    "startedAt": "2026-10-28T08:17:06.142Z",
+    "completedAt": "2026-10-28T08:17:31.870Z",
+    "initiatedBy": "App Administrator",
+    "overallStatus": "COMPLETED_STAGED_AWAITING_APPROVAL",
+    "selectedTaskTitle": "Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "selectedTaskId": "TASK-FEAT-DLS-REVISION-02",
+    "selectionRationale": "Selected 'Duckworth-Lewis-Stern (DLS) Target Revision Engine' (Score: 175): P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHQ (Global (ICC Certified)) (+15); Core match play / reliability tier (+20)",
+    "changeRequestId": "CR-DEV-426144-d4d8",
+    "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561"
+  },
+  {
+    "runId": "CYCLE-1793174834956",
+    "startedAt": "2026-10-28T08:07:14.956Z",
+    "completedAt": "2026-10-28T08:07:14.957Z",
+    "initiatedBy": "Autonomous Scheduler (STARTUP_CATCHUP)",
+    "overallStatus": "COMPLETED_NO_WORKTREE_CHANGE",
+    "selectedTaskTitle": "None",
+    "selectedTaskId": null,
+    "selectionRationale": "No eligible queued tasks found. All detected gaps are either staged, approved, or stopped at max retry limit.",
+    "changeRequestId": null,
+    "diffHash": null
+  },
+  {
     "runId": "CYCLE-1793090669858",
     "startedAt": "2026-10-27T08:44:29.858Z",
     "completedAt": "2026-10-27T08:44:57.414Z",

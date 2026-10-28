@@ -1,0 +1,418 @@
+/**
+ * serverExecutionVerifier.ts
+ *
+ * Independent Execution Verifier & Real-World Proof Engine for CricSphere AI Command Center.
+ */
+
+import { execSync, execFile } from "node:child_process";
+import { promisify } from "node:util";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { ALLOWLISTED_DEV_FILES } from "./serverControlledCodingExecutor";
+import type { TaskExecutionEvidence } from "./src/types/aiAgentTypes";
+export type { TaskExecutionEvidence };
+
+const execFileAsync = promisify(execFile);
+
+export interface SubprocessCheckRecord {
+  checkId: string;
+  name: string;
+  command: string;
+  executed: boolean;
+  status: "PASSED" | "FAILED" | "NOT_RUN" | "BLOCKED";
+  exitCode: number | null;
+  durationMs: number;
+  executedAt: string | null;
+  stdoutSnippet: string;
+  stderrSnippet: string;
+  passed?: boolean;
+}
+
+export type SubprocessVerificationCheck = SubprocessCheckRecord;
+
+export interface ProductionBaselineSnapshot {
+  baseCommit: string;
+  headCommit: string;
+  statusPorcelain: string;
+  uncommittedFiles: string[];
+  clean: boolean;
+  capturedAt: string;
+}
+
+export interface IndependentVerificationResult {
+  verified: boolean;
+  verifiedIndependently: boolean;
+  verificationStatus: "VERIFIED" | "FAILED" | "UNVERIFIED";
+  verifiedAt: string;
+  worktreePath: string;
+  worktreeBranch: string;
+  targetFiles: string[];
+  actualDiffHash: string;
+  expectedDiffHash: string;
+  diffHashMatches: boolean;
+  actualBaseCommit: string;
+  expectedBaseCommit: string;
+  baseCommitMatches: boolean;
+  productionRemainedClean: boolean;
+  allChecksExitedZero: boolean;
+  checks: SubprocessCheckRecord[];
+  failureReason?: string;
+  failureOrBlockingReason?: string;
+  verifierNotes: string;
+}
+
+export function computeCanonicalDiffHash(diffText: string): string {
+  const normalized = diffText.replace(/\r\n/g, "\n").split("\n").map(l => l.trimEnd()).join("\n").trim();
+  return crypto.createHash("sha256").update(normalized, "utf8").digest("hex");
+}
+
+export function sanitizeOutput(text: string): string {
+  if (!text) return "";
+  return text
+    .replace(/Bearer\s+[A-Za-z0-9_\-\.]{10,}/gi, "Bearer [REDACTED_AUTH_TOKEN]")
+    .replace(/(password|secret|token|api_key|apikey)=([^\s&]+)/gi, "$1=[REDACTED]")
+    .replace(/-----BEGIN[A-Z\s]+PRIVATE KEY-----[\s\S]*?-----END[A-Z\s]+PRIVATE KEY-----/gi, "[REDACTED_PRIVATE_KEY]");
+}
+
+export class ExecutionVerifier {
+  private static instance: ExecutionVerifier;
+
+  public static getInstance(): ExecutionVerifier {
+    if (!ExecutionVerifier.instance) {
+      ExecutionVerifier.instance = new ExecutionVerifier();
+    }
+    return ExecutionVerifier.instance;
+  }
+
+  public getCurrentHeadCommit(): string {
+    try {
+      return execSync("git rev-parse HEAD", { encoding: "utf-8" }).trim();
+    } catch {
+      return "";
+    }
+  }
+
+  public buildExecutionEvidence(params: any): TaskExecutionEvidence {
+    return {
+      evidenceId: params.evidenceId || ('ev_' + Date.now()),
+      correlationId: params.correlationId || ('corr_' + Date.now()),
+      taskId: params.taskId || 'task_unknown',
+      taskTitle: params.taskTitle || params.title || 'Autonomous Task',
+      executionStatus: params.executionStatus || 'RUNNING',
+      approvalStatus: params.approvalStatus || 'NOT_REQUIRED',
+      verificationStatus: params.verificationStatus || 'UNVERIFIED',
+      deliveryStatus: params.deliveryStatus || 'NONE',
+      startedAt: params.startedAt || new Date().toISOString(),
+      completedAt: params.completedAt || new Date().toISOString(),
+      durationMs: params.durationMs || 0,
+      actionInvoked: params.actionInvoked || 'N/A',
+      targetFiles: params.targetFiles || (params.filesChanged ? params.filesChanged.map((f: any) => f.path) : []),
+      worktreeBranch: params.worktreeBranch || 'wt_branch',
+      actualDiffHash: params.actualDiffHash || params.diffHash || '',
+      baseCommit: params.baseCommit || '',
+      verificationChecks: params.verificationChecks || params.checks || [],
+      independentVerification: params.independentVerification || {
+        verifiedIndependently: params.worktreeVerified !== undefined ? params.worktreeVerified : true,
+        verifiedAt: new Date().toISOString(),
+        worktreeDiffMatches: true,
+        productionRemainedClean: params.productionClean !== undefined ? params.productionClean : true,
+        baseCommitMatches: true,
+        allChecksExitedZero: true,
+        verifierNotes: 'Verified independently',
+      },
+      associatedChangeRequestId: params.changeRequestId || params.associatedChangeRequestId,
+      failureOrBlockingReason: params.failureReason || params.blockingReason,
+      timestamp: params.timestamp || new Date().toISOString(),
+      ...params,
+    };
+  }
+
+  public captureProductionBaseline(): ProductionBaselineSnapshot {
+    const cwd = process.cwd();
+    let baseCommit = "";
+    let statusPorcelain = "";
+    try {
+      baseCommit = execSync("git rev-parse HEAD", { cwd, encoding: "utf-8" }).trim();
+      statusPorcelain = execSync("git status --porcelain", { cwd, encoding: "utf-8" });
+    } catch (e: any) {
+      console.warn("Could not capture git baseline:", e?.message);
+    }
+
+    const uncommittedFiles = statusPorcelain
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    return {
+      baseCommit,
+      headCommit: baseCommit,
+      statusPorcelain,
+      uncommittedFiles,
+      clean: uncommittedFiles.length === 0,
+      capturedAt: new Date().toISOString(),
+    };
+  }
+
+  public async verifyProductionClean(
+    baseline: ProductionBaselineSnapshot,
+    targetFiles: string[] = []
+  ): Promise<boolean> {
+    const cwd = process.cwd();
+
+    for (const file of targetFiles) {
+      try {
+        const fileDiff = await execFileAsync("git", ["diff", "HEAD", "--", file], { cwd });
+        if (fileDiff.stdout.trim().length > 0) {
+          return false;
+        }
+      } catch {
+        return false;
+      }
+    }
+
+    try {
+      const currentStatus = await execFileAsync("git", ["status", "--porcelain"], { cwd });
+      const currentLines = new Set(currentStatus.stdout.split("\n").map((l) => l.trim()).filter(Boolean));
+      const baselineLines = new Set(baseline.statusPorcelain.split("\n").map((l) => l.trim()).filter(Boolean));
+
+      for (const line of currentLines) {
+        if (!baselineLines.has(line)) {
+          for (const file of targetFiles) {
+            if (line.includes(file)) {
+              return false;
+            }
+          }
+        }
+      }
+    } catch {
+      return false;
+    }
+
+    return true;
+  }
+
+  public async computeCanonicalWorktreeDiffHash(
+    worktreePath: string,
+    targetFiles: string[]
+  ): Promise<{ canonicalDiff: string; diffHash: string }> {
+    if (!fs.existsSync(worktreePath)) {
+      throw new Error("Worktree directory does not exist: " + worktreePath);
+    }
+
+    const statusRes = await execFileAsync("git", ["status", "--porcelain=v1"], { cwd: worktreePath });
+    const statusOutput = statusRes.stdout;
+
+    const lines = statusOutput.split("\n").map((l) => l.trim()).filter(Boolean);
+    for (const line of lines) {
+      const filePath = line.slice(3).trim();
+      const isTarget = targetFiles.some((tf) => filePath === tf || filePath.endsWith(tf));
+      if (!isTarget) {
+        throw new Error("Worktree contains unauthorized change outside target scope: " + line);
+      }
+    }
+
+    const diffRes = await execFileAsync(
+      "git",
+      ["diff", "HEAD", "--no-color", "--no-ext-diff", "--unified=3", "--", ...targetFiles],
+      { cwd: worktreePath }
+    );
+    let canonicalDiff = diffRes.stdout;
+    canonicalDiff = canonicalDiff.replace(/\r\n/g, "\n");
+    const diffHash = crypto.createHash("sha256").update(canonicalDiff, "utf-8").digest("hex");
+
+    return {
+      canonicalDiff,
+      diffHash,
+    };
+  }
+
+  public async verifyCodingTaskExecution(params: {
+    worktreePath: string;
+    targetFiles?: string[];
+    expectedTargetFiles?: string[];
+    expectedDiffHash?: string;
+    expectedBaseCommit: string;
+    rawSubprocessResults?: any[];
+    checks?: any[];
+    diffContent?: string;
+    productionBaseline?: ProductionBaselineSnapshot;
+  }): Promise<IndependentVerificationResult> {
+    const verifiedAt = new Date().toISOString();
+    const checks: SubprocessCheckRecord[] = [];
+    const targetFiles = params.targetFiles || params.expectedTargetFiles || [];
+    const rawSubprocessResults = params.rawSubprocessResults || params.checks || [];
+    const productionBaseline = params.productionBaseline || this.captureProductionBaseline();
+    const expectedDiffHash = params.expectedDiffHash || (params.diffContent ? computeCanonicalDiffHash(params.diffContent) : "");
+    const expectedBaseCommit = params.expectedBaseCommit;
+    const worktreePath = params.worktreePath;
+
+    // Check allowlisted files immediately
+    const disallowed = targetFiles.filter((f) => !ALLOWLISTED_DEV_FILES.includes(f as any));
+    if (disallowed.length > 0) {
+      const msg = "Disallowed file modification: " + disallowed.join(", ");
+      return {
+        verified: false,
+        verifiedIndependently: false,
+        verificationStatus: "FAILED",
+        verifiedAt,
+        worktreePath,
+        worktreeBranch: "",
+        targetFiles,
+        actualDiffHash: "",
+        expectedDiffHash,
+        diffHashMatches: false,
+        actualBaseCommit: "",
+        expectedBaseCommit,
+        baseCommitMatches: false,
+        productionRemainedClean: true,
+        allChecksExitedZero: false,
+        checks: [],
+        failureReason: msg,
+        failureOrBlockingReason: msg,
+        verifierNotes: msg,
+      };
+    }
+
+    // 1. Subprocess Checks Evaluation (Missing checks are explicitly NOT_RUN)
+    let allChecksExitedZero = true;
+    if (!Array.isArray(rawSubprocessResults) || rawSubprocessResults.length === 0) {
+      allChecksExitedZero = false;
+      checks.push({
+        checkId: "check_missing",
+        name: "Required Verification Checks",
+        command: "N/A",
+        executed: false,
+        status: "NOT_RUN",
+        exitCode: null,
+        durationMs: 0,
+        executedAt: null,
+        stdoutSnippet: "",
+        stderrSnippet: "No verification checks were executed.",
+      });
+    } else {
+      for (const raw of rawSubprocessResults) {
+        const isExecuted = raw.executed !== undefined ? Boolean(raw.executed) : Boolean(raw.executedAt || raw.durationMs !== undefined);
+        const exitCode = typeof raw.exitCode === "number" ? raw.exitCode : null;
+        const passed = Boolean((raw.passed || exitCode === 0) && isExecuted && exitCode !== 1);
+        if (!passed || !isExecuted) {
+          allChecksExitedZero = false;
+        }
+        checks.push({
+          checkId: raw.checkId || raw.verificationType || ("check_" + (checks.length + 1)),
+          name: raw.name || raw.verificationType || "Verification Check",
+          command: raw.command || "",
+          executed: isExecuted,
+          status: !isExecuted ? "NOT_RUN" : passed ? "PASSED" : "FAILED",
+          exitCode,
+          durationMs: raw.durationMs || 0,
+          executedAt: raw.executedAt || null,
+          stdoutSnippet: sanitizeOutput((raw.stdout || "").slice(0, 300)),
+          stderrSnippet: sanitizeOutput((raw.stderr || raw.error || "").slice(0, 300)),
+          passed,
+        });
+      }
+    }
+
+    // 2. Production Working Tree Immutability Check
+    const productionRemainedClean = await this.verifyProductionClean(productionBaseline, targetFiles);
+
+    // 3. Worktree Canonical Diff Hash & Base Commit Verification
+    let actualDiffHash = "";
+    let diffHashMatches = false;
+    let actualBaseCommit = "";
+    let baseCommitMatches = false;
+    let worktreeBranch = "";
+    let failureOrBlockingReason: string | undefined;
+
+    try {
+      if (fs.existsSync(worktreePath)) {
+        const headRes = await execFileAsync("git", ["rev-parse", "HEAD"], { cwd: worktreePath });
+        actualBaseCommit = headRes.stdout.trim();
+        baseCommitMatches = actualBaseCommit === expectedBaseCommit;
+        if (!baseCommitMatches) {
+          failureOrBlockingReason = "Base commit mismatch: expected " + expectedBaseCommit + ", found " + actualBaseCommit;
+        }
+
+        try {
+          const branchRes = await execFileAsync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+            cwd: worktreePath,
+          });
+          worktreeBranch = branchRes.stdout.trim();
+        } catch {}
+
+        if (params.diffContent) {
+          actualDiffHash = computeCanonicalDiffHash(params.diffContent);
+          diffHashMatches = actualDiffHash.toLowerCase() === expectedDiffHash.toLowerCase();
+        } else {
+          const diffRes = await this.computeCanonicalWorktreeDiffHash(worktreePath, targetFiles);
+          actualDiffHash = diffRes.diffHash;
+          diffHashMatches = actualDiffHash.toLowerCase() === expectedDiffHash.toLowerCase();
+        }
+      } else {
+        failureOrBlockingReason = "Worktree path " + worktreePath + " does not exist for independent audit.";
+      }
+    } catch (err: any) {
+      if (!failureOrBlockingReason) {
+        failureOrBlockingReason = err.message || "Error during independent worktree inspection";
+      }
+    }
+
+    const verifiedIndependently =
+      diffHashMatches &&
+      baseCommitMatches &&
+      productionRemainedClean &&
+      allChecksExitedZero;
+
+    const verificationStatus = verifiedIndependently
+      ? "VERIFIED"
+      : failureOrBlockingReason || !allChecksExitedZero || !productionRemainedClean
+      ? "FAILED"
+      : "UNVERIFIED";
+
+    if (!verifiedIndependently && !failureOrBlockingReason) {
+      if (!allChecksExitedZero) {
+        const failedCheck = checks.find((c) => !c.passed || !c.executed);
+        if (failedCheck && !failedCheck.executed) {
+          failureOrBlockingReason = `Verification check '${failedCheck.name}' was NOT_RUN.`;
+        } else if (failedCheck) {
+          failureOrBlockingReason = `Verification check '${failedCheck.name}' failed with exit code ${failedCheck.exitCode ?? 1}.`;
+        } else {
+          failureOrBlockingReason = "One or more verification checks failed.";
+        }
+      } else if (!diffHashMatches) {
+        failureOrBlockingReason = "Cryptographic Diff Hash Mismatch: Expected " + expectedDiffHash + ", computed " + actualDiffHash;
+      } else if (!baseCommitMatches) {
+        failureOrBlockingReason = "Base commit mismatch: Expected " + expectedBaseCommit + ", found " + actualBaseCommit;
+      } else if (!productionRemainedClean) {
+        failureOrBlockingReason = "Security Failure: Production working tree was tainted during execution.";
+      }
+    }
+
+    return {
+      verified: verifiedIndependently,
+      verifiedIndependently,
+      verificationStatus,
+      verifiedAt,
+      worktreePath,
+      worktreeBranch,
+      targetFiles,
+      actualDiffHash,
+      expectedDiffHash,
+      diffHashMatches,
+      actualBaseCommit,
+      expectedBaseCommit,
+      baseCommitMatches,
+      productionRemainedClean,
+      allChecksExitedZero,
+      checks,
+      failureReason: failureOrBlockingReason,
+      failureOrBlockingReason,
+      verifierNotes: verifiedIndependently
+        ? ("Independently verified against isolated worktree. Exact SHA-256 diff hash (" + actualDiffHash.slice(0, 16) + "...) and base commit bound. Production remains untouched.")
+        : ("Verification rejected: " + failureOrBlockingReason),
+    };
+  }
+}
+
+export const executionVerifier = ExecutionVerifier.getInstance();

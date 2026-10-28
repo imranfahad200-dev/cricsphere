@@ -2198,6 +2198,32 @@ class AiAgentService {
     }
   }
 
+  public async fetchTasksFromServer(): Promise<AgentTask[]> {
+    try {
+      const token = authService.getToken();
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      const res = await fetch('/api/ai/tasks', { headers });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.tasks)) {
+          if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+            try {
+              localStorage.setItem(TASKS_KEY, JSON.stringify(data.tasks));
+            } catch {}
+          }
+          this.notify();
+          return data.tasks;
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to fetch tasks from server:', err);
+    }
+    return this.getTasks();
+  }
+
   public addTask(task: AgentTask) {
     const list = this.getTasks();
     list.unshift(task);

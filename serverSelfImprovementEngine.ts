@@ -24,6 +24,7 @@ import {
   AllowlistedFile,
 } from './serverControlledCodingExecutor';
 import { serverApprovalStore } from './serverApprovalStore';
+import { executionVerifier, TaskExecutionEvidence } from './serverExecutionVerifier';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const AI_TASKS_FILE = path.join(DATA_DIR, 'ai_tasks.json');
@@ -82,6 +83,11 @@ export interface ImprovementTask {
   cricsphereModule: string;
   competitors: string[];
   status: ImprovementTaskStatus;
+  executionStatus?: 'QUEUED' | 'RUNNING' | 'VERIFYING' | 'FAILED' | 'BLOCKED';
+  approvalStatus?: 'NOT_REQUIRED' | 'AWAITING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'CHANGES_REQUESTED';
+  verificationStatus?: 'UNVERIFIED' | 'VERIFIED' | 'FAILED';
+  deliveryStatus?: 'NONE' | 'STAGED_ONLY' | 'APPLIED' | 'DEPLOYED';
+  evidence?: TaskExecutionEvidence;
   retryCount: number;
   maxRetries: number;
   acceptanceCriteria: string[];
@@ -167,10 +173,35 @@ export class SelfImprovementEngine {
     let modified = false;
 
     tasks.forEach((t) => {
-      if (t.status === 'ANALYZING' || t.status === 'STAGING') {
-        t.status = 'QUEUED';
-        t.updatedAt = new Date().toISOString();
-        modified = true;
+      // Never auto-retry approval-gated tasks or tasks awaiting human review
+      if (t.approvalStatus === 'AWAITING_APPROVAL' || (t.status as any) === 'WAITING_APPROVAL') {
+        return;
+      }
+      if (
+        t.status === 'ANALYZING' ||
+        t.status === 'STAGING' ||
+        t.executionStatus === 'RUNNING' ||
+        t.executionStatus === 'VERIFYING'
+      ) {
+        t.maxRetries = 2;
+        if (t.retryCount < t.maxRetries) {
+          t.retryCount++;
+          t.status = 'QUEUED';
+          t.executionStatus = 'QUEUED';
+          t.verificationStatus = 'UNVERIFIED';
+          t.deliveryStatus = 'NONE';
+          t.lastError = `Recovered from interrupted execution (Attempt ${t.retryCount}/${t.maxRetries})`;
+          t.updatedAt = new Date().toISOString();
+          modified = true;
+        } else {
+          t.status = 'BLOCKED_FAILED';
+          t.executionStatus = 'BLOCKED';
+          t.verificationStatus = 'FAILED';
+          t.deliveryStatus = 'NONE';
+          t.lastError = `Max retries (${t.maxRetries}) exhausted. Blocked from automatic execution.`;
+          t.updatedAt = new Date().toISOString();
+          modified = true;
+        }
       }
     });
 
@@ -336,10 +367,18 @@ export class SelfImprovementEngine {
 
     try {
       task.status = 'STAGING';
+      task.executionStatus = 'RUNNING';
+      task.approvalStatus = 'NOT_REQUIRED';
+      task.verificationStatus = 'UNVERIFIED';
+      task.deliveryStatus = 'NONE';
       task.updatedAt = new Date().toISOString();
+
+      // Capture pre-execution production baseline snapshot
+      const productionBaseline = await executionVerifier.captureProductionBaseline();
 
       // 1. Create dedicated isolated worktree
       taskRecord = await controlledCodingExecutor.createIsolatedWorkspace(taskId, targetFile);
+      task.executionStatus = 'VERIFYING';
 
       // 2. Prepare targeted code increment based on task
       let targetContent = '';

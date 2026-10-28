@@ -20,10 +20,11 @@ const AI_APPROVALS_LOCK_FILE = path.join(DATA_DIR, 'ai_approvals.lock');
 export const ACTIVE_PENDING_STATUSES = new Set(['AWAITING_APPROVAL', 'PENDING']);
 
 export interface DeduplicationKeyParams {
-  taskId: string;
-  filesToModify: string[];
-  diffHash: string;
-  baseCommit: string;
+  taskId?: string;
+  filesToModify?: string[];
+  diffHash?: string;
+  baseCommit?: string;
+  [key: string]: any;
 }
 
 export interface StagingResult {
@@ -51,10 +52,10 @@ export function normalizeFilesList(files: string[]): string {
 /**
  * Computes a stable, canonical deduplication key binding task ID, target files, exact diff hash, and base commit.
  */
-export function computeDeduplicationKey(params: DeduplicationKeyParams): string {
+export function computeDeduplicationKey(params: any): string {
   const normTaskId = (params.taskId || '').trim();
-  const normFiles = normalizeFilesList(params.filesToModify);
-  const normHash = (params.diffHash || '').trim().toLowerCase();
+  const normFiles = normalizeFilesList(params.filesToModify || params.targetFiles || []);
+  const normHash = (params.diffHash || params.canonicalDiffHash || '').trim().toLowerCase();
   const normBase = (params.baseCommit || '').trim();
 
   return `task:${normTaskId}|files:${normFiles}|diff:${normHash}|base:${normBase}`;
@@ -65,13 +66,18 @@ export function computeDeduplicationKey(params: DeduplicationKeyParams): string 
  */
 export function findMatchingActivePendingRequest(
   key: string,
-  params: DeduplicationKeyParams,
+  params: any,
   approvals: any[]
 ): any | null {
-  const normFiles = normalizeFilesList(params.filesToModify);
-  const normHash = (params.diffHash || '').trim().toLowerCase();
+  const normFiles = normalizeFilesList(params.filesToModify || params.targetFiles || []);
+  const normHash = (params.diffHash || params.canonicalDiffHash || '').trim().toLowerCase();
   const normBase = (params.baseCommit || '').trim();
   const normTaskId = (params.taskId || '').trim();
+
+  // If all fields are empty, do not false-match
+  if (!normFiles && !normHash && !normBase && !normTaskId) {
+    return null;
+  }
 
   for (const item of approvals) {
     if (!item || typeof item !== 'object') continue;
@@ -256,7 +262,11 @@ export class ServerApprovalStore {
       }
 
       // No active duplicate found: stage new request
+      const reqId = changeRequestData.id || changeRequestData.changeId || `CR-${Date.now()}`;
       const newRecord = {
+        id: reqId,
+        changeId: reqId,
+        adminDecision: changeRequestData.adminDecision || 'PENDING',
         ...changeRequestData,
         taskId: params.taskId || changeRequestData.taskId || '',
         deduplicationKey,
@@ -294,7 +304,7 @@ export class ServerApprovalStore {
   ): Promise<{ success: boolean; changeRequest: any }> {
     return executeAtomically(async () => {
       const approvals = readApprovalsUnsafe();
-      const item = approvals.find((a) => a.id === changeRequestId);
+      const item = approvals.find((a) => a.id === changeRequestId || a.changeId === changeRequestId);
 
       if (!item) {
         const err: any = new Error('Change request not found');
@@ -316,6 +326,14 @@ export class ServerApprovalStore {
       if (!ACTIVE_PENDING_STATUSES.has(item.status) && item.status !== 'CHANGES_REQUESTED') {
         const err: any = new Error(`Conflict: Change request is in status '${item.status}' and cannot be reviewed.`);
         err.statusCode = 409;
+        throw err;
+      }
+
+      // Role validation defense-in-depth
+      const validRoles = ["admin", "super_admin", "app_admin"];
+      if (!validRoles.includes(reviewParams.reviewerUserRole?.toLowerCase())) {
+        const err: any = new Error("Unauthorized: Review requires platform administrator authorization.");
+        err.statusCode = 403;
         throw err;
       }
 
