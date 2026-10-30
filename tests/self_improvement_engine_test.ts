@@ -67,6 +67,7 @@ function setupSessions() {
       const dlsTask = tasks.find((t: any) => t.id === 'TASK-FEAT-DLS-REVISION-02');
       if (dlsTask) {
         dlsTask.status = 'QUEUED';
+        dlsTask.retryCount = 0;
         delete dlsTask.associatedChangeRequestId;
         delete dlsTask.diffHash;
         delete dlsTask.lastTestDurationMs;

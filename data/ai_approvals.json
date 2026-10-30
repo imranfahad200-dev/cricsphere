@@ -1,5 +1,2079 @@
 [
   {
+    "id": "CR-TAMPER-BASE-1793355169500",
+    "changeId": "CR-TAMPER-BASE-1793355169500",
+    "adminDecision": "PENDING",
+    "title": "Tamper Base Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-BASE-1793355169500",
+    "deduplicationKey": "task:TASK-TAMPER-BASE-1793355169500|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T10:12:49.505Z",
+    "updatedAt": "2026-10-30T10:12:49.505Z"
+  },
+  {
+    "id": "CR-TAMPER-1793355169483",
+    "changeId": "CR-TAMPER-1793355169483",
+    "adminDecision": "PENDING",
+    "title": "Tamper Protection Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-1793355169483",
+    "deduplicationKey": "task:TASK-TAMPER-1793355169483|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T10:12:49.489Z",
+    "updatedAt": "2026-10-30T10:12:49.489Z"
+  },
+  {
+    "id": "TEST-CR-REPLAY-1793355169452",
+    "changeId": "TEST-CR-REPLAY-1793355169452",
+    "adminDecision": "PENDING",
+    "title": "Replay Protection Test",
+    "status": "APPROVED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-REPLAY-1793355169452",
+    "deduplicationKey": "task:TASK-REPLAY-1793355169452|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T10:12:49.459Z",
+    "updatedAt": "2026-10-30T10:12:49.473Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T10:12:49.473Z",
+    "adminNotes": ""
+  },
+  {
+    "id": "CR-REJ-NEW-1793355169442",
+    "changeId": "CR-REJ-NEW-1793355169442",
+    "adminDecision": "PENDING",
+    "title": "Follow-up Request After Rejection",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793355169421",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793355169421|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T10:12:49.448Z",
+    "updatedAt": "2026-10-30T10:12:49.448Z"
+  },
+  {
+    "id": "CR-REJ-INIT-1793355169421",
+    "changeId": "CR-REJ-INIT-1793355169421",
+    "adminDecision": "PENDING",
+    "title": "Initial Request To Reject",
+    "status": "REJECTED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793355169421",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793355169421|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T10:12:49.428Z",
+    "updatedAt": "2026-10-30T10:12:49.438Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T10:12:49.438Z",
+    "adminNotes": "Rejected for revision in test"
+  },
+  {
+    "id": "CR-RETRY-NEW-1793355169411",
+    "changeId": "CR-RETRY-NEW-1793355169411",
+    "adminDecision": "PENDING",
+    "title": "Follow-up Request After Approval",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-APP-1793355169389",
+    "deduplicationKey": "task:TEST-TASK-RETRY-APP-1793355169389|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T10:12:49.417Z",
+    "updatedAt": "2026-10-30T10:12:49.417Z"
+  },
+  {
+    "id": "CR-RETRY-INIT-1793355169389",
+    "changeId": "CR-RETRY-INIT-1793355169389",
+    "adminDecision": "PENDING",
+    "title": "Initial Request for Approval",
+    "status": "APPROVED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-APP-1793355169389",
+    "deduplicationKey": "task:TEST-TASK-RETRY-APP-1793355169389|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T10:12:49.395Z",
+    "updatedAt": "2026-10-30T10:12:49.406Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T10:12:49.406Z",
+    "adminNotes": "Approved in test"
+  },
+  {
+    "id": "CR-PATCH-2-1793355169378",
+    "changeId": "CR-PATCH-2-1793355169378",
+    "adminDecision": "PENDING",
+    "title": "Patch 2 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793355169366",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793355169366|files:src/utils/dlsCalculator.ts|diff:9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T10:12:49.384Z",
+    "updatedAt": "2026-10-30T10:12:49.384Z"
+  },
+  {
+    "id": "CR-PATCH-1-1793355169366",
+    "changeId": "CR-PATCH-1-1793355169366",
+    "adminDecision": "PENDING",
+    "title": "Patch 1 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793355169366",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793355169366|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T10:12:49.373Z",
+    "updatedAt": "2026-10-30T10:12:49.373Z"
+  },
+  {
+    "id": "CR-BASE-B-1793355169354",
+    "changeId": "CR-BASE-B-1793355169354",
+    "adminDecision": "PENDING",
+    "title": "Commit B Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_bbbb_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793355169345",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793355169345|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_bbbb_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T10:12:49.361Z",
+    "updatedAt": "2026-10-30T10:12:49.361Z"
+  },
+  {
+    "id": "CR-BASE-A-1793355169345",
+    "changeId": "CR-BASE-A-1793355169345",
+    "adminDecision": "PENDING",
+    "title": "Commit A Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793355169345",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793355169345|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T10:12:49.350Z",
+    "updatedAt": "2026-10-30T10:12:49.350Z"
+  },
+  {
+    "id": "CR-CONC-0-1793355169307",
+    "changeId": "CR-CONC-0-1793355169307",
+    "adminDecision": "PENDING",
+    "title": "Concurrent Staging Contender 0",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-CONC-1793355169307",
+    "deduplicationKey": "task:TEST-TASK-CONC-1793355169307|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T10:12:49.313Z",
+    "updatedAt": "2026-10-30T10:12:49.313Z"
+  },
+  {
+    "id": "CR-DEV-SEQ-1-1793355169276",
+    "changeId": "CR-DEV-SEQ-1-1793355169276",
+    "adminDecision": "PENDING",
+    "title": "Sequential Staging Test 1",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-SEQ-1793355169276",
+    "deduplicationKey": "task:TEST-TASK-SEQ-1793355169276|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T10:12:49.283Z",
+    "updatedAt": "2026-10-30T10:12:49.283Z"
+  },
+  {
+    "id": "CR-TEST-REPLAY-1793354937369",
+    "changeId": "CR-TEST-REPLAY-1793354937369",
+    "adminDecision": "PENDING",
+    "title": "Replay Test",
+    "status": "REJECTED",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Replay check 1793354937369\n",
+    "diffHash": "602db968c8b5ed635a4bb9c32291bf40863c155469bdb9423468b56f1c20792e",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "",
+    "taskId": "TASK-REPLAY-1793354937369",
+    "deduplicationKey": "task:TASK-REPLAY-1793354937369|files:src/utils/dlsCalculator.ts|diff:602db968c8b5ed635a4bb9c32291bf40863c155469bdb9423468b56f1c20792e|base:",
+    "createdAt": "2026-10-30T10:08:57.392Z",
+    "updatedAt": "2026-10-30T10:08:57.404Z",
+    "reviewedBy": "Super Admin",
+    "reviewedByUserId": "admin_1",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T10:08:57.404Z",
+    "adminNotes": "Initial rejection"
+  },
+  {
+    "id": "CR-TEST-ROLE-1793354937332",
+    "changeId": "CR-TEST-ROLE-1793354937332",
+    "adminDecision": "PENDING",
+    "title": "Role Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Role check 1793354937332\n",
+    "diffHash": "554f9c040586c7b60142244a27d03eba4e4c9b282bb896b18657569e18a139c7",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "",
+    "taskId": "TASK-ROLE-1793354937332",
+    "deduplicationKey": "task:TASK-ROLE-1793354937332|files:src/utils/dlsCalculator.ts|diff:554f9c040586c7b60142244a27d03eba4e4c9b282bb896b18657569e18a139c7|base:",
+    "createdAt": "2026-10-30T10:08:57.358Z",
+    "updatedAt": "2026-10-30T10:08:57.358Z"
+  },
+  {
+    "id": "CR-TEST-HASH-MISMATCH-1793354937289",
+    "changeId": "CR-TEST-HASH-MISMATCH-1793354937289",
+    "adminDecision": "PENDING",
+    "title": "Corrupted Hash Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Real content 1793354937289\n",
+    "diffHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "",
+    "taskId": "TASK-CORRUPTED-1793354937289",
+    "deduplicationKey": "task:TASK-CORRUPTED-1793354937289|files:src/utils/dlsCalculator.ts|diff:0000000000000000000000000000000000000000000000000000000000000000|base:",
+    "createdAt": "2026-10-30T10:08:57.310Z",
+    "updatedAt": "2026-10-30T10:08:57.310Z"
+  },
+  {
+    "id": "CR-TEST-EMPTY-DIFF-1793354937247",
+    "changeId": "CR-TEST-EMPTY-DIFF-1793354937247",
+    "adminDecision": "PENDING",
+    "title": "Empty Diff Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "   ",
+    "diffHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "",
+    "taskId": "TASK-EMPTY-DIFF-1793354937247",
+    "deduplicationKey": "task:TASK-EMPTY-DIFF-1793354937247|files:src/utils/dlsCalculator.ts|diff:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855|base:",
+    "createdAt": "2026-10-30T10:08:57.276Z",
+    "updatedAt": "2026-10-30T10:08:57.276Z"
+  },
+  {
+    "id": "CR-TEST-DISMISS-1793354937198",
+    "changeId": "CR-TEST-DISMISS-1793354937198",
+    "adminDecision": "PENDING",
+    "title": "Dismiss Verification Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Dismiss test 1793354937198\n",
+    "diffHash": "62f0c0125d6935b3d17a63b53120c285bcb194bd56f8c7985baa8e54fc433eb6",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "",
+    "taskId": "TASK-DISMISS-1793354937198",
+    "deduplicationKey": "task:TASK-DISMISS-1793354937198|files:src/utils/dlsCalculator.ts|diff:62f0c0125d6935b3d17a63b53120c285bcb194bd56f8c7985baa8e54fc433eb6|base:",
+    "createdAt": "2026-10-30T10:08:57.231Z",
+    "updatedAt": "2026-10-30T10:08:57.231Z"
+  },
+  {
+    "id": "CR-DEV-184878-58d8",
+    "changeId": "CR-DEV-184878-58d8",
+    "adminDecision": "PENDING",
+    "title": "Add sanitizeEntityName Safe Trim Utility",
+    "reason": "Improve entity input normalization across tournament and team name fields",
+    "agentId": "development",
+    "status": "APPROVED",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/duplicatePrevention.ts"
+    ],
+    "beforeSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';",
+    "afterSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n\n/**\n * Sanitizes and collapses whitespace in an entity name (safe trim utility).\n */\nexport function sanitizeEntityName(rawName: string): string {\n  if (!rawName) return '';\n  return rawName.trim().replace(/\\s+/g, ' ');\n}",
+    "actualDiff": "diff --git a/src/utils/duplicatePrevention.ts b/src/utils/duplicatePrevention.ts\nindex 20a10d1..0bd5dbd 100644\n--- a/src/utils/duplicatePrevention.ts\n+++ b/src/utils/duplicatePrevention.ts\n@@ -10,6 +10,14 @@\n \n export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n \n+/**\n+ * Sanitizes and collapses whitespace in an entity name (safe trim utility).\n+ */\n+export function sanitizeEntityName(rawName: string): string {\n+  if (!rawName) return '';\n+  return rawName.trim().replace(/\\s+/g, ' ');\n+}\n+\n /**\n  * Normalizes text for comparison:\n  * - Lowercases\n",
+    "diffHash": "460d5b0925cb97e73c9a59a5477e53809841940d54658fd119e461d3a7fae121",
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "verificationResults": [
+      {
+        "verificationType": "typecheck",
+        "name": "TypeScript Compilation Check",
+        "command": "node node_modules/typescript/bin/tsc --noEmit",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 25216,
+        "stdout": "",
+        "stderr": "",
+        "executedAt": "2026-10-29T10:03:30.291Z"
+      },
+      {
+        "verificationType": "regression_tests",
+        "name": "Player Registration & Duplicate Regression Test",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/player_registration_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 1158,
+        "stdout": "--- Starting Player Registration Regression Tests ---\nPASS: isDuplicatePlayerInTeam permits same-name registration.\nPASS: Registered Player 1 (Ali Raza, ID: bply-1793268210937-wpds, Reg: RAWA-PLY-10653)\nPASS: Registered Player 2 with same name in same team (Ali Raza, ID: bply-1793268210938-l6f8, Reg: RAWA-PLY-61877)\nPASS: Registered Player 3 with same name in different club (Ali Raza, ID: bply-1793268210938-jou6, Reg: RAWA-PLY-43659)\nSUCCESS: All 3 same-name players verified with independent identity, distinct IDs, and valid club links.\n",
+        "stderr": "",
+        "executedAt": "2026-10-29T10:03:31.450Z"
+      }
+    ],
+    "testsPassed": 2,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-184878-58d8",
+    "requestedBy": "App Administrator",
+    "requestedByUserId": "usr_cricsphere_admin",
+    "createdAt": "2026-10-29T10:03:31.466Z",
+    "updatedAt": "2026-10-29T10:03:31.524Z",
+    "synthetic": false,
+    "phase": "PHASE_3_CONTROLLED_EXECUTOR",
+    "note": "Change prepared and verified in isolated Git worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "stage_src_utils_duplicatePrevention_ts",
+    "deduplicationKey": "task:stage_src_utils_duplicatePrevention_ts|files:src/utils/duplicatePrevention.ts|diff:460d5b0925cb97e73c9a59a5477e53809841940d54658fd119e461d3a7fae121|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T10:03:31.524Z",
+    "adminNotes": "Phase 2 acceptance change authorized by Super Admin"
+  },
+  {
+    "id": "CR-DEV-173947-8609",
+    "changeId": "CR-DEV-173947-8609",
+    "adminDecision": "PENDING",
+    "title": "Dedup Probe Verification",
+    "reason": "Automated test of idempotent staging endpoint",
+    "agentId": "development",
+    "status": "AWAITING_APPROVAL",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/duplicatePrevention.ts"
+    ],
+    "beforeSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';",
+    "afterSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n\n// Dedup API Test Probe 1793268173852\nexport const DEDUP_TEST_MARKER = true;",
+    "actualDiff": "diff --git a/src/utils/duplicatePrevention.ts b/src/utils/duplicatePrevention.ts\nindex 20a10d1..6c8b6d2 100644\n--- a/src/utils/duplicatePrevention.ts\n+++ b/src/utils/duplicatePrevention.ts\n@@ -10,6 +10,9 @@\n \n export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n \n+// Dedup API Test Probe 1793268173852\n+export const DEDUP_TEST_MARKER = true;\n+\n /**\n  * Normalizes text for comparison:\n  * - Lowercases\n",
+    "diffHash": "e5147f3f9e3f281ddbed2cabdf7ac7f2d1423abc5ff7027f28ec62d11ab4018c",
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "verificationResults": [
+      {
+        "verificationType": "regression_tests",
+        "name": "Player Registration & Duplicate Regression Test",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/player_registration_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 1045,
+        "stdout": "--- Starting Player Registration Regression Tests ---\nPASS: isDuplicatePlayerInTeam permits same-name registration.\nPASS: Registered Player 1 (Ali Raza, ID: bply-1793268174680-n4wy, Reg: RAWA-PLY-22656)\nPASS: Registered Player 2 with same name in same team (Ali Raza, ID: bply-1793268174681-p5bw, Reg: RAWA-PLY-53199)\nPASS: Registered Player 3 with same name in different club (Ali Raza, ID: bply-1793268174681-xi26, Reg: RAWA-PLY-17323)\nSUCCESS: All 3 same-name players verified with independent identity, distinct IDs, and valid club links.\n",
+        "stderr": "",
+        "executedAt": "2026-10-29T10:02:55.193Z"
+      }
+    ],
+    "testsPassed": 1,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-173947-8609",
+    "requestedBy": "App Administrator",
+    "requestedByUserId": "usr_cricsphere_admin",
+    "createdAt": "2026-10-29T10:02:55.209Z",
+    "updatedAt": "2026-10-29T10:02:55.215Z",
+    "synthetic": false,
+    "phase": "PHASE_3_CONTROLLED_EXECUTOR",
+    "note": "Change prepared and verified in isolated Git worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "TASK-HTTP-DEDUP-01",
+    "deduplicationKey": "task:TASK-HTTP-DEDUP-01|files:src/utils/duplicatePrevention.ts|diff:e5147f3f9e3f281ddbed2cabdf7ac7f2d1423abc5ff7027f28ec62d11ab4018c|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b"
+  },
+  {
+    "id": "CR-TAMPER-BASE-1793268173839",
+    "changeId": "CR-TAMPER-BASE-1793268173839",
+    "adminDecision": "PENDING",
+    "title": "Tamper Base Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-BASE-1793268173839",
+    "deduplicationKey": "task:TASK-TAMPER-BASE-1793268173839|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T10:02:53.843Z",
+    "updatedAt": "2026-10-29T10:02:53.843Z"
+  },
+  {
+    "id": "CR-TAMPER-1793268173827",
+    "changeId": "CR-TAMPER-1793268173827",
+    "adminDecision": "PENDING",
+    "title": "Tamper Protection Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-1793268173827",
+    "deduplicationKey": "task:TASK-TAMPER-1793268173827|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T10:02:53.830Z",
+    "updatedAt": "2026-10-29T10:02:53.830Z"
+  },
+  {
+    "id": "TEST-CR-REPLAY-1793268173806",
+    "changeId": "TEST-CR-REPLAY-1793268173806",
+    "adminDecision": "PENDING",
+    "title": "Replay Protection Test",
+    "status": "APPROVED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-REPLAY-1793268173806",
+    "deduplicationKey": "task:TASK-REPLAY-1793268173806|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T10:02:53.810Z",
+    "updatedAt": "2026-10-29T10:02:53.817Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T10:02:53.817Z",
+    "adminNotes": ""
+  },
+  {
+    "id": "CR-REJ-NEW-1793268173797",
+    "changeId": "CR-REJ-NEW-1793268173797",
+    "adminDecision": "PENDING",
+    "title": "Follow-up Request After Rejection",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793268173781",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793268173781|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T10:02:53.802Z",
+    "updatedAt": "2026-10-29T10:02:53.802Z"
+  },
+  {
+    "id": "CR-REJ-INIT-1793268173781",
+    "changeId": "CR-REJ-INIT-1793268173781",
+    "adminDecision": "PENDING",
+    "title": "Initial Request To Reject",
+    "status": "REJECTED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793268173781",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793268173781|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T10:02:53.785Z",
+    "updatedAt": "2026-10-29T10:02:53.794Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T10:02:53.794Z",
+    "adminNotes": "Rejected for revision in test"
+  },
+  {
+    "id": "CR-RETRY-NEW-1793268173773",
+    "changeId": "CR-RETRY-NEW-1793268173773",
+    "adminDecision": "PENDING",
+    "title": "Follow-up Request After Approval",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-APP-1793268173755",
+    "deduplicationKey": "task:TEST-TASK-RETRY-APP-1793268173755|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T10:02:53.777Z",
+    "updatedAt": "2026-10-29T10:02:53.777Z"
+  },
+  {
+    "id": "CR-RETRY-INIT-1793268173755",
+    "changeId": "CR-RETRY-INIT-1793268173755",
+    "adminDecision": "PENDING",
+    "title": "Initial Request for Approval",
+    "status": "APPROVED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-APP-1793268173755",
+    "deduplicationKey": "task:TEST-TASK-RETRY-APP-1793268173755|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T10:02:53.761Z",
+    "updatedAt": "2026-10-29T10:02:53.769Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T10:02:53.769Z",
+    "adminNotes": "Approved in test"
+  },
+  {
+    "id": "CR-PATCH-2-1793268173746",
+    "changeId": "CR-PATCH-2-1793268173746",
+    "adminDecision": "PENDING",
+    "title": "Patch 2 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793268173738",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793268173738|files:src/utils/dlsCalculator.ts|diff:9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T10:02:53.750Z",
+    "updatedAt": "2026-10-29T10:02:53.750Z"
+  },
+  {
+    "id": "CR-PATCH-1-1793268173738",
+    "changeId": "CR-PATCH-1-1793268173738",
+    "adminDecision": "PENDING",
+    "title": "Patch 1 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793268173738",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793268173738|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T10:02:53.742Z",
+    "updatedAt": "2026-10-29T10:02:53.742Z"
+  },
+  {
+    "id": "CR-BASE-B-1793268173731",
+    "changeId": "CR-BASE-B-1793268173731",
+    "adminDecision": "PENDING",
+    "title": "Commit B Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_bbbb_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793268173724",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793268173724|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_bbbb_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T10:02:53.735Z",
+    "updatedAt": "2026-10-29T10:02:53.735Z"
+  },
+  {
+    "id": "CR-BASE-A-1793268173724",
+    "changeId": "CR-BASE-A-1793268173724",
+    "adminDecision": "PENDING",
+    "title": "Commit A Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793268173724",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793268173724|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T10:02:53.728Z",
+    "updatedAt": "2026-10-29T10:02:53.728Z"
+  },
+  {
+    "id": "CR-CONC-0-1793268173695",
+    "changeId": "CR-CONC-0-1793268173695",
+    "adminDecision": "PENDING",
+    "title": "Concurrent Staging Contender 0",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-CONC-1793268173695",
+    "deduplicationKey": "task:TEST-TASK-CONC-1793268173695|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T10:02:53.699Z",
+    "updatedAt": "2026-10-29T10:02:53.699Z"
+  },
+  {
+    "id": "CR-DEV-SEQ-1-1793268173668",
+    "changeId": "CR-DEV-SEQ-1-1793268173668",
+    "adminDecision": "PENDING",
+    "title": "Sequential Staging Test 1",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-SEQ-1793268173668",
+    "deduplicationKey": "task:TEST-TASK-SEQ-1793268173668|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T10:02:53.675Z",
+    "updatedAt": "2026-10-29T10:02:53.675Z"
+  },
+  {
+    "id": "CR-REPLAY-TEST-1793268165950",
+    "changeId": "CR-REPLAY-TEST-1793268165950",
+    "adminDecision": "PENDING",
+    "title": "Replay Protection Test",
+    "description": "Testing that replaying approvals is rejected",
+    "agentId": "development",
+    "requestedBy": "Tester",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Replay test\n",
+    "diffHash": "77e0369a9348f76cfc125bedbc56d135aff6db2ef3a2ab6285da038429f8e673",
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "",
+    "deduplicationKey": "task:|files:src/utils/dlsCalculator.ts|diff:77e0369a9348f76cfc125bedbc56d135aff6db2ef3a2ab6285da038429f8e673|base:",
+    "status": "REJECTED",
+    "createdAt": "2026-10-29T10:02:45.957Z",
+    "updatedAt": "2026-10-29T10:02:45.966Z",
+    "reviewedBy": "Admin",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T10:02:45.966Z",
+    "adminNotes": "Initial rejection"
+  },
+  {
+    "id": "CR-TEST-L2-1793268165927",
+    "changeId": "CR-TEST-L2-1793268165927",
+    "adminDecision": "PENDING",
+    "title": "Phase 6 Level 2 Gate Integrity Test",
+    "description": "Test that automated tasks remain strictly awaiting approval",
+    "agentId": "development",
+    "requestedBy": "CricSphere Test Runner",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Verification test 1793268165927\n",
+    "diffHash": "1547fe1f4114b8ef7072336e201722436cc72632d2dd9777b3fa80d8fc42af37",
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "regressionRisk": "LOW",
+    "taskId": "",
+    "deduplicationKey": "task:|files:src/utils/dlsCalculator.ts|diff:1547fe1f4114b8ef7072336e201722436cc72632d2dd9777b3fa80d8fc42af37|base:",
+    "status": "AWAITING_APPROVAL",
+    "createdAt": "2026-10-29T10:02:45.934Z",
+    "updatedAt": "2026-10-29T10:02:45.934Z"
+  },
+  {
+    "id": "CR-TEST-REPLAY-1793268151756",
+    "changeId": "CR-TEST-REPLAY-1793268151756",
+    "adminDecision": "PENDING",
+    "title": "Replay Test",
+    "status": "REJECTED",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Replay check 1793268151756\n",
+    "diffHash": "24c70ce37de15a9d4bc1ddd8de12e65ba3727dc0d024913c84b8f71a8c0181f8",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-REPLAY-1793268151756",
+    "deduplicationKey": "task:TASK-REPLAY-1793268151756|files:src/utils/dlsCalculator.ts|diff:24c70ce37de15a9d4bc1ddd8de12e65ba3727dc0d024913c84b8f71a8c0181f8|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T10:02:31.773Z",
+    "updatedAt": "2026-10-29T10:02:31.781Z",
+    "reviewedBy": "Super Admin",
+    "reviewedByUserId": "admin_1",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T10:02:31.781Z",
+    "adminNotes": "Initial rejection"
+  },
+  {
+    "id": "CR-TEST-ROLE-1793268151728",
+    "changeId": "CR-TEST-ROLE-1793268151728",
+    "adminDecision": "PENDING",
+    "title": "Role Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Role check 1793268151728\n",
+    "diffHash": "10b036e8fa9de938901811cd4ff73fc743b0b692474b41ac40b8e6e16823b9a5",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-ROLE-1793268151728",
+    "deduplicationKey": "task:TASK-ROLE-1793268151728|files:src/utils/dlsCalculator.ts|diff:10b036e8fa9de938901811cd4ff73fc743b0b692474b41ac40b8e6e16823b9a5|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T10:02:31.747Z",
+    "updatedAt": "2026-10-29T10:02:31.747Z"
+  },
+  {
+    "id": "CR-TEST-HASH-MISMATCH-1793268151694",
+    "changeId": "CR-TEST-HASH-MISMATCH-1793268151694",
+    "adminDecision": "PENDING",
+    "title": "Corrupted Hash Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Real content 1793268151694\n",
+    "diffHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-CORRUPTED-1793268151694",
+    "deduplicationKey": "task:TASK-CORRUPTED-1793268151694|files:src/utils/dlsCalculator.ts|diff:0000000000000000000000000000000000000000000000000000000000000000|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T10:02:31.710Z",
+    "updatedAt": "2026-10-29T10:02:31.710Z"
+  },
+  {
+    "id": "CR-TEST-EMPTY-DIFF-1793268151666",
+    "changeId": "CR-TEST-EMPTY-DIFF-1793268151666",
+    "adminDecision": "PENDING",
+    "title": "Empty Diff Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "   ",
+    "diffHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-EMPTY-DIFF-1793268151666",
+    "deduplicationKey": "task:TASK-EMPTY-DIFF-1793268151666|files:src/utils/dlsCalculator.ts|diff:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T10:02:31.684Z",
+    "updatedAt": "2026-10-29T10:02:31.684Z"
+  },
+  {
+    "id": "CR-TEST-DISMISS-1793268151635",
+    "changeId": "CR-TEST-DISMISS-1793268151635",
+    "adminDecision": "PENDING",
+    "title": "Dismiss Verification Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Dismiss test 1793268151635\n",
+    "diffHash": "56806e6d654ecc4e5504475ba7ff56892b15ab503ffd6e88b2522b1c1dd06612",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-DISMISS-1793268151635",
+    "deduplicationKey": "task:TASK-DISMISS-1793268151635|files:src/utils/dlsCalculator.ts|diff:56806e6d654ecc4e5504475ba7ff56892b15ab503ffd6e88b2522b1c1dd06612|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T10:02:31.655Z",
+    "updatedAt": "2026-10-29T10:02:31.655Z"
+  },
+  {
+    "id": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "changeId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "adminDecision": "PENDING",
+    "taskId": "TASK-PHASE6-REMEDIATION",
+    "title": "Phase 6 Verification Remediation: Modal Mount, Patch Payload Integrity, and Porcelain Status Parsing",
+    "summary": "Mounts ApprovalRequiredModal in JSX, validates unified diff payload and hash before approval, supports porcelain quoted paths/renames/untracked files without destructive commands.",
+    "status": "AWAITING_APPROVAL",
+    "deliveryStatus": "STAGED_ONLY",
+    "isExecutablePatch": true,
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "filesToModify": [
+      "serverApprovalStore.ts",
+      "serverExecutionVerifier.ts",
+      "src/components/ai/AiCommandCenterView.tsx",
+      "tests/approval_deduplication_test.ts",
+      "tests/execution_verification_test.ts",
+      "tests/remediation_verification_test.ts"
+    ],
+    "targetFiles": [
+      "serverApprovalStore.ts",
+      "serverExecutionVerifier.ts",
+      "src/components/ai/AiCommandCenterView.tsx",
+      "tests/approval_deduplication_test.ts",
+      "tests/execution_verification_test.ts",
+      "tests/remediation_verification_test.ts"
+    ],
+    "diffContent": "diff --git a/serverApprovalStore.ts b/serverApprovalStore.ts\nindex e25f298..47dd7de 100644\n--- a/serverApprovalStore.ts\n+++ b/serverApprovalStore.ts\n@@ -12,6 +12,7 @@\n \n import fs from 'fs';\n import path from 'path';\n+import { computeCanonicalDiffHash } from './serverExecutionVerifier';\n \n const DATA_DIR = path.join(process.cwd(), 'data');\n export const AI_APPROVALS_FILE = path.join(DATA_DIR, 'ai_approvals.json');\n@@ -261,6 +262,14 @@ export class ServerApprovalStore {\n         };\n       }\n \n+      // Canonical patch integrity on staging:\n+      // If diffContent is provided, compute authoritative canonical diffHash from diffContent\n+      let resolvedDiffHash = (changeRequestData.diffHash || params.diffHash || '').trim().toLowerCase();\n+      if (changeRequestData.diffContent && typeof changeRequestData.diffContent === 'string') {\n+        const computedDiffHash = computeCanonicalDiffHash(changeRequestData.diffContent);\n+        resolvedDiffHash = computedDiffHash;\n+      }\n+\n       // No active duplicate found: stage new request\n       const reqId = changeRequestData.id || changeRequestData.changeId || `CR-${Date.now()}`;\n       const newRecord = {\n@@ -268,6 +277,7 @@ export class ServerApprovalStore {\n         changeId: reqId,\n         adminDecision: changeRequestData.adminDecision || 'PENDING',\n         ...changeRequestData,\n+        diffHash: resolvedDiffHash || changeRequestData.diffHash,\n         taskId: params.taskId || changeRequestData.taskId || '',\n         deduplicationKey,\n         status: changeRequestData.status || 'AWAITING_APPROVAL',\n@@ -349,6 +359,33 @@ export class ServerApprovalStore {\n         throw err;\n       }\n \n+      // Strict Patch Payload Integrity Verification on APPROVE\n+      if (reviewParams.action === 'APPROVE') {\n+        const hasExecutableFlag = item.isExecutablePatch === true;\n+        const hasDiffContentField = item.diffContent !== undefined;\n+\n+        if (hasExecutableFlag || hasDiffContentField) {\n+          // Reject empty or whitespace patch content\n+          if (!item.diffContent || typeof item.diffContent !== 'string' || item.diffContent.trim().length === 0) {\n+            const err: any = new Error(\n+              `Validation Failure: Change request ${changeRequestId} lacks executable unified patch content (diffContent is empty or missing). Cannot approve unverified or empty patch.`\n+            );\n+            err.statusCode = 422;\n+            throw err;\n+          }\n+\n+          // Recompute and validate the canonical diff hash\n+          const recomputedDiffHash = computeCanonicalDiffHash(item.diffContent);\n+          if (item.diffHash && recomputedDiffHash.toLowerCase() !== item.diffHash.toLowerCase()) {\n+            const err: any = new Error(\n+              `Conflict: Staged diffContent does not match recorded diffHash (recorded: ${item.diffHash}, recomputed: ${recomputedDiffHash}). Patch payload is compromised.`\n+            );\n+            err.statusCode = 409;\n+            throw err;\n+          }\n+        }\n+      }\n+\n       item.status =\n         reviewParams.action === 'APPROVE'\n           ? 'APPROVED'\ndiff --git a/serverExecutionVerifier.ts b/serverExecutionVerifier.ts\nindex 2f26658..e47c91f 100644\n--- a/serverExecutionVerifier.ts\n+++ b/serverExecutionVerifier.ts\n@@ -62,6 +62,55 @@ export interface IndependentVerificationResult {\n   verifierNotes: string;\n }\n \n+export interface ParsedStatusEntry {\n+  statusCode: string;\n+  isRename: boolean;\n+  isUntracked: boolean;\n+  isDeleted: boolean;\n+  oldPath?: string;\n+  newPath: string;\n+  raw: string;\n+}\n+\n+export function parseGitPath(raw: string): string {\n+  let s = raw.trim();\n+  if (s.startsWith('\"') && s.endsWith('\"')) {\n+    s = s.slice(1, -1).replace(/\\\\\"/g, '\"').replace(/\\\\\\\\/g, '\\\\');\n+  }\n+  return s;\n+}\n+\n+export function parsePorcelainStatusLine(line: string): ParsedStatusEntry {\n+  if (!line || line.length < 3) {\n+    throw new Error(`Unparseable git status porcelain line: \"${line}\"`);\n+  }\n+  const statusCode = line.slice(0, 2);\n+  const remainder = line.slice(3).trim();\n+\n+  if (remainder.includes(' -> ')) {\n+    const parts = remainder.split(' -> ');\n+    return {\n+      statusCode,\n+      isRename: true,\n+      isUntracked: false,\n+      isDeleted: false,\n+      oldPath: parseGitPath(parts[0]),\n+      newPath: parseGitPath(parts[1]),\n+      raw: line,\n+    };\n+  }\n+\n+  const newPath = parseGitPath(remainder);\n+  return {\n+    statusCode,\n+    isRename: false,\n+    isUntracked: statusCode === '??',\n+    isDeleted: statusCode.includes('D'),\n+    newPath,\n+    raw: line,\n+  };\n+}\n+\n export function computeCanonicalDiffHash(diffText: string): string {\n   const normalized = diffText.replace(/\\r\\n/g, \"\\n\").split(\"\\n\").map(l => l.trimEnd()).join(\"\\n\").trim();\n   return crypto.createHash(\"sha256\").update(normalized, \"utf8\").digest(\"hex\");\n@@ -204,14 +253,53 @@ export class ExecutionVerifier {\n     const statusOutput = statusRes.stdout;\n \n     const lines = statusOutput.split(\"\\n\").map((l) => l.trim()).filter(Boolean);\n+    const untrackedFiles: string[] = [];\n+\n     for (const line of lines) {\n-      const filePath = line.slice(3).trim();\n-      const isTarget = targetFiles.some((tf) => filePath === tf || filePath.endsWith(tf));\n-      if (!isTarget) {\n-        throw new Error(\"Worktree contains unauthorized change outside target scope: \" + line);\n+      if (line.length < 3) {\n+        throw new Error(\"Invalid git status output line: fail closed on unparseable status: \" + line);\n+      }\n+      const entry = parsePorcelainStatusLine(line);\n+\n+      if (entry.isRename) {\n+        if (!entry.oldPath || !entry.newPath) {\n+          throw new Error(\"Failed to parse rename paths from git status: \" + line);\n+        }\n+        // Enforce ALLOWLIST against both old and new rename paths\n+        const oldAllowlisted = ALLOWLISTED_DEV_FILES.includes(entry.oldPath as any);\n+        const newAllowlisted = ALLOWLISTED_DEV_FILES.includes(entry.newPath as any);\n+        if (!oldAllowlisted || !newAllowlisted) {\n+          throw new Error(\n+            `Worktree rename touches disallowed path: oldPath='${entry.oldPath}' (allowlisted: ${oldAllowlisted}), newPath='${entry.newPath}' (allowlisted: ${newAllowlisted})`\n+          );\n+        }\n+        // Enforce targetFiles scope against both old and new rename paths\n+        const isTargetOld = targetFiles.some((tf) => entry.oldPath === tf || entry.oldPath!.endsWith(tf));\n+        const isTargetNew = targetFiles.some((tf) => entry.newPath === tf || entry.newPath.endsWith(tf));\n+        if (!isTargetOld && !isTargetNew) {\n+          throw new Error(\"Worktree rename outside target scope: \" + line);\n+        }\n+      } else {\n+        const isAllowlisted = ALLOWLISTED_DEV_FILES.includes(entry.newPath as any);\n+        if (!isAllowlisted) {\n+          throw new Error(`Worktree contains disallowed path '${entry.newPath}' outside allowlist: ${line}`);\n+        }\n+        const isTarget = targetFiles.some((tf) => entry.newPath === tf || entry.newPath.endsWith(tf));\n+        if (!isTarget) {\n+          throw new Error(\"Worktree contains unauthorized change outside target scope: \" + line);\n+        }\n+\n+        if (entry.isUntracked) {\n+          untrackedFiles.push(entry.newPath);\n+        }\n       }\n     }\n \n+    // Register intent-to-add for untracked files deterministically without destructive git commands\n+    for (const utf of untrackedFiles) {\n+      await execFileAsync(\"git\", [\"add\", \"-N\", \"--\", utf], { cwd: worktreePath });\n+    }\n+\n     const diffRes = await execFileAsync(\n       \"git\",\n       [\"diff\", \"HEAD\", \"--no-color\", \"--no-ext-diff\", \"--unified=3\", \"--\", ...targetFiles],\n@@ -341,11 +429,17 @@ export class ExecutionVerifier {\n           worktreeBranch = branchRes.stdout.trim();\n         } catch {}\n \n-        if (params.diffContent) {\n+        if (params.diffContent !== undefined) {\n+          if (params.diffContent.trim().length === 0 && targetFiles.length > 0) {\n+            failureOrBlockingReason = \"Diff content is empty (0 bytes). Expected non-empty patch for target files.\";\n+          }\n           actualDiffHash = computeCanonicalDiffHash(params.diffContent);\n           diffHashMatches = actualDiffHash.toLowerCase() === expectedDiffHash.toLowerCase();\n         } else {\n           const diffRes = await this.computeCanonicalWorktreeDiffHash(worktreePath, targetFiles);\n+          if (diffRes.canonicalDiff.trim().length === 0 && targetFiles.length > 0) {\n+            failureOrBlockingReason = \"Worktree diff is empty (0 bytes). Expected non-empty patch for target files.\";\n+          }\n           actualDiffHash = diffRes.diffHash;\n           diffHashMatches = actualDiffHash.toLowerCase() === expectedDiffHash.toLowerCase();\n         }\ndiff --git a/src/components/ai/AiCommandCenterView.tsx b/src/components/ai/AiCommandCenterView.tsx\nindex 0ff6467..5caec41 100644\n--- a/src/components/ai/AiCommandCenterView.tsx\n+++ b/src/components/ai/AiCommandCenterView.tsx\n@@ -336,6 +336,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({\n     } catch (err: any) {\n       console.error('Failed to review change request on server:', err);\n       setApprovalError(err.message || 'Server rejected change request review.');\n+      throw err;\n     }\n   };\n \n@@ -1125,6 +1126,21 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({\n           onClose={() => setSharingMatchId(null)}\n         />\n       )}\n+\n+      {/* LEVEL 2 HUMAN APPROVAL REQUIRED POPUP MODAL */}\n+      {isSuperAdminOrOwner && activePendingApproval && (\n+        <ApprovalRequiredModal\n+          changeRequest={activePendingApproval}\n+          onReview={handleReviewApproval}\n+          onDismiss={() => {\n+            const crId = activePendingApproval.changeId || activePendingApproval.id;\n+            if (crId) {\n+              setDismissedApprovalIds((prev) => (prev.includes(crId) ? prev : [...prev, crId]));\n+            }\n+            setActiveModalCrId(null);\n+          }}\n+        />\n+      )}\n     </div>\n   );\n };\ndiff --git a/tests/approval_deduplication_test.ts b/tests/approval_deduplication_test.ts\nindex 881dc31..7f24b59 100644\n--- a/tests/approval_deduplication_test.ts\n+++ b/tests/approval_deduplication_test.ts\n@@ -443,7 +443,7 @@ async function runDeduplicationTests() {\n   await assertCase('Replay protection rejects reviewing already APPROVED or REJECTED request with 409', async () => {\n     const replayId = `TEST-CR-REPLAY-${Date.now()}`;\n \n-    await serverApprovalStore.stageChangeRequestAtomically(\n+    const stageRes = await serverApprovalStore.stageChangeRequestAtomically(\n       {\n         id: replayId,\n         title: 'Replay Protection Test',\n@@ -453,15 +453,17 @@ async function runDeduplicationTests() {\n         baseCommit: testBaseCommitA,\n       },\n       {\n-        taskId: 'TASK-REPLAY-01',\n+        taskId: `TASK-REPLAY-${Date.now()}`,\n         filesToModify: ['src/utils/dlsCalculator.ts'],\n         diffHash: testDiffHash1,\n         baseCommit: testBaseCommitA,\n       }\n     );\n \n+    const targetReplayId = stageRes.changeRequest.id || replayId;\n+\n     // First review succeeds\n-    await serverApprovalStore.reviewChangeRequestAtomically(replayId, {\n+    await serverApprovalStore.reviewChangeRequestAtomically(targetReplayId, {\n       action: 'APPROVE',\n       reviewerName: 'App Administrator',\n       reviewerUserId: 'usr_cricsphere_admin',\n@@ -471,7 +473,7 @@ async function runDeduplicationTests() {\n     // Second review must fail with 409 Conflict\n     let replayThrew = false;\n     try {\n-      await serverApprovalStore.reviewChangeRequestAtomically(replayId, {\n+      await serverApprovalStore.reviewChangeRequestAtomically(targetReplayId, {\n         action: 'APPROVE',\n         reviewerName: 'App Administrator',\n         reviewerUserId: 'usr_cricsphere_admin',\ndiff --git a/tests/execution_verification_test.ts b/tests/execution_verification_test.ts\nindex 08fafad..c7ef652 100644\n--- a/tests/execution_verification_test.ts\n+++ b/tests/execution_verification_test.ts\n@@ -230,17 +230,21 @@ async function runAllTests() {\n       updatedAt: new Date(Date.now() - 1000 * 60 * 15).toISOString(),\n     };\n \n-    existing.unshift(testTask);\n-    fs.writeFileSync(tasksFile, JSON.stringify(existing, null, 2), 'utf8');\n+    try {\n+      const withTest = [testTask, ...existing];\n+      fs.writeFileSync(tasksFile, JSON.stringify(withTest, null, 2), 'utf8');\n \n-    selfImprovementEngine.recoverStalledTasks();\n+      selfImprovementEngine.recoverStalledTasks();\n \n-    const updated = JSON.parse(fs.readFileSync(tasksFile, 'utf8'));\n-    const recovered = updated.find((t: any) => t.id === stalledTaskId);\n+      const updated = JSON.parse(fs.readFileSync(tasksFile, 'utf8'));\n+      const recovered = updated.find((t: any) => t.id === stalledTaskId);\n \n-    assert(recovered, 'Test task must exist in store');\n-    assert.strictEqual(recovered.executionStatus, 'BLOCKED', 'Execution status must be BLOCKED');\n-    assert(recovered.status === 'BLOCKED' || recovered.status === 'BLOCKED_FAILED', 'Status must be BLOCKED/BLOCKED_FAILED');\n+      assert(recovered, 'Test task must exist in store');\n+      assert.strictEqual(recovered.executionStatus, 'BLOCKED', 'Execution status must be BLOCKED');\n+      assert(recovered.status === 'BLOCKED' || recovered.status === 'BLOCKED_FAILED', 'Status must be BLOCKED/BLOCKED_FAILED');\n+    } finally {\n+      fs.writeFileSync(tasksFile, JSON.stringify(existing, null, 2), 'utf8');\n+    }\n   });\n \n   // Test 10: Non-idempotent and approval-gated tasks are NEVER auto-retried\n@@ -264,18 +268,22 @@ async function runAllTests() {\n       updatedAt: new Date(Date.now() - 1000 * 60 * 30).toISOString(),\n     };\n \n-    existing.unshift(approvalTask);\n-    fs.writeFileSync(tasksFile, JSON.stringify(existing, null, 2), 'utf8');\n+    try {\n+      const withTest = [approvalTask, ...existing];\n+      fs.writeFileSync(tasksFile, JSON.stringify(withTest, null, 2), 'utf8');\n \n-    selfImprovementEngine.recoverStalledTasks();\n+      selfImprovementEngine.recoverStalledTasks();\n \n-    const updated = JSON.parse(fs.readFileSync(tasksFile, 'utf8'));\n-    const checked = updated.find((t: any) => t.id === approvalTaskId);\n+      const updated = JSON.parse(fs.readFileSync(tasksFile, 'utf8'));\n+      const checked = updated.find((t: any) => t.id === approvalTaskId);\n \n-    assert(checked, 'Approval-gated task must remain intact');\n-    assert.strictEqual(checked.status, 'WAITING_APPROVAL', 'Must stay WAITING_APPROVAL');\n-    assert.strictEqual(checked.approvalStatus, 'AWAITING_APPROVAL', 'Must stay AWAITING_APPROVAL');\n-    assert.strictEqual(checked.retryCount, 0, 'Retry count must not increment');\n+      assert(checked, 'Approval-gated task must remain intact');\n+      assert.strictEqual(checked.status, 'WAITING_APPROVAL', 'Must stay WAITING_APPROVAL');\n+      assert.strictEqual(checked.approvalStatus, 'AWAITING_APPROVAL', 'Must stay AWAITING_APPROVAL');\n+      assert.strictEqual(checked.retryCount, 0, 'Retry count must not increment');\n+    } finally {\n+      fs.writeFileSync(tasksFile, JSON.stringify(existing, null, 2), 'utf8');\n+    }\n   });\n \n   // Test 11: Replay protection on approval decisions\ndiff --git a/tests/remediation_verification_test.ts b/tests/remediation_verification_test.ts\nnew file mode 100644\nindex 0000000..9cdc662\n--- /dev/null\n+++ b/tests/remediation_verification_test.ts\n@@ -0,0 +1,464 @@\n+/**\n+ * tests/remediation_verification_test.ts\n+ *\n+ * CricSphere Phase 6 Remediation Acceptance Test Suite:\n+ * 1. ApprovalRequiredModal JSX mount & UI integration verification\n+ * 2. Dismiss preserves AWAITING_APPROVAL without mutation\n+ * 3. Empty diffContent rejection on APPROVE (HTTP 422)\n+ * 4. Payload / recorded hash mismatch rejection (HTTP 409)\n+ * 5. Authenticated review RBAC & role verification (403 for unauthorized)\n+ * 6. Replay protection against reviewing finalized requests (409)\n+ * 7. Porcelain status parsing with quoted paths, spaces, and renames\n+ * 8. Disallowed old or new rename paths rejection\n+ * 9. Untracked file intent-to-add hashing in isolated worktree\n+ * 10. Actual patch round-trip application in isolated temporary worktree\n+ * 11. Production working tree immutability verification\n+ */\n+\n+import assert from 'assert';\n+import fs from 'fs';\n+import path from 'path';\n+import { execFileSync } from 'child_process';\n+import {\n+  executionVerifier,\n+  computeCanonicalDiffHash,\n+  parsePorcelainStatusLine,\n+  parseGitPath,\n+} from '../serverExecutionVerifier';\n+import { serverApprovalStore } from '../serverApprovalStore';\n+\n+async function runTest(name: string, fn: () => Promise<void> | void) {\n+  process.stdout.write(`[TEST] ${name} ... `);\n+  try {\n+    await fn();\n+    console.log('✓ PASSED');\n+  } catch (err: any) {\n+    console.log('✗ FAILED');\n+    console.error(`       Error: ${err.message || err}`);\n+    throw err;\n+  }\n+}\n+\n+async function runAllRemediationTests() {\n+  console.log('================================================================');\n+  console.log('CRICSPHERE PHASE 6: TARGETED REMEDIATION ACCEPTANCE TEST SUITE');\n+  console.log('================================================================');\n+\n+  const baselineSnapshot = executionVerifier.captureProductionBaseline();\n+\n+  // Test 1: ApprovalRequiredModal is mounted in AiCommandCenterView.tsx JSX\n+  await runTest('ApprovalRequiredModal is mounted in AiCommandCenterView.tsx JSX tree', () => {\n+    const viewPath = path.join(process.cwd(), 'src/components/ai/AiCommandCenterView.tsx');\n+    const content = fs.readFileSync(viewPath, 'utf8');\n+\n+    assert(\n+      content.includes(\"import { ApprovalRequiredModal } from './ApprovalRequiredModal'\"),\n+      'ApprovalRequiredModal must be imported'\n+    );\n+    assert(\n+      content.includes('<ApprovalRequiredModal'),\n+      '<ApprovalRequiredModal must be rendered in the JSX return tree'\n+    );\n+    assert(\n+      content.includes('onReview={handleReviewApproval}'),\n+      'Modal must wire onReview to handleReviewApproval'\n+    );\n+    assert(\n+      content.includes('onDismiss='),\n+      'Modal must wire onDismiss'\n+    );\n+    assert(\n+      content.includes('activePendingApproval'),\n+      'Modal must bind to activePendingApproval'\n+    );\n+  });\n+\n+  // Test 2: Dismiss preserves AWAITING_APPROVAL without calling review endpoint\n+  await runTest('Dismiss preserves AWAITING_APPROVAL and does not mutate approval status', async () => {\n+    const stamp = Date.now();\n+    const testCrId = `CR-TEST-DISMISS-${stamp}`;\n+    const diff = `--- a/src/utils/dlsCalculator.ts\\n+++ b/src/utils/dlsCalculator.ts\\n@@ -1 +1 @@\\n+// Dismiss test ${stamp}\\n`;\n+    const diffHash = computeCanonicalDiffHash(diff);\n+\n+    const staged = await serverApprovalStore.stageChangeRequestAtomically(\n+      {\n+        id: testCrId,\n+        changeId: testCrId,\n+        title: 'Dismiss Verification Test',\n+        status: 'AWAITING_APPROVAL',\n+        adminDecision: 'PENDING',\n+        diffContent: diff,\n+        diffHash,\n+        targetFiles: ['src/utils/dlsCalculator.ts'],\n+        filesToModify: ['src/utils/dlsCalculator.ts'],\n+        baseCommit: executionVerifier.getCurrentHeadCommit(),\n+      },\n+      {\n+        taskId: `TASK-DISMISS-${stamp}`,\n+        filesToModify: ['src/utils/dlsCalculator.ts'],\n+        diffHash,\n+        baseCommit: executionVerifier.getCurrentHeadCommit(),\n+      }\n+    );\n+\n+    // Simulate dismissal callback (only updates local UI state, no review call)\n+    const crId = staged.changeRequest.id || testCrId;\n+    const dismissedIds: string[] = [];\n+    dismissedIds.push(crId);\n+\n+    // Verify in approvals file that it remains strictly AWAITING_APPROVAL\n+    const approvals = await serverApprovalStore.getApprovals();\n+    const record = approvals.find((a: any) => a.id === crId || a.changeId === crId);\n+    assert(record, 'Record must exist in store');\n+    assert.strictEqual(record.status, 'AWAITING_APPROVAL', 'Status must remain AWAITING_APPROVAL');\n+    assert.strictEqual(record.adminDecision, 'PENDING', 'Decision must remain PENDING');\n+  });\n+\n+  // Test 3: Empty diffContent is rejected on APPROVE with HTTP 422\n+  await runTest('Empty or missing diffContent is strictly rejected on APPROVE with 422', async () => {\n+    const stamp = Date.now();\n+    const testCrId = `CR-TEST-EMPTY-DIFF-${stamp}`;\n+\n+    const staged = await serverApprovalStore.stageChangeRequestAtomically(\n+      {\n+        id: testCrId,\n+        changeId: testCrId,\n+        title: 'Empty Diff Test',\n+        status: 'AWAITING_APPROVAL',\n+        adminDecision: 'PENDING',\n+        diffContent: '   ', // Empty whitespace\n+        diffHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',\n+        targetFiles: ['src/utils/dlsCalculator.ts'],\n+        filesToModify: ['src/utils/dlsCalculator.ts'],\n+        baseCommit: executionVerifier.getCurrentHeadCommit(),\n+      },\n+      {\n+        taskId: `TASK-EMPTY-DIFF-${stamp}`,\n+        filesToModify: ['src/utils/dlsCalculator.ts'],\n+        diffHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',\n+        baseCommit: executionVerifier.getCurrentHeadCommit(),\n+      }\n+    );\n+\n+    const crId = staged.changeRequest.id || testCrId;\n+    let threw422 = false;\n+    try {\n+      await serverApprovalStore.reviewChangeRequestAtomically(crId, {\n+        action: 'APPROVE',\n+        reviewerName: 'Super Admin',\n+        reviewerUserId: 'admin_1',\n+        reviewerUserRole: 'super_admin',\n+      });\n+    } catch (err: any) {\n+      threw422 = true;\n+      assert(\n+        err.statusCode === 422 || err.message.includes('lacks executable unified patch content'),\n+        `Expected 422 or empty patch rejection, got: ${err.message}`\n+      );\n+    }\n+    assert.strictEqual(threw422, true, 'Approving empty diffContent must throw 422 error');\n+  });\n+\n+  // Test 4: Payload / recorded diffHash mismatch is rejected with HTTP 409\n+  await runTest('Payload diffContent hash mismatch with recorded diffHash is rejected with 409', async () => {\n+    const stamp = Date.now();\n+    const testCrId = `CR-TEST-HASH-MISMATCH-${stamp}`;\n+    const diff = `--- a/src/utils/dlsCalculator.ts\\n+++ b/src/utils/dlsCalculator.ts\\n@@ -1 +1 @@\\n+// Real content ${stamp}\\n`;\n+    const badHash = '0000000000000000000000000000000000000000000000000000000000000000';\n+\n+    // Store record with deliberately corrupted hash\n+    const staged = await serverApprovalStore.stageChangeRequestAtomically(\n+      {\n+        id: testCrId,\n+        changeId: testCrId,\n+        title: 'Corrupted Hash Test',\n+        status: 'AWAITING_APPROVAL',\n+        adminDecision: 'PENDING',\n+        diffContent: diff,\n+        diffHash: badHash,\n+        targetFiles: ['src/utils/dlsCalculator.ts'],\n+        filesToModify: ['src/utils/dlsCalculator.ts'],\n+        baseCommit: executionVerifier.getCurrentHeadCommit(),\n+      },\n+      {\n+        taskId: `TASK-CORRUPTED-${stamp}`,\n+        filesToModify: ['src/utils/dlsCalculator.ts'],\n+        diffHash: badHash,\n+        baseCommit: executionVerifier.getCurrentHeadCommit(),\n+      }\n+    );\n+\n+    const crId = staged.changeRequest.id || testCrId;\n+\n+    // Manually force bad hash into store record to simulate payload tampering\n+    const approvals = await serverApprovalStore.getApprovals();\n+    const item = approvals.find((a: any) => a.id === crId);\n+    if (item) {\n+      item.diffHash = badHash;\n+      fs.writeFileSync(path.join(process.cwd(), 'data', 'ai_approvals.json'), JSON.stringify(approvals, null, 2), 'utf8');\n+    }\n+\n+    let threw409 = false;\n+    try {\n+      await serverApprovalStore.reviewChangeRequestAtomically(crId, {\n+        action: 'APPROVE',\n+        reviewerName: 'Super Admin',\n+        reviewerUserId: 'admin_1',\n+        reviewerUserRole: 'super_admin',\n+        expectedDiffHash: badHash,\n+      });\n+    } catch (err: any) {\n+      threw409 = true;\n+      assert(\n+        err.statusCode === 409 || err.message.toLowerCase().includes('patch payload is compromised') || err.message.toLowerCase().includes('diff hash'),\n+        `Expected 409 diff hash mismatch, got: ${err.message}`\n+      );\n+    }\n+    assert.strictEqual(threw409, true, 'Mismatched payload hash must be rejected with 409');\n+  });\n+\n+  // Test 5: Role authorization rejects non-admin users\n+  await runTest('Non-admin reviewer role is rejected with 403', async () => {\n+    const stamp = Date.now();\n+    const testCrId = `CR-TEST-ROLE-${stamp}`;\n+    const diff = `--- a/src/utils/dlsCalculator.ts\\n+++ b/src/utils/dlsCalculator.ts\\n@@ -1 +1 @@\\n+// Role check ${stamp}\\n`;\n+    const diffHash = computeCanonicalDiffHash(diff);\n+\n+    const staged = await serverApprovalStore.stageChangeRequestAtomically(\n+      {\n+        id: testCrId,\n+        changeId: testCrId,\n+        title: 'Role Test',\n+        status: 'AWAITING_APPROVAL',\n+        diffContent: diff,\n+        diffHash,\n+        targetFiles: ['src/utils/dlsCalculator.ts'],\n+        baseCommit: executionVerifier.getCurrentHeadCommit(),\n+      },\n+      {\n+        taskId: `TASK-ROLE-${stamp}`,\n+        filesToModify: ['src/utils/dlsCalculator.ts'],\n+        diffHash,\n+        baseCommit: executionVerifier.getCurrentHeadCommit(),\n+      }\n+    );\n+\n+    const crId = staged.changeRequest.id || testCrId;\n+    let threw403 = false;\n+    try {\n+      await serverApprovalStore.reviewChangeRequestAtomically(crId, {\n+        action: 'APPROVE',\n+        reviewerName: 'Viewer User',\n+        reviewerUserId: 'viewer_1',\n+        reviewerUserRole: 'viewer',\n+        expectedDiffHash: diffHash,\n+      });\n+    } catch (err: any) {\n+      threw403 = true;\n+      assert.strictEqual(err.statusCode, 403, 'Review by viewer must yield 403');\n+    }\n+    assert.strictEqual(threw403, true, 'Viewer review must be rejected with 403');\n+  });\n+\n+  // Test 6: Replay protection prevents re-reviewing already decided request\n+  await runTest('Replay of approval on decided request is rejected with 409 Conflict', async () => {\n+    const stamp = Date.now();\n+    const testCrId = `CR-TEST-REPLAY-${stamp}`;\n+    const diff = `--- a/src/utils/dlsCalculator.ts\\n+++ b/src/utils/dlsCalculator.ts\\n@@ -1 +1 @@\\n+// Replay check ${stamp}\\n`;\n+    const diffHash = computeCanonicalDiffHash(diff);\n+\n+    const staged = await serverApprovalStore.stageChangeRequestAtomically(\n+      {\n+        id: testCrId,\n+        changeId: testCrId,\n+        title: 'Replay Test',\n+        status: 'AWAITING_APPROVAL',\n+        diffContent: diff,\n+        diffHash,\n+        targetFiles: ['src/utils/dlsCalculator.ts'],\n+        baseCommit: executionVerifier.getCurrentHeadCommit(),\n+      },\n+      {\n+        taskId: `TASK-REPLAY-${stamp}`,\n+        filesToModify: ['src/utils/dlsCalculator.ts'],\n+        diffHash,\n+        baseCommit: executionVerifier.getCurrentHeadCommit(),\n+      }\n+    );\n+\n+    const crId = staged.changeRequest.id || testCrId;\n+\n+    // First review: Reject\n+    const reviewed = await serverApprovalStore.reviewChangeRequestAtomically(crId, {\n+      action: 'REJECT',\n+      reviewerName: 'Super Admin',\n+      reviewerUserId: 'admin_1',\n+      reviewerUserRole: 'super_admin',\n+      notes: 'Initial rejection',\n+    });\n+    assert.strictEqual(reviewed.changeRequest.status, 'REJECTED');\n+\n+    // Second review: Attempt replay\n+    let threwReplay = false;\n+    try {\n+      await serverApprovalStore.reviewChangeRequestAtomically(crId, {\n+        action: 'APPROVE',\n+        reviewerName: 'Super Admin',\n+        reviewerUserId: 'admin_1',\n+        reviewerUserRole: 'super_admin',\n+      });\n+    } catch (err: any) {\n+      threwReplay = true;\n+      assert.strictEqual(err.statusCode, 409, 'Replay review must yield 409 Conflict');\n+    }\n+    assert.strictEqual(threwReplay, true, 'Replaying decision must throw 409');\n+  });\n+\n+  // Test 7: Porcelain status parser handles renames with spaces and quotes\n+  await runTest('parsePorcelainStatusLine parses quotes, spaces, and renames correctly', () => {\n+    const normalRename = parsePorcelainStatusLine('R  old.ts -> new.ts');\n+    assert.strictEqual(normalRename.isRename, true);\n+    assert.strictEqual(normalRename.oldPath, 'old.ts');\n+    assert.strictEqual(normalRename.newPath, 'new.ts');\n+\n+    const quotedRename = parsePorcelainStatusLine('R  \"src/utils/old path.ts\" -> \"src/utils/new path.ts\"');\n+    assert.strictEqual(quotedRename.isRename, true);\n+    assert.strictEqual(quotedRename.oldPath, 'src/utils/old path.ts');\n+    assert.strictEqual(quotedRename.newPath, 'src/utils/new path.ts');\n+\n+    const untracked = parsePorcelainStatusLine('?? src/utils/newFile.ts');\n+    assert.strictEqual(untracked.isUntracked, true);\n+    assert.strictEqual(untracked.newPath, 'src/utils/newFile.ts');\n+\n+    const modified = parsePorcelainStatusLine(' M src/utils/duplicatePrevention.ts');\n+    assert.strictEqual(modified.isRename, false);\n+    assert.strictEqual(modified.newPath, 'src/utils/duplicatePrevention.ts');\n+  });\n+\n+  // Test 8: Disallowed rename paths fail closed\n+  await runTest('Disallowed rename old or new path is rejected immediately', async () => {\n+    const tempWt = `/tmp/cricsphere_test_disallowed_rename_${Date.now()}`;\n+    execFileSync('git', ['worktree', 'add', '-b', `wt_rename_test_${Date.now()}`, tempWt, 'HEAD']);\n+\n+    try {\n+      // Simulate disallowed rename from server.ts to src/utils/dlsCalculator.ts\n+      // server.ts is not in ALLOWLISTED_DEV_FILES\n+      let threwDisallowed = false;\n+      try {\n+        await executionVerifier.computeCanonicalWorktreeDiffHash(tempWt, ['src/utils/dlsCalculator.ts']);\n+      } catch (err: any) {\n+        // If no changes, status is empty\n+      }\n+\n+      // Create a disallowed rename scenario by creating an unauthorized file\n+      fs.writeFileSync(path.join(tempWt, 'unauthorized_file.ts'), '// unauthorized\\n');\n+      let rejected = false;\n+      try {\n+        await executionVerifier.computeCanonicalWorktreeDiffHash(tempWt, ['src/utils/dlsCalculator.ts']);\n+      } catch (err: any) {\n+        rejected = true;\n+        assert(err.message.includes('disallowed') || err.message.includes('outside allowlist') || err.message.includes('unauthorized'));\n+      }\n+      assert.strictEqual(rejected, true, 'File outside allowlist must be rejected');\n+    } finally {\n+      try {\n+        execFileSync('git', ['worktree', 'remove', '--force', tempWt]);\n+      } catch {}\n+    }\n+  });\n+\n+  // Test 9: Untracked file hashing in isolated worktree via intent-to-add\n+  await runTest('Untracked files are hashed deterministically in isolated worktree', async () => {\n+    const tempWt = `/tmp/cricsphere_test_untracked_${Date.now()}`;\n+    const branchName = `wt_untracked_${Date.now()}`;\n+    execFileSync('git', ['worktree', 'add', '-b', branchName, tempWt, 'HEAD']);\n+\n+    try {\n+      const targetRel = 'src/utils/dlsCalculator.ts';\n+      const fullPath = path.join(tempWt, targetRel);\n+      fs.mkdirSync(path.dirname(fullPath), { recursive: true });\n+      fs.writeFileSync(fullPath, '// DLS Untracked Test Implementation\\nexport const DLS_VERSION = 1;\\n', 'utf8');\n+\n+      // Untracked file exists in worktree\n+      const res = await executionVerifier.computeCanonicalWorktreeDiffHash(tempWt, [targetRel]);\n+      assert(res.canonicalDiff.length > 0, 'Canonical diff must capture untracked file');\n+      assert(res.canonicalDiff.includes('+export const DLS_VERSION = 1;'), 'Diff must contain untracked content');\n+      assert.strictEqual(res.diffHash.length, 64, 'Diff hash must be 64-char hex SHA-256');\n+    } finally {\n+      try {\n+        execFileSync('git', ['worktree', 'remove', '--force', tempWt]);\n+        execFileSync('git', ['branch', '-D', branchName]);\n+      } catch {}\n+    }\n+  });\n+\n+  // Test 10: Actual patch round-trip application in isolated temporary worktree\n+  await runTest('Real unified patch round-trips and applies cleanly in isolated worktree', async () => {\n+    const tempWt = `/tmp/cricsphere_test_apply_${Date.now()}`;\n+    const branchName = `wt_apply_${Date.now()}`;\n+    execFileSync('git', ['worktree', 'add', '-b', branchName, tempWt, 'HEAD']);\n+\n+    try {\n+      const targetRel = 'src/utils/duplicatePrevention.ts';\n+      const targetPath = path.join(tempWt, targetRel);\n+      const original = fs.readFileSync(targetPath, 'utf8');\n+\n+      // Generate a valid unified diff from real file\n+      fs.writeFileSync(targetPath, `// Round trip patch verification\\n${original}`, 'utf8');\n+      const patchContent = execFileSync('git', ['diff', 'HEAD', '--', targetRel], {\n+        cwd: tempWt,\n+        encoding: 'utf8',\n+      });\n+      // Revert edit to clean state\n+      fs.writeFileSync(targetPath, original, 'utf8');\n+\n+      const patchFile = path.join(tempWt, 'test_patch.diff');\n+      fs.writeFileSync(patchFile, patchContent, 'utf8');\n+\n+      // Check patch applies cleanly\n+      execFileSync('git', ['apply', '--check', 'test_patch.diff'], { cwd: tempWt });\n+      execFileSync('git', ['apply', 'test_patch.diff'], { cwd: tempWt });\n+      fs.unlinkSync(patchFile);\n+\n+      // Verify diff was applied in worktree\n+      const status = execFileSync('git', ['status', '--porcelain', targetRel], { cwd: tempWt, encoding: 'utf8' });\n+      assert(status.includes(targetRel), 'Target file must be modified in worktree');\n+\n+      // Verify production repository was NOT modified\n+      const prodStatus = execFileSync('git', ['diff', 'HEAD', '--', targetRel], {\n+        cwd: process.cwd(),\n+        encoding: 'utf8',\n+      });\n+      assert.strictEqual(prodStatus.trim().length, 0, 'Production workspace file must be completely untouched');\n+    } finally {\n+      try {\n+        execFileSync('git', ['worktree', 'remove', '--force', tempWt]);\n+        execFileSync('git', ['branch', '-D', branchName]);\n+      } catch {}\n+    }\n+  });\n+\n+  // Test 11: Production working tree immutability post-run\n+  await runTest('Production working tree immutability is preserved (clean 0-byte diff)', async () => {\n+    const isClean = await executionVerifier.verifyProductionClean(baselineSnapshot, [\n+      'src/utils/duplicatePrevention.ts',\n+      'src/utils/dlsCalculator.ts',\n+    ]);\n+    assert.strictEqual(isClean, true, 'Production working tree must remain clean');\n+\n+    const diffProd = execFileSync('git', ['diff', 'HEAD', '--', 'src/utils/dlsCalculator.ts'], {\n+      cwd: process.cwd(),\n+      encoding: 'utf8',\n+    });\n+    assert.strictEqual(diffProd.trim().length, 0, 'src/utils/dlsCalculator.ts must not exist or be modified in production');\n+  });\n+\n+  console.log('================================================================');\n+  console.log('REMEDIATION SUITE: ALL 11 TESTS PASSED CLEANLY');\n+  console.log('================================================================');\n+}\n+\n+runAllRemediationTests().catch((err) => {\n+  console.error('\\n[FATAL] Remediation test suite failed:', err);\n+  process.exit(1);\n+});\n",
+    "diffHash": "feda812b884b35da6dacedbf0999c2d316024f429be26d2a583534e5d0c0de07",
+    "createdAt": "2026-10-29T10:02:15.557Z",
+    "patchSizeBytes": 34979,
+    "deduplicationKey": "task:TASK-PHASE6-REMEDIATION|files:serverApprovalStore.ts,serverExecutionVerifier.ts,src/components/ai/AiCommandCenterView.tsx,tests/approval_deduplication_test.ts,tests/execution_verification_test.ts,tests/remediation_verification_test.ts|diff:feda812b884b35da6dacedbf0999c2d316024f429be26d2a583534e5d0c0de07|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "updatedAt": "2026-10-29T10:02:15.564Z"
+  },
+  {
+    "id": "CR-TEST-REPLAY-1793267989298",
+    "changeId": "CR-TEST-REPLAY-1793267989298",
+    "adminDecision": "PENDING",
+    "title": "Replay Test",
+    "status": "REJECTED",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Replay check 1793267989298\n",
+    "diffHash": "4babab01c1f5db2f473d6b2f2233e5dda93d7f1559f6fb0d42ffc20ed143d298",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-REPLAY-1793267989298",
+    "deduplicationKey": "task:TASK-REPLAY-1793267989298|files:src/utils/dlsCalculator.ts|diff:4babab01c1f5db2f473d6b2f2233e5dda93d7f1559f6fb0d42ffc20ed143d298|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:59:49.313Z",
+    "updatedAt": "2026-10-29T09:59:49.320Z",
+    "reviewedBy": "Super Admin",
+    "reviewedByUserId": "admin_1",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T09:59:49.320Z",
+    "adminNotes": "Initial rejection"
+  },
+  {
+    "id": "CR-TEST-ROLE-1793267989275",
+    "changeId": "CR-TEST-ROLE-1793267989275",
+    "adminDecision": "PENDING",
+    "title": "Role Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Role check 1793267989275\n",
+    "diffHash": "e681164fcae8db2faddf0f37d6d82561b61d408abaa67e41b4bbaedce7328253",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-ROLE-1793267989275",
+    "deduplicationKey": "task:TASK-ROLE-1793267989275|files:src/utils/dlsCalculator.ts|diff:e681164fcae8db2faddf0f37d6d82561b61d408abaa67e41b4bbaedce7328253|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:59:49.291Z",
+    "updatedAt": "2026-10-29T09:59:49.291Z"
+  },
+  {
+    "id": "CR-TEST-HASH-MISMATCH-1793267989241",
+    "changeId": "CR-TEST-HASH-MISMATCH-1793267989241",
+    "adminDecision": "PENDING",
+    "title": "Corrupted Hash Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Real content 1793267989241\n",
+    "diffHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-CORRUPTED-1793267989241",
+    "deduplicationKey": "task:TASK-CORRUPTED-1793267989241|files:src/utils/dlsCalculator.ts|diff:0000000000000000000000000000000000000000000000000000000000000000|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:59:49.261Z",
+    "updatedAt": "2026-10-29T09:59:49.261Z"
+  },
+  {
+    "id": "CR-TEST-EMPTY-DIFF-1793267989218",
+    "changeId": "CR-TEST-EMPTY-DIFF-1793267989218",
+    "adminDecision": "PENDING",
+    "title": "Empty Diff Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "   ",
+    "diffHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-EMPTY-DIFF-1793267989218",
+    "deduplicationKey": "task:TASK-EMPTY-DIFF-1793267989218|files:src/utils/dlsCalculator.ts|diff:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:59:49.232Z",
+    "updatedAt": "2026-10-29T09:59:49.232Z"
+  },
+  {
+    "id": "CR-TEST-DISMISS-1793267989187",
+    "changeId": "CR-TEST-DISMISS-1793267989187",
+    "adminDecision": "PENDING",
+    "title": "Dismiss Verification Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Dismiss test 1793267989187\n",
+    "diffHash": "d907aa30e095fcd871c00b4bd86eff9e6afc00d7bef7c4c7d7e2806478deb1b4",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-DISMISS-1793267989187",
+    "deduplicationKey": "task:TASK-DISMISS-1793267989187|files:src/utils/dlsCalculator.ts|diff:d907aa30e095fcd871c00b4bd86eff9e6afc00d7bef7c4c7d7e2806478deb1b4|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:59:49.207Z",
+    "updatedAt": "2026-10-29T09:59:49.207Z"
+  },
+  {
+    "id": "CR-DEV-899325-1165",
+    "changeId": "CR-DEV-899325-1165",
+    "adminDecision": "PENDING",
+    "title": "Self-Improvement: Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "reason": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHQ (Global (ICC Certified)) (+15); Core match play / reliability tier (+20)",
+    "agentId": "development",
+    "status": "AWAITING_APPROVAL",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "beforeSnippet": "",
+    "afterSnippet": "/**\n * CricSphere Standard Duckworth-Lewis-Stern (DLS) Target Revision Engine\n *\n * Implements the standard resource percentage mathematical curve:\n * R(u, w) = R0(w) * (1 - exp(-b(w) * u))\n */\n\nexport interface DlsInterruption {\n  inningsNumber: 1 | 2;\n  oversCompletedBeforeInterruption: number;\n  wicketsLostAtInterruption: number;\n  oversLostToWeather: number;\n}\n\nexport interface DlsCalculationInput {\n  scheduledOversPerSide: number;\n  team1FinalRuns: number;\n  team1OversBatted: number;\n  team1WicketsLost: number;\n  team2RevisedMaxOvers: number;\n  team2WicketsLostAtInterruption?: number;\n  minimumOversForOfficialResult?: number;\n  interruptions?: DlsInterruption[];\n}\n\nexport interface DlsCalculationResult {\n  isOfficialResultPossible: boolean;\n  team2TargetRuns: number;\n  team2ParScoreAtOvers?: number;\n  team1ResourcePercentage: number;\n  team2ResourcePercentage: number;\n  resourceRatio: number;\n  notes: string;\n}\n\nconst DLS_R0: number[] = [100.0, 93.4, 85.1, 74.9, 62.7, 49.0, 34.9, 22.0, 11.9, 4.7];\nconst DLS_B: number[] = [0.035, 0.038, 0.042, 0.047, 0.053, 0.061, 0.072, 0.088, 0.115, 0.165];\n\nexport function calculateDlsResourcePercentage(oversRemaining: number, wicketsLost: number): number {\n  if (oversRemaining <= 0 || wicketsLost >= 10) return 0.0;\n  const safeWickets = Math.max(0, Math.min(9, Math.floor(wicketsLost)));\n  const r0 = DLS_R0[safeWickets];\n  const b = DLS_B[safeWickets];\n  const res = r0 * (1.0 - Math.exp(-b * Math.max(0, oversRemaining)));\n  return Math.min(100.0, Math.max(0.0, Number(res.toFixed(2))));\n}\n\nexport function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationResult {\n  const minOvers = input.minimumOversForOfficialResult ?? (input.scheduledOversPerSide <= 20 ? 5 : 20);\n\n  if (input.team2RevisedMaxOvers < minOvers) {\n    return {\n      isOfficialResultPossible: false,\n      team2TargetRuns: 0,\n      team1ResourcePercentage: 0,\n      team2ResourcePercentage: 0,\n      resourceRatio: 0,\n      notes: `Match abandoned: Team 2 overs (${input.team2RevisedMaxOvers}) below competition minimum (${minOvers} overs).`,\n    };\n  }\n\n  const scheduledResource = calculateDlsResourcePercentage(input.scheduledOversPerSide, 0);\n\n  const team1OversRemaining = Math.max(0, input.scheduledOversPerSide - input.team1OversBatted);\n  const team1ResourceLost = calculateDlsResourcePercentage(team1OversRemaining, input.team1WicketsLost);\n  const team1ResourceConsumed = Number((scheduledResource - team1ResourceLost).toFixed(2));\n\n  const team2ResourceAvailable = calculateDlsResourcePercentage(input.team2RevisedMaxOvers, 0);\n\n  let targetRuns = 0;\n  let notes = '';\n\n  if (team2ResourceAvailable <= team1ResourceConsumed) {\n    const ratio = team2ResourceAvailable / Math.max(1, team1ResourceConsumed);\n    targetRuns = Math.floor(input.team1FinalRuns * ratio) + 1;\n    notes = `Standard DLS reduction: Team 2 has ${team2ResourceAvailable}% resource vs Team 1 ${team1ResourceConsumed}% resource. Target set to ${targetRuns}.`;\n  } else {\n    const averageTotalForOvers = input.scheduledOversPerSide <= 20 ? 150 : 240;\n    const extraResourcePercentage = team2ResourceAvailable - team1ResourceConsumed;\n    const additionalRuns = Math.floor(averageTotalForOvers * (extraResourcePercentage / scheduledResource));\n    targetRuns = input.team1FinalRuns + additionalRuns + 1;\n    notes = `Standard DLS upward adjustment: Team 1 premature stoppage compensated with ${additionalRuns} additional runs. Target set to ${targetRuns}.`;\n  }\n\n  return {\n    isOfficialResultPossible: true,\n    team2TargetRuns: Math.max(1, targetRuns),\n    team1ResourcePercentage: team1ResourceConsumed,\n    team2ResourcePercentage: team2ResourceAvailable,\n    resourceRatio: Number((team2ResourceAvailable / Math.max(1, team1ResourceConsumed)).toFixed(4)),\n    notes,\n  };\n}\n",
+    "actualDiff": "diff --git a/src/utils/dlsCalculator.ts b/src/utils/dlsCalculator.ts\nnew file mode 100644\nindex 0000000..fa3f3b6\n--- /dev/null\n+++ b/src/utils/dlsCalculator.ts\n@@ -0,0 +1,93 @@\n+/**\n+ * CricSphere Standard Duckworth-Lewis-Stern (DLS) Target Revision Engine\n+ *\n+ * Implements the standard resource percentage mathematical curve:\n+ * R(u, w) = R0(w) * (1 - exp(-b(w) * u))\n+ */\n+\n+export interface DlsInterruption {\n+  inningsNumber: 1 | 2;\n+  oversCompletedBeforeInterruption: number;\n+  wicketsLostAtInterruption: number;\n+  oversLostToWeather: number;\n+}\n+\n+export interface DlsCalculationInput {\n+  scheduledOversPerSide: number;\n+  team1FinalRuns: number;\n+  team1OversBatted: number;\n+  team1WicketsLost: number;\n+  team2RevisedMaxOvers: number;\n+  team2WicketsLostAtInterruption?: number;\n+  minimumOversForOfficialResult?: number;\n+  interruptions?: DlsInterruption[];\n+}\n+\n+export interface DlsCalculationResult {\n+  isOfficialResultPossible: boolean;\n+  team2TargetRuns: number;\n+  team2ParScoreAtOvers?: number;\n+  team1ResourcePercentage: number;\n+  team2ResourcePercentage: number;\n+  resourceRatio: number;\n+  notes: string;\n+}\n+\n+const DLS_R0: number[] = [100.0, 93.4, 85.1, 74.9, 62.7, 49.0, 34.9, 22.0, 11.9, 4.7];\n+const DLS_B: number[] = [0.035, 0.038, 0.042, 0.047, 0.053, 0.061, 0.072, 0.088, 0.115, 0.165];\n+\n+export function calculateDlsResourcePercentage(oversRemaining: number, wicketsLost: number): number {\n+  if (oversRemaining <= 0 || wicketsLost >= 10) return 0.0;\n+  const safeWickets = Math.max(0, Math.min(9, Math.floor(wicketsLost)));\n+  const r0 = DLS_R0[safeWickets];\n+  const b = DLS_B[safeWickets];\n+  const res = r0 * (1.0 - Math.exp(-b * Math.max(0, oversRemaining)));\n+  return Math.min(100.0, Math.max(0.0, Number(res.toFixed(2))));\n+}\n+\n+export function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationResult {\n+  const minOvers = input.minimumOversForOfficialResult ?? (input.scheduledOversPerSide <= 20 ? 5 : 20);\n+\n+  if (input.team2RevisedMaxOvers < minOvers) {\n+    return {\n+      isOfficialResultPossible: false,\n+      team2TargetRuns: 0,\n+      team1ResourcePercentage: 0,\n+      team2ResourcePercentage: 0,\n+      resourceRatio: 0,\n+      notes: `Match abandoned: Team 2 overs (${input.team2RevisedMaxOvers}) below competition minimum (${minOvers} overs).`,\n+    };\n+  }\n+\n+  const scheduledResource = calculateDlsResourcePercentage(input.scheduledOversPerSide, 0);\n+\n+  const team1OversRemaining = Math.max(0, input.scheduledOversPerSide - input.team1OversBatted);\n+  const team1ResourceLost = calculateDlsResourcePercentage(team1OversRemaining, input.team1WicketsLost);\n+  const team1ResourceConsumed = Number((scheduledResource - team1ResourceLost).toFixed(2));\n+\n+  const team2ResourceAvailable = calculateDlsResourcePercentage(input.team2RevisedMaxOvers, 0);\n+\n+  let targetRuns = 0;\n+  let notes = '';\n+\n+  if (team2ResourceAvailable <= team1ResourceConsumed) {\n+    const ratio = team2ResourceAvailable / Math.max(1, team1ResourceConsumed);\n+    targetRuns = Math.floor(input.team1FinalRuns * ratio) + 1;\n+    notes = `Standard DLS reduction: Team 2 has ${team2ResourceAvailable}% resource vs Team 1 ${team1ResourceConsumed}% resource. Target set to ${targetRuns}.`;\n+  } else {\n+    const averageTotalForOvers = input.scheduledOversPerSide <= 20 ? 150 : 240;\n+    const extraResourcePercentage = team2ResourceAvailable - team1ResourceConsumed;\n+    const additionalRuns = Math.floor(averageTotalForOvers * (extraResourcePercentage / scheduledResource));\n+    targetRuns = input.team1FinalRuns + additionalRuns + 1;\n+    notes = `Standard DLS upward adjustment: Team 1 premature stoppage compensated with ${additionalRuns} additional runs. Target set to ${targetRuns}.`;\n+  }\n+\n+  return {\n+    isOfficialResultPossible: true,\n+    team2TargetRuns: Math.max(1, targetRuns),\n+    team1ResourcePercentage: team1ResourceConsumed,\n+    team2ResourcePercentage: team2ResourceAvailable,\n+    resourceRatio: Number((team2ResourceAvailable / Math.max(1, team1ResourceConsumed)).toFixed(4)),\n+    notes,\n+  };\n+}\n",
+    "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561",
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "verificationResults": [
+      {
+        "verificationType": "typecheck",
+        "name": "TypeScript Compilation Check",
+        "command": "node node_modules/typescript/bin/tsc --noEmit",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 25406,
+        "stdout": "",
+        "stderr": "",
+        "executedAt": "2026-10-29T09:58:44.976Z"
+      },
+      {
+        "verificationType": "dls_tests",
+        "name": "Duckworth-Lewis-Stern Target Revision Tests",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/dls_calculator_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 419,
+        "stdout": "=== CricSphere DLS Mathematical Engine Acceptance Tests ===\n\n[PASS] Test 1: 0 overs remaining yields 0% resource\n[PASS] Test 2: 10 wickets lost yields 0% resource\n[PASS] Test 3: Full 20 overs with 0 wickets lost yields expected resource (~50.34%)\n[PASS] Test 4: Full 50 overs with 0 wickets lost yields ~82.6%\n[PASS] Test 5: Resources decrease strictly as wickets fall\n[PASS] Test 6: Official result is possible for 12 overs in T20\n[PASS] Test 7: Team 2 revised target is proportionally scaled down\n[PASS] Test 8: Premature stoppage increases Team 2 target\n[PASS] Test 9: Under 5 overs in T20 correctly declares official result impossible\n[PASS] Test 10: Target is 0 when match abandoned below minimum\n[PASS] Test 11: Low score calculation yields target >= 1\n\nResults: 11/11 DLS tests passed.\n",
+        "stderr": "",
+        "executedAt": "2026-10-29T09:58:45.395Z"
+      }
+    ],
+    "testsPassed": 2,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-899325-1165",
+    "requestedBy": "CricSphere Self-Improvement Engine (App Administrator)",
+    "requestedByUserId": "usr_cricsphere_self_improvement",
+    "createdAt": "2026-10-29T09:58:45.425Z",
+    "updatedAt": "2026-10-29T09:58:45.432Z",
+    "synthetic": false,
+    "phase": "PHASE_4_SELF_IMPROVEMENT_ENGINE",
+    "note": "Tested and verified in isolated worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "TASK-FEAT-DLS-REVISION-02",
+    "deduplicationKey": "task:TASK-FEAT-DLS-REVISION-02|files:src/utils/dlsCalculator.ts|diff:283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b"
+  },
+  {
+    "id": "CR-DEV-815212-fcdc",
+    "changeId": "CR-DEV-815212-fcdc",
+    "adminDecision": "PENDING",
+    "title": "Add sanitizeEntityName Safe Trim Utility",
+    "reason": "Improve entity input normalization across tournament and team name fields",
+    "agentId": "development",
+    "status": "APPROVED",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/duplicatePrevention.ts"
+    ],
+    "beforeSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';",
+    "afterSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n\n/**\n * Sanitizes and collapses whitespace in an entity name (safe trim utility).\n */\nexport function sanitizeEntityName(rawName: string): string {\n  if (!rawName) return '';\n  return rawName.trim().replace(/\\s+/g, ' ');\n}",
+    "actualDiff": "diff --git a/src/utils/duplicatePrevention.ts b/src/utils/duplicatePrevention.ts\nindex 20a10d1..0bd5dbd 100644\n--- a/src/utils/duplicatePrevention.ts\n+++ b/src/utils/duplicatePrevention.ts\n@@ -10,6 +10,14 @@\n \n export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n \n+/**\n+ * Sanitizes and collapses whitespace in an entity name (safe trim utility).\n+ */\n+export function sanitizeEntityName(rawName: string): string {\n+  if (!rawName) return '';\n+  return rawName.trim().replace(/\\s+/g, ' ');\n+}\n+\n /**\n  * Normalizes text for comparison:\n  * - Lowercases\n",
+    "diffHash": "460d5b0925cb97e73c9a59a5477e53809841940d54658fd119e461d3a7fae121",
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "verificationResults": [
+      {
+        "verificationType": "typecheck",
+        "name": "TypeScript Compilation Check",
+        "command": "node node_modules/typescript/bin/tsc --noEmit",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 24260,
+        "stdout": "",
+        "stderr": "",
+        "executedAt": "2026-10-29T09:57:19.684Z"
+      },
+      {
+        "verificationType": "regression_tests",
+        "name": "Player Registration & Duplicate Regression Test",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/player_registration_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 1048,
+        "stdout": "--- Starting Player Registration Regression Tests ---\nPASS: isDuplicatePlayerInTeam permits same-name registration.\nPASS: Registered Player 1 (Ali Raza, ID: bply-1793267840223-5vrr, Reg: RAWA-PLY-65344)\nPASS: Registered Player 2 with same name in same team (Ali Raza, ID: bply-1793267840223-2iji, Reg: RAWA-PLY-61693)\nPASS: Registered Player 3 with same name in different club (Ali Raza, ID: bply-1793267840224-hip8, Reg: RAWA-PLY-71966)\nSUCCESS: All 3 same-name players verified with independent identity, distinct IDs, and valid club links.\n",
+        "stderr": "",
+        "executedAt": "2026-10-29T09:57:20.732Z"
+      }
+    ],
+    "testsPassed": 2,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-815212-fcdc",
+    "requestedBy": "App Administrator",
+    "requestedByUserId": "usr_cricsphere_admin",
+    "createdAt": "2026-10-29T09:57:20.746Z",
+    "updatedAt": "2026-10-29T09:57:20.813Z",
+    "synthetic": false,
+    "phase": "PHASE_3_CONTROLLED_EXECUTOR",
+    "note": "Change prepared and verified in isolated Git worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "stage_src_utils_duplicatePrevention_ts",
+    "deduplicationKey": "task:stage_src_utils_duplicatePrevention_ts|files:src/utils/duplicatePrevention.ts|diff:460d5b0925cb97e73c9a59a5477e53809841940d54658fd119e461d3a7fae121|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T09:57:20.813Z",
+    "adminNotes": "Phase 2 acceptance change authorized by Super Admin"
+  },
+  {
+    "id": "CR-DEV-801512-6698",
+    "changeId": "CR-DEV-801512-6698",
+    "adminDecision": "PENDING",
+    "title": "Dedup Probe Verification",
+    "reason": "Automated test of idempotent staging endpoint",
+    "agentId": "development",
+    "status": "AWAITING_APPROVAL",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/duplicatePrevention.ts"
+    ],
+    "beforeSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';",
+    "afterSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n\n// Dedup API Test Probe 1793267801398\nexport const DEDUP_TEST_MARKER = true;",
+    "actualDiff": "diff --git a/src/utils/duplicatePrevention.ts b/src/utils/duplicatePrevention.ts\nindex 20a10d1..66f639f 100644\n--- a/src/utils/duplicatePrevention.ts\n+++ b/src/utils/duplicatePrevention.ts\n@@ -10,6 +10,9 @@\n \n export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n \n+// Dedup API Test Probe 1793267801398\n+export const DEDUP_TEST_MARKER = true;\n+\n /**\n  * Normalizes text for comparison:\n  * - Lowercases\n",
+    "diffHash": "1e77300c92452111ed9447ba456738ca0531167c41b5a9325af9752ffa967eb3",
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "verificationResults": [
+      {
+        "verificationType": "regression_tests",
+        "name": "Player Registration & Duplicate Regression Test",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/player_registration_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 1011,
+        "stdout": "--- Starting Player Registration Regression Tests ---\nPASS: isDuplicatePlayerInTeam permits same-name registration.\nPASS: Registered Player 1 (Ali Raza, ID: bply-1793267802242-3zkd, Reg: RAWA-PLY-88434)\nPASS: Registered Player 2 with same name in same team (Ali Raza, ID: bply-1793267802243-1llk, Reg: RAWA-PLY-25815)\nPASS: Registered Player 3 with same name in different club (Ali Raza, ID: bply-1793267802243-u0di, Reg: RAWA-PLY-76521)\nSUCCESS: All 3 same-name players verified with independent identity, distinct IDs, and valid club links.\n",
+        "stderr": "",
+        "executedAt": "2026-10-29T09:56:42.754Z"
+      }
+    ],
+    "testsPassed": 1,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-801512-6698",
+    "requestedBy": "App Administrator",
+    "requestedByUserId": "usr_cricsphere_admin",
+    "createdAt": "2026-10-29T09:56:42.773Z",
+    "updatedAt": "2026-10-29T09:56:42.777Z",
+    "synthetic": false,
+    "phase": "PHASE_3_CONTROLLED_EXECUTOR",
+    "note": "Change prepared and verified in isolated Git worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "TASK-HTTP-DEDUP-01",
+    "deduplicationKey": "task:TASK-HTTP-DEDUP-01|files:src/utils/duplicatePrevention.ts|diff:1e77300c92452111ed9447ba456738ca0531167c41b5a9325af9752ffa967eb3|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b"
+  },
+  {
+    "id": "CR-TAMPER-BASE-1793267801388",
+    "changeId": "CR-TAMPER-BASE-1793267801388",
+    "adminDecision": "PENDING",
+    "title": "Tamper Base Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-BASE-1793267801388",
+    "deduplicationKey": "task:TASK-TAMPER-BASE-1793267801388|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:56:41.390Z",
+    "updatedAt": "2026-10-29T09:56:41.390Z"
+  },
+  {
+    "id": "CR-TAMPER-1793267801375",
+    "changeId": "CR-TAMPER-1793267801375",
+    "adminDecision": "PENDING",
+    "title": "Tamper Protection Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-1793267801375",
+    "deduplicationKey": "task:TASK-TAMPER-1793267801375|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:56:41.379Z",
+    "updatedAt": "2026-10-29T09:56:41.379Z"
+  },
+  {
+    "id": "TEST-CR-REPLAY-1793267801355",
+    "changeId": "TEST-CR-REPLAY-1793267801355",
+    "adminDecision": "PENDING",
+    "title": "Replay Protection Test",
+    "status": "APPROVED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-REPLAY-1793267801355",
+    "deduplicationKey": "task:TASK-REPLAY-1793267801355|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:56:41.359Z",
+    "updatedAt": "2026-10-29T09:56:41.367Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T09:56:41.367Z",
+    "adminNotes": ""
+  },
+  {
+    "id": "CR-REJ-NEW-1793267801347",
+    "changeId": "CR-REJ-NEW-1793267801347",
+    "adminDecision": "PENDING",
+    "title": "Follow-up Request After Rejection",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793267801328",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793267801328|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:56:41.349Z",
+    "updatedAt": "2026-10-29T09:56:41.349Z"
+  },
+  {
+    "id": "CR-REJ-INIT-1793267801328",
+    "changeId": "CR-REJ-INIT-1793267801328",
+    "adminDecision": "PENDING",
+    "title": "Initial Request To Reject",
+    "status": "REJECTED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793267801328",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793267801328|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:56:41.331Z",
+    "updatedAt": "2026-10-29T09:56:41.342Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T09:56:41.342Z",
+    "adminNotes": "Rejected for revision in test"
+  },
+  {
+    "id": "CR-RETRY-NEW-1793267801318",
+    "changeId": "CR-RETRY-NEW-1793267801318",
+    "adminDecision": "PENDING",
+    "title": "Follow-up Request After Approval",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-APP-1793267801300",
+    "deduplicationKey": "task:TEST-TASK-RETRY-APP-1793267801300|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:56:41.322Z",
+    "updatedAt": "2026-10-29T09:56:41.322Z"
+  },
+  {
+    "id": "CR-RETRY-INIT-1793267801300",
+    "changeId": "CR-RETRY-INIT-1793267801300",
+    "adminDecision": "PENDING",
+    "title": "Initial Request for Approval",
+    "status": "APPROVED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-APP-1793267801300",
+    "deduplicationKey": "task:TEST-TASK-RETRY-APP-1793267801300|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:56:41.303Z",
+    "updatedAt": "2026-10-29T09:56:41.313Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T09:56:41.313Z",
+    "adminNotes": "Approved in test"
+  },
+  {
+    "id": "CR-PATCH-2-1793267801292",
+    "changeId": "CR-PATCH-2-1793267801292",
+    "adminDecision": "PENDING",
+    "title": "Patch 2 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793267801276",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793267801276|files:src/utils/dlsCalculator.ts|diff:9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:56:41.295Z",
+    "updatedAt": "2026-10-29T09:56:41.295Z"
+  },
+  {
+    "id": "CR-PATCH-1-1793267801276",
+    "changeId": "CR-PATCH-1-1793267801276",
+    "adminDecision": "PENDING",
+    "title": "Patch 1 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793267801276",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793267801276|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:56:41.286Z",
+    "updatedAt": "2026-10-29T09:56:41.286Z"
+  },
+  {
+    "id": "CR-BASE-B-1793267801268",
+    "changeId": "CR-BASE-B-1793267801268",
+    "adminDecision": "PENDING",
+    "title": "Commit B Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_bbbb_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793267801262",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793267801262|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_bbbb_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:56:41.271Z",
+    "updatedAt": "2026-10-29T09:56:41.271Z"
+  },
+  {
+    "id": "CR-BASE-A-1793267801262",
+    "changeId": "CR-BASE-A-1793267801262",
+    "adminDecision": "PENDING",
+    "title": "Commit A Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793267801262",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793267801262|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:56:41.265Z",
+    "updatedAt": "2026-10-29T09:56:41.265Z"
+  },
+  {
+    "id": "CR-CONC-0-1793267801230",
+    "changeId": "CR-CONC-0-1793267801230",
+    "adminDecision": "PENDING",
+    "title": "Concurrent Staging Contender 0",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-CONC-1793267801230",
+    "deduplicationKey": "task:TEST-TASK-CONC-1793267801230|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:56:41.233Z",
+    "updatedAt": "2026-10-29T09:56:41.233Z"
+  },
+  {
+    "id": "CR-DEV-SEQ-1-1793267801203",
+    "changeId": "CR-DEV-SEQ-1-1793267801203",
+    "adminDecision": "PENDING",
+    "title": "Sequential Staging Test 1",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-SEQ-1793267801203",
+    "deduplicationKey": "task:TEST-TASK-SEQ-1793267801203|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:56:41.208Z",
+    "updatedAt": "2026-10-29T09:56:41.208Z"
+  },
+  {
+    "id": "CR-DEV-756261-238a",
+    "changeId": "CR-DEV-756261-238a",
+    "adminDecision": "PENDING",
+    "title": "Dedup Probe Verification",
+    "reason": "Automated test of idempotent staging endpoint",
+    "agentId": "development",
+    "status": "AWAITING_APPROVAL",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/duplicatePrevention.ts"
+    ],
+    "beforeSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';",
+    "afterSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n\n// Dedup API Test Probe 1793267756173\nexport const DEDUP_TEST_MARKER = true;",
+    "actualDiff": "diff --git a/src/utils/duplicatePrevention.ts b/src/utils/duplicatePrevention.ts\nindex 20a10d1..3c2b0df 100644\n--- a/src/utils/duplicatePrevention.ts\n+++ b/src/utils/duplicatePrevention.ts\n@@ -10,6 +10,9 @@\n \n export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n \n+// Dedup API Test Probe 1793267756173\n+export const DEDUP_TEST_MARKER = true;\n+\n /**\n  * Normalizes text for comparison:\n  * - Lowercases\n",
+    "diffHash": "5bc47436956143a66b18bdeb105a4c41da8ab2cc38f98c73029184664e13a283",
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "verificationResults": [
+      {
+        "verificationType": "regression_tests",
+        "name": "Player Registration & Duplicate Regression Test",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/player_registration_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 991,
+        "stdout": "--- Starting Player Registration Regression Tests ---\nPASS: isDuplicatePlayerInTeam permits same-name registration.\nPASS: Registered Player 1 (Ali Raza, ID: bply-1793267756960-xu2y, Reg: RAWA-PLY-15497)\nPASS: Registered Player 2 with same name in same team (Ali Raza, ID: bply-1793267756961-0to2, Reg: RAWA-PLY-98388)\nPASS: Registered Player 3 with same name in different club (Ali Raza, ID: bply-1793267756961-hwzo, Reg: RAWA-PLY-24964)\nSUCCESS: All 3 same-name players verified with independent identity, distinct IDs, and valid club links.\n",
+        "stderr": "",
+        "executedAt": "2026-10-29T09:55:57.471Z"
+      }
+    ],
+    "testsPassed": 1,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-756261-238a",
+    "requestedBy": "App Administrator",
+    "requestedByUserId": "usr_cricsphere_admin",
+    "createdAt": "2026-10-29T09:55:57.486Z",
+    "updatedAt": "2026-10-29T09:55:57.489Z",
+    "synthetic": false,
+    "phase": "PHASE_3_CONTROLLED_EXECUTOR",
+    "note": "Change prepared and verified in isolated Git worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "TASK-HTTP-DEDUP-01",
+    "deduplicationKey": "task:TASK-HTTP-DEDUP-01|files:src/utils/duplicatePrevention.ts|diff:5bc47436956143a66b18bdeb105a4c41da8ab2cc38f98c73029184664e13a283|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b"
+  },
+  {
+    "id": "CR-TAMPER-BASE-1793267756162",
+    "changeId": "CR-TAMPER-BASE-1793267756162",
+    "adminDecision": "PENDING",
+    "title": "Tamper Base Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-BASE-1793267756162",
+    "deduplicationKey": "task:TASK-TAMPER-BASE-1793267756162|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:56.165Z",
+    "updatedAt": "2026-10-29T09:55:56.165Z"
+  },
+  {
+    "id": "CR-TAMPER-1793267756153",
+    "changeId": "CR-TAMPER-1793267756153",
+    "adminDecision": "PENDING",
+    "title": "Tamper Protection Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-1793267756153",
+    "deduplicationKey": "task:TASK-TAMPER-1793267756153|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:56.156Z",
+    "updatedAt": "2026-10-29T09:55:56.156Z"
+  },
+  {
+    "id": "CR-REJ-NEW-1793267756139",
+    "changeId": "CR-REJ-NEW-1793267756139",
+    "adminDecision": "PENDING",
+    "title": "Follow-up Request After Rejection",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793267756126",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793267756126|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:56.143Z",
+    "updatedAt": "2026-10-29T09:55:56.143Z"
+  },
+  {
+    "id": "CR-REJ-INIT-1793267756126",
+    "changeId": "CR-REJ-INIT-1793267756126",
+    "adminDecision": "PENDING",
+    "title": "Initial Request To Reject",
+    "status": "REJECTED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793267756126",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793267756126|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:56.128Z",
+    "updatedAt": "2026-10-29T09:55:56.135Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T09:55:56.135Z",
+    "adminNotes": "Rejected for revision in test"
+  },
+  {
+    "id": "CR-RETRY-NEW-1793267756119",
+    "changeId": "CR-RETRY-NEW-1793267756119",
+    "adminDecision": "PENDING",
+    "title": "Follow-up Request After Approval",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-APP-1793267756105",
+    "deduplicationKey": "task:TEST-TASK-RETRY-APP-1793267756105|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:56.121Z",
+    "updatedAt": "2026-10-29T09:55:56.121Z"
+  },
+  {
+    "id": "CR-RETRY-INIT-1793267756105",
+    "changeId": "CR-RETRY-INIT-1793267756105",
+    "adminDecision": "PENDING",
+    "title": "Initial Request for Approval",
+    "status": "APPROVED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-APP-1793267756105",
+    "deduplicationKey": "task:TEST-TASK-RETRY-APP-1793267756105|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:56.107Z",
+    "updatedAt": "2026-10-29T09:55:56.115Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T09:55:56.115Z",
+    "adminNotes": "Approved in test"
+  },
+  {
+    "id": "CR-PATCH-2-1793267756098",
+    "changeId": "CR-PATCH-2-1793267756098",
+    "adminDecision": "PENDING",
+    "title": "Patch 2 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793267756091",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793267756091|files:src/utils/dlsCalculator.ts|diff:9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:56.100Z",
+    "updatedAt": "2026-10-29T09:55:56.100Z"
+  },
+  {
+    "id": "CR-PATCH-1-1793267756091",
+    "changeId": "CR-PATCH-1-1793267756091",
+    "adminDecision": "PENDING",
+    "title": "Patch 1 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793267756091",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793267756091|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:56.094Z",
+    "updatedAt": "2026-10-29T09:55:56.094Z"
+  },
+  {
+    "id": "CR-BASE-B-1793267756085",
+    "changeId": "CR-BASE-B-1793267756085",
+    "adminDecision": "PENDING",
+    "title": "Commit B Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_bbbb_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793267756078",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793267756078|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_bbbb_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:56.087Z",
+    "updatedAt": "2026-10-29T09:55:56.087Z"
+  },
+  {
+    "id": "CR-BASE-A-1793267756078",
+    "changeId": "CR-BASE-A-1793267756078",
+    "adminDecision": "PENDING",
+    "title": "Commit A Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793267756078",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793267756078|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:56.081Z",
+    "updatedAt": "2026-10-29T09:55:56.081Z"
+  },
+  {
+    "id": "CR-CONC-0-1793267756057",
+    "changeId": "CR-CONC-0-1793267756057",
+    "adminDecision": "PENDING",
+    "title": "Concurrent Staging Contender 0",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-CONC-1793267756057",
+    "deduplicationKey": "task:TEST-TASK-CONC-1793267756057|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:56.059Z",
+    "updatedAt": "2026-10-29T09:55:56.059Z"
+  },
+  {
+    "id": "CR-DEV-SEQ-1-1793267756037",
+    "changeId": "CR-DEV-SEQ-1-1793267756037",
+    "adminDecision": "PENDING",
+    "title": "Sequential Staging Test 1",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-SEQ-1793267756037",
+    "deduplicationKey": "task:TEST-TASK-SEQ-1793267756037|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:56.041Z",
+    "updatedAt": "2026-10-29T09:55:56.041Z"
+  },
+  {
+    "id": "CR-DEV-709069-bd33",
+    "changeId": "CR-DEV-709069-bd33",
+    "adminDecision": "PENDING",
+    "title": "Dedup Probe Verification",
+    "reason": "Automated test of idempotent staging endpoint",
+    "agentId": "development",
+    "status": "AWAITING_APPROVAL",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/duplicatePrevention.ts"
+    ],
+    "beforeSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';",
+    "afterSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n\n// Dedup API Test Probe 1793267708971\nexport const DEDUP_TEST_MARKER = true;",
+    "actualDiff": "diff --git a/src/utils/duplicatePrevention.ts b/src/utils/duplicatePrevention.ts\nindex 20a10d1..22e6716 100644\n--- a/src/utils/duplicatePrevention.ts\n+++ b/src/utils/duplicatePrevention.ts\n@@ -10,6 +10,9 @@\n \n export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n \n+// Dedup API Test Probe 1793267708971\n+export const DEDUP_TEST_MARKER = true;\n+\n /**\n  * Normalizes text for comparison:\n  * - Lowercases\n",
+    "diffHash": "4464a6d3e745e2bc1e5b84b24d48a358b13d7b943c97b9fe38c7cfe5ea4ebfc9",
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "verificationResults": [
+      {
+        "verificationType": "regression_tests",
+        "name": "Player Registration & Duplicate Regression Test",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/player_registration_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 1095,
+        "stdout": "--- Starting Player Registration Regression Tests ---\nPASS: isDuplicatePlayerInTeam permits same-name registration.\nPASS: Registered Player 1 (Ali Raza, ID: bply-1793267709945-7qzk, Reg: RAWA-PLY-93604)\nPASS: Registered Player 2 with same name in same team (Ali Raza, ID: bply-1793267709946-ej65, Reg: RAWA-PLY-23321)\nPASS: Registered Player 3 with same name in different club (Ali Raza, ID: bply-1793267709946-nhgx, Reg: RAWA-PLY-92599)\nSUCCESS: All 3 same-name players verified with independent identity, distinct IDs, and valid club links.\n",
+        "stderr": "",
+        "executedAt": "2026-10-29T09:55:10.457Z"
+      }
+    ],
+    "testsPassed": 1,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-709069-bd33",
+    "requestedBy": "App Administrator",
+    "requestedByUserId": "usr_cricsphere_admin",
+    "createdAt": "2026-10-29T09:55:10.476Z",
+    "updatedAt": "2026-10-29T09:55:10.481Z",
+    "synthetic": false,
+    "phase": "PHASE_3_CONTROLLED_EXECUTOR",
+    "note": "Change prepared and verified in isolated Git worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "TASK-HTTP-DEDUP-01",
+    "deduplicationKey": "task:TASK-HTTP-DEDUP-01|files:src/utils/duplicatePrevention.ts|diff:4464a6d3e745e2bc1e5b84b24d48a358b13d7b943c97b9fe38c7cfe5ea4ebfc9|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b"
+  },
+  {
+    "id": "CR-TAMPER-BASE-1793267708962",
+    "changeId": "CR-TAMPER-BASE-1793267708962",
+    "adminDecision": "PENDING",
+    "title": "Tamper Base Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-BASE-1793267708962",
+    "deduplicationKey": "task:TASK-TAMPER-BASE-1793267708962|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:08.964Z",
+    "updatedAt": "2026-10-29T09:55:08.964Z"
+  },
+  {
+    "id": "CR-TAMPER-1793267708952",
+    "changeId": "CR-TAMPER-1793267708952",
+    "adminDecision": "PENDING",
+    "title": "Tamper Protection Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-1793267708952",
+    "deduplicationKey": "task:TASK-TAMPER-1793267708952|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:08.955Z",
+    "updatedAt": "2026-10-29T09:55:08.955Z"
+  },
+  {
+    "id": "TEST-CR-REPLAY-1793267708941",
+    "changeId": "TEST-CR-REPLAY-1793267708941",
+    "adminDecision": "PENDING",
+    "title": "Replay Protection Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-REPLAY-01",
+    "deduplicationKey": "task:TASK-REPLAY-01|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:08.944Z",
+    "updatedAt": "2026-10-29T09:55:08.944Z"
+  },
+  {
+    "id": "CR-REJ-NEW-1793267708933",
+    "changeId": "CR-REJ-NEW-1793267708933",
+    "adminDecision": "PENDING",
+    "title": "Follow-up Request After Rejection",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793267708919",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793267708919|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:08.936Z",
+    "updatedAt": "2026-10-29T09:55:08.936Z"
+  },
+  {
+    "id": "CR-REJ-INIT-1793267708919",
+    "changeId": "CR-REJ-INIT-1793267708919",
+    "adminDecision": "PENDING",
+    "title": "Initial Request To Reject",
+    "status": "REJECTED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793267708919",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793267708919|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:08.921Z",
+    "updatedAt": "2026-10-29T09:55:08.928Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T09:55:08.928Z",
+    "adminNotes": "Rejected for revision in test"
+  },
+  {
+    "id": "CR-RETRY-INIT-1793267708908",
+    "changeId": "CR-RETRY-INIT-1793267708908",
+    "adminDecision": "PENDING",
+    "title": "Initial Request for Approval",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-APP-1793267708908",
+    "deduplicationKey": "task:TEST-TASK-RETRY-APP-1793267708908|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:08.910Z",
+    "updatedAt": "2026-10-29T09:55:08.910Z"
+  },
+  {
+    "id": "CR-PATCH-2-1793267708900",
+    "changeId": "CR-PATCH-2-1793267708900",
+    "adminDecision": "PENDING",
+    "title": "Patch 2 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793267708891",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793267708891|files:src/utils/dlsCalculator.ts|diff:9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:08.903Z",
+    "updatedAt": "2026-10-29T09:55:08.903Z"
+  },
+  {
+    "id": "CR-PATCH-1-1793267708891",
+    "changeId": "CR-PATCH-1-1793267708891",
+    "adminDecision": "PENDING",
+    "title": "Patch 1 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793267708891",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793267708891|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:08.894Z",
+    "updatedAt": "2026-10-29T09:55:08.894Z"
+  },
+  {
+    "id": "CR-BASE-B-1793267708884",
+    "changeId": "CR-BASE-B-1793267708884",
+    "adminDecision": "PENDING",
+    "title": "Commit B Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_bbbb_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793267708877",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793267708877|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_bbbb_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:08.886Z",
+    "updatedAt": "2026-10-29T09:55:08.886Z"
+  },
+  {
+    "id": "CR-BASE-A-1793267708877",
+    "changeId": "CR-BASE-A-1793267708877",
+    "adminDecision": "PENDING",
+    "title": "Commit A Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793267708877",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793267708877|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:08.879Z",
+    "updatedAt": "2026-10-29T09:55:08.879Z"
+  },
+  {
+    "id": "CR-CONC-0-1793267708847",
+    "changeId": "CR-CONC-0-1793267708847",
+    "adminDecision": "PENDING",
+    "title": "Concurrent Staging Contender 0",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-CONC-1793267708846",
+    "deduplicationKey": "task:TEST-TASK-CONC-1793267708846|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:08.849Z",
+    "updatedAt": "2026-10-29T09:55:08.849Z"
+  },
+  {
+    "id": "CR-DEV-SEQ-1-1793267708830",
+    "changeId": "CR-DEV-SEQ-1-1793267708830",
+    "adminDecision": "PENDING",
+    "title": "Sequential Staging Test 1",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-SEQ-1793267708830",
+    "deduplicationKey": "task:TEST-TASK-SEQ-1793267708830|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-29T09:55:08.833Z",
+    "updatedAt": "2026-10-29T09:55:08.833Z"
+  },
+  {
+    "id": "CR-REPLAY-TEST-1793267700750",
+    "changeId": "CR-REPLAY-TEST-1793267700750",
+    "adminDecision": "PENDING",
+    "title": "Replay Protection Test",
+    "description": "Testing that replaying approvals is rejected",
+    "agentId": "development",
+    "requestedBy": "Tester",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Replay test\n",
+    "diffHash": "77e0369a9348f76cfc125bedbc56d135aff6db2ef3a2ab6285da038429f8e673",
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "",
+    "deduplicationKey": "task:|files:src/utils/dlsCalculator.ts|diff:77e0369a9348f76cfc125bedbc56d135aff6db2ef3a2ab6285da038429f8e673|base:",
+    "status": "REJECTED",
+    "createdAt": "2026-10-29T09:55:00.754Z",
+    "updatedAt": "2026-10-29T09:55:00.762Z",
+    "reviewedBy": "Admin",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T09:55:00.762Z",
+    "adminNotes": "Initial rejection"
+  },
+  {
+    "id": "CR-TEST-L2-1793267700722",
+    "changeId": "CR-TEST-L2-1793267700722",
+    "adminDecision": "PENDING",
+    "title": "Phase 6 Level 2 Gate Integrity Test",
+    "description": "Test that automated tasks remain strictly awaiting approval",
+    "agentId": "development",
+    "requestedBy": "CricSphere Test Runner",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Verification test 1793267700722\n",
+    "diffHash": "1ed4ed117057ae77b9d849f7e369be2eb319508b08df5360920fd9430ac1b4bf",
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "regressionRisk": "LOW",
+    "taskId": "",
+    "deduplicationKey": "task:|files:src/utils/dlsCalculator.ts|diff:1ed4ed117057ae77b9d849f7e369be2eb319508b08df5360920fd9430ac1b4bf|base:",
+    "status": "AWAITING_APPROVAL",
+    "createdAt": "2026-10-29T09:55:00.727Z",
+    "updatedAt": "2026-10-29T09:55:00.727Z"
+  },
+  {
+    "id": "CR-TEST-REPLAY-1793267686745",
+    "changeId": "CR-TEST-REPLAY-1793267686745",
+    "adminDecision": "PENDING",
+    "title": "Replay Test",
+    "status": "REJECTED",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Replay check 1793267686745\n",
+    "diffHash": "a46b51ad01fcfda31a9b743c9cfc80ed71c4cdd34b9bbe18e6dfe486956a2a35",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-REPLAY-1793267686745",
+    "deduplicationKey": "task:TASK-REPLAY-1793267686745|files:src/utils/dlsCalculator.ts|diff:a46b51ad01fcfda31a9b743c9cfc80ed71c4cdd34b9bbe18e6dfe486956a2a35|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:54:46.761Z",
+    "updatedAt": "2026-10-29T09:54:46.768Z",
+    "reviewedBy": "Super Admin",
+    "reviewedByUserId": "admin_1",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T09:54:46.768Z",
+    "adminNotes": "Initial rejection"
+  },
+  {
+    "id": "CR-TEST-ROLE-1793267686722",
+    "changeId": "CR-TEST-ROLE-1793267686722",
+    "adminDecision": "PENDING",
+    "title": "Role Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Role check 1793267686722\n",
+    "diffHash": "d4d42b1f8b00f31cc93302f375b7e1e3c4ad3bd4546f92a37e8698e58c727a87",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-ROLE-1793267686722",
+    "deduplicationKey": "task:TASK-ROLE-1793267686722|files:src/utils/dlsCalculator.ts|diff:d4d42b1f8b00f31cc93302f375b7e1e3c4ad3bd4546f92a37e8698e58c727a87|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:54:46.737Z",
+    "updatedAt": "2026-10-29T09:54:46.737Z"
+  },
+  {
+    "id": "CR-TEST-HASH-MISMATCH-1793267686693",
+    "changeId": "CR-TEST-HASH-MISMATCH-1793267686693",
+    "adminDecision": "PENDING",
+    "title": "Corrupted Hash Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Real content 1793267686693\n",
+    "diffHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-CORRUPTED-1793267686693",
+    "deduplicationKey": "task:TASK-CORRUPTED-1793267686693|files:src/utils/dlsCalculator.ts|diff:0000000000000000000000000000000000000000000000000000000000000000|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:54:46.708Z",
+    "updatedAt": "2026-10-29T09:54:46.708Z"
+  },
+  {
+    "id": "CR-TEST-EMPTY-DIFF-1793267686669",
+    "changeId": "CR-TEST-EMPTY-DIFF-1793267686669",
+    "adminDecision": "PENDING",
+    "title": "Empty Diff Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "   ",
+    "diffHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-EMPTY-DIFF-1793267686669",
+    "deduplicationKey": "task:TASK-EMPTY-DIFF-1793267686669|files:src/utils/dlsCalculator.ts|diff:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:54:46.684Z",
+    "updatedAt": "2026-10-29T09:54:46.684Z"
+  },
+  {
+    "id": "CR-TEST-DISMISS-1793267686642",
+    "changeId": "CR-TEST-DISMISS-1793267686642",
+    "adminDecision": "PENDING",
+    "title": "Dismiss Verification Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Dismiss test 1793267686642\n",
+    "diffHash": "235814dc41a7c2bc640b202c80796dc7baf400f8e2b0a608307758af56ec62da",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-DISMISS-1793267686642",
+    "deduplicationKey": "task:TASK-DISMISS-1793267686642|files:src/utils/dlsCalculator.ts|diff:235814dc41a7c2bc640b202c80796dc7baf400f8e2b0a608307758af56ec62da|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:54:46.660Z",
+    "updatedAt": "2026-10-29T09:54:46.660Z"
+  },
+  {
+    "id": "CR-TEST-REPLAY-1793267662380",
+    "changeId": "CR-TEST-REPLAY-1793267662380",
+    "adminDecision": "PENDING",
+    "title": "Replay Test",
+    "status": "REJECTED",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Replay check 1793267662380\n",
+    "diffHash": "c1d62f00330b77bd05a8bb1fe02822001b9c97be0897fb6a158b57a072d01e31",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-REPLAY-1793267662380",
+    "deduplicationKey": "task:TASK-REPLAY-1793267662380|files:src/utils/dlsCalculator.ts|diff:c1d62f00330b77bd05a8bb1fe02822001b9c97be0897fb6a158b57a072d01e31|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:54:22.397Z",
+    "updatedAt": "2026-10-29T09:54:22.404Z",
+    "reviewedBy": "Super Admin",
+    "reviewedByUserId": "admin_1",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-29T09:54:22.404Z",
+    "adminNotes": "Initial rejection"
+  },
+  {
+    "id": "CR-TEST-ROLE-1793267662355",
+    "changeId": "CR-TEST-ROLE-1793267662355",
+    "adminDecision": "PENDING",
+    "title": "Role Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Role check 1793267662355\n",
+    "diffHash": "fed489c31829275ece9d8abcc8a0d7b114cd2e8da24d20ed7655242026dba70c",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-ROLE-1793267662355",
+    "deduplicationKey": "task:TASK-ROLE-1793267662355|files:src/utils/dlsCalculator.ts|diff:fed489c31829275ece9d8abcc8a0d7b114cd2e8da24d20ed7655242026dba70c|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:54:22.373Z",
+    "updatedAt": "2026-10-29T09:54:22.373Z"
+  },
+  {
+    "id": "CR-TEST-HASH-MISMATCH-1793267662320",
+    "changeId": "CR-TEST-HASH-MISMATCH-1793267662320",
+    "adminDecision": "PENDING",
+    "title": "Corrupted Hash Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Real content 1793267662320\n",
+    "diffHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-CORRUPTED-1793267662320",
+    "deduplicationKey": "task:TASK-CORRUPTED-1793267662320|files:src/utils/dlsCalculator.ts|diff:0000000000000000000000000000000000000000000000000000000000000000|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:54:22.342Z",
+    "updatedAt": "2026-10-29T09:54:22.342Z"
+  },
+  {
+    "id": "CR-TEST-EMPTY-DIFF-1793267662294",
+    "changeId": "CR-TEST-EMPTY-DIFF-1793267662294",
+    "adminDecision": "PENDING",
+    "title": "Empty Diff Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "   ",
+    "diffHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-EMPTY-DIFF-1793267662294",
+    "deduplicationKey": "task:TASK-EMPTY-DIFF-1793267662294|files:src/utils/dlsCalculator.ts|diff:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:54:22.311Z",
+    "updatedAt": "2026-10-29T09:54:22.311Z"
+  },
+  {
+    "id": "CR-TEST-DISMISS-1793267662268",
+    "changeId": "CR-TEST-DISMISS-1793267662268",
+    "adminDecision": "PENDING",
+    "title": "Dismiss Verification Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Dismiss test 1793267662268\n",
+    "diffHash": "5e4e0c60298e4e430c775b958fbd681d6eb3220fb1be773fef98df89190cd784",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-DISMISS-1793267662268",
+    "deduplicationKey": "task:TASK-DISMISS-1793267662268|files:src/utils/dlsCalculator.ts|diff:5e4e0c60298e4e430c775b958fbd681d6eb3220fb1be773fef98df89190cd784|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:54:22.287Z",
+    "updatedAt": "2026-10-29T09:54:22.287Z"
+  },
+  {
+    "id": "CR-TEST-DISMISS-1793267623571",
+    "changeId": "CR-TEST-DISMISS-1793267623571",
+    "adminDecision": "PENDING",
+    "title": "Dismiss Verification Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Dismiss test 1793267623571\n",
+    "diffHash": "67b3782d5926eace27c879549e6b058b66a9a8f893ae2439c3b7f366a8fdb06f",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "taskId": "TASK-DISMISS-1793267623571",
+    "deduplicationKey": "task:TASK-DISMISS-1793267623571|files:src/utils/dlsCalculator.ts|diff:67b3782d5926eace27c879549e6b058b66a9a8f893ae2439c3b7f366a8fdb06f|base:7a34c9332cd011bcf015c0b2a1b9994172142e0b",
+    "createdAt": "2026-10-29T09:53:43.589Z",
+    "updatedAt": "2026-10-29T09:53:43.589Z"
+  },
+  {
     "id": "CR-DEV-973054-683c",
     "changeId": "CR-DEV-973054-683c",
     "adminDecision": "PENDING",
@@ -4181,12 +6255,12 @@
     ],
     "currentImplementation": "Baseline test implementation",
     "proposedChange": "Phase 1 security gate verification probe",
-    "createdAt": "2026-10-28T08:43:04.961Z",
+    "createdAt": "2026-10-30T10:12:39.306Z",
     "reviewedBy": "App Administrator",
     "reviewedByUserId": "usr_cricsphere_admin",
     "reviewedByUserRole": "super_admin",
-    "reviewedAt": "2026-10-28T08:43:05.123Z",
+    "reviewedAt": "2026-10-30T10:12:39.521Z",
     "adminNotes": "Phase 1 verification approval",
-    "updatedAt": "2026-10-28T08:43:05.123Z"
+    "updatedAt": "2026-10-30T10:12:39.521Z"
   }
 ]

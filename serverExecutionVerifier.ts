@@ -62,6 +62,55 @@ export interface IndependentVerificationResult {
   verifierNotes: string;
 }
 
+export interface ParsedStatusEntry {
+  statusCode: string;
+  isRename: boolean;
+  isUntracked: boolean;
+  isDeleted: boolean;
+  oldPath?: string;
+  newPath: string;
+  raw: string;
+}
+
+export function parseGitPath(raw: string): string {
+  let s = raw.trim();
+  if (s.startsWith('"') && s.endsWith('"')) {
+    s = s.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+  }
+  return s;
+}
+
+export function parsePorcelainStatusLine(line: string): ParsedStatusEntry {
+  if (!line || line.length < 3) {
+    throw new Error(`Unparseable git status porcelain line: "${line}"`);
+  }
+  const statusCode = line.slice(0, 2);
+  const remainder = line.slice(3).trim();
+
+  if (remainder.includes(' -> ')) {
+    const parts = remainder.split(' -> ');
+    return {
+      statusCode,
+      isRename: true,
+      isUntracked: false,
+      isDeleted: false,
+      oldPath: parseGitPath(parts[0]),
+      newPath: parseGitPath(parts[1]),
+      raw: line,
+    };
+  }
+
+  const newPath = parseGitPath(remainder);
+  return {
+    statusCode,
+    isRename: false,
+    isUntracked: statusCode === '??',
+    isDeleted: statusCode.includes('D'),
+    newPath,
+    raw: line,
+  };
+}
+
 export function computeCanonicalDiffHash(diffText: string): string {
   const normalized = diffText.replace(/\r\n/g, "\n").split("\n").map(l => l.trimEnd()).join("\n").trim();
   return crypto.createHash("sha256").update(normalized, "utf8").digest("hex");
@@ -204,12 +253,51 @@ export class ExecutionVerifier {
     const statusOutput = statusRes.stdout;
 
     const lines = statusOutput.split("\n").map((l) => l.trim()).filter(Boolean);
+    const untrackedFiles: string[] = [];
+
     for (const line of lines) {
-      const filePath = line.slice(3).trim();
-      const isTarget = targetFiles.some((tf) => filePath === tf || filePath.endsWith(tf));
-      if (!isTarget) {
-        throw new Error("Worktree contains unauthorized change outside target scope: " + line);
+      if (line.length < 3) {
+        throw new Error("Invalid git status output line: fail closed on unparseable status: " + line);
       }
+      const entry = parsePorcelainStatusLine(line);
+
+      if (entry.isRename) {
+        if (!entry.oldPath || !entry.newPath) {
+          throw new Error("Failed to parse rename paths from git status: " + line);
+        }
+        // Enforce ALLOWLIST against both old and new rename paths
+        const oldAllowlisted = ALLOWLISTED_DEV_FILES.includes(entry.oldPath as any);
+        const newAllowlisted = ALLOWLISTED_DEV_FILES.includes(entry.newPath as any);
+        if (!oldAllowlisted || !newAllowlisted) {
+          throw new Error(
+            `Worktree rename touches disallowed path: oldPath='${entry.oldPath}' (allowlisted: ${oldAllowlisted}), newPath='${entry.newPath}' (allowlisted: ${newAllowlisted})`
+          );
+        }
+        // Enforce targetFiles scope against both old and new rename paths
+        const isTargetOld = targetFiles.some((tf) => entry.oldPath === tf || entry.oldPath!.endsWith(tf));
+        const isTargetNew = targetFiles.some((tf) => entry.newPath === tf || entry.newPath.endsWith(tf));
+        if (!isTargetOld && !isTargetNew) {
+          throw new Error("Worktree rename outside target scope: " + line);
+        }
+      } else {
+        const isAllowlisted = ALLOWLISTED_DEV_FILES.includes(entry.newPath as any);
+        if (!isAllowlisted) {
+          throw new Error(`Worktree contains disallowed path '${entry.newPath}' outside allowlist: ${line}`);
+        }
+        const isTarget = targetFiles.some((tf) => entry.newPath === tf || entry.newPath.endsWith(tf));
+        if (!isTarget) {
+          throw new Error("Worktree contains unauthorized change outside target scope: " + line);
+        }
+
+        if (entry.isUntracked) {
+          untrackedFiles.push(entry.newPath);
+        }
+      }
+    }
+
+    // Register intent-to-add for untracked files deterministically without destructive git commands
+    for (const utf of untrackedFiles) {
+      await execFileAsync("git", ["add", "-N", "--", utf], { cwd: worktreePath });
     }
 
     const diffRes = await execFileAsync(
@@ -341,11 +429,17 @@ export class ExecutionVerifier {
           worktreeBranch = branchRes.stdout.trim();
         } catch {}
 
-        if (params.diffContent) {
+        if (params.diffContent !== undefined) {
+          if (params.diffContent.trim().length === 0 && targetFiles.length > 0) {
+            failureOrBlockingReason = "Diff content is empty (0 bytes). Expected non-empty patch for target files.";
+          }
           actualDiffHash = computeCanonicalDiffHash(params.diffContent);
           diffHashMatches = actualDiffHash.toLowerCase() === expectedDiffHash.toLowerCase();
         } else {
           const diffRes = await this.computeCanonicalWorktreeDiffHash(worktreePath, targetFiles);
+          if (diffRes.canonicalDiff.trim().length === 0 && targetFiles.length > 0) {
+            failureOrBlockingReason = "Worktree diff is empty (0 bytes). Expected non-empty patch for target files.";
+          }
           actualDiffHash = diffRes.diffHash;
           diffHashMatches = actualDiffHash.toLowerCase() === expectedDiffHash.toLowerCase();
         }

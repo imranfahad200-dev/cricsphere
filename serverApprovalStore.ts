@@ -12,6 +12,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { computeCanonicalDiffHash } from './serverExecutionVerifier';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 export const AI_APPROVALS_FILE = path.join(DATA_DIR, 'ai_approvals.json');
@@ -261,6 +262,14 @@ export class ServerApprovalStore {
         };
       }
 
+      // Canonical patch integrity on staging:
+      // If diffContent is provided, compute authoritative canonical diffHash from diffContent
+      let resolvedDiffHash = (changeRequestData.diffHash || params.diffHash || '').trim().toLowerCase();
+      if (changeRequestData.diffContent && typeof changeRequestData.diffContent === 'string') {
+        const computedDiffHash = computeCanonicalDiffHash(changeRequestData.diffContent);
+        resolvedDiffHash = computedDiffHash;
+      }
+
       // No active duplicate found: stage new request
       const reqId = changeRequestData.id || changeRequestData.changeId || `CR-${Date.now()}`;
       const newRecord = {
@@ -268,6 +277,7 @@ export class ServerApprovalStore {
         changeId: reqId,
         adminDecision: changeRequestData.adminDecision || 'PENDING',
         ...changeRequestData,
+        diffHash: resolvedDiffHash || changeRequestData.diffHash,
         taskId: params.taskId || changeRequestData.taskId || '',
         deduplicationKey,
         status: changeRequestData.status || 'AWAITING_APPROVAL',
@@ -347,6 +357,33 @@ export class ServerApprovalStore {
         const err: any = new Error('Conflict: Reviewed base commit does not match current change request. Re-approval required.');
         err.statusCode = 409;
         throw err;
+      }
+
+      // Strict Patch Payload Integrity Verification on APPROVE
+      if (reviewParams.action === 'APPROVE') {
+        const hasExecutableFlag = item.isExecutablePatch === true;
+        const hasDiffContentField = item.diffContent !== undefined;
+
+        if (hasExecutableFlag || hasDiffContentField) {
+          // Reject empty or whitespace patch content
+          if (!item.diffContent || typeof item.diffContent !== 'string' || item.diffContent.trim().length === 0) {
+            const err: any = new Error(
+              `Validation Failure: Change request ${changeRequestId} lacks executable unified patch content (diffContent is empty or missing). Cannot approve unverified or empty patch.`
+            );
+            err.statusCode = 422;
+            throw err;
+          }
+
+          // Recompute and validate the canonical diff hash
+          const recomputedDiffHash = computeCanonicalDiffHash(item.diffContent);
+          if (item.diffHash && recomputedDiffHash.toLowerCase() !== item.diffHash.toLowerCase()) {
+            const err: any = new Error(
+              `Conflict: Staged diffContent does not match recorded diffHash (recorded: ${item.diffHash}, recomputed: ${recomputedDiffHash}). Patch payload is compromised.`
+            );
+            err.statusCode = 409;
+            throw err;
+          }
+        }
       }
 
       item.status =

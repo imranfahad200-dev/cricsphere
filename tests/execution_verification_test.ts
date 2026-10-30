@@ -230,17 +230,21 @@ async function runAllTests() {
       updatedAt: new Date(Date.now() - 1000 * 60 * 15).toISOString(),
     };
 
-    existing.unshift(testTask);
-    fs.writeFileSync(tasksFile, JSON.stringify(existing, null, 2), 'utf8');
+    try {
+      const withTest = [testTask, ...existing];
+      fs.writeFileSync(tasksFile, JSON.stringify(withTest, null, 2), 'utf8');
 
-    selfImprovementEngine.recoverStalledTasks();
+      selfImprovementEngine.recoverStalledTasks();
 
-    const updated = JSON.parse(fs.readFileSync(tasksFile, 'utf8'));
-    const recovered = updated.find((t: any) => t.id === stalledTaskId);
+      const updated = JSON.parse(fs.readFileSync(tasksFile, 'utf8'));
+      const recovered = updated.find((t: any) => t.id === stalledTaskId);
 
-    assert(recovered, 'Test task must exist in store');
-    assert.strictEqual(recovered.executionStatus, 'BLOCKED', 'Execution status must be BLOCKED');
-    assert(recovered.status === 'BLOCKED' || recovered.status === 'BLOCKED_FAILED', 'Status must be BLOCKED/BLOCKED_FAILED');
+      assert(recovered, 'Test task must exist in store');
+      assert.strictEqual(recovered.executionStatus, 'BLOCKED', 'Execution status must be BLOCKED');
+      assert(recovered.status === 'BLOCKED' || recovered.status === 'BLOCKED_FAILED', 'Status must be BLOCKED/BLOCKED_FAILED');
+    } finally {
+      fs.writeFileSync(tasksFile, JSON.stringify(existing, null, 2), 'utf8');
+    }
   });
 
   // Test 10: Non-idempotent and approval-gated tasks are NEVER auto-retried
@@ -264,18 +268,22 @@ async function runAllTests() {
       updatedAt: new Date(Date.now() - 1000 * 60 * 30).toISOString(),
     };
 
-    existing.unshift(approvalTask);
-    fs.writeFileSync(tasksFile, JSON.stringify(existing, null, 2), 'utf8');
+    try {
+      const withTest = [approvalTask, ...existing];
+      fs.writeFileSync(tasksFile, JSON.stringify(withTest, null, 2), 'utf8');
 
-    selfImprovementEngine.recoverStalledTasks();
+      selfImprovementEngine.recoverStalledTasks();
 
-    const updated = JSON.parse(fs.readFileSync(tasksFile, 'utf8'));
-    const checked = updated.find((t: any) => t.id === approvalTaskId);
+      const updated = JSON.parse(fs.readFileSync(tasksFile, 'utf8'));
+      const checked = updated.find((t: any) => t.id === approvalTaskId);
 
-    assert(checked, 'Approval-gated task must remain intact');
-    assert.strictEqual(checked.status, 'WAITING_APPROVAL', 'Must stay WAITING_APPROVAL');
-    assert.strictEqual(checked.approvalStatus, 'AWAITING_APPROVAL', 'Must stay AWAITING_APPROVAL');
-    assert.strictEqual(checked.retryCount, 0, 'Retry count must not increment');
+      assert(checked, 'Approval-gated task must remain intact');
+      assert.strictEqual(checked.status, 'WAITING_APPROVAL', 'Must stay WAITING_APPROVAL');
+      assert.strictEqual(checked.approvalStatus, 'AWAITING_APPROVAL', 'Must stay AWAITING_APPROVAL');
+      assert.strictEqual(checked.retryCount, 0, 'Retry count must not increment');
+    } finally {
+      fs.writeFileSync(tasksFile, JSON.stringify(existing, null, 2), 'utf8');
+    }
   });
 
   // Test 11: Replay protection on approval decisions

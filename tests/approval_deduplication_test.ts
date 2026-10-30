@@ -443,7 +443,7 @@ async function runDeduplicationTests() {
   await assertCase('Replay protection rejects reviewing already APPROVED or REJECTED request with 409', async () => {
     const replayId = `TEST-CR-REPLAY-${Date.now()}`;
 
-    await serverApprovalStore.stageChangeRequestAtomically(
+    const stageRes = await serverApprovalStore.stageChangeRequestAtomically(
       {
         id: replayId,
         title: 'Replay Protection Test',
@@ -453,15 +453,17 @@ async function runDeduplicationTests() {
         baseCommit: testBaseCommitA,
       },
       {
-        taskId: 'TASK-REPLAY-01',
+        taskId: `TASK-REPLAY-${Date.now()}`,
         filesToModify: ['src/utils/dlsCalculator.ts'],
         diffHash: testDiffHash1,
         baseCommit: testBaseCommitA,
       }
     );
 
+    const targetReplayId = stageRes.changeRequest.id || replayId;
+
     // First review succeeds
-    await serverApprovalStore.reviewChangeRequestAtomically(replayId, {
+    await serverApprovalStore.reviewChangeRequestAtomically(targetReplayId, {
       action: 'APPROVE',
       reviewerName: 'App Administrator',
       reviewerUserId: 'usr_cricsphere_admin',
@@ -471,7 +473,7 @@ async function runDeduplicationTests() {
     // Second review must fail with 409 Conflict
     let replayThrew = false;
     try {
-      await serverApprovalStore.reviewChangeRequestAtomically(replayId, {
+      await serverApprovalStore.reviewChangeRequestAtomically(targetReplayId, {
         action: 'APPROVE',
         reviewerName: 'App Administrator',
         reviewerUserId: 'usr_cricsphere_admin',

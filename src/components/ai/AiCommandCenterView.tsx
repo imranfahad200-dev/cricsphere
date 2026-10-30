@@ -336,6 +336,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     } catch (err: any) {
       console.error('Failed to review change request on server:', err);
       setApprovalError(err.message || 'Server rejected change request review.');
+      throw err;
     }
   };
 
@@ -1123,6 +1124,21 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
           match={cricketEngine.getMatch(sharingMatchId) || { id: sharingMatchId, matchTitle: 'Cricket Match' }}
           isOpen={true}
           onClose={() => setSharingMatchId(null)}
+        />
+      )}
+
+      {/* LEVEL 2 HUMAN APPROVAL REQUIRED POPUP MODAL */}
+      {isSuperAdminOrOwner && activePendingApproval && (
+        <ApprovalRequiredModal
+          changeRequest={activePendingApproval}
+          onReview={handleReviewApproval}
+          onDismiss={() => {
+            const crId = activePendingApproval.changeId || activePendingApproval.id;
+            if (crId) {
+              setDismissedApprovalIds((prev) => (prev.includes(crId) ? prev : [...prev, crId]));
+            }
+            setActiveModalCrId(null);
+          }}
         />
       )}
     </div>
