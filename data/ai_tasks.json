@@ -10,8 +10,8 @@
     "competitors": [
       "CricHQ (Global (ICC Certified))"
     ],
-    "status": "STAGED_AWAITING_APPROVAL",
-    "retryCount": 1,
+    "status": "QUEUED",
+    "retryCount": 2,
     "maxRetries": 2,
     "acceptanceCriteria": [
       "Standard resource percentage curve R(u, w) = R0 * (1 - exp(-b * u)) calculated accurately for 0-10 wickets lost.",
@@ -24,17 +24,14 @@
       "src/components/scoring/ProScoringConsole.tsx"
     ],
     "createdAt": "2026-10-23T18:34:13.955Z",
-    "updatedAt": "2026-10-29T10:05:48.769Z",
-    "selectionScore": 150,
-    "selectionRationale": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHQ (Global (ICC Certified)) (+15); Core match play / reliability tier (+20); Previous retry penalty (-25)",
-    "executionStatus": "VERIFYING",
+    "updatedAt": "2026-10-30T10:19:17.630Z",
+    "selectionScore": 175,
+    "selectionRationale": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHQ (Global (ICC Certified)) (+15); Core match play / reliability tier (+20)",
+    "executionStatus": "QUEUED",
     "approvalStatus": "NOT_REQUIRED",
     "verificationStatus": "UNVERIFIED",
     "deliveryStatus": "NONE",
-    "lastError": "Recovered from interrupted execution (Attempt 1/2)",
-    "associatedChangeRequestId": "CR-DEV-899325-1165",
-    "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561",
-    "lastTestDurationMs": 24669
+    "lastError": "Recovered from interrupted execution (Attempt 2/2)"
   },
   {
     "id": "TASK-FEAT-SCORER-HANDOVER-03",
