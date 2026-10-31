@@ -72,25 +72,5 @@
     "authMethod": "phone_otp",
     "stepUpVerifiedUntil": "2026-10-05T05:16:19.503Z",
     "isPrivileged": true
-  },
-  "test_token_super_admin_phase4": {
-    "token": "test_token_super_admin_phase4",
-    "userId": "usr_cricsphere_admin",
-    "createdAt": "2026-10-30T10:19:09.596Z",
-    "lastActivityAt": "2026-10-30T10:19:09.772Z",
-    "expiresAt": 1824891549596,
-    "deviceInfo": "test-runner-phase4",
-    "ipAddress": "127.0.0.1",
-    "authMethod": "password"
-  },
-  "test_token_coach_phase4": {
-    "token": "test_token_coach_phase4",
-    "userId": "usr_cricsphere_headcoach",
-    "createdAt": "2026-10-30T10:19:09.596Z",
-    "lastActivityAt": "2026-10-30T10:19:09.725Z",
-    "expiresAt": 1824891549596,
-    "deviceInfo": "test-runner-coach-phase4",
-    "ipAddress": "127.0.0.1",
-    "authMethod": "password"
   }
 }

@@ -41,7 +41,7 @@
     "bio": "Master Security & Cricket Platform Administrator",
     "accountStatus": "ACTIVE",
     "securityMetadata": {
-      "failedLoginAttempts": 0,
+      "failedLoginAttempts": 1,
       "lockedUntil": null,
       "passwordChangedAt": "2026-10-03T07:13:43.638Z",
       "lastLoginAt": "2026-10-05T05:05:24.945Z",

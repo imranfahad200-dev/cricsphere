@@ -1,5 +1,257 @@
 [
   {
+    "id": "sec_evt_1793444710565_i467",
+    "timestamp": "2026-10-31T11:05:10.565Z",
+    "eventType": "UNAPPROVED_INTEGRATION_BLOCKED",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "Attempted to integrate ChangeRequest in status \"AWAITING_APPROVAL\". Only APPROVED change requests may be integrated.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793444710553_jwkk",
+    "timestamp": "2026-10-31T11:05:10.553Z",
+    "eventType": "UNAUTHORIZED_INTEGRATION_ATTEMPT",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "User role \"player\" attempted to integrate ChangeRequest without Super Admin authorization.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793444674501_c7v0",
+    "timestamp": "2026-10-31T11:04:34.501Z",
+    "eventType": "ROOT_WORKSPACE_WRITE_BLOCKED",
+    "taskId": "P7_DEV_TEST_mvwanjd0",
+    "details": "Autonomous coding operations are strictly prohibited from writing to root workspace \"/app/applet\". Must operate inside /tmp/cricsphere_wt_*",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793443685583_nymy",
+    "timestamp": "2026-10-31T10:48:05.583Z",
+    "eventType": "UNAPPROVED_INTEGRATION_BLOCKED",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "Attempted to integrate ChangeRequest in status \"AWAITING_APPROVAL\". Only APPROVED change requests may be integrated.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793443685561_92j8",
+    "timestamp": "2026-10-31T10:48:05.561Z",
+    "eventType": "UNAUTHORIZED_INTEGRATION_ATTEMPT",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "User role \"player\" attempted to integrate ChangeRequest without Super Admin authorization.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793443645620_ktg3",
+    "timestamp": "2026-10-31T10:47:25.620Z",
+    "eventType": "ROOT_WORKSPACE_WRITE_BLOCKED",
+    "taskId": "P7_DEV_TEST_mvwa1hgy",
+    "details": "Autonomous coding operations are strictly prohibited from writing to root workspace \"/app/applet\". Must operate inside /tmp/cricsphere_wt_*",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441640579_qgf8",
+    "timestamp": "2026-10-31T10:14:00.579Z",
+    "eventType": "UNAPPROVED_INTEGRATION_BLOCKED",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "Attempted to integrate ChangeRequest in status \"AWAITING_APPROVAL\". Only APPROVED change requests may be integrated.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441640566_5i3q",
+    "timestamp": "2026-10-31T10:14:00.566Z",
+    "eventType": "UNAUTHORIZED_INTEGRATION_ATTEMPT",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "User role \"player\" attempted to integrate ChangeRequest without Super Admin authorization.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441604173_36r0",
+    "timestamp": "2026-10-31T10:13:24.173Z",
+    "eventType": "ROOT_WORKSPACE_WRITE_BLOCKED",
+    "taskId": "P7_DEV_TEST_mvw8tqa5",
+    "details": "Autonomous coding operations are strictly prohibited from writing to root workspace \"/app/applet\". Must operate inside /tmp/cricsphere_wt_*",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441363740_c6kg",
+    "timestamp": "2026-10-31T10:09:23.740Z",
+    "eventType": "UNAPPROVED_INTEGRATION_BLOCKED",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "Attempted to integrate ChangeRequest in status \"AWAITING_APPROVAL\". Only APPROVED change requests may be integrated.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441363728_vf2i",
+    "timestamp": "2026-10-31T10:09:23.728Z",
+    "eventType": "UNAPPROVED_INTEGRATION_BLOCKED",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "Attempted to integrate ChangeRequest in status \"AWAITING_APPROVAL\". Only APPROVED change requests may be integrated.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441363720_hv3f",
+    "timestamp": "2026-10-31T10:09:23.720Z",
+    "eventType": "UNAUTHORIZED_INTEGRATION_ATTEMPT",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "User role \"coach\" attempted to integrate ChangeRequest without Super Admin authorization.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441363686_yaxd",
+    "timestamp": "2026-10-31T10:09:23.686Z",
+    "eventType": "BASE_COMMIT_MISMATCH",
+    "taskId": "gov_base_mismatch_mvw8oklw",
+    "details": "Task base commit \"0000000000000000000000000000000000000000\" does not match repository HEAD \"124d1e36d0d5ff8cde6d77e8663e2173956deb6c\".",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441363506_xlxp",
+    "timestamp": "2026-10-31T10:09:23.506Z",
+    "eventType": "SYMLINK_ESCAPE_DETECTED",
+    "taskId": "gov_symlink_mvw8okh9",
+    "details": "Symlink escape detected: \"/tmp/cricsphere_wt_gov_symlink_mvw8okh9/src/utils/duplicatePrevention.ts\" resolves to real path \"/app/applet/server.ts\" outside worktree.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441363029_3mkv",
+    "timestamp": "2026-10-31T10:09:23.028Z",
+    "eventType": "ROOT_WORKSPACE_WRITE_BLOCKED",
+    "taskId": "task_test_root_reject_1793441363028",
+    "details": "Autonomous coding operations are strictly prohibited from writing to root workspace \"/app/applet\". Must operate inside /tmp/cricsphere_wt_*",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441348251_3lar",
+    "timestamp": "2026-10-31T10:09:08.251Z",
+    "eventType": "UNAPPROVED_INTEGRATION_BLOCKED",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "Attempted to integrate ChangeRequest in status \"AWAITING_APPROVAL\". Only APPROVED change requests may be integrated.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441348217_xqge",
+    "timestamp": "2026-10-31T10:09:08.217Z",
+    "eventType": "UNAUTHORIZED_INTEGRATION_ATTEMPT",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "User role \"player\" attempted to integrate ChangeRequest without Super Admin authorization.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441311460_y39f",
+    "timestamp": "2026-10-31T10:08:31.460Z",
+    "eventType": "ROOT_WORKSPACE_WRITE_BLOCKED",
+    "taskId": "P7_DEV_TEST_mvw8ngf8",
+    "details": "Autonomous coding operations are strictly prohibited from writing to root workspace \"/app/applet\". Must operate inside /tmp/cricsphere_wt_*",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441256708_4g48",
+    "timestamp": "2026-10-31T10:07:36.708Z",
+    "eventType": "UNAPPROVED_INTEGRATION_BLOCKED",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "Attempted to integrate ChangeRequest in status \"AWAITING_APPROVAL\". Only APPROVED change requests may be integrated.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441256692_1xu5",
+    "timestamp": "2026-10-31T10:07:36.692Z",
+    "eventType": "UNAUTHORIZED_INTEGRATION_ATTEMPT",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "User role \"player\" attempted to integrate ChangeRequest without Super Admin authorization.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441218979_n3xp",
+    "timestamp": "2026-10-31T10:06:58.979Z",
+    "eventType": "ROOT_WORKSPACE_WRITE_BLOCKED",
+    "taskId": "P7_DEV_TEST_mvw8lh2b",
+    "details": "Autonomous coding operations are strictly prohibited from writing to root workspace \"/app/applet\". Must operate inside /tmp/cricsphere_wt_*",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793441180225_vbmj",
+    "timestamp": "2026-10-31T10:06:20.225Z",
+    "eventType": "ROOT_WORKSPACE_WRITE_BLOCKED",
+    "taskId": "P7_DEV_TEST_mvw8kn5s",
+    "details": "Autonomous coding operations are strictly prohibited from writing to root workspace \"/app/applet\". Must operate inside /tmp/cricsphere_wt_*",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793376405069_62fa",
+    "timestamp": "2026-10-30T16:06:45.069Z",
+    "eventType": "UNAPPROVED_INTEGRATION_BLOCKED",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "Attempted to integrate ChangeRequest in status \"AWAITING_APPROVAL\". Only APPROVED change requests may be integrated.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793376405056_gaq9",
+    "timestamp": "2026-10-30T16:06:45.056Z",
+    "eventType": "UNAPPROVED_INTEGRATION_BLOCKED",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "Attempted to integrate ChangeRequest in status \"AWAITING_APPROVAL\". Only APPROVED change requests may be integrated.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793376405039_fmc1",
+    "timestamp": "2026-10-30T16:06:45.039Z",
+    "eventType": "UNAUTHORIZED_INTEGRATION_ATTEMPT",
+    "taskId": "CR-PHASE6-REMEDIATION-VERIFIED",
+    "details": "User role \"coach\" attempted to integrate ChangeRequest without Super Admin authorization.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793376404998_lnn7",
+    "timestamp": "2026-10-30T16:06:44.998Z",
+    "eventType": "BASE_COMMIT_MISMATCH",
+    "taskId": "gov_base_mismatch_mvv60a5q",
+    "details": "Task base commit \"0000000000000000000000000000000000000000\" does not match repository HEAD \"ff89b923cfd652943540a2351b48910defbe2344\".",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793376404811_dzsh",
+    "timestamp": "2026-10-30T16:06:44.811Z",
+    "eventType": "SYMLINK_ESCAPE_DETECTED",
+    "taskId": "gov_symlink_mvv609zs",
+    "details": "Symlink escape detected: \"/tmp/cricsphere_wt_gov_symlink_mvv609zs/src/utils/duplicatePrevention.ts\" resolves to real path \"/app/applet/server.ts\" outside worktree.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793376404340_21rh",
+    "timestamp": "2026-10-30T16:06:44.340Z",
+    "eventType": "ROOT_WORKSPACE_WRITE_BLOCKED",
+    "taskId": "task_test_root_reject_1793376404339",
+    "details": "Autonomous coding operations are strictly prohibited from writing to root workspace \"/app/applet\". Must operate inside /tmp/cricsphere_wt_*",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
     "id": "sec_evt_1791361287915_kfg3",
     "timestamp": "2026-10-07T08:21:27.915Z",
     "eventType": "CAMPAIGN_ORDER_SUCCESS",

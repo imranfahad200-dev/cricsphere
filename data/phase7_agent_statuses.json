@@ -1,0 +1,72 @@
+[
+  {
+    "agentType": "RESEARCH_COMPETITOR",
+    "name": "Competitor Intelligence Agent",
+    "role": "Benchmarks CricHeroes, CricHQ & NV Play; tracks feature parity and MCC/ICC compliance.",
+    "status": "COMPLETED",
+    "lastRunAt": "2026-10-31T11:04:34.489Z",
+    "totalExecutions": 6,
+    "lastOutcomeSummary": "Evaluated 10 features across 5 competitors. Gaps: 4, Verified: 4.",
+    "activeTaskId": null
+  },
+  {
+    "agentType": "APP_INSPECTION",
+    "name": "Application Inspection Agent",
+    "role": "Audits CricSphere modules for functional defects, broken integrations, and data integrity.",
+    "status": "COMPLETED",
+    "lastRunAt": "2026-10-31T11:04:34.500Z",
+    "totalExecutions": 6,
+    "lastOutcomeSummary": "Inspected 6 module checks. System Health: HEALTHY. Verified defects: 0.",
+    "activeTaskId": null
+  },
+  {
+    "agentType": "PLANNING_SYNTHESIS",
+    "name": "Planning & Task Synthesis Agent",
+    "role": "Translates natural language & Urdu instructions into prioritized P0-P3 engineering tasks.",
+    "status": "COMPLETED",
+    "lastRunAt": "2026-10-31T11:04:34.487Z",
+    "totalExecutions": 12,
+    "lastOutcomeSummary": "Synthesized task TASK-P7-MVWANJCM-VQ7F (P0) for src/utils/duplicatePrevention.ts. Language: Roman Urdu.",
+    "activeTaskId": "TASK-P7-MVWANJCM-VQ7F"
+  },
+  {
+    "agentType": "CONTROLLED_CODING",
+    "name": "Controlled Coding Agent",
+    "role": "Executes bounded code modifications in isolated worktrees (/tmp/cricsphere_wt_*).",
+    "status": "IDLE",
+    "lastRunAt": null,
+    "totalExecutions": 0,
+    "lastOutcomeSummary": "Worktree isolation and root workspace protection active.",
+    "activeTaskId": null
+  },
+  {
+    "agentType": "QA_TESTING",
+    "name": "QA & Subprocess Testing Agent",
+    "role": "Executes real test suites, static analysis, and typechecking with duration tracking.",
+    "status": "IDLE",
+    "lastRunAt": null,
+    "totalExecutions": 0,
+    "lastOutcomeSummary": "Subprocess runner ready with NOT_RUN, PASSED, and FAILED status.",
+    "activeTaskId": null
+  },
+  {
+    "agentType": "SECURITY_GOVERNANCE",
+    "name": "Security & Governance Gatekeeper",
+    "role": "Enforces Level 2 Super Admin human authorization and SHA-256 diff hash binding.",
+    "status": "IDLE",
+    "lastRunAt": null,
+    "totalExecutions": 0,
+    "lastOutcomeSummary": "Human approval gate strictly enforced (STAGED_ONLY).",
+    "activeTaskId": null
+  },
+  {
+    "agentType": "MASTER_DIRECTOR",
+    "name": "Master Engineering Director",
+    "role": "Orchestrates closed-loop continuous improvement, bounded retries (<=2), and recovery.",
+    "status": "IDLE",
+    "lastRunAt": null,
+    "totalExecutions": 0,
+    "lastOutcomeSummary": "Autonomous scheduler and retry guards configured.",
+    "activeTaskId": null
+  }
+]

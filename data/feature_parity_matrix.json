@@ -35,7 +35,7 @@
       "Undo last ball correctly reverses bowler and batter stats."
     ],
     "testPlan": "tests/player_registration_test.ts and tests/ai_security_and_approval_test.ts",
-    "updatedAt": "2026-10-23T10:52:00.000Z"
+    "updatedAt": "2026-10-31T11:04:34.488Z"
   },
   {
     "featureId": "FEAT-DLS-REVISION-02",
@@ -56,7 +56,10 @@
     "status": "IMPLEMENTED_BUT_INCOMPLETE",
     "gapSeverity": "HIGH",
     "userBenefit": "Ensures grassroots and board tournaments can accurately calculate targets during rain delays without human dispute.",
-    "dependencies": ["src/services/cricketEngine.ts", "src/components/scoring/ProScoringConsole.tsx"],
+    "dependencies": [
+      "src/services/cricketEngine.ts",
+      "src/components/scoring/ProScoringConsole.tsx"
+    ],
     "effort": "SMALL",
     "priority": "P0",
     "acceptanceCriteria": [
@@ -66,7 +69,7 @@
       "Flags match as NO_RESULT if overs fall below competition minimum (e.g., 5 overs in T20)."
     ],
     "testPlan": "tests/dls_calculator_test.ts",
-    "updatedAt": "2026-10-23T10:52:00.000Z"
+    "updatedAt": "2026-10-31T11:04:34.488Z"
   },
   {
     "featureId": "FEAT-SCORER-HANDOVER-03",
@@ -87,7 +90,10 @@
     "status": "MISSING",
     "gapSeverity": "MEDIUM",
     "userBenefit": "Prevents abandoned match scoring when a mobile device battery exhausts during long games.",
-    "dependencies": ["src/services/authService.ts", "src/services/cricketEngine.ts"],
+    "dependencies": [
+      "src/services/authService.ts",
+      "src/services/cricketEngine.ts"
+    ],
     "effort": "MEDIUM",
     "priority": "P1",
     "acceptanceCriteria": [
@@ -96,7 +102,7 @@
       "Original scorer interface updates to read-only spectator mode."
     ],
     "testPlan": "tests/scorer_delegation_test.ts",
-    "updatedAt": "2026-10-23T10:52:00.000Z"
+    "updatedAt": "2026-10-31T11:04:34.488Z"
   },
   {
     "featureId": "FEAT-OFFLINE-SYNC-04",
@@ -126,7 +132,7 @@
       "Exponential backoff on server 5xx errors."
     ],
     "testPlan": "src/services/syncService.ts unit tests",
-    "updatedAt": "2026-10-23T10:52:00.000Z"
+    "updatedAt": "2026-10-31T11:04:34.488Z"
   },
   {
     "featureId": "FEAT-BROADCAST-OVERLAY-05",
@@ -155,7 +161,9 @@
     "status": "IMPLEMENTED_AND_VERIFIED",
     "gapSeverity": "NONE",
     "userBenefit": "Broadcast-grade production value for club live streams without expensive video switchers.",
-    "dependencies": ["src/components/broadcast/PublicBroadcastOverlay.tsx"],
+    "dependencies": [
+      "src/components/broadcast/PublicBroadcastOverlay.tsx"
+    ],
     "effort": "LARGE",
     "priority": "P1",
     "acceptanceCriteria": [
@@ -164,7 +172,7 @@
       "Sponsor logo display interval enforced."
     ],
     "testPlan": "tests/ai_security_and_approval_test.ts",
-    "updatedAt": "2026-10-23T10:52:00.000Z"
+    "updatedAt": "2026-10-31T11:04:34.488Z"
   },
   {
     "featureId": "FEAT-BOWLING-VISION-06",
@@ -185,7 +193,9 @@
     "status": "IMPLEMENTED_AND_VERIFIED",
     "gapSeverity": "NONE",
     "userBenefit": "Grassroots bowlers get professional academy pitch mapping and pace measurement using standard mobile cameras.",
-    "dependencies": ["src/components/ai/PitchMapInteractive.tsx"],
+    "dependencies": [
+      "src/components/ai/PitchMapInteractive.tsx"
+    ],
     "effort": "LARGE",
     "priority": "P2",
     "acceptanceCriteria": [
@@ -194,7 +204,7 @@
       "Confidence grade assigned (A, B, C) based on frame clarity."
     ],
     "testPlan": "src/services/bowlingVisionService.ts unit tests",
-    "updatedAt": "2026-10-23T10:52:00.000Z"
+    "updatedAt": "2026-10-31T11:04:34.488Z"
   },
   {
     "featureId": "FEAT-BOWLER-FATIGUE-07",
@@ -215,7 +225,9 @@
     "status": "IMPLEMENTED_BUT_INCOMPLETE",
     "gapSeverity": "MEDIUM",
     "userBenefit": "Protects young fast bowlers from overuse injuries across overlapping school and club leagues.",
-    "dependencies": ["src/services/cricketEngine.ts"],
+    "dependencies": [
+      "src/services/cricketEngine.ts"
+    ],
     "effort": "MEDIUM",
     "priority": "P1",
     "acceptanceCriteria": [
@@ -224,7 +236,7 @@
       "Recommends minimum 24-hour rest after spells longer than 6 consecutive overs."
     ],
     "testPlan": "tests/bowler_workload_test.ts",
-    "updatedAt": "2026-10-23T10:52:00.000Z"
+    "updatedAt": "2026-10-31T11:04:34.488Z"
   },
   {
     "featureId": "FEAT-VIDEO-HIGHLIGHTS-08",
@@ -245,7 +257,9 @@
     "status": "IMPLEMENTED_BUT_INCOMPLETE",
     "gapSeverity": "MEDIUM",
     "userBenefit": "Instant viral social media clips for local cricketers and club sponsors.",
-    "dependencies": ["src/services/videoIngestionQaSuite.ts"],
+    "dependencies": [
+      "src/services/videoIngestionQaSuite.ts"
+    ],
     "effort": "LARGE",
     "priority": "P3",
     "acceptanceCriteria": [
@@ -254,7 +268,7 @@
       "Generates shareable MP4 download link."
     ],
     "testPlan": "src/services/videoIngestionQaSuite.ts",
-    "updatedAt": "2026-10-23T10:52:00.000Z"
+    "updatedAt": "2026-10-31T11:04:34.488Z"
   },
   {
     "featureId": "FEAT-COMMUNITY-FEED-09",
@@ -275,7 +289,9 @@
     "status": "NEEDS_VERIFICATION",
     "gapSeverity": "LOW",
     "userBenefit": "Increased community retention and brand virality across amateur weekend cricketers.",
-    "dependencies": ["src/services/authService.ts"],
+    "dependencies": [
+      "src/services/authService.ts"
+    ],
     "effort": "LARGE",
     "priority": "P3",
     "acceptanceCriteria": [
@@ -283,7 +299,7 @@
       "Player awards (Player of the Match, Best Bowler) shared directly to feed."
     ],
     "testPlan": "src/services/socialManager.ts tests",
-    "updatedAt": "2026-10-23T10:52:00.000Z"
+    "updatedAt": "2026-10-31T11:04:34.488Z"
   },
   {
     "featureId": "FEAT-HARDWARE-SDI-SWITCHER-10",
@@ -311,6 +327,6 @@
       "Classified as NOT_RELEVANT to preserve grassroots accessibility and prevent hardware lock-in."
     ],
     "testPlan": "N/A",
-    "updatedAt": "2026-10-23T10:52:00.000Z"
+    "updatedAt": "2026-10-31T11:04:34.488Z"
   }
 ]

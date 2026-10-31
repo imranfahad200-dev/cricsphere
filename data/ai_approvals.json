@@ -1,5 +1,1718 @@
 [
   {
+    "id": "CR-DEV-489709-767f",
+    "changeId": "CR-DEV-489709-767f",
+    "adminDecision": "PENDING",
+    "title": "Self-Improvement: Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "reason": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15); Core match play / reliability tier (+20)",
+    "agentId": "development",
+    "status": "AWAITING_APPROVAL",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "beforeSnippet": "",
+    "afterSnippet": "/**\n * CricSphere Standard Duckworth-Lewis-Stern (DLS) Target Revision Engine\n *\n * Implements the standard resource percentage mathematical curve:\n * R(u, w) = R0(w) * (1 - exp(-b(w) * u))\n */\n\nexport interface DlsInterruption {\n  inningsNumber: 1 | 2;\n  oversCompletedBeforeInterruption: number;\n  wicketsLostAtInterruption: number;\n  oversLostToWeather: number;\n}\n\nexport interface DlsCalculationInput {\n  scheduledOversPerSide: number;\n  team1FinalRuns: number;\n  team1OversBatted: number;\n  team1WicketsLost: number;\n  team2RevisedMaxOvers: number;\n  team2WicketsLostAtInterruption?: number;\n  minimumOversForOfficialResult?: number;\n  interruptions?: DlsInterruption[];\n}\n\nexport interface DlsCalculationResult {\n  isOfficialResultPossible: boolean;\n  team2TargetRuns: number;\n  team2ParScoreAtOvers?: number;\n  team1ResourcePercentage: number;\n  team2ResourcePercentage: number;\n  resourceRatio: number;\n  notes: string;\n}\n\nconst DLS_R0: number[] = [100.0, 93.4, 85.1, 74.9, 62.7, 49.0, 34.9, 22.0, 11.9, 4.7];\nconst DLS_B: number[] = [0.035, 0.038, 0.042, 0.047, 0.053, 0.061, 0.072, 0.088, 0.115, 0.165];\n\nexport function calculateDlsResourcePercentage(oversRemaining: number, wicketsLost: number): number {\n  if (oversRemaining <= 0 || wicketsLost >= 10) return 0.0;\n  const safeWickets = Math.max(0, Math.min(9, Math.floor(wicketsLost)));\n  const r0 = DLS_R0[safeWickets];\n  const b = DLS_B[safeWickets];\n  const res = r0 * (1.0 - Math.exp(-b * Math.max(0, oversRemaining)));\n  return Math.min(100.0, Math.max(0.0, Number(res.toFixed(2))));\n}\n\nexport function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationResult {\n  const minOvers = input.minimumOversForOfficialResult ?? (input.scheduledOversPerSide <= 20 ? 5 : 20);\n\n  if (input.team2RevisedMaxOvers < minOvers) {\n    return {\n      isOfficialResultPossible: false,\n      team2TargetRuns: 0,\n      team1ResourcePercentage: 0,\n      team2ResourcePercentage: 0,\n      resourceRatio: 0,\n      notes: `Match abandoned: Team 2 overs (${input.team2RevisedMaxOvers}) below competition minimum (${minOvers} overs).`,\n    };\n  }\n\n  const scheduledResource = calculateDlsResourcePercentage(input.scheduledOversPerSide, 0);\n\n  const team1OversRemaining = Math.max(0, input.scheduledOversPerSide - input.team1OversBatted);\n  const team1ResourceLost = calculateDlsResourcePercentage(team1OversRemaining, input.team1WicketsLost);\n  const team1ResourceConsumed = Number((scheduledResource - team1ResourceLost).toFixed(2));\n\n  const team2ResourceAvailable = calculateDlsResourcePercentage(input.team2RevisedMaxOvers, 0);\n\n  let targetRuns = 0;\n  let notes = '';\n\n  if (team2ResourceAvailable <= team1ResourceConsumed) {\n    const ratio = team2ResourceAvailable / Math.max(1, team1ResourceConsumed);\n    targetRuns = Math.floor(input.team1FinalRuns * ratio) + 1;\n    notes = `Standard DLS reduction: Team 2 has ${team2ResourceAvailable}% resource vs Team 1 ${team1ResourceConsumed}% resource. Target set to ${targetRuns}.`;\n  } else {\n    const averageTotalForOvers = input.scheduledOversPerSide <= 20 ? 150 : 240;\n    const extraResourcePercentage = team2ResourceAvailable - team1ResourceConsumed;\n    const additionalRuns = Math.floor(averageTotalForOvers * (extraResourcePercentage / scheduledResource));\n    targetRuns = input.team1FinalRuns + additionalRuns + 1;\n    notes = `Standard DLS upward adjustment: Team 1 premature stoppage compensated with ${additionalRuns} additional runs. Target set to ${targetRuns}.`;\n  }\n\n  return {\n    isOfficialResultPossible: true,\n    team2TargetRuns: Math.max(1, targetRuns),\n    team1ResourcePercentage: team1ResourceConsumed,\n    team2ResourcePercentage: team2ResourceAvailable,\n    resourceRatio: Number((team2ResourceAvailable / Math.max(1, team1ResourceConsumed)).toFixed(4)),\n    notes,\n  };\n}\n",
+    "actualDiff": "diff --git a/src/utils/dlsCalculator.ts b/src/utils/dlsCalculator.ts\nnew file mode 100644\nindex 0000000..fa3f3b6\n--- /dev/null\n+++ b/src/utils/dlsCalculator.ts\n@@ -0,0 +1,93 @@\n+/**\n+ * CricSphere Standard Duckworth-Lewis-Stern (DLS) Target Revision Engine\n+ *\n+ * Implements the standard resource percentage mathematical curve:\n+ * R(u, w) = R0(w) * (1 - exp(-b(w) * u))\n+ */\n+\n+export interface DlsInterruption {\n+  inningsNumber: 1 | 2;\n+  oversCompletedBeforeInterruption: number;\n+  wicketsLostAtInterruption: number;\n+  oversLostToWeather: number;\n+}\n+\n+export interface DlsCalculationInput {\n+  scheduledOversPerSide: number;\n+  team1FinalRuns: number;\n+  team1OversBatted: number;\n+  team1WicketsLost: number;\n+  team2RevisedMaxOvers: number;\n+  team2WicketsLostAtInterruption?: number;\n+  minimumOversForOfficialResult?: number;\n+  interruptions?: DlsInterruption[];\n+}\n+\n+export interface DlsCalculationResult {\n+  isOfficialResultPossible: boolean;\n+  team2TargetRuns: number;\n+  team2ParScoreAtOvers?: number;\n+  team1ResourcePercentage: number;\n+  team2ResourcePercentage: number;\n+  resourceRatio: number;\n+  notes: string;\n+}\n+\n+const DLS_R0: number[] = [100.0, 93.4, 85.1, 74.9, 62.7, 49.0, 34.9, 22.0, 11.9, 4.7];\n+const DLS_B: number[] = [0.035, 0.038, 0.042, 0.047, 0.053, 0.061, 0.072, 0.088, 0.115, 0.165];\n+\n+export function calculateDlsResourcePercentage(oversRemaining: number, wicketsLost: number): number {\n+  if (oversRemaining <= 0 || wicketsLost >= 10) return 0.0;\n+  const safeWickets = Math.max(0, Math.min(9, Math.floor(wicketsLost)));\n+  const r0 = DLS_R0[safeWickets];\n+  const b = DLS_B[safeWickets];\n+  const res = r0 * (1.0 - Math.exp(-b * Math.max(0, oversRemaining)));\n+  return Math.min(100.0, Math.max(0.0, Number(res.toFixed(2))));\n+}\n+\n+export function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationResult {\n+  const minOvers = input.minimumOversForOfficialResult ?? (input.scheduledOversPerSide <= 20 ? 5 : 20);\n+\n+  if (input.team2RevisedMaxOvers < minOvers) {\n+    return {\n+      isOfficialResultPossible: false,\n+      team2TargetRuns: 0,\n+      team1ResourcePercentage: 0,\n+      team2ResourcePercentage: 0,\n+      resourceRatio: 0,\n+      notes: `Match abandoned: Team 2 overs (${input.team2RevisedMaxOvers}) below competition minimum (${minOvers} overs).`,\n+    };\n+  }\n+\n+  const scheduledResource = calculateDlsResourcePercentage(input.scheduledOversPerSide, 0);\n+\n+  const team1OversRemaining = Math.max(0, input.scheduledOversPerSide - input.team1OversBatted);\n+  const team1ResourceLost = calculateDlsResourcePercentage(team1OversRemaining, input.team1WicketsLost);\n+  const team1ResourceConsumed = Number((scheduledResource - team1ResourceLost).toFixed(2));\n+\n+  const team2ResourceAvailable = calculateDlsResourcePercentage(input.team2RevisedMaxOvers, 0);\n+\n+  let targetRuns = 0;\n+  let notes = '';\n+\n+  if (team2ResourceAvailable <= team1ResourceConsumed) {\n+    const ratio = team2ResourceAvailable / Math.max(1, team1ResourceConsumed);\n+    targetRuns = Math.floor(input.team1FinalRuns * ratio) + 1;\n+    notes = `Standard DLS reduction: Team 2 has ${team2ResourceAvailable}% resource vs Team 1 ${team1ResourceConsumed}% resource. Target set to ${targetRuns}.`;\n+  } else {\n+    const averageTotalForOvers = input.scheduledOversPerSide <= 20 ? 150 : 240;\n+    const extraResourcePercentage = team2ResourceAvailable - team1ResourceConsumed;\n+    const additionalRuns = Math.floor(averageTotalForOvers * (extraResourcePercentage / scheduledResource));\n+    targetRuns = input.team1FinalRuns + additionalRuns + 1;\n+    notes = `Standard DLS upward adjustment: Team 1 premature stoppage compensated with ${additionalRuns} additional runs. Target set to ${targetRuns}.`;\n+  }\n+\n+  return {\n+    isOfficialResultPossible: true,\n+    team2TargetRuns: Math.max(1, targetRuns),\n+    team1ResourcePercentage: team1ResourceConsumed,\n+    team2ResourcePercentage: team2ResourceAvailable,\n+    resourceRatio: Number((team2ResourceAvailable / Math.max(1, team1ResourceConsumed)).toFixed(4)),\n+    notes,\n+  };\n+}\n",
+    "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561",
+    "baseCommit": "1ff134aa49138e911ebf8ae2412fa66cd611d3a3",
+    "verificationResults": [
+      {
+        "verificationType": "typecheck",
+        "name": "TypeScript Compilation Check",
+        "command": "node node_modules/typescript/bin/tsc --noEmit",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 62583,
+        "stdout": "",
+        "stderr": "",
+        "executedAt": "2026-10-31T10:45:53.075Z"
+      },
+      {
+        "verificationType": "dls_tests",
+        "name": "Duckworth-Lewis-Stern Target Revision Tests",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/dls_calculator_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 812,
+        "stdout": "=== CricSphere DLS Mathematical Engine Acceptance Tests ===\n\n[PASS] Test 1: 0 overs remaining yields 0% resource\n[PASS] Test 2: 10 wickets lost yields 0% resource\n[PASS] Test 3: Full 20 overs with 0 wickets lost yields expected resource (~50.34%)\n[PASS] Test 4: Full 50 overs with 0 wickets lost yields ~82.6%\n[PASS] Test 5: Resources decrease strictly as wickets fall\n[PASS] Test 6: Official result is possible for 12 overs in T20\n[PASS] Test 7: Team 2 revised target is proportionally scaled down\n[PASS] Test 8: Premature stoppage increases Team 2 target\n[PASS] Test 9: Under 5 overs in T20 correctly declares official result impossible\n[PASS] Test 10: Target is 0 when match abandoned below minimum\n[PASS] Test 11: Low score calculation yields target >= 1\n\nResults: 11/11 DLS tests passed.\n",
+        "stderr": "",
+        "executedAt": "2026-10-31T10:45:53.888Z"
+      }
+    ],
+    "testsPassed": 2,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-489709-767f",
+    "requestedBy": "CricSphere Self-Improvement Engine (Autonomous Scheduler (STARTUP_CATCHUP))",
+    "requestedByUserId": "usr_cricsphere_self_improvement",
+    "createdAt": "2026-10-31T10:45:53.947Z",
+    "updatedAt": "2026-10-31T10:45:53.955Z",
+    "synthetic": false,
+    "phase": "PHASE_4_SELF_IMPROVEMENT_ENGINE",
+    "note": "Tested and verified in isolated worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "TASK-P7-MVW8KN5A-MU0W",
+    "deduplicationKey": "task:TASK-P7-MVW8KN5A-MU0W|files:src/utils/dlsCalculator.ts|diff:283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561|base:1ff134aa49138e911ebf8ae2412fa66cd611d3a3"
+  },
+  {
+    "id": "CR-DEV-647976-da23",
+    "changeId": "CR-DEV-647976-da23",
+    "adminDecision": "PENDING",
+    "title": "Self-Improvement: Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "reason": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15); Core match play / reliability tier (+20)",
+    "agentId": "development",
+    "status": "AWAITING_APPROVAL",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "beforeSnippet": "",
+    "afterSnippet": "/**\n * CricSphere Standard Duckworth-Lewis-Stern (DLS) Target Revision Engine\n *\n * Implements the standard resource percentage mathematical curve:\n * R(u, w) = R0(w) * (1 - exp(-b(w) * u))\n */\n\nexport interface DlsInterruption {\n  inningsNumber: 1 | 2;\n  oversCompletedBeforeInterruption: number;\n  wicketsLostAtInterruption: number;\n  oversLostToWeather: number;\n}\n\nexport interface DlsCalculationInput {\n  scheduledOversPerSide: number;\n  team1FinalRuns: number;\n  team1OversBatted: number;\n  team1WicketsLost: number;\n  team2RevisedMaxOvers: number;\n  team2WicketsLostAtInterruption?: number;\n  minimumOversForOfficialResult?: number;\n  interruptions?: DlsInterruption[];\n}\n\nexport interface DlsCalculationResult {\n  isOfficialResultPossible: boolean;\n  team2TargetRuns: number;\n  team2ParScoreAtOvers?: number;\n  team1ResourcePercentage: number;\n  team2ResourcePercentage: number;\n  resourceRatio: number;\n  notes: string;\n}\n\nconst DLS_R0: number[] = [100.0, 93.4, 85.1, 74.9, 62.7, 49.0, 34.9, 22.0, 11.9, 4.7];\nconst DLS_B: number[] = [0.035, 0.038, 0.042, 0.047, 0.053, 0.061, 0.072, 0.088, 0.115, 0.165];\n\nexport function calculateDlsResourcePercentage(oversRemaining: number, wicketsLost: number): number {\n  if (oversRemaining <= 0 || wicketsLost >= 10) return 0.0;\n  const safeWickets = Math.max(0, Math.min(9, Math.floor(wicketsLost)));\n  const r0 = DLS_R0[safeWickets];\n  const b = DLS_B[safeWickets];\n  const res = r0 * (1.0 - Math.exp(-b * Math.max(0, oversRemaining)));\n  return Math.min(100.0, Math.max(0.0, Number(res.toFixed(2))));\n}\n\nexport function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationResult {\n  const minOvers = input.minimumOversForOfficialResult ?? (input.scheduledOversPerSide <= 20 ? 5 : 20);\n\n  if (input.team2RevisedMaxOvers < minOvers) {\n    return {\n      isOfficialResultPossible: false,\n      team2TargetRuns: 0,\n      team1ResourcePercentage: 0,\n      team2ResourcePercentage: 0,\n      resourceRatio: 0,\n      notes: `Match abandoned: Team 2 overs (${input.team2RevisedMaxOvers}) below competition minimum (${minOvers} overs).`,\n    };\n  }\n\n  const scheduledResource = calculateDlsResourcePercentage(input.scheduledOversPerSide, 0);\n\n  const team1OversRemaining = Math.max(0, input.scheduledOversPerSide - input.team1OversBatted);\n  const team1ResourceLost = calculateDlsResourcePercentage(team1OversRemaining, input.team1WicketsLost);\n  const team1ResourceConsumed = Number((scheduledResource - team1ResourceLost).toFixed(2));\n\n  const team2ResourceAvailable = calculateDlsResourcePercentage(input.team2RevisedMaxOvers, 0);\n\n  let targetRuns = 0;\n  let notes = '';\n\n  if (team2ResourceAvailable <= team1ResourceConsumed) {\n    const ratio = team2ResourceAvailable / Math.max(1, team1ResourceConsumed);\n    targetRuns = Math.floor(input.team1FinalRuns * ratio) + 1;\n    notes = `Standard DLS reduction: Team 2 has ${team2ResourceAvailable}% resource vs Team 1 ${team1ResourceConsumed}% resource. Target set to ${targetRuns}.`;\n  } else {\n    const averageTotalForOvers = input.scheduledOversPerSide <= 20 ? 150 : 240;\n    const extraResourcePercentage = team2ResourceAvailable - team1ResourceConsumed;\n    const additionalRuns = Math.floor(averageTotalForOvers * (extraResourcePercentage / scheduledResource));\n    targetRuns = input.team1FinalRuns + additionalRuns + 1;\n    notes = `Standard DLS upward adjustment: Team 1 premature stoppage compensated with ${additionalRuns} additional runs. Target set to ${targetRuns}.`;\n  }\n\n  return {\n    isOfficialResultPossible: true,\n    team2TargetRuns: Math.max(1, targetRuns),\n    team1ResourcePercentage: team1ResourceConsumed,\n    team2ResourcePercentage: team2ResourceAvailable,\n    resourceRatio: Number((team2ResourceAvailable / Math.max(1, team1ResourceConsumed)).toFixed(4)),\n    notes,\n  };\n}\n",
+    "actualDiff": "diff --git a/src/utils/dlsCalculator.ts b/src/utils/dlsCalculator.ts\nnew file mode 100644\nindex 0000000..fa3f3b6\n--- /dev/null\n+++ b/src/utils/dlsCalculator.ts\n@@ -0,0 +1,93 @@\n+/**\n+ * CricSphere Standard Duckworth-Lewis-Stern (DLS) Target Revision Engine\n+ *\n+ * Implements the standard resource percentage mathematical curve:\n+ * R(u, w) = R0(w) * (1 - exp(-b(w) * u))\n+ */\n+\n+export interface DlsInterruption {\n+  inningsNumber: 1 | 2;\n+  oversCompletedBeforeInterruption: number;\n+  wicketsLostAtInterruption: number;\n+  oversLostToWeather: number;\n+}\n+\n+export interface DlsCalculationInput {\n+  scheduledOversPerSide: number;\n+  team1FinalRuns: number;\n+  team1OversBatted: number;\n+  team1WicketsLost: number;\n+  team2RevisedMaxOvers: number;\n+  team2WicketsLostAtInterruption?: number;\n+  minimumOversForOfficialResult?: number;\n+  interruptions?: DlsInterruption[];\n+}\n+\n+export interface DlsCalculationResult {\n+  isOfficialResultPossible: boolean;\n+  team2TargetRuns: number;\n+  team2ParScoreAtOvers?: number;\n+  team1ResourcePercentage: number;\n+  team2ResourcePercentage: number;\n+  resourceRatio: number;\n+  notes: string;\n+}\n+\n+const DLS_R0: number[] = [100.0, 93.4, 85.1, 74.9, 62.7, 49.0, 34.9, 22.0, 11.9, 4.7];\n+const DLS_B: number[] = [0.035, 0.038, 0.042, 0.047, 0.053, 0.061, 0.072, 0.088, 0.115, 0.165];\n+\n+export function calculateDlsResourcePercentage(oversRemaining: number, wicketsLost: number): number {\n+  if (oversRemaining <= 0 || wicketsLost >= 10) return 0.0;\n+  const safeWickets = Math.max(0, Math.min(9, Math.floor(wicketsLost)));\n+  const r0 = DLS_R0[safeWickets];\n+  const b = DLS_B[safeWickets];\n+  const res = r0 * (1.0 - Math.exp(-b * Math.max(0, oversRemaining)));\n+  return Math.min(100.0, Math.max(0.0, Number(res.toFixed(2))));\n+}\n+\n+export function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationResult {\n+  const minOvers = input.minimumOversForOfficialResult ?? (input.scheduledOversPerSide <= 20 ? 5 : 20);\n+\n+  if (input.team2RevisedMaxOvers < minOvers) {\n+    return {\n+      isOfficialResultPossible: false,\n+      team2TargetRuns: 0,\n+      team1ResourcePercentage: 0,\n+      team2ResourcePercentage: 0,\n+      resourceRatio: 0,\n+      notes: `Match abandoned: Team 2 overs (${input.team2RevisedMaxOvers}) below competition minimum (${minOvers} overs).`,\n+    };\n+  }\n+\n+  const scheduledResource = calculateDlsResourcePercentage(input.scheduledOversPerSide, 0);\n+\n+  const team1OversRemaining = Math.max(0, input.scheduledOversPerSide - input.team1OversBatted);\n+  const team1ResourceLost = calculateDlsResourcePercentage(team1OversRemaining, input.team1WicketsLost);\n+  const team1ResourceConsumed = Number((scheduledResource - team1ResourceLost).toFixed(2));\n+\n+  const team2ResourceAvailable = calculateDlsResourcePercentage(input.team2RevisedMaxOvers, 0);\n+\n+  let targetRuns = 0;\n+  let notes = '';\n+\n+  if (team2ResourceAvailable <= team1ResourceConsumed) {\n+    const ratio = team2ResourceAvailable / Math.max(1, team1ResourceConsumed);\n+    targetRuns = Math.floor(input.team1FinalRuns * ratio) + 1;\n+    notes = `Standard DLS reduction: Team 2 has ${team2ResourceAvailable}% resource vs Team 1 ${team1ResourceConsumed}% resource. Target set to ${targetRuns}.`;\n+  } else {\n+    const averageTotalForOvers = input.scheduledOversPerSide <= 20 ? 150 : 240;\n+    const extraResourcePercentage = team2ResourceAvailable - team1ResourceConsumed;\n+    const additionalRuns = Math.floor(averageTotalForOvers * (extraResourcePercentage / scheduledResource));\n+    targetRuns = input.team1FinalRuns + additionalRuns + 1;\n+    notes = `Standard DLS upward adjustment: Team 1 premature stoppage compensated with ${additionalRuns} additional runs. Target set to ${targetRuns}.`;\n+  }\n+\n+  return {\n+    isOfficialResultPossible: true,\n+    team2TargetRuns: Math.max(1, targetRuns),\n+    team1ResourcePercentage: team1ResourceConsumed,\n+    team2ResourcePercentage: team2ResourceAvailable,\n+    resourceRatio: Number((team2ResourceAvailable / Math.max(1, team1ResourceConsumed)).toFixed(4)),\n+    notes,\n+  };\n+}\n",
+    "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561",
+    "baseCommit": "124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "verificationResults": [
+      {
+        "verificationType": "typecheck",
+        "name": "TypeScript Compilation Check",
+        "command": "node node_modules/typescript/bin/tsc --noEmit",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 54408,
+        "stdout": "",
+        "stderr": "",
+        "executedAt": "2026-10-31T10:15:02.735Z"
+      },
+      {
+        "verificationType": "dls_tests",
+        "name": "Duckworth-Lewis-Stern Target Revision Tests",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/dls_calculator_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 870,
+        "stdout": "=== CricSphere DLS Mathematical Engine Acceptance Tests ===\n\n[PASS] Test 1: 0 overs remaining yields 0% resource\n[PASS] Test 2: 10 wickets lost yields 0% resource\n[PASS] Test 3: Full 20 overs with 0 wickets lost yields expected resource (~50.34%)\n[PASS] Test 4: Full 50 overs with 0 wickets lost yields ~82.6%\n[PASS] Test 5: Resources decrease strictly as wickets fall\n[PASS] Test 6: Official result is possible for 12 overs in T20\n[PASS] Test 7: Team 2 revised target is proportionally scaled down\n[PASS] Test 8: Premature stoppage increases Team 2 target\n[PASS] Test 9: Under 5 overs in T20 correctly declares official result impossible\n[PASS] Test 10: Target is 0 when match abandoned below minimum\n[PASS] Test 11: Low score calculation yields target >= 1\n\nResults: 11/11 DLS tests passed.\n",
+        "stderr": "",
+        "executedAt": "2026-10-31T10:15:03.605Z"
+      }
+    ],
+    "testsPassed": 2,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-647976-da23",
+    "requestedBy": "CricSphere Self-Improvement Engine (Autonomous Scheduler (IN_PROCESS_INTERVAL))",
+    "requestedByUserId": "usr_cricsphere_self_improvement",
+    "createdAt": "2026-10-31T10:15:03.667Z",
+    "updatedAt": "2026-10-31T10:15:03.686Z",
+    "synthetic": false,
+    "phase": "PHASE_4_SELF_IMPROVEMENT_ENGINE",
+    "note": "Tested and verified in isolated worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "TASK-P7-MVW8TQ9P-YPKB",
+    "deduplicationKey": "task:TASK-P7-MVW8TQ9P-YPKB|files:src/utils/dlsCalculator.ts|diff:283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561|base:124d1e36d0d5ff8cde6d77e8663e2173956deb6c"
+  },
+  {
+    "id": "CR-DEV-542538-a885",
+    "changeId": "CR-DEV-542538-a885",
+    "adminDecision": "PENDING",
+    "title": "Self-Improvement: Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "reason": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15); Core match play / reliability tier (+20)",
+    "agentId": "development",
+    "status": "AWAITING_APPROVAL",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "beforeSnippet": "",
+    "afterSnippet": "/**\n * CricSphere Standard Duckworth-Lewis-Stern (DLS) Target Revision Engine\n *\n * Implements the standard resource percentage mathematical curve:\n * R(u, w) = R0(w) * (1 - exp(-b(w) * u))\n */\n\nexport interface DlsInterruption {\n  inningsNumber: 1 | 2;\n  oversCompletedBeforeInterruption: number;\n  wicketsLostAtInterruption: number;\n  oversLostToWeather: number;\n}\n\nexport interface DlsCalculationInput {\n  scheduledOversPerSide: number;\n  team1FinalRuns: number;\n  team1OversBatted: number;\n  team1WicketsLost: number;\n  team2RevisedMaxOvers: number;\n  team2WicketsLostAtInterruption?: number;\n  minimumOversForOfficialResult?: number;\n  interruptions?: DlsInterruption[];\n}\n\nexport interface DlsCalculationResult {\n  isOfficialResultPossible: boolean;\n  team2TargetRuns: number;\n  team2ParScoreAtOvers?: number;\n  team1ResourcePercentage: number;\n  team2ResourcePercentage: number;\n  resourceRatio: number;\n  notes: string;\n}\n\nconst DLS_R0: number[] = [100.0, 93.4, 85.1, 74.9, 62.7, 49.0, 34.9, 22.0, 11.9, 4.7];\nconst DLS_B: number[] = [0.035, 0.038, 0.042, 0.047, 0.053, 0.061, 0.072, 0.088, 0.115, 0.165];\n\nexport function calculateDlsResourcePercentage(oversRemaining: number, wicketsLost: number): number {\n  if (oversRemaining <= 0 || wicketsLost >= 10) return 0.0;\n  const safeWickets = Math.max(0, Math.min(9, Math.floor(wicketsLost)));\n  const r0 = DLS_R0[safeWickets];\n  const b = DLS_B[safeWickets];\n  const res = r0 * (1.0 - Math.exp(-b * Math.max(0, oversRemaining)));\n  return Math.min(100.0, Math.max(0.0, Number(res.toFixed(2))));\n}\n\nexport function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationResult {\n  const minOvers = input.minimumOversForOfficialResult ?? (input.scheduledOversPerSide <= 20 ? 5 : 20);\n\n  if (input.team2RevisedMaxOvers < minOvers) {\n    return {\n      isOfficialResultPossible: false,\n      team2TargetRuns: 0,\n      team1ResourcePercentage: 0,\n      team2ResourcePercentage: 0,\n      resourceRatio: 0,\n      notes: `Match abandoned: Team 2 overs (${input.team2RevisedMaxOvers}) below competition minimum (${minOvers} overs).`,\n    };\n  }\n\n  const scheduledResource = calculateDlsResourcePercentage(input.scheduledOversPerSide, 0);\n\n  const team1OversRemaining = Math.max(0, input.scheduledOversPerSide - input.team1OversBatted);\n  const team1ResourceLost = calculateDlsResourcePercentage(team1OversRemaining, input.team1WicketsLost);\n  const team1ResourceConsumed = Number((scheduledResource - team1ResourceLost).toFixed(2));\n\n  const team2ResourceAvailable = calculateDlsResourcePercentage(input.team2RevisedMaxOvers, 0);\n\n  let targetRuns = 0;\n  let notes = '';\n\n  if (team2ResourceAvailable <= team1ResourceConsumed) {\n    const ratio = team2ResourceAvailable / Math.max(1, team1ResourceConsumed);\n    targetRuns = Math.floor(input.team1FinalRuns * ratio) + 1;\n    notes = `Standard DLS reduction: Team 2 has ${team2ResourceAvailable}% resource vs Team 1 ${team1ResourceConsumed}% resource. Target set to ${targetRuns}.`;\n  } else {\n    const averageTotalForOvers = input.scheduledOversPerSide <= 20 ? 150 : 240;\n    const extraResourcePercentage = team2ResourceAvailable - team1ResourceConsumed;\n    const additionalRuns = Math.floor(averageTotalForOvers * (extraResourcePercentage / scheduledResource));\n    targetRuns = input.team1FinalRuns + additionalRuns + 1;\n    notes = `Standard DLS upward adjustment: Team 1 premature stoppage compensated with ${additionalRuns} additional runs. Target set to ${targetRuns}.`;\n  }\n\n  return {\n    isOfficialResultPossible: true,\n    team2TargetRuns: Math.max(1, targetRuns),\n    team1ResourcePercentage: team1ResourceConsumed,\n    team2ResourcePercentage: team2ResourceAvailable,\n    resourceRatio: Number((team2ResourceAvailable / Math.max(1, team1ResourceConsumed)).toFixed(4)),\n    notes,\n  };\n}\n",
+    "actualDiff": "diff --git a/src/utils/dlsCalculator.ts b/src/utils/dlsCalculator.ts\nnew file mode 100644\nindex 0000000..fa3f3b6\n--- /dev/null\n+++ b/src/utils/dlsCalculator.ts\n@@ -0,0 +1,93 @@\n+/**\n+ * CricSphere Standard Duckworth-Lewis-Stern (DLS) Target Revision Engine\n+ *\n+ * Implements the standard resource percentage mathematical curve:\n+ * R(u, w) = R0(w) * (1 - exp(-b(w) * u))\n+ */\n+\n+export interface DlsInterruption {\n+  inningsNumber: 1 | 2;\n+  oversCompletedBeforeInterruption: number;\n+  wicketsLostAtInterruption: number;\n+  oversLostToWeather: number;\n+}\n+\n+export interface DlsCalculationInput {\n+  scheduledOversPerSide: number;\n+  team1FinalRuns: number;\n+  team1OversBatted: number;\n+  team1WicketsLost: number;\n+  team2RevisedMaxOvers: number;\n+  team2WicketsLostAtInterruption?: number;\n+  minimumOversForOfficialResult?: number;\n+  interruptions?: DlsInterruption[];\n+}\n+\n+export interface DlsCalculationResult {\n+  isOfficialResultPossible: boolean;\n+  team2TargetRuns: number;\n+  team2ParScoreAtOvers?: number;\n+  team1ResourcePercentage: number;\n+  team2ResourcePercentage: number;\n+  resourceRatio: number;\n+  notes: string;\n+}\n+\n+const DLS_R0: number[] = [100.0, 93.4, 85.1, 74.9, 62.7, 49.0, 34.9, 22.0, 11.9, 4.7];\n+const DLS_B: number[] = [0.035, 0.038, 0.042, 0.047, 0.053, 0.061, 0.072, 0.088, 0.115, 0.165];\n+\n+export function calculateDlsResourcePercentage(oversRemaining: number, wicketsLost: number): number {\n+  if (oversRemaining <= 0 || wicketsLost >= 10) return 0.0;\n+  const safeWickets = Math.max(0, Math.min(9, Math.floor(wicketsLost)));\n+  const r0 = DLS_R0[safeWickets];\n+  const b = DLS_B[safeWickets];\n+  const res = r0 * (1.0 - Math.exp(-b * Math.max(0, oversRemaining)));\n+  return Math.min(100.0, Math.max(0.0, Number(res.toFixed(2))));\n+}\n+\n+export function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationResult {\n+  const minOvers = input.minimumOversForOfficialResult ?? (input.scheduledOversPerSide <= 20 ? 5 : 20);\n+\n+  if (input.team2RevisedMaxOvers < minOvers) {\n+    return {\n+      isOfficialResultPossible: false,\n+      team2TargetRuns: 0,\n+      team1ResourcePercentage: 0,\n+      team2ResourcePercentage: 0,\n+      resourceRatio: 0,\n+      notes: `Match abandoned: Team 2 overs (${input.team2RevisedMaxOvers}) below competition minimum (${minOvers} overs).`,\n+    };\n+  }\n+\n+  const scheduledResource = calculateDlsResourcePercentage(input.scheduledOversPerSide, 0);\n+\n+  const team1OversRemaining = Math.max(0, input.scheduledOversPerSide - input.team1OversBatted);\n+  const team1ResourceLost = calculateDlsResourcePercentage(team1OversRemaining, input.team1WicketsLost);\n+  const team1ResourceConsumed = Number((scheduledResource - team1ResourceLost).toFixed(2));\n+\n+  const team2ResourceAvailable = calculateDlsResourcePercentage(input.team2RevisedMaxOvers, 0);\n+\n+  let targetRuns = 0;\n+  let notes = '';\n+\n+  if (team2ResourceAvailable <= team1ResourceConsumed) {\n+    const ratio = team2ResourceAvailable / Math.max(1, team1ResourceConsumed);\n+    targetRuns = Math.floor(input.team1FinalRuns * ratio) + 1;\n+    notes = `Standard DLS reduction: Team 2 has ${team2ResourceAvailable}% resource vs Team 1 ${team1ResourceConsumed}% resource. Target set to ${targetRuns}.`;\n+  } else {\n+    const averageTotalForOvers = input.scheduledOversPerSide <= 20 ? 150 : 240;\n+    const extraResourcePercentage = team2ResourceAvailable - team1ResourceConsumed;\n+    const additionalRuns = Math.floor(averageTotalForOvers * (extraResourcePercentage / scheduledResource));\n+    targetRuns = input.team1FinalRuns + additionalRuns + 1;\n+    notes = `Standard DLS upward adjustment: Team 1 premature stoppage compensated with ${additionalRuns} additional runs. Target set to ${targetRuns}.`;\n+  }\n+\n+  return {\n+    isOfficialResultPossible: true,\n+    team2TargetRuns: Math.max(1, targetRuns),\n+    team1ResourcePercentage: team1ResourceConsumed,\n+    team2ResourcePercentage: team2ResourceAvailable,\n+    resourceRatio: Number((team2ResourceAvailable / Math.max(1, team1ResourceConsumed)).toFixed(4)),\n+    notes,\n+  };\n+}\n",
+    "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561",
+    "baseCommit": "124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "verificationResults": [
+      {
+        "verificationType": "typecheck",
+        "name": "TypeScript Compilation Check",
+        "command": "node node_modules/typescript/bin/tsc --noEmit",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 35718,
+        "stdout": "",
+        "stderr": "",
+        "executedAt": "2026-10-31T10:12:58.556Z"
+      },
+      {
+        "verificationType": "dls_tests",
+        "name": "Duckworth-Lewis-Stern Target Revision Tests",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/dls_calculator_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 458,
+        "stdout": "=== CricSphere DLS Mathematical Engine Acceptance Tests ===\n\n[PASS] Test 1: 0 overs remaining yields 0% resource\n[PASS] Test 2: 10 wickets lost yields 0% resource\n[PASS] Test 3: Full 20 overs with 0 wickets lost yields expected resource (~50.34%)\n[PASS] Test 4: Full 50 overs with 0 wickets lost yields ~82.6%\n[PASS] Test 5: Resources decrease strictly as wickets fall\n[PASS] Test 6: Official result is possible for 12 overs in T20\n[PASS] Test 7: Team 2 revised target is proportionally scaled down\n[PASS] Test 8: Premature stoppage increases Team 2 target\n[PASS] Test 9: Under 5 overs in T20 correctly declares official result impossible\n[PASS] Test 10: Target is 0 when match abandoned below minimum\n[PASS] Test 11: Low score calculation yields target >= 1\n\nResults: 11/11 DLS tests passed.\n",
+        "stderr": "",
+        "executedAt": "2026-10-31T10:12:59.015Z"
+      }
+    ],
+    "testsPassed": 2,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-542538-a885",
+    "requestedBy": "CricSphere Self-Improvement Engine (App Administrator)",
+    "requestedByUserId": "usr_cricsphere_self_improvement",
+    "createdAt": "2026-10-31T10:12:59.035Z",
+    "updatedAt": "2026-10-31T10:12:59.043Z",
+    "synthetic": false,
+    "phase": "PHASE_4_SELF_IMPROVEMENT_ENGINE",
+    "note": "Tested and verified in isolated worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "TASK-P7-MVW8LH1S-YES8",
+    "deduplicationKey": "task:TASK-P7-MVW8LH1S-YES8|files:src/utils/dlsCalculator.ts|diff:283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561|base:124d1e36d0d5ff8cde6d77e8663e2173956deb6c"
+  },
+  {
+    "id": "CR-DEV-447862-8b09",
+    "changeId": "CR-DEV-447862-8b09",
+    "adminDecision": "PENDING",
+    "title": "Self-Improvement: Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "reason": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15); Core match play / reliability tier (+20)",
+    "agentId": "development",
+    "status": "AWAITING_APPROVAL",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "beforeSnippet": "",
+    "afterSnippet": "/**\n * CricSphere Standard Duckworth-Lewis-Stern (DLS) Target Revision Engine\n *\n * Implements the standard resource percentage mathematical curve:\n * R(u, w) = R0(w) * (1 - exp(-b(w) * u))\n */\n\nexport interface DlsInterruption {\n  inningsNumber: 1 | 2;\n  oversCompletedBeforeInterruption: number;\n  wicketsLostAtInterruption: number;\n  oversLostToWeather: number;\n}\n\nexport interface DlsCalculationInput {\n  scheduledOversPerSide: number;\n  team1FinalRuns: number;\n  team1OversBatted: number;\n  team1WicketsLost: number;\n  team2RevisedMaxOvers: number;\n  team2WicketsLostAtInterruption?: number;\n  minimumOversForOfficialResult?: number;\n  interruptions?: DlsInterruption[];\n}\n\nexport interface DlsCalculationResult {\n  isOfficialResultPossible: boolean;\n  team2TargetRuns: number;\n  team2ParScoreAtOvers?: number;\n  team1ResourcePercentage: number;\n  team2ResourcePercentage: number;\n  resourceRatio: number;\n  notes: string;\n}\n\nconst DLS_R0: number[] = [100.0, 93.4, 85.1, 74.9, 62.7, 49.0, 34.9, 22.0, 11.9, 4.7];\nconst DLS_B: number[] = [0.035, 0.038, 0.042, 0.047, 0.053, 0.061, 0.072, 0.088, 0.115, 0.165];\n\nexport function calculateDlsResourcePercentage(oversRemaining: number, wicketsLost: number): number {\n  if (oversRemaining <= 0 || wicketsLost >= 10) return 0.0;\n  const safeWickets = Math.max(0, Math.min(9, Math.floor(wicketsLost)));\n  const r0 = DLS_R0[safeWickets];\n  const b = DLS_B[safeWickets];\n  const res = r0 * (1.0 - Math.exp(-b * Math.max(0, oversRemaining)));\n  return Math.min(100.0, Math.max(0.0, Number(res.toFixed(2))));\n}\n\nexport function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationResult {\n  const minOvers = input.minimumOversForOfficialResult ?? (input.scheduledOversPerSide <= 20 ? 5 : 20);\n\n  if (input.team2RevisedMaxOvers < minOvers) {\n    return {\n      isOfficialResultPossible: false,\n      team2TargetRuns: 0,\n      team1ResourcePercentage: 0,\n      team2ResourcePercentage: 0,\n      resourceRatio: 0,\n      notes: `Match abandoned: Team 2 overs (${input.team2RevisedMaxOvers}) below competition minimum (${minOvers} overs).`,\n    };\n  }\n\n  const scheduledResource = calculateDlsResourcePercentage(input.scheduledOversPerSide, 0);\n\n  const team1OversRemaining = Math.max(0, input.scheduledOversPerSide - input.team1OversBatted);\n  const team1ResourceLost = calculateDlsResourcePercentage(team1OversRemaining, input.team1WicketsLost);\n  const team1ResourceConsumed = Number((scheduledResource - team1ResourceLost).toFixed(2));\n\n  const team2ResourceAvailable = calculateDlsResourcePercentage(input.team2RevisedMaxOvers, 0);\n\n  let targetRuns = 0;\n  let notes = '';\n\n  if (team2ResourceAvailable <= team1ResourceConsumed) {\n    const ratio = team2ResourceAvailable / Math.max(1, team1ResourceConsumed);\n    targetRuns = Math.floor(input.team1FinalRuns * ratio) + 1;\n    notes = `Standard DLS reduction: Team 2 has ${team2ResourceAvailable}% resource vs Team 1 ${team1ResourceConsumed}% resource. Target set to ${targetRuns}.`;\n  } else {\n    const averageTotalForOvers = input.scheduledOversPerSide <= 20 ? 150 : 240;\n    const extraResourcePercentage = team2ResourceAvailable - team1ResourceConsumed;\n    const additionalRuns = Math.floor(averageTotalForOvers * (extraResourcePercentage / scheduledResource));\n    targetRuns = input.team1FinalRuns + additionalRuns + 1;\n    notes = `Standard DLS upward adjustment: Team 1 premature stoppage compensated with ${additionalRuns} additional runs. Target set to ${targetRuns}.`;\n  }\n\n  return {\n    isOfficialResultPossible: true,\n    team2TargetRuns: Math.max(1, targetRuns),\n    team1ResourcePercentage: team1ResourceConsumed,\n    team2ResourcePercentage: team2ResourceAvailable,\n    resourceRatio: Number((team2ResourceAvailable / Math.max(1, team1ResourceConsumed)).toFixed(4)),\n    notes,\n  };\n}\n",
+    "actualDiff": "diff --git a/src/utils/dlsCalculator.ts b/src/utils/dlsCalculator.ts\nnew file mode 100644\nindex 0000000..fa3f3b6\n--- /dev/null\n+++ b/src/utils/dlsCalculator.ts\n@@ -0,0 +1,93 @@\n+/**\n+ * CricSphere Standard Duckworth-Lewis-Stern (DLS) Target Revision Engine\n+ *\n+ * Implements the standard resource percentage mathematical curve:\n+ * R(u, w) = R0(w) * (1 - exp(-b(w) * u))\n+ */\n+\n+export interface DlsInterruption {\n+  inningsNumber: 1 | 2;\n+  oversCompletedBeforeInterruption: number;\n+  wicketsLostAtInterruption: number;\n+  oversLostToWeather: number;\n+}\n+\n+export interface DlsCalculationInput {\n+  scheduledOversPerSide: number;\n+  team1FinalRuns: number;\n+  team1OversBatted: number;\n+  team1WicketsLost: number;\n+  team2RevisedMaxOvers: number;\n+  team2WicketsLostAtInterruption?: number;\n+  minimumOversForOfficialResult?: number;\n+  interruptions?: DlsInterruption[];\n+}\n+\n+export interface DlsCalculationResult {\n+  isOfficialResultPossible: boolean;\n+  team2TargetRuns: number;\n+  team2ParScoreAtOvers?: number;\n+  team1ResourcePercentage: number;\n+  team2ResourcePercentage: number;\n+  resourceRatio: number;\n+  notes: string;\n+}\n+\n+const DLS_R0: number[] = [100.0, 93.4, 85.1, 74.9, 62.7, 49.0, 34.9, 22.0, 11.9, 4.7];\n+const DLS_B: number[] = [0.035, 0.038, 0.042, 0.047, 0.053, 0.061, 0.072, 0.088, 0.115, 0.165];\n+\n+export function calculateDlsResourcePercentage(oversRemaining: number, wicketsLost: number): number {\n+  if (oversRemaining <= 0 || wicketsLost >= 10) return 0.0;\n+  const safeWickets = Math.max(0, Math.min(9, Math.floor(wicketsLost)));\n+  const r0 = DLS_R0[safeWickets];\n+  const b = DLS_B[safeWickets];\n+  const res = r0 * (1.0 - Math.exp(-b * Math.max(0, oversRemaining)));\n+  return Math.min(100.0, Math.max(0.0, Number(res.toFixed(2))));\n+}\n+\n+export function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationResult {\n+  const minOvers = input.minimumOversForOfficialResult ?? (input.scheduledOversPerSide <= 20 ? 5 : 20);\n+\n+  if (input.team2RevisedMaxOvers < minOvers) {\n+    return {\n+      isOfficialResultPossible: false,\n+      team2TargetRuns: 0,\n+      team1ResourcePercentage: 0,\n+      team2ResourcePercentage: 0,\n+      resourceRatio: 0,\n+      notes: `Match abandoned: Team 2 overs (${input.team2RevisedMaxOvers}) below competition minimum (${minOvers} overs).`,\n+    };\n+  }\n+\n+  const scheduledResource = calculateDlsResourcePercentage(input.scheduledOversPerSide, 0);\n+\n+  const team1OversRemaining = Math.max(0, input.scheduledOversPerSide - input.team1OversBatted);\n+  const team1ResourceLost = calculateDlsResourcePercentage(team1OversRemaining, input.team1WicketsLost);\n+  const team1ResourceConsumed = Number((scheduledResource - team1ResourceLost).toFixed(2));\n+\n+  const team2ResourceAvailable = calculateDlsResourcePercentage(input.team2RevisedMaxOvers, 0);\n+\n+  let targetRuns = 0;\n+  let notes = '';\n+\n+  if (team2ResourceAvailable <= team1ResourceConsumed) {\n+    const ratio = team2ResourceAvailable / Math.max(1, team1ResourceConsumed);\n+    targetRuns = Math.floor(input.team1FinalRuns * ratio) + 1;\n+    notes = `Standard DLS reduction: Team 2 has ${team2ResourceAvailable}% resource vs Team 1 ${team1ResourceConsumed}% resource. Target set to ${targetRuns}.`;\n+  } else {\n+    const averageTotalForOvers = input.scheduledOversPerSide <= 20 ? 150 : 240;\n+    const extraResourcePercentage = team2ResourceAvailable - team1ResourceConsumed;\n+    const additionalRuns = Math.floor(averageTotalForOvers * (extraResourcePercentage / scheduledResource));\n+    targetRuns = input.team1FinalRuns + additionalRuns + 1;\n+    notes = `Standard DLS upward adjustment: Team 1 premature stoppage compensated with ${additionalRuns} additional runs. Target set to ${targetRuns}.`;\n+  }\n+\n+  return {\n+    isOfficialResultPossible: true,\n+    team2TargetRuns: Math.max(1, targetRuns),\n+    team1ResourcePercentage: team1ResourceConsumed,\n+    team2ResourcePercentage: team2ResourceAvailable,\n+    resourceRatio: Number((team2ResourceAvailable / Math.max(1, team1ResourceConsumed)).toFixed(4)),\n+    notes,\n+  };\n+}\n",
+    "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561",
+    "baseCommit": "124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "verificationResults": [
+      {
+        "verificationType": "typecheck",
+        "name": "TypeScript Compilation Check",
+        "command": "node node_modules/typescript/bin/tsc --noEmit",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 36015,
+        "stdout": "",
+        "stderr": "",
+        "executedAt": "2026-10-31T10:11:24.220Z"
+      },
+      {
+        "verificationType": "dls_tests",
+        "name": "Duckworth-Lewis-Stern Target Revision Tests",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/dls_calculator_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 538,
+        "stdout": "=== CricSphere DLS Mathematical Engine Acceptance Tests ===\n\n[PASS] Test 1: 0 overs remaining yields 0% resource\n[PASS] Test 2: 10 wickets lost yields 0% resource\n[PASS] Test 3: Full 20 overs with 0 wickets lost yields expected resource (~50.34%)\n[PASS] Test 4: Full 50 overs with 0 wickets lost yields ~82.6%\n[PASS] Test 5: Resources decrease strictly as wickets fall\n[PASS] Test 6: Official result is possible for 12 overs in T20\n[PASS] Test 7: Team 2 revised target is proportionally scaled down\n[PASS] Test 8: Premature stoppage increases Team 2 target\n[PASS] Test 9: Under 5 overs in T20 correctly declares official result impossible\n[PASS] Test 10: Target is 0 when match abandoned below minimum\n[PASS] Test 11: Low score calculation yields target >= 1\n\nResults: 11/11 DLS tests passed.\n",
+        "stderr": "",
+        "executedAt": "2026-10-31T10:11:24.758Z"
+      }
+    ],
+    "testsPassed": 2,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-447862-8b09",
+    "requestedBy": "CricSphere Self-Improvement Engine (App Administrator)",
+    "requestedByUserId": "usr_cricsphere_self_improvement",
+    "createdAt": "2026-10-31T10:11:24.778Z",
+    "updatedAt": "2026-10-31T10:11:24.786Z",
+    "synthetic": false,
+    "phase": "PHASE_4_SELF_IMPROVEMENT_ENGINE",
+    "note": "Tested and verified in isolated worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "TASK-P7-MVW8NGEU-UQBJ",
+    "deduplicationKey": "task:TASK-P7-MVW8NGEU-UQBJ|files:src/utils/dlsCalculator.ts|diff:283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561|base:124d1e36d0d5ff8cde6d77e8663e2173956deb6c"
+  },
+  {
+    "id": "CR-DEV-400714-b3c9",
+    "changeId": "CR-DEV-400714-b3c9",
+    "adminDecision": "PENDING",
+    "title": "Add sanitizeEntityName Safe Trim Utility",
+    "reason": "Improve entity input normalization across tournament and team name fields",
+    "agentId": "development",
+    "status": "APPROVED",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/duplicatePrevention.ts"
+    ],
+    "beforeSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';",
+    "afterSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n\n/**\n * Sanitizes and collapses whitespace in an entity name (safe trim utility).\n */\nexport function sanitizeEntityName(rawName: string): string {\n  if (!rawName) return '';\n  return rawName.trim().replace(/\\s+/g, ' ');\n}",
+    "actualDiff": "diff --git a/src/utils/duplicatePrevention.ts b/src/utils/duplicatePrevention.ts\nindex 20a10d1..0bd5dbd 100644\n--- a/src/utils/duplicatePrevention.ts\n+++ b/src/utils/duplicatePrevention.ts\n@@ -10,6 +10,14 @@\n \n export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n \n+/**\n+ * Sanitizes and collapses whitespace in an entity name (safe trim utility).\n+ */\n+export function sanitizeEntityName(rawName: string): string {\n+  if (!rawName) return '';\n+  return rawName.trim().replace(/\\s+/g, ' ');\n+}\n+\n /**\n  * Normalizes text for comparison:\n  * - Lowercases\n",
+    "diffHash": "460d5b0925cb97e73c9a59a5477e53809841940d54658fd119e461d3a7fae121",
+    "baseCommit": "124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "verificationResults": [
+      {
+        "verificationType": "typecheck",
+        "name": "TypeScript Compilation Check",
+        "command": "node node_modules/typescript/bin/tsc --noEmit",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 34408,
+        "stdout": "",
+        "stderr": "",
+        "executedAt": "2026-10-31T10:10:35.402Z"
+      },
+      {
+        "verificationType": "regression_tests",
+        "name": "Player Registration & Duplicate Regression Test",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/player_registration_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 1227,
+        "stdout": "--- Starting Player Registration Regression Tests ---\nPASS: isDuplicatePlayerInTeam permits same-name registration.\nPASS: Registered Player 1 (Ali Raza, ID: bply-1793441436112-3i8d, Reg: RAWA-PLY-85650)\nPASS: Registered Player 2 with same name in same team (Ali Raza, ID: bply-1793441436113-k0cq, Reg: RAWA-PLY-23758)\nPASS: Registered Player 3 with same name in different club (Ali Raza, ID: bply-1793441436114-pe89, Reg: RAWA-PLY-77840)\nSUCCESS: All 3 same-name players verified with independent identity, distinct IDs, and valid club links.\n",
+        "stderr": "",
+        "executedAt": "2026-10-31T10:10:36.630Z"
+      }
+    ],
+    "testsPassed": 2,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-400714-b3c9",
+    "requestedBy": "App Administrator",
+    "requestedByUserId": "usr_cricsphere_admin",
+    "createdAt": "2026-10-31T10:10:36.656Z",
+    "updatedAt": "2026-10-31T10:10:36.749Z",
+    "synthetic": false,
+    "phase": "PHASE_3_CONTROLLED_EXECUTOR",
+    "note": "Change prepared and verified in isolated Git worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "stage_src_utils_duplicatePrevention_ts",
+    "deduplicationKey": "task:stage_src_utils_duplicatePrevention_ts|files:src/utils/duplicatePrevention.ts|diff:460d5b0925cb97e73c9a59a5477e53809841940d54658fd119e461d3a7fae121|base:124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-31T10:10:36.749Z",
+    "adminNotes": "Phase 2 acceptance change authorized by Super Admin"
+  },
+  {
+    "id": "CR-DEV-388628-1d31",
+    "changeId": "CR-DEV-388628-1d31",
+    "adminDecision": "PENDING",
+    "title": "Dedup Probe Verification",
+    "reason": "Automated test of idempotent staging endpoint",
+    "agentId": "development",
+    "status": "AWAITING_APPROVAL",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/duplicatePrevention.ts"
+    ],
+    "beforeSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';",
+    "afterSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n\n// Dedup API Test Probe 1793441388516\nexport const DEDUP_TEST_MARKER = true;",
+    "actualDiff": "diff --git a/src/utils/duplicatePrevention.ts b/src/utils/duplicatePrevention.ts\nindex 20a10d1..1e9c390 100644\n--- a/src/utils/duplicatePrevention.ts\n+++ b/src/utils/duplicatePrevention.ts\n@@ -10,6 +10,9 @@\n \n export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n \n+// Dedup API Test Probe 1793441388516\n+export const DEDUP_TEST_MARKER = true;\n+\n /**\n  * Normalizes text for comparison:\n  * - Lowercases\n",
+    "diffHash": "9e2db3c1e6adc15a5f6644f9be07b2f396800e01f41d06e516d74501c8b2de97",
+    "baseCommit": "124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "verificationResults": [
+      {
+        "verificationType": "regression_tests",
+        "name": "Player Registration & Duplicate Regression Test",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/player_registration_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 1117,
+        "stdout": "--- Starting Player Registration Regression Tests ---\nPASS: isDuplicatePlayerInTeam permits same-name registration.\nPASS: Registered Player 1 (Ali Raza, ID: bply-1793441389521-r880, Reg: RAWA-PLY-52180)\nPASS: Registered Player 2 with same name in same team (Ali Raza, ID: bply-1793441389522-f6vg, Reg: RAWA-PLY-47325)\nPASS: Registered Player 3 with same name in different club (Ali Raza, ID: bply-1793441389522-nbda, Reg: RAWA-PLY-77019)\nSUCCESS: All 3 same-name players verified with independent identity, distinct IDs, and valid club links.\n",
+        "stderr": "",
+        "executedAt": "2026-10-31T10:09:50.040Z"
+      }
+    ],
+    "testsPassed": 1,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-388628-1d31",
+    "requestedBy": "App Administrator",
+    "requestedByUserId": "usr_cricsphere_admin",
+    "createdAt": "2026-10-31T10:09:50.062Z",
+    "updatedAt": "2026-10-31T10:09:50.074Z",
+    "synthetic": false,
+    "phase": "PHASE_3_CONTROLLED_EXECUTOR",
+    "note": "Change prepared and verified in isolated Git worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "TASK-HTTP-DEDUP-01",
+    "deduplicationKey": "task:TASK-HTTP-DEDUP-01|files:src/utils/duplicatePrevention.ts|diff:9e2db3c1e6adc15a5f6644f9be07b2f396800e01f41d06e516d74501c8b2de97|base:124d1e36d0d5ff8cde6d77e8663e2173956deb6c"
+  },
+  {
+    "id": "CR-TAMPER-BASE-1793441388494",
+    "changeId": "CR-TAMPER-BASE-1793441388494",
+    "adminDecision": "PENDING",
+    "title": "Tamper Base Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-BASE-1793441388494",
+    "deduplicationKey": "task:TASK-TAMPER-BASE-1793441388494|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-31T10:09:48.501Z",
+    "updatedAt": "2026-10-31T10:09:48.501Z"
+  },
+  {
+    "id": "CR-TAMPER-1793441388474",
+    "changeId": "CR-TAMPER-1793441388474",
+    "adminDecision": "PENDING",
+    "title": "Tamper Protection Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-1793441388474",
+    "deduplicationKey": "task:TASK-TAMPER-1793441388474|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-31T10:09:48.481Z",
+    "updatedAt": "2026-10-31T10:09:48.481Z"
+  },
+  {
+    "id": "TEST-CR-REPLAY-1793441388440",
+    "changeId": "TEST-CR-REPLAY-1793441388440",
+    "adminDecision": "PENDING",
+    "title": "Replay Protection Test",
+    "status": "APPROVED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-REPLAY-1793441388440",
+    "deduplicationKey": "task:TASK-REPLAY-1793441388440|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-31T10:09:48.448Z",
+    "updatedAt": "2026-10-31T10:09:48.460Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-31T10:09:48.460Z",
+    "adminNotes": ""
+  },
+  {
+    "id": "CR-REJ-NEW-1793441388428",
+    "changeId": "CR-REJ-NEW-1793441388428",
+    "adminDecision": "PENDING",
+    "title": "Follow-up Request After Rejection",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793441388403",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793441388403|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-31T10:09:48.435Z",
+    "updatedAt": "2026-10-31T10:09:48.435Z"
+  },
+  {
+    "id": "CR-REJ-INIT-1793441388403",
+    "changeId": "CR-REJ-INIT-1793441388403",
+    "adminDecision": "PENDING",
+    "title": "Initial Request To Reject",
+    "status": "REJECTED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793441388403",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793441388403|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-31T10:09:48.409Z",
+    "updatedAt": "2026-10-31T10:09:48.421Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-31T10:09:48.421Z",
+    "adminNotes": "Rejected for revision in test"
+  },
+  {
+    "id": "CR-RETRY-NEW-1793441388391",
+    "changeId": "CR-RETRY-NEW-1793441388391",
+    "adminDecision": "PENDING",
+    "title": "Follow-up Request After Approval",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-APP-1793441388363",
+    "deduplicationKey": "task:TEST-TASK-RETRY-APP-1793441388363|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-31T10:09:48.397Z",
+    "updatedAt": "2026-10-31T10:09:48.397Z"
+  },
+  {
+    "id": "CR-RETRY-INIT-1793441388363",
+    "changeId": "CR-RETRY-INIT-1793441388363",
+    "adminDecision": "PENDING",
+    "title": "Initial Request for Approval",
+    "status": "APPROVED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-APP-1793441388363",
+    "deduplicationKey": "task:TEST-TASK-RETRY-APP-1793441388363|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-31T10:09:48.371Z",
+    "updatedAt": "2026-10-31T10:09:48.386Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-31T10:09:48.386Z",
+    "adminNotes": "Approved in test"
+  },
+  {
+    "id": "CR-PATCH-2-1793441388347",
+    "changeId": "CR-PATCH-2-1793441388347",
+    "adminDecision": "PENDING",
+    "title": "Patch 2 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793441388331",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793441388331|files:src/utils/dlsCalculator.ts|diff:9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-31T10:09:48.355Z",
+    "updatedAt": "2026-10-31T10:09:48.355Z"
+  },
+  {
+    "id": "CR-PATCH-1-1793441388331",
+    "changeId": "CR-PATCH-1-1793441388331",
+    "adminDecision": "PENDING",
+    "title": "Patch 1 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793441388331",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793441388331|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-31T10:09:48.340Z",
+    "updatedAt": "2026-10-31T10:09:48.340Z"
+  },
+  {
+    "id": "CR-BASE-B-1793441388318",
+    "changeId": "CR-BASE-B-1793441388318",
+    "adminDecision": "PENDING",
+    "title": "Commit B Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_bbbb_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793441388303",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793441388303|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_bbbb_11112222333344445555666677778888",
+    "createdAt": "2026-10-31T10:09:48.325Z",
+    "updatedAt": "2026-10-31T10:09:48.325Z"
+  },
+  {
+    "id": "CR-BASE-A-1793441388303",
+    "changeId": "CR-BASE-A-1793441388303",
+    "adminDecision": "PENDING",
+    "title": "Commit A Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793441388303",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793441388303|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-31T10:09:48.311Z",
+    "updatedAt": "2026-10-31T10:09:48.311Z"
+  },
+  {
+    "id": "CR-CONC-0-1793441388251",
+    "changeId": "CR-CONC-0-1793441388251",
+    "adminDecision": "PENDING",
+    "title": "Concurrent Staging Contender 0",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-CONC-1793441388251",
+    "deduplicationKey": "task:TEST-TASK-CONC-1793441388251|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-31T10:09:48.258Z",
+    "updatedAt": "2026-10-31T10:09:48.258Z"
+  },
+  {
+    "id": "CR-DEV-SEQ-1-1793441388208",
+    "changeId": "CR-DEV-SEQ-1-1793441388208",
+    "adminDecision": "PENDING",
+    "title": "Sequential Staging Test 1",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-SEQ-1793441388208",
+    "deduplicationKey": "task:TEST-TASK-SEQ-1793441388208|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-31T10:09:48.219Z",
+    "updatedAt": "2026-10-31T10:09:48.219Z"
+  },
+  {
+    "id": "CR-REPLAY-TEST-1793441378762",
+    "changeId": "CR-REPLAY-TEST-1793441378762",
+    "adminDecision": "PENDING",
+    "title": "Replay Protection Test",
+    "description": "Testing that replaying approvals is rejected",
+    "agentId": "development",
+    "requestedBy": "Tester",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Replay test\n",
+    "diffHash": "77e0369a9348f76cfc125bedbc56d135aff6db2ef3a2ab6285da038429f8e673",
+    "baseCommit": "124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "taskId": "",
+    "deduplicationKey": "task:|files:src/utils/dlsCalculator.ts|diff:77e0369a9348f76cfc125bedbc56d135aff6db2ef3a2ab6285da038429f8e673|base:",
+    "status": "REJECTED",
+    "createdAt": "2026-10-31T10:09:38.772Z",
+    "updatedAt": "2026-10-31T10:09:38.789Z",
+    "reviewedBy": "Admin",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-31T10:09:38.789Z",
+    "adminNotes": "Initial rejection"
+  },
+  {
+    "id": "CR-TEST-L2-1793441378717",
+    "changeId": "CR-TEST-L2-1793441378717",
+    "adminDecision": "PENDING",
+    "title": "Phase 6 Level 2 Gate Integrity Test",
+    "description": "Test that automated tasks remain strictly awaiting approval",
+    "agentId": "development",
+    "requestedBy": "CricSphere Test Runner",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Verification test 1793441378717\n",
+    "diffHash": "97b105bdeb31e1602045df4f37dd5e58f399cd1ca01b29ccf8e8c013243336a6",
+    "baseCommit": "124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "regressionRisk": "LOW",
+    "taskId": "",
+    "deduplicationKey": "task:|files:src/utils/dlsCalculator.ts|diff:97b105bdeb31e1602045df4f37dd5e58f399cd1ca01b29ccf8e8c013243336a6|base:",
+    "status": "AWAITING_APPROVAL",
+    "createdAt": "2026-10-31T10:09:38.727Z",
+    "updatedAt": "2026-10-31T10:09:38.727Z"
+  },
+  {
+    "id": "CR-TEST-REPLAY-1793441370779",
+    "changeId": "CR-TEST-REPLAY-1793441370779",
+    "adminDecision": "PENDING",
+    "title": "Replay Test",
+    "status": "REJECTED",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Replay check 1793441370779\n",
+    "diffHash": "9830d89ead72aa0dffd451e4f0965376796b82c5ccadad3e4fade9f199702153",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "taskId": "TASK-REPLAY-1793441370779",
+    "deduplicationKey": "task:TASK-REPLAY-1793441370779|files:src/utils/dlsCalculator.ts|diff:9830d89ead72aa0dffd451e4f0965376796b82c5ccadad3e4fade9f199702153|base:124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "createdAt": "2026-10-31T10:09:30.812Z",
+    "updatedAt": "2026-10-31T10:09:30.829Z",
+    "reviewedBy": "Super Admin",
+    "reviewedByUserId": "admin_1",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-31T10:09:30.829Z",
+    "adminNotes": "Initial rejection"
+  },
+  {
+    "id": "CR-TEST-ROLE-1793441370731",
+    "changeId": "CR-TEST-ROLE-1793441370731",
+    "adminDecision": "PENDING",
+    "title": "Role Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Role check 1793441370731\n",
+    "diffHash": "d22663eaa25b26c2fb7c28513f4b1220a35a39891de8418c5ef029465d3a3367",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "taskId": "TASK-ROLE-1793441370731",
+    "deduplicationKey": "task:TASK-ROLE-1793441370731|files:src/utils/dlsCalculator.ts|diff:d22663eaa25b26c2fb7c28513f4b1220a35a39891de8418c5ef029465d3a3367|base:124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "createdAt": "2026-10-31T10:09:30.761Z",
+    "updatedAt": "2026-10-31T10:09:30.761Z"
+  },
+  {
+    "id": "CR-TEST-HASH-MISMATCH-1793441370659",
+    "changeId": "CR-TEST-HASH-MISMATCH-1793441370659",
+    "adminDecision": "PENDING",
+    "title": "Corrupted Hash Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Real content 1793441370659\n",
+    "diffHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "taskId": "TASK-CORRUPTED-1793441370659",
+    "deduplicationKey": "task:TASK-CORRUPTED-1793441370659|files:src/utils/dlsCalculator.ts|diff:0000000000000000000000000000000000000000000000000000000000000000|base:124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "createdAt": "2026-10-31T10:09:30.690Z",
+    "updatedAt": "2026-10-31T10:09:30.690Z"
+  },
+  {
+    "id": "CR-TEST-EMPTY-DIFF-1793441370607",
+    "changeId": "CR-TEST-EMPTY-DIFF-1793441370607",
+    "adminDecision": "PENDING",
+    "title": "Empty Diff Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "   ",
+    "diffHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "taskId": "TASK-EMPTY-DIFF-1793441370607",
+    "deduplicationKey": "task:TASK-EMPTY-DIFF-1793441370607|files:src/utils/dlsCalculator.ts|diff:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855|base:124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "createdAt": "2026-10-31T10:09:30.633Z",
+    "updatedAt": "2026-10-31T10:09:30.633Z"
+  },
+  {
+    "id": "CR-TEST-DISMISS-1793441370548",
+    "changeId": "CR-TEST-DISMISS-1793441370548",
+    "adminDecision": "PENDING",
+    "title": "Dismiss Verification Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Dismiss test 1793441370548\n",
+    "diffHash": "b5cf819ef03168c9e419bd1072496a40e7e7246209625a63818120b0c099f9a1",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "taskId": "TASK-DISMISS-1793441370548",
+    "deduplicationKey": "task:TASK-DISMISS-1793441370548|files:src/utils/dlsCalculator.ts|diff:b5cf819ef03168c9e419bd1072496a40e7e7246209625a63818120b0c099f9a1|base:124d1e36d0d5ff8cde6d77e8663e2173956deb6c",
+    "createdAt": "2026-10-31T10:09:30.585Z",
+    "updatedAt": "2026-10-31T10:09:30.585Z"
+  },
+  {
+    "id": "CR-DEV-451751-2895",
+    "changeId": "CR-DEV-451751-2895",
+    "adminDecision": "PENDING",
+    "title": "Add sanitizeEntityName Safe Trim Utility",
+    "reason": "Improve entity input normalization across tournament and team name fields",
+    "agentId": "development",
+    "status": "APPROVED",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/duplicatePrevention.ts"
+    ],
+    "beforeSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';",
+    "afterSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n\n/**\n * Sanitizes and collapses whitespace in an entity name (safe trim utility).\n */\nexport function sanitizeEntityName(rawName: string): string {\n  if (!rawName) return '';\n  return rawName.trim().replace(/\\s+/g, ' ');\n}",
+    "actualDiff": "diff --git a/src/utils/duplicatePrevention.ts b/src/utils/duplicatePrevention.ts\nindex 20a10d1..0bd5dbd 100644\n--- a/src/utils/duplicatePrevention.ts\n+++ b/src/utils/duplicatePrevention.ts\n@@ -10,6 +10,14 @@\n \n export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n \n+/**\n+ * Sanitizes and collapses whitespace in an entity name (safe trim utility).\n+ */\n+export function sanitizeEntityName(rawName: string): string {\n+  if (!rawName) return '';\n+  return rawName.trim().replace(/\\s+/g, ' ');\n+}\n+\n /**\n  * Normalizes text for comparison:\n  * - Lowercases\n",
+    "diffHash": "460d5b0925cb97e73c9a59a5477e53809841940d54658fd119e461d3a7fae121",
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "verificationResults": [
+      {
+        "verificationType": "typecheck",
+        "name": "TypeScript Compilation Check",
+        "command": "node node_modules/typescript/bin/tsc --noEmit",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 34414,
+        "stdout": "",
+        "stderr": "",
+        "executedAt": "2026-10-30T16:08:06.447Z"
+      },
+      {
+        "verificationType": "regression_tests",
+        "name": "Player Registration & Duplicate Regression Test",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/player_registration_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 1205,
+        "stdout": "--- Starting Player Registration Regression Tests ---\nPASS: isDuplicatePlayerInTeam permits same-name registration.\nPASS: Registered Player 1 (Ali Raza, ID: bply-1793376487138-qd7d, Reg: RAWA-PLY-32536)\nPASS: Registered Player 2 with same name in same team (Ali Raza, ID: bply-1793376487138-w9i8, Reg: RAWA-PLY-17528)\nPASS: Registered Player 3 with same name in different club (Ali Raza, ID: bply-1793376487139-e0sa, Reg: RAWA-PLY-51842)\nSUCCESS: All 3 same-name players verified with independent identity, distinct IDs, and valid club links.\n",
+        "stderr": "",
+        "executedAt": "2026-10-30T16:08:07.652Z"
+      }
+    ],
+    "testsPassed": 2,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-451751-2895",
+    "requestedBy": "App Administrator",
+    "requestedByUserId": "usr_cricsphere_admin",
+    "createdAt": "2026-10-30T16:08:07.673Z",
+    "updatedAt": "2026-10-30T16:08:07.748Z",
+    "synthetic": false,
+    "phase": "PHASE_3_CONTROLLED_EXECUTOR",
+    "note": "Change prepared and verified in isolated Git worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "stage_src_utils_duplicatePrevention_ts",
+    "deduplicationKey": "task:stage_src_utils_duplicatePrevention_ts|files:src/utils/duplicatePrevention.ts|diff:460d5b0925cb97e73c9a59a5477e53809841940d54658fd119e461d3a7fae121|base:ff89b923cfd652943540a2351b48910defbe2344",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T16:08:07.748Z",
+    "adminNotes": "Phase 2 acceptance change authorized by Super Admin"
+  },
+  {
+    "id": "CR-DEV-432530-212f",
+    "changeId": "CR-DEV-432530-212f",
+    "adminDecision": "PENDING",
+    "title": "Dedup Probe Verification",
+    "reason": "Automated test of idempotent staging endpoint",
+    "agentId": "development",
+    "status": "AWAITING_APPROVAL",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/duplicatePrevention.ts"
+    ],
+    "beforeSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';",
+    "afterSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n\n// Dedup API Test Probe 1793376432421\nexport const DEDUP_TEST_MARKER = true;",
+    "actualDiff": "diff --git a/src/utils/duplicatePrevention.ts b/src/utils/duplicatePrevention.ts\nindex 20a10d1..cfcf091 100644\n--- a/src/utils/duplicatePrevention.ts\n+++ b/src/utils/duplicatePrevention.ts\n@@ -10,6 +10,9 @@\n \n export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n \n+// Dedup API Test Probe 1793376432421\n+export const DEDUP_TEST_MARKER = true;\n+\n /**\n  * Normalizes text for comparison:\n  * - Lowercases\n",
+    "diffHash": "643ac0ea57339999f58ae12dd0d49c9ceddb936d3e0642a89e4869b2a3b0d243",
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "verificationResults": [
+      {
+        "verificationType": "regression_tests",
+        "name": "Player Registration & Duplicate Regression Test",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/player_registration_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 1110,
+        "stdout": "--- Starting Player Registration Regression Tests ---\nPASS: isDuplicatePlayerInTeam permits same-name registration.\nPASS: Registered Player 1 (Ali Raza, ID: bply-1793376433383-q8pw, Reg: RAWA-PLY-90400)\nPASS: Registered Player 2 with same name in same team (Ali Raza, ID: bply-1793376433384-fvo2, Reg: RAWA-PLY-32409)\nPASS: Registered Player 3 with same name in different club (Ali Raza, ID: bply-1793376433385-23ig, Reg: RAWA-PLY-51018)\nSUCCESS: All 3 same-name players verified with independent identity, distinct IDs, and valid club links.\n",
+        "stderr": "",
+        "executedAt": "2026-10-30T16:07:13.896Z"
+      }
+    ],
+    "testsPassed": 1,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-432530-212f",
+    "requestedBy": "App Administrator",
+    "requestedByUserId": "usr_cricsphere_admin",
+    "createdAt": "2026-10-30T16:07:13.914Z",
+    "updatedAt": "2026-10-30T16:07:13.924Z",
+    "synthetic": false,
+    "phase": "PHASE_3_CONTROLLED_EXECUTOR",
+    "note": "Change prepared and verified in isolated Git worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "TASK-HTTP-DEDUP-01",
+    "deduplicationKey": "task:TASK-HTTP-DEDUP-01|files:src/utils/duplicatePrevention.ts|diff:643ac0ea57339999f58ae12dd0d49c9ceddb936d3e0642a89e4869b2a3b0d243|base:ff89b923cfd652943540a2351b48910defbe2344"
+  },
+  {
+    "id": "CR-TAMPER-BASE-1793376432401",
+    "changeId": "CR-TAMPER-BASE-1793376432401",
+    "adminDecision": "PENDING",
+    "title": "Tamper Base Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-BASE-1793376432401",
+    "deduplicationKey": "task:TASK-TAMPER-BASE-1793376432401|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T16:07:12.408Z",
+    "updatedAt": "2026-10-30T16:07:12.408Z"
+  },
+  {
+    "id": "CR-TAMPER-1793376432378",
+    "changeId": "CR-TAMPER-1793376432378",
+    "adminDecision": "PENDING",
+    "title": "Tamper Protection Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-1793376432378",
+    "deduplicationKey": "task:TASK-TAMPER-1793376432378|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T16:07:12.387Z",
+    "updatedAt": "2026-10-30T16:07:12.387Z"
+  },
+  {
+    "id": "TEST-CR-REPLAY-1793376432345",
+    "changeId": "TEST-CR-REPLAY-1793376432345",
+    "adminDecision": "PENDING",
+    "title": "Replay Protection Test",
+    "status": "APPROVED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-REPLAY-1793376432345",
+    "deduplicationKey": "task:TASK-REPLAY-1793376432345|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T16:07:12.352Z",
+    "updatedAt": "2026-10-30T16:07:12.364Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T16:07:12.364Z",
+    "adminNotes": ""
+  },
+  {
+    "id": "CR-REJ-NEW-1793376432334",
+    "changeId": "CR-REJ-NEW-1793376432334",
+    "adminDecision": "PENDING",
+    "title": "Follow-up Request After Rejection",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793376432311",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793376432311|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T16:07:12.340Z",
+    "updatedAt": "2026-10-30T16:07:12.340Z"
+  },
+  {
+    "id": "CR-REJ-INIT-1793376432311",
+    "changeId": "CR-REJ-INIT-1793376432311",
+    "adminDecision": "PENDING",
+    "title": "Initial Request To Reject",
+    "status": "REJECTED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793376432311",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793376432311|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T16:07:12.318Z",
+    "updatedAt": "2026-10-30T16:07:12.330Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T16:07:12.330Z",
+    "adminNotes": "Rejected for revision in test"
+  },
+  {
+    "id": "CR-RETRY-NEW-1793376432299",
+    "changeId": "CR-RETRY-NEW-1793376432299",
+    "adminDecision": "PENDING",
+    "title": "Follow-up Request After Approval",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-APP-1793376432274",
+    "deduplicationKey": "task:TEST-TASK-RETRY-APP-1793376432274|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T16:07:12.305Z",
+    "updatedAt": "2026-10-30T16:07:12.305Z"
+  },
+  {
+    "id": "CR-RETRY-INIT-1793376432274",
+    "changeId": "CR-RETRY-INIT-1793376432274",
+    "adminDecision": "PENDING",
+    "title": "Initial Request for Approval",
+    "status": "APPROVED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-APP-1793376432274",
+    "deduplicationKey": "task:TEST-TASK-RETRY-APP-1793376432274|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T16:07:12.281Z",
+    "updatedAt": "2026-10-30T16:07:12.294Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T16:07:12.294Z",
+    "adminNotes": "Approved in test"
+  },
+  {
+    "id": "CR-PATCH-2-1793376432260",
+    "changeId": "CR-PATCH-2-1793376432260",
+    "adminDecision": "PENDING",
+    "title": "Patch 2 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793376432242",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793376432242|files:src/utils/dlsCalculator.ts|diff:9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T16:07:12.268Z",
+    "updatedAt": "2026-10-30T16:07:12.268Z"
+  },
+  {
+    "id": "CR-PATCH-1-1793376432242",
+    "changeId": "CR-PATCH-1-1793376432242",
+    "adminDecision": "PENDING",
+    "title": "Patch 1 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793376432242",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793376432242|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T16:07:12.249Z",
+    "updatedAt": "2026-10-30T16:07:12.249Z"
+  },
+  {
+    "id": "CR-BASE-B-1793376432229",
+    "changeId": "CR-BASE-B-1793376432229",
+    "adminDecision": "PENDING",
+    "title": "Commit B Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_bbbb_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793376432218",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793376432218|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_bbbb_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T16:07:12.236Z",
+    "updatedAt": "2026-10-30T16:07:12.236Z"
+  },
+  {
+    "id": "CR-BASE-A-1793376432218",
+    "changeId": "CR-BASE-A-1793376432218",
+    "adminDecision": "PENDING",
+    "title": "Commit A Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793376432218",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793376432218|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T16:07:12.224Z",
+    "updatedAt": "2026-10-30T16:07:12.224Z"
+  },
+  {
+    "id": "CR-CONC-0-1793376432171",
+    "changeId": "CR-CONC-0-1793376432171",
+    "adminDecision": "PENDING",
+    "title": "Concurrent Staging Contender 0",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-CONC-1793376432171",
+    "deduplicationKey": "task:TEST-TASK-CONC-1793376432171|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T16:07:12.177Z",
+    "updatedAt": "2026-10-30T16:07:12.177Z"
+  },
+  {
+    "id": "CR-DEV-SEQ-1-1793376432129",
+    "changeId": "CR-DEV-SEQ-1-1793376432129",
+    "adminDecision": "PENDING",
+    "title": "Sequential Staging Test 1",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-SEQ-1793376432129",
+    "deduplicationKey": "task:TEST-TASK-SEQ-1793376432129|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T16:07:12.140Z",
+    "updatedAt": "2026-10-30T16:07:12.140Z"
+  },
+  {
+    "id": "CR-REPLAY-TEST-1793376423056",
+    "changeId": "CR-REPLAY-TEST-1793376423056",
+    "adminDecision": "PENDING",
+    "title": "Replay Protection Test",
+    "description": "Testing that replaying approvals is rejected",
+    "agentId": "development",
+    "requestedBy": "Tester",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Replay test\n",
+    "diffHash": "77e0369a9348f76cfc125bedbc56d135aff6db2ef3a2ab6285da038429f8e673",
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "taskId": "",
+    "deduplicationKey": "task:|files:src/utils/dlsCalculator.ts|diff:77e0369a9348f76cfc125bedbc56d135aff6db2ef3a2ab6285da038429f8e673|base:",
+    "status": "REJECTED",
+    "createdAt": "2026-10-30T16:07:03.067Z",
+    "updatedAt": "2026-10-30T16:07:03.087Z",
+    "reviewedBy": "Admin",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T16:07:03.087Z",
+    "adminNotes": "Initial rejection"
+  },
+  {
+    "id": "CR-TEST-L2-1793376423019",
+    "changeId": "CR-TEST-L2-1793376423019",
+    "adminDecision": "PENDING",
+    "title": "Phase 6 Level 2 Gate Integrity Test",
+    "description": "Test that automated tasks remain strictly awaiting approval",
+    "agentId": "development",
+    "requestedBy": "CricSphere Test Runner",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Verification test 1793376423019\n",
+    "diffHash": "bb2a32fc12e88d753207d5a8599ee6e18133628a7f1d29e806366fdfc524a354",
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "regressionRisk": "LOW",
+    "taskId": "",
+    "deduplicationKey": "task:|files:src/utils/dlsCalculator.ts|diff:bb2a32fc12e88d753207d5a8599ee6e18133628a7f1d29e806366fdfc524a354|base:",
+    "status": "AWAITING_APPROVAL",
+    "createdAt": "2026-10-30T16:07:03.033Z",
+    "updatedAt": "2026-10-30T16:07:03.033Z"
+  },
+  {
+    "id": "CR-TEST-REPLAY-1793376414055",
+    "changeId": "CR-TEST-REPLAY-1793376414055",
+    "adminDecision": "PENDING",
+    "title": "Replay Test",
+    "status": "REJECTED",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Replay check 1793376414055\n",
+    "diffHash": "8ad46a0922b2b18592531494cf3893e6a3ab6481e91ba1f2b22d8c3e09f89f23",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "taskId": "TASK-REPLAY-1793376414055",
+    "deduplicationKey": "task:TASK-REPLAY-1793376414055|files:src/utils/dlsCalculator.ts|diff:8ad46a0922b2b18592531494cf3893e6a3ab6481e91ba1f2b22d8c3e09f89f23|base:ff89b923cfd652943540a2351b48910defbe2344",
+    "createdAt": "2026-10-30T16:06:54.080Z",
+    "updatedAt": "2026-10-30T16:06:54.097Z",
+    "reviewedBy": "Super Admin",
+    "reviewedByUserId": "admin_1",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T16:06:54.097Z",
+    "adminNotes": "Initial rejection"
+  },
+  {
+    "id": "CR-TEST-ROLE-1793376414008",
+    "changeId": "CR-TEST-ROLE-1793376414008",
+    "adminDecision": "PENDING",
+    "title": "Role Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Role check 1793376414008\n",
+    "diffHash": "34e12b774aab18b8f3a9778f8dcbd4f27c1fe07af4bc6544c9fe55c8ec06d3bb",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "taskId": "TASK-ROLE-1793376414008",
+    "deduplicationKey": "task:TASK-ROLE-1793376414008|files:src/utils/dlsCalculator.ts|diff:34e12b774aab18b8f3a9778f8dcbd4f27c1fe07af4bc6544c9fe55c8ec06d3bb|base:ff89b923cfd652943540a2351b48910defbe2344",
+    "createdAt": "2026-10-30T16:06:54.036Z",
+    "updatedAt": "2026-10-30T16:06:54.036Z"
+  },
+  {
+    "id": "CR-TEST-HASH-MISMATCH-1793376413946",
+    "changeId": "CR-TEST-HASH-MISMATCH-1793376413946",
+    "adminDecision": "PENDING",
+    "title": "Corrupted Hash Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Real content 1793376413946\n",
+    "diffHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "taskId": "TASK-CORRUPTED-1793376413946",
+    "deduplicationKey": "task:TASK-CORRUPTED-1793376413946|files:src/utils/dlsCalculator.ts|diff:0000000000000000000000000000000000000000000000000000000000000000|base:ff89b923cfd652943540a2351b48910defbe2344",
+    "createdAt": "2026-10-30T16:06:53.968Z",
+    "updatedAt": "2026-10-30T16:06:53.968Z"
+  },
+  {
+    "id": "CR-TEST-EMPTY-DIFF-1793376413900",
+    "changeId": "CR-TEST-EMPTY-DIFF-1793376413900",
+    "adminDecision": "PENDING",
+    "title": "Empty Diff Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "   ",
+    "diffHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "taskId": "TASK-EMPTY-DIFF-1793376413900",
+    "deduplicationKey": "task:TASK-EMPTY-DIFF-1793376413900|files:src/utils/dlsCalculator.ts|diff:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855|base:ff89b923cfd652943540a2351b48910defbe2344",
+    "createdAt": "2026-10-30T16:06:53.925Z",
+    "updatedAt": "2026-10-30T16:06:53.925Z"
+  },
+  {
+    "id": "CR-TEST-DISMISS-1793376413844",
+    "changeId": "CR-TEST-DISMISS-1793376413844",
+    "adminDecision": "PENDING",
+    "title": "Dismiss Verification Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Dismiss test 1793376413844\n",
+    "diffHash": "d1592b1725add5ea0faa4eece68c2c7dacedebd19c94b389782b3b96c4feee3a",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "taskId": "TASK-DISMISS-1793376413844",
+    "deduplicationKey": "task:TASK-DISMISS-1793376413844|files:src/utils/dlsCalculator.ts|diff:d1592b1725add5ea0faa4eece68c2c7dacedebd19c94b389782b3b96c4feee3a|base:ff89b923cfd652943540a2351b48910defbe2344",
+    "createdAt": "2026-10-30T16:06:53.879Z",
+    "updatedAt": "2026-10-30T16:06:53.879Z"
+  },
+  {
+    "id": "CR-DEV-864256-2591",
+    "changeId": "CR-DEV-864256-2591",
+    "adminDecision": "PENDING",
+    "title": "Self-Improvement: Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "reason": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHQ (Global (ICC Certified)) (+15); Core match play / reliability tier (+20)",
+    "agentId": "development",
+    "status": "AWAITING_APPROVAL",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "beforeSnippet": "",
+    "afterSnippet": "/**\n * CricSphere Standard Duckworth-Lewis-Stern (DLS) Target Revision Engine\n *\n * Implements the standard resource percentage mathematical curve:\n * R(u, w) = R0(w) * (1 - exp(-b(w) * u))\n */\n\nexport interface DlsInterruption {\n  inningsNumber: 1 | 2;\n  oversCompletedBeforeInterruption: number;\n  wicketsLostAtInterruption: number;\n  oversLostToWeather: number;\n}\n\nexport interface DlsCalculationInput {\n  scheduledOversPerSide: number;\n  team1FinalRuns: number;\n  team1OversBatted: number;\n  team1WicketsLost: number;\n  team2RevisedMaxOvers: number;\n  team2WicketsLostAtInterruption?: number;\n  minimumOversForOfficialResult?: number;\n  interruptions?: DlsInterruption[];\n}\n\nexport interface DlsCalculationResult {\n  isOfficialResultPossible: boolean;\n  team2TargetRuns: number;\n  team2ParScoreAtOvers?: number;\n  team1ResourcePercentage: number;\n  team2ResourcePercentage: number;\n  resourceRatio: number;\n  notes: string;\n}\n\nconst DLS_R0: number[] = [100.0, 93.4, 85.1, 74.9, 62.7, 49.0, 34.9, 22.0, 11.9, 4.7];\nconst DLS_B: number[] = [0.035, 0.038, 0.042, 0.047, 0.053, 0.061, 0.072, 0.088, 0.115, 0.165];\n\nexport function calculateDlsResourcePercentage(oversRemaining: number, wicketsLost: number): number {\n  if (oversRemaining <= 0 || wicketsLost >= 10) return 0.0;\n  const safeWickets = Math.max(0, Math.min(9, Math.floor(wicketsLost)));\n  const r0 = DLS_R0[safeWickets];\n  const b = DLS_B[safeWickets];\n  const res = r0 * (1.0 - Math.exp(-b * Math.max(0, oversRemaining)));\n  return Math.min(100.0, Math.max(0.0, Number(res.toFixed(2))));\n}\n\nexport function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationResult {\n  const minOvers = input.minimumOversForOfficialResult ?? (input.scheduledOversPerSide <= 20 ? 5 : 20);\n\n  if (input.team2RevisedMaxOvers < minOvers) {\n    return {\n      isOfficialResultPossible: false,\n      team2TargetRuns: 0,\n      team1ResourcePercentage: 0,\n      team2ResourcePercentage: 0,\n      resourceRatio: 0,\n      notes: `Match abandoned: Team 2 overs (${input.team2RevisedMaxOvers}) below competition minimum (${minOvers} overs).`,\n    };\n  }\n\n  const scheduledResource = calculateDlsResourcePercentage(input.scheduledOversPerSide, 0);\n\n  const team1OversRemaining = Math.max(0, input.scheduledOversPerSide - input.team1OversBatted);\n  const team1ResourceLost = calculateDlsResourcePercentage(team1OversRemaining, input.team1WicketsLost);\n  const team1ResourceConsumed = Number((scheduledResource - team1ResourceLost).toFixed(2));\n\n  const team2ResourceAvailable = calculateDlsResourcePercentage(input.team2RevisedMaxOvers, 0);\n\n  let targetRuns = 0;\n  let notes = '';\n\n  if (team2ResourceAvailable <= team1ResourceConsumed) {\n    const ratio = team2ResourceAvailable / Math.max(1, team1ResourceConsumed);\n    targetRuns = Math.floor(input.team1FinalRuns * ratio) + 1;\n    notes = `Standard DLS reduction: Team 2 has ${team2ResourceAvailable}% resource vs Team 1 ${team1ResourceConsumed}% resource. Target set to ${targetRuns}.`;\n  } else {\n    const averageTotalForOvers = input.scheduledOversPerSide <= 20 ? 150 : 240;\n    const extraResourcePercentage = team2ResourceAvailable - team1ResourceConsumed;\n    const additionalRuns = Math.floor(averageTotalForOvers * (extraResourcePercentage / scheduledResource));\n    targetRuns = input.team1FinalRuns + additionalRuns + 1;\n    notes = `Standard DLS upward adjustment: Team 1 premature stoppage compensated with ${additionalRuns} additional runs. Target set to ${targetRuns}.`;\n  }\n\n  return {\n    isOfficialResultPossible: true,\n    team2TargetRuns: Math.max(1, targetRuns),\n    team1ResourcePercentage: team1ResourceConsumed,\n    team2ResourcePercentage: team2ResourceAvailable,\n    resourceRatio: Number((team2ResourceAvailable / Math.max(1, team1ResourceConsumed)).toFixed(4)),\n    notes,\n  };\n}\n",
+    "actualDiff": "diff --git a/src/utils/dlsCalculator.ts b/src/utils/dlsCalculator.ts\nnew file mode 100644\nindex 0000000..fa3f3b6\n--- /dev/null\n+++ b/src/utils/dlsCalculator.ts\n@@ -0,0 +1,93 @@\n+/**\n+ * CricSphere Standard Duckworth-Lewis-Stern (DLS) Target Revision Engine\n+ *\n+ * Implements the standard resource percentage mathematical curve:\n+ * R(u, w) = R0(w) * (1 - exp(-b(w) * u))\n+ */\n+\n+export interface DlsInterruption {\n+  inningsNumber: 1 | 2;\n+  oversCompletedBeforeInterruption: number;\n+  wicketsLostAtInterruption: number;\n+  oversLostToWeather: number;\n+}\n+\n+export interface DlsCalculationInput {\n+  scheduledOversPerSide: number;\n+  team1FinalRuns: number;\n+  team1OversBatted: number;\n+  team1WicketsLost: number;\n+  team2RevisedMaxOvers: number;\n+  team2WicketsLostAtInterruption?: number;\n+  minimumOversForOfficialResult?: number;\n+  interruptions?: DlsInterruption[];\n+}\n+\n+export interface DlsCalculationResult {\n+  isOfficialResultPossible: boolean;\n+  team2TargetRuns: number;\n+  team2ParScoreAtOvers?: number;\n+  team1ResourcePercentage: number;\n+  team2ResourcePercentage: number;\n+  resourceRatio: number;\n+  notes: string;\n+}\n+\n+const DLS_R0: number[] = [100.0, 93.4, 85.1, 74.9, 62.7, 49.0, 34.9, 22.0, 11.9, 4.7];\n+const DLS_B: number[] = [0.035, 0.038, 0.042, 0.047, 0.053, 0.061, 0.072, 0.088, 0.115, 0.165];\n+\n+export function calculateDlsResourcePercentage(oversRemaining: number, wicketsLost: number): number {\n+  if (oversRemaining <= 0 || wicketsLost >= 10) return 0.0;\n+  const safeWickets = Math.max(0, Math.min(9, Math.floor(wicketsLost)));\n+  const r0 = DLS_R0[safeWickets];\n+  const b = DLS_B[safeWickets];\n+  const res = r0 * (1.0 - Math.exp(-b * Math.max(0, oversRemaining)));\n+  return Math.min(100.0, Math.max(0.0, Number(res.toFixed(2))));\n+}\n+\n+export function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationResult {\n+  const minOvers = input.minimumOversForOfficialResult ?? (input.scheduledOversPerSide <= 20 ? 5 : 20);\n+\n+  if (input.team2RevisedMaxOvers < minOvers) {\n+    return {\n+      isOfficialResultPossible: false,\n+      team2TargetRuns: 0,\n+      team1ResourcePercentage: 0,\n+      team2ResourcePercentage: 0,\n+      resourceRatio: 0,\n+      notes: `Match abandoned: Team 2 overs (${input.team2RevisedMaxOvers}) below competition minimum (${minOvers} overs).`,\n+    };\n+  }\n+\n+  const scheduledResource = calculateDlsResourcePercentage(input.scheduledOversPerSide, 0);\n+\n+  const team1OversRemaining = Math.max(0, input.scheduledOversPerSide - input.team1OversBatted);\n+  const team1ResourceLost = calculateDlsResourcePercentage(team1OversRemaining, input.team1WicketsLost);\n+  const team1ResourceConsumed = Number((scheduledResource - team1ResourceLost).toFixed(2));\n+\n+  const team2ResourceAvailable = calculateDlsResourcePercentage(input.team2RevisedMaxOvers, 0);\n+\n+  let targetRuns = 0;\n+  let notes = '';\n+\n+  if (team2ResourceAvailable <= team1ResourceConsumed) {\n+    const ratio = team2ResourceAvailable / Math.max(1, team1ResourceConsumed);\n+    targetRuns = Math.floor(input.team1FinalRuns * ratio) + 1;\n+    notes = `Standard DLS reduction: Team 2 has ${team2ResourceAvailable}% resource vs Team 1 ${team1ResourceConsumed}% resource. Target set to ${targetRuns}.`;\n+  } else {\n+    const averageTotalForOvers = input.scheduledOversPerSide <= 20 ? 150 : 240;\n+    const extraResourcePercentage = team2ResourceAvailable - team1ResourceConsumed;\n+    const additionalRuns = Math.floor(averageTotalForOvers * (extraResourcePercentage / scheduledResource));\n+    targetRuns = input.team1FinalRuns + additionalRuns + 1;\n+    notes = `Standard DLS upward adjustment: Team 1 premature stoppage compensated with ${additionalRuns} additional runs. Target set to ${targetRuns}.`;\n+  }\n+\n+  return {\n+    isOfficialResultPossible: true,\n+    team2TargetRuns: Math.max(1, targetRuns),\n+    team1ResourcePercentage: team1ResourceConsumed,\n+    team2ResourcePercentage: team2ResourceAvailable,\n+    resourceRatio: Number((team2ResourceAvailable / Math.max(1, team1ResourceConsumed)).toFixed(4)),\n+    notes,\n+  };\n+}\n",
+    "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561",
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "verificationResults": [
+      {
+        "verificationType": "typecheck",
+        "name": "TypeScript Compilation Check",
+        "command": "node node_modules/typescript/bin/tsc --noEmit",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 36170,
+        "stdout": "",
+        "stderr": "",
+        "executedAt": "2026-10-30T14:51:40.725Z"
+      },
+      {
+        "verificationType": "dls_tests",
+        "name": "Duckworth-Lewis-Stern Target Revision Tests",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/dls_calculator_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 455,
+        "stdout": "=== CricSphere DLS Mathematical Engine Acceptance Tests ===\n\n[PASS] Test 1: 0 overs remaining yields 0% resource\n[PASS] Test 2: 10 wickets lost yields 0% resource\n[PASS] Test 3: Full 20 overs with 0 wickets lost yields expected resource (~50.34%)\n[PASS] Test 4: Full 50 overs with 0 wickets lost yields ~82.6%\n[PASS] Test 5: Resources decrease strictly as wickets fall\n[PASS] Test 6: Official result is possible for 12 overs in T20\n[PASS] Test 7: Team 2 revised target is proportionally scaled down\n[PASS] Test 8: Premature stoppage increases Team 2 target\n[PASS] Test 9: Under 5 overs in T20 correctly declares official result impossible\n[PASS] Test 10: Target is 0 when match abandoned below minimum\n[PASS] Test 11: Low score calculation yields target >= 1\n\nResults: 11/11 DLS tests passed.\n",
+        "stderr": "",
+        "executedAt": "2026-10-30T14:51:41.180Z"
+      }
+    ],
+    "testsPassed": 2,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-864256-2591",
+    "requestedBy": "CricSphere Self-Improvement Engine (App Administrator)",
+    "requestedByUserId": "usr_cricsphere_self_improvement",
+    "createdAt": "2026-10-30T14:51:41.200Z",
+    "updatedAt": "2026-10-30T14:51:41.209Z",
+    "synthetic": false,
+    "phase": "PHASE_4_SELF_IMPROVEMENT_ENGINE",
+    "note": "Tested and verified in isolated worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "TASK-FEAT-DLS-REVISION-02",
+    "deduplicationKey": "task:TASK-FEAT-DLS-REVISION-02|files:src/utils/dlsCalculator.ts|diff:283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561|base:ff89b923cfd652943540a2351b48910defbe2344"
+  },
+  {
+    "id": "CR-DEV-819328-0a19",
+    "changeId": "CR-DEV-819328-0a19",
+    "adminDecision": "PENDING",
+    "title": "Add sanitizeEntityName Safe Trim Utility",
+    "reason": "Improve entity input normalization across tournament and team name fields",
+    "agentId": "development",
+    "status": "APPROVED",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/duplicatePrevention.ts"
+    ],
+    "beforeSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';",
+    "afterSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n\n/**\n * Sanitizes and collapses whitespace in an entity name (safe trim utility).\n */\nexport function sanitizeEntityName(rawName: string): string {\n  if (!rawName) return '';\n  return rawName.trim().replace(/\\s+/g, ' ');\n}",
+    "actualDiff": "diff --git a/src/utils/duplicatePrevention.ts b/src/utils/duplicatePrevention.ts\nindex 20a10d1..0bd5dbd 100644\n--- a/src/utils/duplicatePrevention.ts\n+++ b/src/utils/duplicatePrevention.ts\n@@ -10,6 +10,14 @@\n \n export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n \n+/**\n+ * Sanitizes and collapses whitespace in an entity name (safe trim utility).\n+ */\n+export function sanitizeEntityName(rawName: string): string {\n+  if (!rawName) return '';\n+  return rawName.trim().replace(/\\s+/g, ' ');\n+}\n+\n /**\n  * Normalizes text for comparison:\n  * - Lowercases\n",
+    "diffHash": "460d5b0925cb97e73c9a59a5477e53809841940d54658fd119e461d3a7fae121",
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "verificationResults": [
+      {
+        "verificationType": "typecheck",
+        "name": "TypeScript Compilation Check",
+        "command": "node node_modules/typescript/bin/tsc --noEmit",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 35776,
+        "stdout": "",
+        "stderr": "",
+        "executedAt": "2026-10-30T14:50:55.430Z"
+      },
+      {
+        "verificationType": "regression_tests",
+        "name": "Player Registration & Duplicate Regression Test",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/player_registration_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 1257,
+        "stdout": "--- Starting Player Registration Regression Tests ---\nPASS: isDuplicatePlayerInTeam permits same-name registration.\nPASS: Registered Player 1 (Ali Raza, ID: bply-1793371856167-b3pj, Reg: RAWA-PLY-55436)\nPASS: Registered Player 2 with same name in same team (Ali Raza, ID: bply-1793371856168-bsci, Reg: RAWA-PLY-64895)\nPASS: Registered Player 3 with same name in different club (Ali Raza, ID: bply-1793371856168-sf3n, Reg: RAWA-PLY-20401)\nSUCCESS: All 3 same-name players verified with independent identity, distinct IDs, and valid club links.\n",
+        "stderr": "",
+        "executedAt": "2026-10-30T14:50:56.687Z"
+      }
+    ],
+    "testsPassed": 2,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-819328-0a19",
+    "requestedBy": "App Administrator",
+    "requestedByUserId": "usr_cricsphere_admin",
+    "createdAt": "2026-10-30T14:50:56.710Z",
+    "updatedAt": "2026-10-30T14:50:56.789Z",
+    "synthetic": false,
+    "phase": "PHASE_3_CONTROLLED_EXECUTOR",
+    "note": "Change prepared and verified in isolated Git worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "stage_src_utils_duplicatePrevention_ts",
+    "deduplicationKey": "task:stage_src_utils_duplicatePrevention_ts|files:src/utils/duplicatePrevention.ts|diff:460d5b0925cb97e73c9a59a5477e53809841940d54658fd119e461d3a7fae121|base:ff89b923cfd652943540a2351b48910defbe2344",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T14:50:56.789Z",
+    "adminNotes": "Phase 2 acceptance change authorized by Super Admin"
+  },
+  {
+    "id": "CR-DEV-808440-3fa8",
+    "changeId": "CR-DEV-808440-3fa8",
+    "adminDecision": "PENDING",
+    "title": "Dedup Probe Verification",
+    "reason": "Automated test of idempotent staging endpoint",
+    "agentId": "development",
+    "status": "AWAITING_APPROVAL",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/duplicatePrevention.ts"
+    ],
+    "beforeSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';",
+    "afterSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n\n// Dedup API Test Probe 1793371808323\nexport const DEDUP_TEST_MARKER = true;",
+    "actualDiff": "diff --git a/src/utils/duplicatePrevention.ts b/src/utils/duplicatePrevention.ts\nindex 20a10d1..5491dd6 100644\n--- a/src/utils/duplicatePrevention.ts\n+++ b/src/utils/duplicatePrevention.ts\n@@ -10,6 +10,9 @@\n \n export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n \n+// Dedup API Test Probe 1793371808323\n+export const DEDUP_TEST_MARKER = true;\n+\n /**\n  * Normalizes text for comparison:\n  * - Lowercases\n",
+    "diffHash": "f82b76cbf356f365c44e21f91446e1bcf6284c2a1f32fb6b3952e151607e72d1",
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "verificationResults": [
+      {
+        "verificationType": "regression_tests",
+        "name": "Player Registration & Duplicate Regression Test",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/player_registration_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 1290,
+        "stdout": "--- Starting Player Registration Regression Tests ---\nPASS: isDuplicatePlayerInTeam permits same-name registration.\nPASS: Registered Player 1 (Ali Raza, ID: bply-1793371809493-37jc, Reg: RAWA-PLY-17379)\nPASS: Registered Player 2 with same name in same team (Ali Raza, ID: bply-1793371809494-i9qu, Reg: RAWA-PLY-88237)\nPASS: Registered Player 3 with same name in different club (Ali Raza, ID: bply-1793371809495-v6lp, Reg: RAWA-PLY-28811)\nSUCCESS: All 3 same-name players verified with independent identity, distinct IDs, and valid club links.\n",
+        "stderr": "",
+        "executedAt": "2026-10-30T14:50:10.014Z"
+      }
+    ],
+    "testsPassed": 1,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "dev-CR-DEV-808440-3fa8",
+    "requestedBy": "App Administrator",
+    "requestedByUserId": "usr_cricsphere_admin",
+    "createdAt": "2026-10-30T14:50:10.039Z",
+    "updatedAt": "2026-10-30T14:50:10.055Z",
+    "synthetic": false,
+    "phase": "PHASE_3_CONTROLLED_EXECUTOR",
+    "note": "Change prepared and verified in isolated Git worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "TASK-HTTP-DEDUP-01",
+    "deduplicationKey": "task:TASK-HTTP-DEDUP-01|files:src/utils/duplicatePrevention.ts|diff:f82b76cbf356f365c44e21f91446e1bcf6284c2a1f32fb6b3952e151607e72d1|base:ff89b923cfd652943540a2351b48910defbe2344"
+  },
+  {
+    "id": "CR-TAMPER-BASE-1793371808297",
+    "changeId": "CR-TAMPER-BASE-1793371808297",
+    "adminDecision": "PENDING",
+    "title": "Tamper Base Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-BASE-1793371808297",
+    "deduplicationKey": "task:TASK-TAMPER-BASE-1793371808297|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T14:50:08.305Z",
+    "updatedAt": "2026-10-30T14:50:08.305Z"
+  },
+  {
+    "id": "CR-TAMPER-1793371808267",
+    "changeId": "CR-TAMPER-1793371808267",
+    "adminDecision": "PENDING",
+    "title": "Tamper Protection Test",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-TAMPER-1793371808267",
+    "deduplicationKey": "task:TASK-TAMPER-1793371808267|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T14:50:08.274Z",
+    "updatedAt": "2026-10-30T14:50:08.274Z"
+  },
+  {
+    "id": "TEST-CR-REPLAY-1793371808230",
+    "changeId": "TEST-CR-REPLAY-1793371808230",
+    "adminDecision": "PENDING",
+    "title": "Replay Protection Test",
+    "status": "APPROVED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TASK-REPLAY-1793371808230",
+    "deduplicationKey": "task:TASK-REPLAY-1793371808230|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T14:50:08.239Z",
+    "updatedAt": "2026-10-30T14:50:08.253Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T14:50:08.253Z",
+    "adminNotes": ""
+  },
+  {
+    "id": "CR-REJ-NEW-1793371808216",
+    "changeId": "CR-REJ-NEW-1793371808216",
+    "adminDecision": "PENDING",
+    "title": "Follow-up Request After Rejection",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793371808192",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793371808192|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T14:50:08.224Z",
+    "updatedAt": "2026-10-30T14:50:08.224Z"
+  },
+  {
+    "id": "CR-REJ-INIT-1793371808192",
+    "changeId": "CR-REJ-INIT-1793371808192",
+    "adminDecision": "PENDING",
+    "title": "Initial Request To Reject",
+    "status": "REJECTED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-REJ-1793371808192",
+    "deduplicationKey": "task:TEST-TASK-RETRY-REJ-1793371808192|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T14:50:08.200Z",
+    "updatedAt": "2026-10-30T14:50:08.211Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T14:50:08.211Z",
+    "adminNotes": "Rejected for revision in test"
+  },
+  {
+    "id": "CR-RETRY-NEW-1793371808180",
+    "changeId": "CR-RETRY-NEW-1793371808180",
+    "adminDecision": "PENDING",
+    "title": "Follow-up Request After Approval",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-APP-1793371808156",
+    "deduplicationKey": "task:TEST-TASK-RETRY-APP-1793371808156|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T14:50:08.187Z",
+    "updatedAt": "2026-10-30T14:50:08.188Z"
+  },
+  {
+    "id": "CR-RETRY-INIT-1793371808156",
+    "changeId": "CR-RETRY-INIT-1793371808156",
+    "adminDecision": "PENDING",
+    "title": "Initial Request for Approval",
+    "status": "APPROVED",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-RETRY-APP-1793371808156",
+    "deduplicationKey": "task:TEST-TASK-RETRY-APP-1793371808156|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T14:50:08.164Z",
+    "updatedAt": "2026-10-30T14:50:08.176Z",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T14:50:08.176Z",
+    "adminNotes": "Approved in test"
+  },
+  {
+    "id": "CR-PATCH-2-1793371808142",
+    "changeId": "CR-PATCH-2-1793371808142",
+    "adminDecision": "PENDING",
+    "title": "Patch 2 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793371808127",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793371808127|files:src/utils/dlsCalculator.ts|diff:9104f1009ca1cad1ee7ae3e59db814638ac59fbd3e84ac65def6eab6bdb4e505|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T14:50:08.151Z",
+    "updatedAt": "2026-10-30T14:50:08.151Z"
+  },
+  {
+    "id": "CR-PATCH-1-1793371808127",
+    "changeId": "CR-PATCH-1-1793371808127",
+    "adminDecision": "PENDING",
+    "title": "Patch 1 Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-PATCHES-1793371808127",
+    "deduplicationKey": "task:TEST-TASK-PATCHES-1793371808127|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T14:50:08.135Z",
+    "updatedAt": "2026-10-30T14:50:08.135Z"
+  },
+  {
+    "id": "CR-BASE-B-1793371808112",
+    "changeId": "CR-BASE-B-1793371808112",
+    "adminDecision": "PENDING",
+    "title": "Commit B Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_bbbb_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793371808096",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793371808096|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_bbbb_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T14:50:08.122Z",
+    "updatedAt": "2026-10-30T14:50:08.122Z"
+  },
+  {
+    "id": "CR-BASE-A-1793371808096",
+    "changeId": "CR-BASE-A-1793371808096",
+    "adminDecision": "PENDING",
+    "title": "Commit A Request",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-BASE-1793371808096",
+    "deduplicationKey": "task:TEST-TASK-BASE-1793371808096|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T14:50:08.105Z",
+    "updatedAt": "2026-10-30T14:50:08.105Z"
+  },
+  {
+    "id": "CR-CONC-0-1793371808040",
+    "changeId": "CR-CONC-0-1793371808040",
+    "adminDecision": "PENDING",
+    "title": "Concurrent Staging Contender 0",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-CONC-1793371808040",
+    "deduplicationKey": "task:TEST-TASK-CONC-1793371808040|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T14:50:08.047Z",
+    "updatedAt": "2026-10-30T14:50:08.047Z"
+  },
+  {
+    "id": "CR-DEV-SEQ-1-1793371807999",
+    "changeId": "CR-DEV-SEQ-1-1793371807999",
+    "adminDecision": "PENDING",
+    "title": "Sequential Staging Test 1",
+    "status": "AWAITING_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffHash": "29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576",
+    "baseCommit": "commit_aaaa_11112222333344445555666677778888",
+    "taskId": "TEST-TASK-SEQ-1793371807999",
+    "deduplicationKey": "task:TEST-TASK-SEQ-1793371807999|files:src/utils/dlsCalculator.ts|diff:29b30b5f0cc452d26946ccce7cdd3cb81a9544b2f0c4b33ab6ec543be9c2f576|base:commit_aaaa_11112222333344445555666677778888",
+    "createdAt": "2026-10-30T14:50:08.008Z",
+    "updatedAt": "2026-10-30T14:50:08.008Z"
+  },
+  {
+    "id": "CR-TEST-REPLAY-1793371800180",
+    "changeId": "CR-TEST-REPLAY-1793371800180",
+    "adminDecision": "PENDING",
+    "title": "Replay Test",
+    "status": "REJECTED",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Replay check 1793371800180\n",
+    "diffHash": "03478eccce699401648188c9dddaac9ba29e0dab0b5e870af9770a7f70fd7bd8",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "taskId": "TASK-REPLAY-1793371800180",
+    "deduplicationKey": "task:TASK-REPLAY-1793371800180|files:src/utils/dlsCalculator.ts|diff:03478eccce699401648188c9dddaac9ba29e0dab0b5e870af9770a7f70fd7bd8|base:ff89b923cfd652943540a2351b48910defbe2344",
+    "createdAt": "2026-10-30T14:50:00.220Z",
+    "updatedAt": "2026-10-30T14:50:00.240Z",
+    "reviewedBy": "Super Admin",
+    "reviewedByUserId": "admin_1",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T14:50:00.240Z",
+    "adminNotes": "Initial rejection"
+  },
+  {
+    "id": "CR-TEST-ROLE-1793371800114",
+    "changeId": "CR-TEST-ROLE-1793371800114",
+    "adminDecision": "PENDING",
+    "title": "Role Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Role check 1793371800114\n",
+    "diffHash": "0a57416bb2c86256e31c4fdd09078bc032610fe5059bdb837d38949e553ad0c3",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "taskId": "TASK-ROLE-1793371800114",
+    "deduplicationKey": "task:TASK-ROLE-1793371800114|files:src/utils/dlsCalculator.ts|diff:0a57416bb2c86256e31c4fdd09078bc032610fe5059bdb837d38949e553ad0c3|base:ff89b923cfd652943540a2351b48910defbe2344",
+    "createdAt": "2026-10-30T14:50:00.152Z",
+    "updatedAt": "2026-10-30T14:50:00.152Z"
+  },
+  {
+    "id": "CR-TEST-HASH-MISMATCH-1793371800024",
+    "changeId": "CR-TEST-HASH-MISMATCH-1793371800024",
+    "adminDecision": "PENDING",
+    "title": "Corrupted Hash Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Real content 1793371800024\n",
+    "diffHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "taskId": "TASK-CORRUPTED-1793371800024",
+    "deduplicationKey": "task:TASK-CORRUPTED-1793371800024|files:src/utils/dlsCalculator.ts|diff:0000000000000000000000000000000000000000000000000000000000000000|base:ff89b923cfd652943540a2351b48910defbe2344",
+    "createdAt": "2026-10-30T14:50:00.063Z",
+    "updatedAt": "2026-10-30T14:50:00.063Z"
+  },
+  {
+    "id": "CR-TEST-EMPTY-DIFF-1793371799957",
+    "changeId": "CR-TEST-EMPTY-DIFF-1793371799957",
+    "adminDecision": "PENDING",
+    "title": "Empty Diff Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "   ",
+    "diffHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "taskId": "TASK-EMPTY-DIFF-1793371799957",
+    "deduplicationKey": "task:TASK-EMPTY-DIFF-1793371799957|files:src/utils/dlsCalculator.ts|diff:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855|base:ff89b923cfd652943540a2351b48910defbe2344",
+    "createdAt": "2026-10-30T14:50:00.001Z",
+    "updatedAt": "2026-10-30T14:50:00.001Z"
+  },
+  {
+    "id": "CR-TEST-DISMISS-1793371799878",
+    "changeId": "CR-TEST-DISMISS-1793371799878",
+    "adminDecision": "PENDING",
+    "title": "Dismiss Verification Test",
+    "status": "AWAITING_APPROVAL",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Dismiss test 1793371799878\n",
+    "diffHash": "62a83bc02c46257a33c8e586497e584e2c530511fbfa0ce4b784786f0de62c84",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "taskId": "TASK-DISMISS-1793371799878",
+    "deduplicationKey": "task:TASK-DISMISS-1793371799878|files:src/utils/dlsCalculator.ts|diff:62a83bc02c46257a33c8e586497e584e2c530511fbfa0ce4b784786f0de62c84|base:ff89b923cfd652943540a2351b48910defbe2344",
+    "createdAt": "2026-10-30T14:49:59.934Z",
+    "updatedAt": "2026-10-30T14:49:59.934Z"
+  },
+  {
+    "id": "CR-REPLAY-TEST-1793371793356",
+    "changeId": "CR-REPLAY-TEST-1793371793356",
+    "adminDecision": "PENDING",
+    "title": "Replay Protection Test",
+    "description": "Testing that replaying approvals is rejected",
+    "agentId": "development",
+    "requestedBy": "Tester",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Replay test\n",
+    "diffHash": "77e0369a9348f76cfc125bedbc56d135aff6db2ef3a2ab6285da038429f8e673",
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "taskId": "",
+    "deduplicationKey": "task:|files:src/utils/dlsCalculator.ts|diff:77e0369a9348f76cfc125bedbc56d135aff6db2ef3a2ab6285da038429f8e673|base:",
+    "status": "REJECTED",
+    "createdAt": "2026-10-30T14:49:53.368Z",
+    "updatedAt": "2026-10-30T14:49:53.382Z",
+    "reviewedBy": "Admin",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-10-30T14:49:53.382Z",
+    "adminNotes": "Initial rejection"
+  },
+  {
+    "id": "CR-TEST-L2-1793371793323",
+    "changeId": "CR-TEST-L2-1793371793323",
+    "adminDecision": "PENDING",
+    "title": "Phase 6 Level 2 Gate Integrity Test",
+    "description": "Test that automated tasks remain strictly awaiting approval",
+    "agentId": "development",
+    "requestedBy": "CricSphere Test Runner",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Verification test 1793371793323\n",
+    "diffHash": "a59118a1c389f3a3f3311382ae924eb056959e1dea55f99bf5bcb8377fe0486d",
+    "baseCommit": "ff89b923cfd652943540a2351b48910defbe2344",
+    "regressionRisk": "LOW",
+    "taskId": "",
+    "deduplicationKey": "task:|files:src/utils/dlsCalculator.ts|diff:a59118a1c389f3a3f3311382ae924eb056959e1dea55f99bf5bcb8377fe0486d|base:",
+    "status": "AWAITING_APPROVAL",
+    "createdAt": "2026-10-30T14:49:53.335Z",
+    "updatedAt": "2026-10-30T14:49:53.335Z"
+  },
+  {
     "id": "CR-REPLAY-TEST-1793355536360",
     "changeId": "CR-REPLAY-TEST-1793355536360",
     "adminDecision": "PENDING",
@@ -6623,12 +8336,12 @@
     ],
     "currentImplementation": "Baseline test implementation",
     "proposedChange": "Phase 1 security gate verification probe",
-    "createdAt": "2026-10-30T10:18:34.585Z",
+    "createdAt": "2026-10-31T10:13:14.815Z",
     "reviewedBy": "App Administrator",
     "reviewedByUserId": "usr_cricsphere_admin",
     "reviewedByUserRole": "super_admin",
-    "reviewedAt": "2026-10-30T10:18:34.828Z",
+    "reviewedAt": "2026-10-31T10:13:15.018Z",
     "adminNotes": "Phase 1 verification approval",
-    "updatedAt": "2026-10-30T10:18:34.828Z"
+    "updatedAt": "2026-10-31T10:13:15.018Z"
   }
 ]

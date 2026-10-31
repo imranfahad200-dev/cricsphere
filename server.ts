@@ -7762,6 +7762,107 @@ app.get('/api/ai/self-improvement/tasks', (req, res) => {
   }
 });
 
+// Phase 7: Multi-Agent Engineering Intelligence & Continuous Improvement API
+app.get('/api/ai/phase7/agents/status', (req, res) => {
+  try {
+    const agents = selfImprovementEngine.getAgentsStatus();
+    res.json({ success: true, agents });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to load agent statuses' });
+  }
+});
+
+app.post('/api/ai/phase7/plan-task', async (req, res) => {
+  const authCheck = requireAiAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+  try {
+    const { inputPrompt, language } = req.body;
+    if (!inputPrompt || typeof inputPrompt !== 'string' || inputPrompt.trim().length < 3) {
+      return res.status(400).json({ error: 'inputPrompt is required and must be at least 3 characters.' });
+    }
+    const result = selfImprovementEngine.planTaskFromNaturalLanguage({
+      inputPrompt,
+      language,
+      requestedBy: authCheck.user.name,
+    });
+    res.json({ success: true, result });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to plan task' });
+  }
+});
+
+app.post('/api/ai/phase7/inspect-modules', async (req, res) => {
+  const authCheck = requireAiAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+  try {
+    const inspection = selfImprovementEngine.runApplicationInspection();
+    res.json({ success: true, inspection });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Inspection failed' });
+  }
+});
+
+app.post('/api/ai/phase7/competitors/refresh', async (req, res) => {
+  const authCheck = requireAiAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+  try {
+    const refresh = selfImprovementEngine.runCompetitorBenchmarkUpdate();
+    res.json({ success: true, refresh });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Competitor benchmark refresh failed' });
+  }
+});
+
+app.get('/api/ai/phase7/inspection-findings', (req, res) => {
+  try {
+    const findingsFile = path.join(process.cwd(), 'data', 'phase7_inspection_findings.json');
+    const findings = readJsonSafe<any>(findingsFile, {
+      inspectedAt: new Date().toISOString(),
+      inspectedCount: 0,
+      systemHealth: 'HEALTHY',
+      findingsCount: 0,
+      findings: [],
+      structuralNotes: [],
+    });
+    res.json({ success: true, findings });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to load inspection findings' });
+  }
+});
+
+// Phase 8: Autonomous Product Evolution & Production Readiness API
+app.get('/api/ai/phase8/readiness', (req, res) => {
+  try {
+    const report = selfImprovementEngine.calculateProductionReadiness();
+    res.json({ success: true, report });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to calculate production readiness' });
+  }
+});
+
+app.post('/api/ai/phase8/bowling-vision', async (req, res) => {
+  const authCheck = requireAiAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+  try {
+    const { deliveries } = req.body;
+    if (!Array.isArray(deliveries)) {
+      return res.status(400).json({ error: 'deliveries must be an array of ball tracking records.' });
+    }
+    const analysis = selfImprovementEngine.analyzeBowlingVision(deliveries);
+    res.json({ success: true, analysis });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to analyze bowling vision' });
+  }
+});
+
 // Phase 5: Autonomous Continuous Operations & Scheduler API
 app.get('/api/ai/scheduler/status', (req, res) => {
   try {

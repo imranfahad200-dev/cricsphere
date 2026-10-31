@@ -47,6 +47,8 @@ import { ThemeResearchCard } from './ThemeResearchCard';
 import { UniversalAppControlCard } from './UniversalAppControlCard';
 import { UniversalToolRegistryTab } from './UniversalToolRegistryTab';
 import { CompetitorParityTab } from './CompetitorParityTab';
+import { Phase7MultiAgentHub } from './Phase7MultiAgentHub';
+import { ProductionReadinessTab } from './ProductionReadinessTab';
 import { ShareMatchModal } from '../ShareMatchModal';
 import { cricketEngine } from '../../services/cricketEngine';
 import { ResearchSession } from '../../types/aiAgentTypes';
@@ -113,6 +115,8 @@ interface AiCommandCenterViewProps {
 
 type TabType =
   | 'OVERVIEW'
+  | 'PROD_READINESS'
+  | 'PHASE7_INTELLIGENCE'
   | 'TOOL_REGISTRY'
   | 'MULTI_MODEL_OS'
   | 'DEV_PIPELINE'
@@ -516,6 +520,8 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs">
         {[
           { id: 'OVERVIEW', label: 'Command Console', icon: <Terminal className="w-3.5 h-3.5" /> },
+          { id: 'PROD_READINESS', label: 'Production Readiness', icon: <Award className="w-3.5 h-3.5" />, badge: 'Phase 8' },
+          { id: 'PHASE7_INTELLIGENCE', label: 'Phase 7 Multi-Agent Hub', icon: <Bot className="w-3.5 h-3.5" />, badge: '7 Agents' },
           { id: 'COMPETITOR_PARITY', label: 'Competitor Parity & Upgrade Engine', icon: <Compass className="w-3.5 h-3.5" />, badge: '5 Apps' },
           { id: 'TOOL_REGISTRY', label: 'Universal Tool Registry', icon: <Wrench className="w-3.5 h-3.5" />, badge: 'Universal Control' },
           { id: 'MULTI_MODEL_OS', label: 'Multi-Model AI OS (5 Models)', icon: <Brain className="w-3.5 h-3.5" />, badge: 'Points 1-28' },
@@ -571,6 +577,12 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
           </button>
         ))}
       </div>
+
+      {/* PHASE 8: PRODUCTION READINESS & EVOLUTION */}
+      {activeTab === 'PROD_READINESS' && <ProductionReadinessTab />}
+
+      {/* PHASE 7: AUTONOMOUS MULTI-AGENT ENGINEERING INTELLIGENCE */}
+      {activeTab === 'PHASE7_INTELLIGENCE' && <Phase7MultiAgentHub />}
 
       {/* TAB 1: OVERVIEW & CENTRAL COMMAND INTERFACE */}
       {activeTab === 'OVERVIEW' && (

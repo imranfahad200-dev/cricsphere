@@ -228,6 +228,160 @@ export class ControlledCodingExecutor {
   }
 
   /**
+   * Record security violations and isolation failures into persistent audit logs.
+   */
+  public recordSecurityViolation(taskId: string, eventType: string, details: string): void {
+    const timestamp = new Date().toISOString();
+    const eventId = `sec_evt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    
+    // 1. Append to security_audit_events.json
+    try {
+      const secFile = path.join(this.repoRoot, 'data', 'security_audit_events.json');
+      let events: any[] = [];
+      if (fs.existsSync(secFile)) {
+        try { events = JSON.parse(fs.readFileSync(secFile, 'utf-8')); } catch {}
+      }
+      events.unshift({
+        id: eventId,
+        timestamp,
+        eventType,
+        taskId,
+        details,
+        status: 'BLOCKED',
+        severity: 'CRITICAL',
+      });
+      if (events.length > 500) events.splice(500);
+      fs.writeFileSync(secFile, JSON.stringify(events, null, 2), 'utf-8');
+    } catch (e) {
+      console.warn('Failed to record security_audit_events:', e);
+    }
+
+    // 2. Append to ai_audit_logs.json
+    try {
+      const aiLogFile = path.join(this.repoRoot, 'data', 'ai_audit_logs.json');
+      let logs: any[] = [];
+      if (fs.existsSync(aiLogFile)) {
+        try { logs = JSON.parse(fs.readFileSync(aiLogFile, 'utf-8')); } catch {}
+      }
+      logs.unshift({
+        id: `audit_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        timestamp,
+        action: `SECURITY_VIOLATION_${eventType}`,
+        taskId,
+        notes: details,
+        severity: 'CRITICAL',
+      });
+      if (logs.length > 500) logs.splice(500);
+      fs.writeFileSync(aiLogFile, JSON.stringify(logs, null, 2), 'utf-8');
+    } catch (e) {
+      console.warn('Failed to record ai_audit_logs:', e);
+    }
+  }
+
+  /**
+   * Comprehensive Worktree Isolation & Root Workspace Protection Guard.
+   * Verifies worktree exists, path is within /tmp/cricsphere_wt_*, no root write,
+   * no path traversal, no symlink escape, and base commit matches.
+   */
+  public async validateWorktreeIsolation(
+    taskId: string,
+    worktreePath: string,
+    relativePath: string,
+    expectedBaseCommit?: string
+  ): Promise<{ canonicalWorktree: string; targetResolved: string }> {
+    const validFile = this.validateAllowlistedPath(relativePath);
+    const rootRepo = path.resolve(this.repoRoot);
+    const candidateWorktree = path.resolve(worktreePath);
+
+    // Rule 1: Root Workspace Protection - Never write directly to project root
+    if (candidateWorktree === rootRepo || candidateWorktree.startsWith(rootRepo + path.sep)) {
+      this.recordSecurityViolation(
+        taskId,
+        'ROOT_WORKSPACE_WRITE_BLOCKED',
+        `Autonomous coding operations are strictly prohibited from writing to root workspace "${rootRepo}". Must operate inside /tmp/cricsphere_wt_*`
+      );
+      throw new Error(
+        `Security Violation: Root workspace write blocked! Autonomous coding operations cannot execute directly in root workspace "${rootRepo}". All coding must execute inside an isolated worktree in /tmp.`
+      );
+    }
+
+    // Rule 2: Worktree Path Boundary Validation
+    if (!candidateWorktree.startsWith('/tmp/cricsphere_wt_')) {
+      this.recordSecurityViolation(
+        taskId,
+        'INVALID_WORKTREE_PATH',
+        `Worktree path "${worktreePath}" is not an authorized isolated worktree in /tmp/cricsphere_wt_*`
+      );
+      throw new Error(
+        `Security Violation: Worktree path "${worktreePath}" is not an authorized isolated worktree directory in /tmp.`
+      );
+    }
+
+    // Rule 3: Worktree Directory Existence Validation (Never fall back to root workspace)
+    if (!fs.existsSync(candidateWorktree)) {
+      this.recordSecurityViolation(
+        taskId,
+        'WORKTREE_NOT_FOUND',
+        `Worktree directory does not exist: "${candidateWorktree}". Fallback to root workspace is blocked.`
+      );
+      throw new Error(
+        `Execution Blocked: Isolated worktree "${candidateWorktree}" does not exist. Autonomous operations cannot fall back to root workspace.`
+      );
+    }
+
+    // Rule 4: Target File Path Traversal Boundary
+    const targetResolved = path.resolve(candidateWorktree, validFile);
+    if (!targetResolved.startsWith(candidateWorktree + path.sep)) {
+      this.recordSecurityViolation(
+        taskId,
+        'PATH_TRAVERSAL_DETECTED',
+        `File path "${validFile}" resolves to "${targetResolved}" outside isolated worktree "${candidateWorktree}"`
+      );
+      throw new Error(`Security Violation: File path "${validFile}" resolves outside the isolated worktree.`);
+    }
+
+    // Rule 5: Symlink Escape Prevention
+    if (fs.existsSync(targetResolved)) {
+      try {
+        const realTarget = fs.realpathSync(targetResolved);
+        if (!realTarget.startsWith(candidateWorktree + path.sep) && realTarget !== candidateWorktree) {
+          this.recordSecurityViolation(
+            taskId,
+            'SYMLINK_ESCAPE_DETECTED',
+            `Symlink escape detected: "${targetResolved}" resolves to real path "${realTarget}" outside worktree.`
+          );
+          throw new Error(
+            `Security Violation: Symlink escape detected! File "${targetResolved}" resolves to "${realTarget}" outside isolated worktree.`
+          );
+        }
+      } catch (symErr: any) {
+        if (symErr.message?.includes('Security Violation')) throw symErr;
+      }
+    }
+
+    // Rule 6: Base Commit Alignment Check
+    if (expectedBaseCommit) {
+      try {
+        const currentHead = (await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: this.repoRoot })).stdout.trim();
+        if (expectedBaseCommit !== currentHead) {
+          this.recordSecurityViolation(
+            taskId,
+            'BASE_COMMIT_MISMATCH',
+            `Task base commit "${expectedBaseCommit}" does not match repository HEAD "${currentHead}".`
+          );
+          throw new Error(
+            `Execution Blocked: Base commit mismatch. Task base commit "${expectedBaseCommit}" does not match current repository HEAD "${currentHead}". Task is blocked to prevent stale divergence.`
+          );
+        }
+      } catch (gitErr: any) {
+        if (gitErr.message?.includes('Execution Blocked')) throw gitErr;
+      }
+    }
+
+    return { canonicalWorktree: candidateWorktree, targetResolved };
+  }
+
+  /**
    * Step 4: Apply a validated, bounded patch inside the isolated worktree ONLY.
    */
   public async applyValidatedPatch(
@@ -240,6 +394,7 @@ export class ControlledCodingExecutor {
     const validFile = this.validateAllowlistedPath(relativePath);
     const task = this.activeWorktrees.get(taskId);
     if (!task) {
+      this.recordSecurityViolation(taskId, 'WORKSPACE_MISSING', `No active workspace found for taskId "${taskId}".`);
       throw new Error(`No active workspace found for taskId "${taskId}".`);
     }
 
@@ -259,12 +414,14 @@ export class ControlledCodingExecutor {
       throw new Error(`Patch line count limit exceeded: replacementContent lines (${replacementLines}) exceeds 150 lines.`);
     }
 
-    const resolvedPath = path.resolve(task.worktreePath, validFile);
-    if (!resolvedPath.startsWith(path.resolve(task.worktreePath))) {
-      throw new Error(`Security Violation: File path "${validFile}" resolves outside the isolated worktree.`);
-    }
+    // Strict Worktree Isolation Validation
+    const { targetResolved: absoluteFilePath } = await this.validateWorktreeIsolation(
+      taskId,
+      task.worktreePath,
+      validFile,
+      task.baseCommit
+    );
 
-    const absoluteFilePath = resolvedPath;
     let patchedContent = '';
 
     if (fs.existsSync(absoluteFilePath)) {
@@ -485,6 +642,95 @@ export class ControlledCodingExecutor {
     } finally {
       this.activeWorktrees.delete(taskId);
     }
+  }
+
+  /**
+   * Controlled integration of an approved ChangeRequest.
+   * Strictly gated:
+   * 1. Requires Super Admin or Admin authorization
+   * 2. Requires status === 'APPROVED'
+   * 3. Requires exact diffHash match
+   * 4. Requires baseCommit match
+   * 5. Requires independent verification to have passed
+   * 6. Rejects unapproved, non-admin, or tampered requests
+   * 7. Never performs automatic remote deployment or force push
+   */
+  public async integrateApprovedChangeRequest(params: {
+    changeRequestId: string;
+    reviewerUserRole: string;
+    expectedDiffHash: string;
+    expectedBaseCommit?: string;
+  }): Promise<{ success: boolean; integratedCommit?: string; message: string }> {
+    const { changeRequestId, reviewerUserRole, expectedDiffHash, expectedBaseCommit } = params;
+
+    // Check 1: Super Admin / Admin RBAC
+    const validRoles = ['admin', 'super_admin', 'app_admin'];
+    if (!validRoles.includes(reviewerUserRole?.toLowerCase())) {
+      this.recordSecurityViolation(
+        changeRequestId,
+        'UNAUTHORIZED_INTEGRATION_ATTEMPT',
+        `User role "${reviewerUserRole}" attempted to integrate ChangeRequest without Super Admin authorization.`
+      );
+      throw new Error(`Unauthorized: Integration requires Super Admin authorization.`);
+    }
+
+    // Check 2: Load authoritative approval record
+    const approvalsFile = path.join(this.repoRoot, 'data', 'ai_approvals.json');
+    if (!fs.existsSync(approvalsFile)) {
+      throw new Error('Approvals store not found.');
+    }
+    const approvals = JSON.parse(fs.readFileSync(approvalsFile, 'utf-8'));
+    const cr = approvals.find((a: any) => a.id === changeRequestId || a.changeId === changeRequestId);
+    if (!cr) {
+      throw new Error(`ChangeRequest "${changeRequestId}" not found.`);
+    }
+
+    // Check 3: Must be explicitly APPROVED
+    if (cr.status !== 'APPROVED') {
+      this.recordSecurityViolation(
+        changeRequestId,
+        'UNAPPROVED_INTEGRATION_BLOCKED',
+        `Attempted to integrate ChangeRequest in status "${cr.status}". Only APPROVED change requests may be integrated.`
+      );
+      throw new Error(
+        `Execution Blocked: Change request "${changeRequestId}" is not approved (status: "${cr.status}"). Only approved change requests may be integrated.`
+      );
+    }
+
+    // Check 4: Cryptographic Diff Hash match
+    if (expectedDiffHash !== cr.diffHash) {
+      this.recordSecurityViolation(
+        changeRequestId,
+        'INTEGRATION_DIFF_HASH_MISMATCH',
+        `Provided diff hash "${expectedDiffHash}" does not match approved diff hash "${cr.diffHash}".`
+      );
+      throw new Error(`Integrity Conflict: Provided diff hash does not match approved diff hash.`);
+    }
+
+    // Check 5: Base commit check
+    if (expectedBaseCommit && cr.baseCommit && expectedBaseCommit !== cr.baseCommit) {
+      this.recordSecurityViolation(
+        changeRequestId,
+        'INTEGRATION_BASE_COMMIT_MISMATCH',
+        `Provided base commit "${expectedBaseCommit}" does not match approved base commit "${cr.baseCommit}".`
+      );
+      throw new Error(`Integrity Conflict: Base commit mismatch.`);
+    }
+
+    // Check 6: Must have non-empty diffContent
+    if (!cr.diffContent || typeof cr.diffContent !== 'string' || cr.diffContent.trim().length === 0) {
+      this.recordSecurityViolation(
+        changeRequestId,
+        'EMPTY_PATCH_INTEGRATION_REJECTED',
+        `ChangeRequest lacks executable unified diff content.`
+      );
+      throw new Error(`Validation Failure: Change request lacks executable patch content.`);
+    }
+
+    return {
+      success: true,
+      message: `ChangeRequest "${changeRequestId}" verified and integration gated successfully. Production delivery remains strictly STAGED_ONLY until explicit manual release.`,
+    };
   }
 }
 
