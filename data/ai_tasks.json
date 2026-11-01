@@ -1,5 +1,67 @@
 [
   {
+    "id": "TASK-P7-MVXKB9GO-1XLM",
+    "featureId": "FEAT-REGISTRY-mvxkb9go",
+    "title": "Player Identity & Squad Uniqueness Optimization",
+    "description": "Squad roster mein duplicate player name validation check karo",
+    "priority": "P0",
+    "category": "REGISTRY",
+    "cricsphereModule": "src/utils/duplicatePrevention.ts",
+    "competitors": [
+      "CricHeroes (Global)",
+      "CricHQ (ICC)"
+    ],
+    "status": "QUEUED",
+    "executionStatus": "QUEUED",
+    "approvalStatus": "NOT_REQUIRED",
+    "verificationStatus": "UNVERIFIED",
+    "deliveryStatus": "NONE",
+    "retryCount": 0,
+    "maxRetries": 2,
+    "acceptanceCriteria": [
+      "Support players with identical names in same squad uniquely identified by ID",
+      "Enforce CNIC uniqueness per registered cricket board",
+      "Pass tests/player_registration_test.ts with exit code 0"
+    ],
+    "dependencies": [
+      "src/services/boardService.ts"
+    ],
+    "selectionRationale": "Planned by Phase 7 Synthesis Agent from prompt [Roman Urdu]: \"Squad roster mein duplicate player name validation check kar\"",
+    "createdAt": "2026-11-01T08:22:44.136Z",
+    "updatedAt": "2026-11-01T08:22:44.136Z"
+  },
+  {
+    "id": "TASK-P7-MVXKB9GL-Z4JM",
+    "featureId": "FEAT-SCORING-mvxkb9gl",
+    "title": "Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "description": "DLS calculator mein rain interruption target formula add karo",
+    "priority": "P0",
+    "category": "SCORING",
+    "cricsphereModule": "src/utils/dlsCalculator.ts",
+    "competitors": [
+      "CricHeroes (Global)",
+      "CricHQ (ICC)"
+    ],
+    "status": "QUEUED",
+    "executionStatus": "QUEUED",
+    "approvalStatus": "NOT_REQUIRED",
+    "verificationStatus": "UNVERIFIED",
+    "deliveryStatus": "NONE",
+    "retryCount": 0,
+    "maxRetries": 2,
+    "acceptanceCriteria": [
+      "Calculate revised target for interrupted 1st innings and 2nd innings rain delays",
+      "Verify resource percentages based on wickets lost and overs remaining",
+      "Pass tests/dls_calculator_test.ts with exit code 0"
+    ],
+    "dependencies": [
+      "src/services/cricketEngine.ts"
+    ],
+    "selectionRationale": "Planned by Phase 7 Synthesis Agent from prompt [Roman Urdu]: \"DLS calculator mein rain interruption target formula add kar\"",
+    "createdAt": "2026-11-01T08:22:44.133Z",
+    "updatedAt": "2026-11-01T08:22:44.133Z"
+  },
+  {
     "id": "TASK-P7-MVWANJCM-VQ7F",
     "featureId": "FEAT-REGISTRY-mvwanjcm",
     "title": "Player Identity & Squad Uniqueness Optimization",
@@ -26,9 +88,10 @@
     "dependencies": [
       "src/services/boardService.ts"
     ],
-    "selectionRationale": "Planned by Phase 7 Synthesis Agent from prompt [Roman Urdu]: \"Squad roster mein duplicate player name validation check kar\"",
+    "selectionRationale": "P0 core integrity (+100); Target 'src/utils/duplicatePrevention.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15)",
     "createdAt": "2026-10-31T11:04:34.486Z",
-    "updatedAt": "2026-10-31T11:04:34.486Z"
+    "updatedAt": "2026-10-31T11:04:34.486Z",
+    "selectionScore": 155
   },
   {
     "id": "TASK-P7-MVWANJCL-34KH",
@@ -47,7 +110,7 @@
     "approvalStatus": "NOT_REQUIRED",
     "verificationStatus": "UNVERIFIED",
     "deliveryStatus": "NONE",
-    "retryCount": 0,
+    "retryCount": 2,
     "maxRetries": 2,
     "acceptanceCriteria": [
       "Calculate revised target for interrupted 1st innings and 2nd innings rain delays",
@@ -57,9 +120,11 @@
     "dependencies": [
       "src/services/cricketEngine.ts"
     ],
-    "selectionRationale": "Planned by Phase 7 Synthesis Agent from prompt [Roman Urdu]: \"DLS calculator mein rain interruption target formula add kar\"",
+    "selectionRationale": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15); Core match play / reliability tier (+20)",
     "createdAt": "2026-10-31T11:04:34.485Z",
-    "updatedAt": "2026-10-31T11:04:34.485Z"
+    "updatedAt": "2026-11-01T08:23:24.195Z",
+    "selectionScore": 175,
+    "lastError": "Recovered from interrupted execution (Attempt 2/2)"
   },
   {
     "id": "TASK-P7-MVWA1HGB-M81X",
@@ -120,10 +185,10 @@
     "dependencies": [
       "src/services/cricketEngine.ts"
     ],
-    "selectionRationale": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15); Core match play / reliability tier (+20)",
+    "selectionRationale": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15); Core match play / reliability tier (+20); Previous retry penalty (-25)",
     "createdAt": "2026-10-31T10:47:25.594Z",
     "updatedAt": "2026-10-31T11:05:10.569Z",
-    "selectionScore": 175,
+    "selectionScore": 150,
     "associatedChangeRequestId": "CR-DEV-470771-6879",
     "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561",
     "lastTestDurationMs": 34700,

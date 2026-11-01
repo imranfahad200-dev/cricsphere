@@ -35,7 +35,7 @@
       "Undo last ball correctly reverses bowler and batter stats."
     ],
     "testPlan": "tests/player_registration_test.ts and tests/ai_security_and_approval_test.ts",
-    "updatedAt": "2026-10-31T11:04:34.488Z"
+    "updatedAt": "2026-11-01T08:22:44.139Z"
   },
   {
     "featureId": "FEAT-DLS-REVISION-02",
@@ -69,7 +69,7 @@
       "Flags match as NO_RESULT if overs fall below competition minimum (e.g., 5 overs in T20)."
     ],
     "testPlan": "tests/dls_calculator_test.ts",
-    "updatedAt": "2026-10-31T11:04:34.488Z"
+    "updatedAt": "2026-11-01T08:22:44.139Z"
   },
   {
     "featureId": "FEAT-SCORER-HANDOVER-03",
@@ -102,7 +102,7 @@
       "Original scorer interface updates to read-only spectator mode."
     ],
     "testPlan": "tests/scorer_delegation_test.ts",
-    "updatedAt": "2026-10-31T11:04:34.488Z"
+    "updatedAt": "2026-11-01T08:22:44.139Z"
   },
   {
     "featureId": "FEAT-OFFLINE-SYNC-04",
@@ -132,7 +132,7 @@
       "Exponential backoff on server 5xx errors."
     ],
     "testPlan": "src/services/syncService.ts unit tests",
-    "updatedAt": "2026-10-31T11:04:34.488Z"
+    "updatedAt": "2026-11-01T08:22:44.139Z"
   },
   {
     "featureId": "FEAT-BROADCAST-OVERLAY-05",
@@ -172,7 +172,7 @@
       "Sponsor logo display interval enforced."
     ],
     "testPlan": "tests/ai_security_and_approval_test.ts",
-    "updatedAt": "2026-10-31T11:04:34.488Z"
+    "updatedAt": "2026-11-01T08:22:44.139Z"
   },
   {
     "featureId": "FEAT-BOWLING-VISION-06",
@@ -204,7 +204,7 @@
       "Confidence grade assigned (A, B, C) based on frame clarity."
     ],
     "testPlan": "src/services/bowlingVisionService.ts unit tests",
-    "updatedAt": "2026-10-31T11:04:34.488Z"
+    "updatedAt": "2026-11-01T08:22:44.139Z"
   },
   {
     "featureId": "FEAT-BOWLER-FATIGUE-07",
@@ -236,7 +236,7 @@
       "Recommends minimum 24-hour rest after spells longer than 6 consecutive overs."
     ],
     "testPlan": "tests/bowler_workload_test.ts",
-    "updatedAt": "2026-10-31T11:04:34.488Z"
+    "updatedAt": "2026-11-01T08:22:44.139Z"
   },
   {
     "featureId": "FEAT-VIDEO-HIGHLIGHTS-08",
@@ -268,7 +268,7 @@
       "Generates shareable MP4 download link."
     ],
     "testPlan": "src/services/videoIngestionQaSuite.ts",
-    "updatedAt": "2026-10-31T11:04:34.488Z"
+    "updatedAt": "2026-11-01T08:22:44.139Z"
   },
   {
     "featureId": "FEAT-COMMUNITY-FEED-09",
@@ -299,7 +299,7 @@
       "Player awards (Player of the Match, Best Bowler) shared directly to feed."
     ],
     "testPlan": "src/services/socialManager.ts tests",
-    "updatedAt": "2026-10-31T11:04:34.488Z"
+    "updatedAt": "2026-11-01T08:22:44.139Z"
   },
   {
     "featureId": "FEAT-HARDWARE-SDI-SWITCHER-10",
@@ -327,6 +327,6 @@
       "Classified as NOT_RELEVANT to preserve grassroots accessibility and prevent hardware lock-in."
     ],
     "testPlan": "N/A",
-    "updatedAt": "2026-10-31T11:04:34.488Z"
+    "updatedAt": "2026-11-01T08:22:44.139Z"
   }
 ]

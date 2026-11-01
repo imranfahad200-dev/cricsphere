@@ -2,12 +2,12 @@
   "isLocked": false,
   "lockedAt": null,
   "lockedBy": null,
-  "currentCycleId": "CYCLE-1793444470769",
-  "lastCycleRunAt": "2026-10-31T11:01:45.827Z",
-  "lastCycleStatus": "COMPLETED_STAGED_AWAITING_APPROVAL",
-  "totalCyclesExecuted": 45,
-  "activeTaskId": "TASK-P7-MVWA1HGA-GE8A",
+  "currentCycleId": "CYCLE-1793521178259",
+  "lastCycleRunAt": "2026-11-01T08:19:38.290Z",
+  "lastCycleStatus": "COMPLETED_NO_WORKTREE_CHANGE",
+  "totalCyclesExecuted": 46,
+  "activeTaskId": "TASK-P7-MVWANJCL-34KH",
   "activeTaskRationale": "Selected 'Duckworth-Lewis-Stern (DLS) Target Revision Engine' (Score: 175): P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15); Core match play / reliability tier (+20)",
-  "consecutiveFailures": 0,
+  "consecutiveFailures": 1,
   "lessonsLearnedCount": 35
 }
