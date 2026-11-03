@@ -1,5 +1,29 @@
 [
   {
+    "researchId": "lesson-fail-1793692970929",
+    "topic": "Staging Failure Pattern: Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "feature": "Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "source": "Controlled Coding Executor Diagnostic Runner",
+    "sourceUrl": "https://github.com/cricsphere/engine",
+    "sourceDate": "2026-11-03",
+    "discoveredAt": "2026-11-03T08:02:50.929Z",
+    "description": "Development attempt for Duckworth-Lewis-Stern (DLS) Target Revision Engine failed in isolated worktree. Retry count: 1/2.",
+    "evidence": "Failure error signature: Verification failed in check \"Duckworth-Lewis-Stern Target Revision Tests\": node:internal/modules/esm/resolve:275\n    throw new ERR_MODULE_NOT_FOUND(\n          ^\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find module '/tmp/cricsphere_wt_CR-DEV-926749-f557/tests/dls_calculator_test.ts' imported from /tmp/",
+    "CricSphereRelevance": "Persistent failure memory preventing repeated execution of malformed increments.",
+    "implementationDifficulty": "HARD",
+    "technicalRisk": "HIGH",
+    "securityRisk": "MEDIUM",
+    "estimatedValue": "Prevents production corruption and informs future prompt refinement.",
+    "relatedModules": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "status": "ANALYZED",
+    "adminDecision": "BLOCKED",
+    "createdByAI": "CricSphere Continuous Improvement Orchestrator",
+    "reviewedBy": "SYSTEM_DIAGNOSTIC",
+    "reviewDate": "2026-11-03"
+  },
+  {
     "researchId": "lesson-succ-1793443564699",
     "topic": "Verified Implementation: Duckworth-Lewis-Stern (DLS) Target Revision Engine",
     "feature": "Duckworth-Lewis-Stern (DLS) Target Revision Engine",

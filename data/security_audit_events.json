@@ -1,5 +1,32 @@
 [
   {
+    "id": "sec_evt_1793692971104_e7u0",
+    "timestamp": "2026-11-03T08:02:51.104Z",
+    "eventType": "ROOT_WORKSPACE_WRITE_BLOCKED",
+    "taskId": "TASK-P8-AUDIT-ISO",
+    "details": "Autonomous coding operations are strictly prohibited from writing to root workspace \"/app/applet\". Must operate inside /tmp/cricsphere_wt_*",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793692547256_yria",
+    "timestamp": "2026-11-03T07:55:47.256Z",
+    "eventType": "ROOT_WORKSPACE_WRITE_BLOCKED",
+    "taskId": "TASK-P8-AUDIT-ISO",
+    "details": "Autonomous coding operations are strictly prohibited from writing to root workspace \"/app/applet\". Must operate inside /tmp/cricsphere_wt_*",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1793691724750_2rba",
+    "timestamp": "2026-11-03T07:42:04.750Z",
+    "eventType": "ROOT_WORKSPACE_WRITE_BLOCKED",
+    "taskId": "TASK-P8-AUDIT-ISO",
+    "details": "Autonomous coding operations are strictly prohibited from writing to root workspace \"/app/applet\". Must operate inside /tmp/cricsphere_wt_*",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
     "id": "sec_evt_1793526103727_yq9p",
     "timestamp": "2026-11-01T09:41:43.727Z",
     "eventType": "ROOT_WORKSPACE_WRITE_BLOCKED",

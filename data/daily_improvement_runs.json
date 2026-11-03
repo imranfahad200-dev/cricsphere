@@ -1,5 +1,17 @@
 [
   {
+    "runId": "CYCLE-1793692926747",
+    "startedAt": "2026-11-03T08:02:06.747Z",
+    "completedAt": "2026-11-03T08:02:50.930Z",
+    "initiatedBy": "Autonomous Scheduler (STARTUP_CATCHUP)",
+    "overallStatus": "COMPLETED_NO_WORKTREE_CHANGE",
+    "selectedTaskTitle": "Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "selectedTaskId": "TASK-P7-MVXKB9GL-Z4JM",
+    "selectionRationale": "Selected 'Duckworth-Lewis-Stern (DLS) Target Revision Engine' (Score: 175): P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15); Core match play / reliability tier (+20)",
+    "changeRequestId": null,
+    "diffHash": null
+  },
+  {
     "runId": "CYCLE-1793443508044",
     "startedAt": "2026-10-31T10:45:08.044Z",
     "completedAt": "2026-10-31T10:46:04.700Z",

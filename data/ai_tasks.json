@@ -26,9 +26,10 @@
     "dependencies": [
       "src/services/boardService.ts"
     ],
-    "selectionRationale": "Planned by Phase 7 Synthesis Agent from prompt [Roman Urdu]: \"Squad roster mein duplicate player name validation check kar\"",
+    "selectionRationale": "P0 core integrity (+100); Target 'src/utils/duplicatePrevention.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15)",
     "createdAt": "2026-11-01T08:22:44.136Z",
-    "updatedAt": "2026-11-01T08:22:44.136Z"
+    "updatedAt": "2026-11-01T08:22:44.136Z",
+    "selectionScore": 155
   },
   {
     "id": "TASK-P7-MVXKB9GL-Z4JM",
@@ -43,11 +44,11 @@
       "CricHQ (ICC)"
     ],
     "status": "QUEUED",
-    "executionStatus": "QUEUED",
+    "executionStatus": "VERIFYING",
     "approvalStatus": "NOT_REQUIRED",
     "verificationStatus": "UNVERIFIED",
     "deliveryStatus": "NONE",
-    "retryCount": 0,
+    "retryCount": 1,
     "maxRetries": 2,
     "acceptanceCriteria": [
       "Calculate revised target for interrupted 1st innings and 2nd innings rain delays",
@@ -57,9 +58,11 @@
     "dependencies": [
       "src/services/cricketEngine.ts"
     ],
-    "selectionRationale": "Planned by Phase 7 Synthesis Agent from prompt [Roman Urdu]: \"DLS calculator mein rain interruption target formula add kar\"",
+    "selectionRationale": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15); Core match play / reliability tier (+20)",
     "createdAt": "2026-11-01T08:22:44.133Z",
-    "updatedAt": "2026-11-01T08:22:44.133Z"
+    "updatedAt": "2026-11-03T08:02:50.833Z",
+    "selectionScore": 175,
+    "lastError": "Verification failed in check \"Duckworth-Lewis-Stern Target Revision Tests\": node:internal/modules/esm/resolve:275\n    throw new ERR_MODULE_NOT_FOUND(\n          ^\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find module '/tmp/cricsphere_wt_CR-DEV-926749-f557/tests/dls_calculator_test.ts' imported from /tmp/cricsphere_wt_CR-DEV-926749-f557/\n    at finalizeResolution (node:internal/modules/esm/resolve:275:11)\n    at moduleResolve (node:internal/modules/esm/resolve:865:10)\n    at defaultResolve (node:internal/modules/esm/resolve:989:11)\n    at #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)\n    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:783:38)\n    at nextStep (node:internal/modules/customization_hooks:189:26)\n    at resolveBaseSync (file:///app/applet/node_modules/tsx/dist/register-SoqaU4rg.mjs:2:10932)\n    at resolveDirectorySync (file:///app/applet/node_modules/tsx/dist/register-SoqaU4rg.mjs:2:12238)\n    at resolveTsPathsSync (file:///app/applet/node_modules/tsx/dist/register-SoqaU4rg.mjs:2:13445)\n    at resolve (file:///app/applet/node_modules/tsx/dist/register-SoqaU4rg.mjs:2:15991) {\n  code: 'ERR_MODULE_NOT_FOUND',\n  url: 'file:///tmp/cricsphere_wt_CR-DEV-926749-f557/tests/dls_calculator_test.ts'\n}\n\nNode.js v22.23.3\n"
   },
   {
     "id": "TASK-P7-MVWANJCM-VQ7F",
