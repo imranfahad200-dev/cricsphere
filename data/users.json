@@ -18,7 +18,7 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "passwordChangedAt": "2026-10-03T07:13:43.638Z",
-      "lastLoginAt": "2026-10-03T07:29:59.435Z",
+      "lastLoginAt": "2026-11-03T12:32:00.401Z",
       "lastLoginIp": "127.0.0.1"
     },
     "authProvider": "password",
@@ -41,8 +41,8 @@
     "bio": "Master Security & Cricket Platform Administrator",
     "accountStatus": "ACTIVE",
     "securityMetadata": {
-      "failedLoginAttempts": 1,
-      "lockedUntil": null,
+      "failedLoginAttempts": 5,
+      "lockedUntil": "2026-11-03T12:46:53.868Z",
       "passwordChangedAt": "2026-10-03T07:13:43.638Z",
       "lastLoginAt": "2026-10-05T05:05:24.945Z",
       "lastLoginIp": "127.0.0.1"

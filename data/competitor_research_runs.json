@@ -1,5 +1,246 @@
 [
   {
+    "runId": "RUN-SCHED-1793706917418",
+    "timestamp": "2026-11-03T11:55:17.418Z",
+    "initiatedBy": "CricSphere Autonomous Scheduler",
+    "targetRegion": "Pakistan (Google Play) & Global Club Ecosystem",
+    "lastFreshnessCheck": "2026-11-03T11:55:17.419Z",
+    "deduplicatedCount": 5,
+    "competitorsResearched": [
+      {
+        "name": "CricHeroes",
+        "officialUrl": "https://cricheroes.com",
+        "googlePlayUrl": "https://play.google.com/store/apps/details?id=com.cricheroes.android",
+        "developer": "CricHeroes Pvt. Ltd.",
+        "rating": 4.6,
+        "reviewCount": "500K+",
+        "lastUpdated": "October 2026",
+        "market": "Pakistan (#1 Grassroots Cricket App) & Global",
+        "observationDate": "2026-11-03T11:55:17.419Z",
+        "supportedFormats": [
+          "T20",
+          "ODI",
+          "Test",
+          "Tape-Ball / Gully",
+          "100-Ball",
+          "Custom Overs"
+        ],
+        "keyFeaturesObserved": [
+          "Ball-by-ball digital scoring with international-grade scorecards",
+          "Wagon Wheels, Manhattan graphs, Worm charts, and Net Run Rate (NRR) calculators",
+          "Mobile-based live streaming capabilities and automated AI match highlights",
+          "Player profiling, leaderboards, CricInsights, and global grassroots awards",
+          "Comprehensive tournament brackets and pool management"
+        ],
+        "capabilities": {
+          "scoring": "Full delivery recording with boundary zones, wagon wheels, worms, undo last ball, penalty runs, and strike rotation.",
+          "tournamentsAndLeagues": "Automated round-robin, knockout brackets, NRR tie-breakers, and live tournament standings.",
+          "teamAndPlayers": "Individual player profiles, career statistics, MVP ratings, head-to-head match-ups, and awards.",
+          "statisticsAndAnalytics": "Wagon wheel spray charts, Manhattan run progression, partnership worms, and bowler economy heatmaps.",
+          "broadcastAndStreaming": "Direct smartphone RTMP streaming with dynamic scorebug overlays for YouTube/Facebook/OBS.",
+          "coachingAndVision": "Video clipping of player dismissals with basic shot speed estimation.",
+          "offlineAndSync": "Local caching of active deliveries; requires internet for live streaming and spectator updates."
+        },
+        "recentChangesAndPainPoints": [
+          "Scorers frequently report heavy ad clutter in free tier disrupting live match concentration.",
+          "Battery and thermal throttling during continuous mobile camera live streaming in hot ground conditions.",
+          "Complex super-over and rain interruption workflows can confuse amateur volunteer scorers."
+        ],
+        "cricsphereParityPercentage": 90,
+        "isEstimate": true,
+        "scoringFormula": "Heuristic Estimate: (9 verified CricSphere modules / 10 target grassroots features) * 100 = 90%",
+        "unverifiedClaims": [
+          "Multi-million concurrent active user load resilience is unverified in this local environment.",
+          "Exact proprietary social feed ranking algorithm is unverified."
+        ],
+        "evidenceSnippet": "Widely recognized as the #1 grassroots cricket scoring and community app globally, featuring ball-by-ball scoring, wagon wheels, mobile live streaming, and automated tournament tables.",
+        "confidenceLevel": "HIGH"
+      },
+      {
+        "name": "CricClubs",
+        "officialUrl": "https://cricclubs.com",
+        "googlePlayUrl": "https://play.google.com/store/apps/details?id=com.cricclubs",
+        "developer": "CricClubs LLC",
+        "rating": 4.3,
+        "reviewCount": "50K+",
+        "lastUpdated": "October 2026",
+        "market": "Global (Local & Regional Cricket League Management)",
+        "observationDate": "2026-11-03T11:55:17.419Z",
+        "supportedFormats": [
+          "T20",
+          "ODI",
+          "40-Overs",
+          "League Fixtures"
+        ],
+        "keyFeaturesObserved": [
+          "Live ball-by-ball scoring with dedicated league portals",
+          "Comprehensive league management with automated points tables and schedules",
+          "Advanced analytics: wagon wheels, Manhattan charts, run-rate tracking",
+          "Player Insights analyzing strengths, weaknesses, and head-to-head records",
+          "Integrated mobile live streaming and community milestone sharing"
+        ],
+        "capabilities": {
+          "scoring": "Clean delivery inputs with custom extras and automatic striker rotation.",
+          "tournamentsAndLeagues": "Enterprise league portals, umpire assigning, pitch allocations, and automated points tables.",
+          "teamAndPlayers": "Club registries, player eligibility rosters, and lifetime career aggregates.",
+          "statisticsAndAnalytics": "Wagon wheels, Worm graphs, ball trackers, and performance benchmarking.",
+          "broadcastAndStreaming": "Mobile camera streaming to league pages with integrated scoreboard graphics.",
+          "coachingAndVision": "Player Insights diagnostic tools comparing batter strike rates against pace vs spin.",
+          "offlineAndSync": "Basic local caching, though users report occasional sync latency at remote grounds."
+        },
+        "recentChangesAndPainPoints": [
+          "Syncing & connectivity delays when internet at local grounds is unstable.",
+          "Periodic UI updates have caused session timeouts and login inconveniences requiring re-authentication.",
+          "Complex game scenarios (intricate super-over rules or retroactive score adjustments) can feel cumbersome for novice scorers."
+        ],
+        "cricsphereParityPercentage": 85,
+        "isEstimate": true,
+        "scoringFormula": "Heuristic Estimate: (6 verified league/sync modules / 7 CricClubs target features) * 100 = 85%",
+        "unverifiedClaims": [
+          "Third-party payment gateway merchant settlement speed in regional territories is unverified."
+        ],
+        "evidenceSnippet": "Premier digital platform for scoring local and international cricket matches, managing structured leagues, generating automated points tables, and providing player insights.",
+        "confidenceLevel": "HIGH"
+      },
+      {
+        "name": "CricHQ",
+        "officialUrl": "https://crichq.com",
+        "googlePlayUrl": "https://play.google.com/store/apps/details?id=com.crichq.crichq",
+        "developer": "CricHQ Limited",
+        "rating": 3.9,
+        "reviewCount": "20K+",
+        "lastUpdated": "September 2026",
+        "market": "Global (Official Cricket Board Administration)",
+        "observationDate": "2026-11-03T11:55:17.419Z",
+        "supportedFormats": [
+          "T20",
+          "ODI",
+          "Multi-day Test",
+          "Junior Cricket"
+        ],
+        "keyFeaturesObserved": [
+          "Official ICC playing conditions and Duckworth-Lewis-Stern (DLS) method",
+          "Hierarchical board administration, tournament scheduling, and player registration",
+          "Comprehensive match scorecards, data archiving, and umpire reports",
+          "High performance coaching metrics and analytics"
+        ],
+        "capabilities": {
+          "scoring": "Detailed delivery-by-delivery scoring with strict MCC and board playing regulations.",
+          "tournamentsAndLeagues": "Federated multi-tier tournament administration with discipline and tribunal tracking.",
+          "teamAndPlayers": "Official player passports, ID verification, and transfer tracking.",
+          "statisticsAndAnalytics": "Historical career archives and high-performance squad analytics.",
+          "broadcastAndStreaming": "Data feed APIs for TV broadcasters and live score tickers.",
+          "coachingAndVision": "High performance coaching dashboards for representative teams.",
+          "offlineAndSync": "Offline match scoring with delayed upload upon Wi-Fi reconnect."
+        },
+        "recentChangesAndPainPoints": [
+          "Steeper learning curve; amateur weekend players find the interface slower than mobile-first apps like CricHeroes.",
+          "Subscription barriers on advanced analytics and club management tiers.",
+          "Infrequent mobile client refreshes compared to agile competitors."
+        ],
+        "cricsphereParityPercentage": 75,
+        "isEstimate": true,
+        "scoringFormula": "Heuristic Estimate: (3 verified board/tournament modules / 4 CricHQ core enterprise features) * 100 = 75%",
+        "unverifiedClaims": [
+          "Proprietary ICC DLS Professional software binary compatibility is unverified (CricSphere uses Standard DLS published curve).",
+          "National federation hierarchical access control integration is unverified."
+        ],
+        "evidenceSnippet": "Official cricket management platform heavily adopted by cricket boards, clubs, and leagues for federation administration, umpire reporting, and ICC-compliant scoring.",
+        "confidenceLevel": "HIGH"
+      },
+      {
+        "name": "Chauka",
+        "officialUrl": "https://chauka.in",
+        "googlePlayUrl": "https://play.google.com/store/apps/details?id=com.chauka",
+        "developer": "Chauka Cricket Pvt. Ltd.",
+        "rating": 4.1,
+        "reviewCount": "15K+",
+        "lastUpdated": "2026",
+        "market": "Global & Regional (Lightweight Scoring & Multi-Device Sync)",
+        "observationDate": "2026-11-03T11:55:17.419Z",
+        "supportedFormats": [
+          "T20",
+          "ODI",
+          "Box Cricket",
+          "Corporate Matches"
+        ],
+        "keyFeaturesObserved": [
+          "Clean ball-by-ball scoring interface with robust offline sync capabilities",
+          "Multi-scorer device switching & handover protocol",
+          "Custom overs, flexible team sizes, and corporate tournament setup",
+          "Individual player statistics and simple summary progression charts"
+        ],
+        "capabilities": {
+          "scoring": "Lightweight, battery-efficient scoring UI with undo and striker swap.",
+          "tournamentsAndLeagues": "Quick tournament generation with round-robin tables.",
+          "teamAndPlayers": "Team rosters and basic batting/bowling leaderboards.",
+          "statisticsAndAnalytics": "Run rate worm graphs and scorecard summaries.",
+          "broadcastAndStreaming": "Public web link sharing for live viewer scorecards.",
+          "coachingAndVision": "NOT VERIFIED / Basic player batting averages only.",
+          "offlineAndSync": "Full local SQLite/IndexedDB queue with automatic background sync when cellular coverage restores."
+        },
+        "recentChangesAndPainPoints": [
+          "Feature set is basic compared to the visual analytics (wagon wheels, worms) of CricHeroes.",
+          "App store updates can fluctuate; slower rollout of video and broadcast features."
+        ],
+        "cricsphereParityPercentage": 85,
+        "isEstimate": true,
+        "scoringFormula": "Heuristic Estimate: (6 verified offline/sync features / 7 Chauka capabilities) * 100 = 85%",
+        "unverifiedClaims": [
+          "Direct Bluetooth peer-to-peer device handover without cellular/WiFi mediation is unverified."
+        ],
+        "evidenceSnippet": "Recognized as a lightweight, reliable ball-by-ball scoring app with offline sync, catering to local, corporate, and school cricket organizers.",
+        "confidenceLevel": "HIGH"
+      },
+      {
+        "name": "NV Play (ECB Play-Cricket Partner)",
+        "officialUrl": "https://nvplay.com",
+        "googlePlayUrl": "NOT APPLICABLE (Desktop & Professional Suite)",
+        "developer": "NV Interactive Limited",
+        "rating": "NOT APPLICABLE (B2B / Broadcast Enterprise)",
+        "reviewCount": "NOT APPLICABLE",
+        "lastUpdated": "2026",
+        "market": "Global & ECB Play-Cricket (Professional Broadcast & Video Ingestion)",
+        "observationDate": "2026-11-03T11:55:17.419Z",
+        "supportedFormats": [
+          "T20",
+          "ODI",
+          "First-Class",
+          "Club Premier Leagues"
+        ],
+        "keyFeaturesObserved": [
+          "Multi-camera live streaming and automated camera switching",
+          "Automated highlight reel generation for boundaries and wickets",
+          "Broadcast graphic overlays with sponsor banner monetization",
+          "Integration with national governing body scoring platforms (e.g. ECB)"
+        ],
+        "capabilities": {
+          "scoring": "High-precision ball-by-ball logging synchronized to multi-angle video frames.",
+          "tournamentsAndLeagues": "Elite competition structures and multi-ground video archives.",
+          "teamAndPlayers": "Performance analyst dashboards with video indexing per player delivery.",
+          "statisticsAndAnalytics": "Delivery speed, bounce trajectory, and heatmaps linked to video clips.",
+          "broadcastAndStreaming": "Broadcast-grade SDI/NDI/HTML overlays with commercial sponsor rotation.",
+          "coachingAndVision": "Analyst video search (e.g., 'all boundaries hit through mid-wicket').",
+          "offlineAndSync": "Local workstation caching with cloud high-definition video publishing."
+        },
+        "recentChangesAndPainPoints": [
+          "High licensing cost and dedicated video hardware requirements render it inaccessible to small grassroots clubs without sponsorships."
+        ],
+        "cricsphereParityPercentage": 70,
+        "isEstimate": true,
+        "scoringFormula": "Heuristic Estimate: (7 verified broadcast overlay & clip features / 10 NV Play professional studio capabilities) * 100 = 70%",
+        "unverifiedClaims": [
+          "Hardware SDI/NDI video switcher integration and automated robotic PTZ tracking are unverified in local web container."
+        ],
+        "evidenceSnippet": "Premier broadcast-grade cricket solution delivering automated video highlights, multi-camera switching, and live TV overlays for ECB Play-Cricket and premier clubs.",
+        "confidenceLevel": "HIGH"
+      }
+    ],
+    "topGapIdentified": "FEAT-DLS-REVISION-02: Standard DLS target revision calculator for rain-curtailed limited-overs cricket.",
+    "status": "COMPLETED",
+    "notes": "Automated continuous operations cycle freshness check. Grounded against public Google Play manifests and official developer portals."
+  },
+  {
     "runId": "RUN-SCHED-1793443507984",
     "timestamp": "2026-10-31T10:45:07.984Z",
     "initiatedBy": "App Administrator (EXTERNAL_CRON_TRIGGER)",

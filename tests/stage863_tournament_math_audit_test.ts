@@ -203,6 +203,7 @@ async function runTournamentMathAudit() {
     const d8 = calculateNextBatters({
       currentStrikerId: 'p1',
       currentNonStrikerId: 'p2',
+      deliveryType: 'LEG_BYE',
       completedRuns: 1,
       isBoundary: false,
       isWicket: false,
@@ -215,6 +216,7 @@ async function runTournamentMathAudit() {
     const d9 = calculateNextBatters({
       currentStrikerId: 'p2',
       currentNonStrikerId: 'p1',
+      deliveryType: 'NORMAL',
       completedRuns: 0,
       isBoundary: true,
       boundaryRuns: 6,
@@ -229,6 +231,7 @@ async function runTournamentMathAudit() {
     const d11 = calculateNextBatters({
       currentStrikerId: 'p1',
       currentNonStrikerId: 'p2',
+      deliveryType: 'NORMAL',
       completedRuns: 0,
       isBoundary: false,
       isWicket: true,
@@ -245,6 +248,7 @@ async function runTournamentMathAudit() {
     const d12 = calculateNextBatters({
       currentStrikerId: 'p3',
       currentNonStrikerId: 'p2',
+      deliveryType: 'NORMAL',
       completedRuns: 1,
       isBoundary: false,
       isWicket: true,

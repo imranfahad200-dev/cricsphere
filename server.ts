@@ -6919,6 +6919,8 @@ app.get('/api/ai/agents', (req, res) => {
 
 // 3. AI Orchestrator Command Endpoint
 app.post('/api/ai/command', async (req, res) => {
+  let currentTaskId: string | null = null;
+  const startTimeMs = Date.now();
   try {
     const authCheck = requireAiAdmin(req);
     if ('status' in authCheck) {
@@ -6936,12 +6938,12 @@ app.post('/api/ai/command', async (req, res) => {
       return res.status(400).json({ error: 'Command length must be between 3 and 1000 characters.' });
     }
 
-    const validReasoningModes = ['STANDARD', 'DEEP', 'MAXIMUM'];
+    const validReasoningModes = ['FAST', 'BALANCED', 'STANDARD', 'DEEP', 'MAXIMUM'];
     if (reasoningMode && !validReasoningModes.includes(reasoningMode)) {
       return res.status(400).json({ error: `Invalid reasoningMode. Allowed: ${validReasoningModes.join(', ')}` });
     }
 
-    const validResearchDepths = ['STANDARD', 'DEEP', 'EXHAUSTIVE', 'MAXIMUM'];
+    const validResearchDepths = ['FAST', 'BALANCED', 'STANDARD', 'DEEP', 'EXHAUSTIVE', 'MAXIMUM'];
     if (researchDepth && !validResearchDepths.includes(researchDepth)) {
       return res.status(400).json({ error: `Invalid researchDepth. Allowed: ${validResearchDepths.join(', ')}` });
     }
@@ -6949,6 +6951,32 @@ app.post('/api/ai/command', async (req, res) => {
     const adminSettings = loadAdminAiSettings();
     const effectiveReasoning = reasoningMode || (adminSettings.maximumIntelligence ? 'MAXIMUM' : adminSettings.reasoningMode);
     const effectiveDepth = researchDepth || (adminSettings.maximumIntelligence ? 'MAXIMUM' : adminSettings.researchDepth);
+
+    currentTaskId = `TASK-CMD-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const startTimeIso = new Date().toISOString();
+
+    const initialTask: any = {
+      id: currentTaskId,
+      title: `Command: ${trimmedCommand.slice(0, 60)}`,
+      command: trimmedCommand,
+      assignedAgent: 'master_director',
+      agentId: 'orchestrator',
+      status: 'RUNNING',
+      executionStatus: 'RUNNING',
+      approvalStatus: 'NOT_REQUIRED',
+      verificationStatus: 'UNVERIFIED',
+      deliveryStatus: 'NONE',
+      progress: 25,
+      startTime: startTimeIso,
+      logs: [
+        `[${startTimeIso}] Command dispatched by ${authUser.name} (${authUser.role})`,
+        `[${startTimeIso}] Executing Agentic Orchestration loop (Reasoning: ${effectiveReasoning}, Depth: ${effectiveDepth})`,
+      ],
+      workflowStep: 'ORCHESTRATING',
+    };
+    const currentTasks = readJsonSafe<any[]>(AI_TASKS_FILE, []);
+    currentTasks.unshift(initialTask);
+    writeJsonSafe(AI_TASKS_FILE, currentTasks);
 
     // Run Agentic Orchestrator Loop (Understand -> Think -> Plan -> Decide Tools -> Execute -> Verify)
     // CRITICAL SECURITY ENFORCEMENT: Use verified server session identity, NEVER trust req.body.user or req.body.role!
@@ -7167,8 +7195,40 @@ app.post('/api/ai/command', async (req, res) => {
     auditLogs.unshift(logEntry);
     writeJsonSafe(AI_AUDIT_LOGS_FILE, auditLogs.slice(0, 500));
 
+    // Persist completed task record to AI_TASKS_FILE
+    if (currentTaskId) {
+      const allTasks = readJsonSafe<any[]>(AI_TASKS_FILE, []);
+      const taskIndex = allTasks.findIndex((t: any) => t.id === currentTaskId);
+      if (taskIndex !== -1) {
+        allTasks[taskIndex] = {
+          ...allTasks[taskIndex],
+          status: 'COMPLETED',
+          executionStatus: 'COMPLETED',
+          approvalStatus: requiresAdminApproval ? 'AWAITING_APPROVAL' : 'NOT_REQUIRED',
+          deliveryStatus: requiresAdminApproval ? 'STAGED_ONLY' : 'NONE',
+          progress: 100,
+          endTime: new Date().toISOString(),
+          durationMs: Date.now() - startTimeMs,
+          result: summary,
+          interpretedIntent,
+          dispatchedAgents,
+          workflow,
+          evidence: agenticResult,
+          changeRequestId: changeRequestCreated ? changeRequestCreated.id : undefined,
+          logs: [
+            ...(allTasks[taskIndex].logs || []),
+            `[${new Date().toISOString()}] Agentic loop completed successfully`,
+            `[${new Date().toISOString()}] Recognized intent: ${interpretedIntent}`,
+            `[${new Date().toISOString()}] Dispatched agents: ${dispatchedAgents.join(', ')}`,
+          ],
+        };
+        writeJsonSafe(AI_TASKS_FILE, allTasks);
+      }
+    }
+
     res.json({
       success: true,
+      taskId: currentTaskId,
       commandId: `cmd_${Date.now()}`,
       interpretedIntent,
       dispatchedAgents,
@@ -7183,6 +7243,29 @@ app.post('/api/ai/command', async (req, res) => {
     });
   } catch (err: any) {
     console.error('AI command error:', err);
+    try {
+      if (typeof currentTaskId !== 'undefined' && currentTaskId) {
+        const allTasks = readJsonSafe<any[]>(AI_TASKS_FILE, []);
+        const taskIndex = allTasks.findIndex((t: any) => t.id === currentTaskId);
+        if (taskIndex !== -1) {
+          allTasks[taskIndex] = {
+            ...allTasks[taskIndex],
+            status: 'FAILED',
+            executionStatus: 'FAILED',
+            progress: 100,
+            endTime: new Date().toISOString(),
+            error: err.message || 'AI command failed',
+            logs: [
+              ...(allTasks[taskIndex].logs || []),
+              `[${new Date().toISOString()}] Execution failed: ${err.message || 'Unknown error'}`,
+            ],
+          };
+          writeJsonSafe(AI_TASKS_FILE, allTasks);
+        }
+      }
+    } catch (saveErr) {
+      console.warn('Failed to update task state on error:', saveErr);
+    }
     res.status(500).json({ error: err.message || 'AI command failed' });
   }
 });

@@ -1469,16 +1469,26 @@ class AiAgentService {
     this.updateAgentState('orchestrator', 'WORKING', `Analyzing: "${command}"`);
 
     // First attempt to call the backend server Agentic Orchestrator
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
+
     try {
       const token = authService.getToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
+      if (!token) {
+        const unauthErr = 'Authentication required. Please log in as an administrator.';
+        this.updateAgentState('orchestrator', 'ERROR', unauthErr);
+        throw new Error(unauthErr);
       }
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
 
       const serverRes = await fetch('/api/ai/command', {
         method: 'POST',
         headers,
+        signal: controller.signal,
         body: JSON.stringify({
           command,
           user: currentUser.name,
@@ -1488,14 +1498,23 @@ class AiAgentService {
         }),
       });
 
+      clearTimeout(timeoutId);
+
       if (!serverRes.ok) {
-        let errMessage = `Server responded with ${serverRes.status} ${serverRes.statusText}`;
+        let errMessage = `Server error (${serverRes.status} ${serverRes.statusText})`;
         try {
           const errData = await serverRes.json();
           if (errData && errData.error) {
             errMessage = errData.error;
           }
         } catch {}
+
+        if (serverRes.status === 401) {
+          errMessage = 'Authentication required. Please log in as an administrator.';
+        } else if (serverRes.status === 403) {
+          errMessage = 'Access denied: Super Admin authorization required.';
+        }
+
         this.updateAgentState('orchestrator', 'ERROR', errMessage);
         throw new Error(errMessage);
       }
@@ -1539,10 +1558,18 @@ class AiAgentService {
         };
       }
     } catch (apiErr: any) {
-      if (apiErr.message?.includes('Authentication required') || apiErr.message?.includes('Forbidden') || apiErr.message?.includes('Command must be')) {
-        throw apiErr;
+      clearTimeout(timeoutId);
+      this.updateAgentState('orchestrator', 'ERROR', apiErr.message);
+
+      if (apiErr.name === 'AbortError') {
+        throw new Error('AI Command request timed out after 20 seconds. Please try again.');
       }
-      console.warn('Backend /api/ai/command unavailable, local fallback:', apiErr);
+      if (apiErr instanceof TypeError && (apiErr.message.includes('fetch') || apiErr.message.includes('Network') || apiErr.message.includes('Failed to fetch'))) {
+        throw new Error('Network unreachable: Could not connect to AI backend.');
+      }
+
+      // Re-throw transparently: never mask auth, permission, or backend errors
+      throw apiErr;
     }
 
     const dispatchedAgents: AgentId[] = [];

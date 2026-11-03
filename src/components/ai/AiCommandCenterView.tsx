@@ -55,6 +55,7 @@ import { ResearchSession } from '../../types/aiAgentTypes';
 import { aiCommandCenterService } from '../../services/aiCommandCenterService';
 import { aiDevelopmentPipelineService } from '../../services/aiDevelopmentPipelineService';
 import { UserAccount } from '../../types';
+import { authService } from '../../services/authService';
 import {
   Terminal,
   Bot,
@@ -160,7 +161,27 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   const [activeTab, setActiveTab] = useState<TabType>('OVERVIEW');
   const [commandText, setCommandText] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
-  const [lastCommandResult, setLastCommandResult] = useState<OrchestratorCommandResponse | null>(null);
+  const [commandError, setCommandError] = useState<string | null>(null);
+  const [executionStatus, setExecutionStatus] = useState<'IDLE' | 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'BLOCKED'>('IDLE');
+  const [lastExecutedCommand, setLastExecutedCommand] = useState<string>('');
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => user || authService.getUser());
+
+  // Inline admin authentication states
+  const [adminLoginEmail, setAdminLoginEmail] = useState('');
+  const [adminLoginPassword, setAdminLoginPassword] = useState('');
+  const [adminLoginLoading, setAdminLoginLoading] = useState(false);
+  const [adminLoginError, setAdminLoginError] = useState<string | null>(null);
+
+  // Persistent lastCommandResult initialized from localStorage (rehydrated across mount/unmount/refresh)
+  const [lastCommandResult, setLastCommandResult] = useState<OrchestratorCommandResponse | null>(() => {
+    if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null;
+    try {
+      const saved = localStorage.getItem('cricsphere_last_ai_command_result');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
   const [sharingMatchId, setSharingMatchId] = useState<string | null>(null);
 
   // Live state from service
@@ -182,9 +203,6 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   const [isListening, setIsListening] = useState(false);
   const [speechLang, setSpeechLang] = useState<'en-US' | 'ur-PK'>('en-US');
   const [isSpeaking, setIsSpeaking] = useState(false);
-
-  // Demo authorization bypass for testing/evaluation
-  const [demoAuthorized, setDemoAuthorized] = useState(false);
 
   // Active Research modal session state
   const [activeResearchModalSession, setActiveResearchModalSession] = useState<ResearchSession | null>(null);
@@ -251,12 +269,15 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     window.speechSynthesis.speak(utterance);
   };
 
+  const effectiveUser = currentUser || user || authService.getUser();
+  const authToken = authService.getToken();
+
   const isSuperAdminOrOwner =
-    demoAuthorized ||
-    user?.role === 'super_admin' ||
-    user?.role === 'admin' ||
-    user?.id === 'usr_cricsphere_admin' ||
-    user?.email === 'admin@cricsphere.com';
+    !!authToken &&
+    (effectiveUser?.role === 'super_admin' ||
+      effectiveUser?.role === 'admin' ||
+      effectiveUser?.id === 'usr_cricsphere_admin' ||
+      effectiveUser?.email?.toLowerCase() === 'admin@cricsphere.com');
 
   const fetchHealth = async () => {
     try {
@@ -266,6 +287,33 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       console.error('Failed to fetch system health:', e);
     }
   };
+
+  const handleAdminLogin = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!adminLoginEmail.trim() || !adminLoginPassword) {
+      setAdminLoginError('Email and password are required.');
+      return;
+    }
+    setAdminLoginLoading(true);
+    setAdminLoginError(null);
+    try {
+      const u = await authService.login(adminLoginEmail.trim(), adminLoginPassword);
+      setCurrentUser(u);
+      setAdminLoginPassword('');
+      fetchHealth();
+    } catch (err: any) {
+      setAdminLoginError(err.message || 'Authentication failed. Please check credentials.');
+    } finally {
+      setAdminLoginLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const unsubAuth = authService.subscribe((u) => {
+      setCurrentUser(u || user || authService.getUser());
+    });
+    return () => unsubAuth();
+  }, [user]);
 
   useEffect(() => {
     fetchHealth();
@@ -292,20 +340,49 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     };
   }, []);
 
+  // Rehydrate last command result from server tasks if not present in local state
+  useEffect(() => {
+    if (!lastCommandResult && tasks && tasks.length > 0) {
+      const latestTask = tasks.find(
+        (t: any) => (t.id?.startsWith('TASK-CMD-') || t.command) && (t.status === 'COMPLETED' || t.executionStatus === 'COMPLETED') && (t.result || t.evidence)
+      );
+      if (latestTask) {
+        const rawTask: any = latestTask;
+        setLastCommandResult({
+          success: true,
+          commandId: rawTask.id,
+          interpretedIntent: rawTask.interpretedIntent || rawTask.title,
+          dispatchedAgents: rawTask.dispatchedAgents || ['orchestrator'],
+          workflow: rawTask.workflow || rawTask.logs || [],
+          currentStep: 'COMPLETED',
+          summary: rawTask.result || '',
+          requiresAdminApproval: false,
+          auditLogId: rawTask.id,
+          results: {
+            serverAgentic: rawTask.evidence,
+          },
+        });
+        setExecutionStatus('COMPLETED');
+      }
+    }
+  }, [tasks, lastCommandResult]);
+
   const handleExecuteCommand = async (cmdToRun?: string) => {
-    const text = cmdToRun || commandText;
-    if (!text.trim() || isProcessing) return;
+    const text = (cmdToRun || commandText).trim();
+    if (!text || isProcessing) return;
 
     setIsProcessing(true);
-    setLastCommandResult(null);
+    setCommandError(null);
+    setExecutionStatus('RUNNING');
+    setLastExecutedCommand(text);
 
     try {
       const currentSettings = aiCommandCenterService.getAdminAiSettings();
       const res = await aiAgentService.processAdminCommand(
         text,
         {
-          name: user?.name || 'CricSphere Administrator',
-          role: user?.role || 'super_admin',
+          name: effectiveUser?.name || 'CricSphere Administrator',
+          role: effectiveUser?.role || 'super_admin',
         },
         {
           reasoningMode: currentSettings.reasoningMode,
@@ -313,10 +390,24 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
         }
       );
       setLastCommandResult(res);
+      setExecutionStatus('COMPLETED');
       setCommandText('');
+      if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem('cricsphere_last_ai_command_result', JSON.stringify(res));
+        } catch {}
+      }
       fetchHealth();
+      aiAgentService.fetchTasksFromServer();
     } catch (err: any) {
       console.error('Command processing error:', err);
+      const errMsg = err.message || 'Command processing failed.';
+      setCommandError(errMsg);
+      setExecutionStatus('FAILED');
+      // Preserve command in input if triggered from button
+      if (cmdToRun && !commandText) {
+        setCommandText(cmdToRun);
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -374,6 +465,8 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
 
   // ACCESS DENIED VIEW IF NOT SUPER ADMIN / OWNER
   if (!isSuperAdminOrOwner) {
+    const isForbiddenRole = !!authToken && !isSuperAdminOrOwner;
+
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center">
         <div className="p-8 rounded-3xl bg-slate-900 border border-red-900/40 shadow-2xl space-y-4">
@@ -383,32 +476,81 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
 
           <div>
             <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-red-400 px-2 py-0.5 rounded bg-red-950/80 border border-red-800">
-              Restricted Area • Level 3 Protected
+              {isForbiddenRole ? 'HTTP 403 Forbidden • Super Admin Required' : 'HTTP 401 Unauthorized • Level 3 Protected'}
             </span>
             <h2 className="text-lg font-black text-slate-100 mt-2">
               CRICSPHERE AI COMMAND CENTER
             </h2>
             <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto leading-relaxed">
-              This interface is restricted to authorized Super Admin & Founder accounts. Please authenticate with elevated privileges.
+              {isForbiddenRole
+                ? `Access Denied: Your current account (${effectiveUser?.email || effectiveUser?.name}, role: ${effectiveUser?.role || 'user'}) lacks administrator privileges. Please sign in with a verified Super Admin account.`
+                : 'Authentication required. This interface is restricted to authorized platform administrators. Please authenticate with elevated credentials.'}
             </p>
           </div>
 
-          <div className="pt-3 flex flex-col sm:flex-row items-center justify-center gap-2.5">
-            <button
-              onClick={() => setDemoAuthorized(true)}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition"
-            >
-              <UserCheck className="w-4 h-4" />
-              <span>Authenticate as Super Admin</span>
-            </button>
+          {adminLoginError && (
+            <div className="p-3 rounded-xl bg-red-950/80 border border-red-800 text-xs text-red-300 text-left">
+              {adminLoginError}
+            </div>
+          )}
 
-            <button
-              onClick={onBackToDashboard}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition"
-            >
-              Return to Workspace
-            </button>
-          </div>
+          {/* Genuine Admin Authentication Form */}
+          <form onSubmit={handleAdminLogin} className="space-y-3 pt-2 text-left">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                Admin Email / Identifier
+              </label>
+              <input
+                type="text"
+                value={adminLoginEmail}
+                onChange={(e) => setAdminLoginEmail(e.target.value)}
+                placeholder="admin@cricsphere.com"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                Password
+              </label>
+              <input
+                type="password"
+                value={adminLoginPassword}
+                onChange={(e) => setAdminLoginPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
+              <button
+                type="submit"
+                disabled={adminLoginLoading || !adminLoginEmail.trim() || !adminLoginPassword}
+                className="w-full sm:w-auto flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition"
+              >
+                <UserCheck className="w-4 h-4" />
+                <span>{adminLoginLoading ? 'Verifying Session...' : 'Log In as Administrator'}</span>
+              </button>
+
+              {onRequireAuth && (
+                <button
+                  type="button"
+                  onClick={onRequireAuth}
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition"
+                >
+                  Open Sign-In Dialog
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onBackToDashboard}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition"
+              >
+                Return to Workspace
+              </button>
+            </div>
+          </form>
         </div>
       </div>
     );
@@ -733,6 +875,77 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
               ))}
             </div>
 
+            {/* Command Execution Lifecycle Indicator */}
+            {isProcessing && (
+              <div className="p-3.5 rounded-2xl bg-slate-950 border border-emerald-500/40 text-xs text-slate-200 animate-pulse flex items-center justify-between gap-3 shadow-lg">
+                <div className="flex items-center gap-2.5">
+                  <RefreshCw className="w-4 h-4 text-emerald-400 animate-spin shrink-0" />
+                  <div>
+                    <span className="font-bold text-emerald-300 mr-2">RUNNING:</span>
+                    <span className="text-slate-300">
+                      Master Director analyzing prompt, decomposing steps & executing agentic tools...
+                    </span>
+                  </div>
+                </div>
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-400 bg-emerald-950 px-2 py-0.5 rounded border border-emerald-800 shrink-0">
+                  {executionStatus}
+                </span>
+              </div>
+            )}
+
+            {/* Prominent Error Banner */}
+            {commandError && (
+              <div className="p-4 rounded-2xl bg-red-950/70 border border-red-800/80 space-y-2.5 animate-in fade-in duration-200 shadow-xl text-left">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-red-300 bg-red-900/80 px-2 py-0.5 rounded border border-red-700">
+                          {commandError.includes('401') || commandError.includes('Authentication')
+                            ? '401 UNAUTHORIZED'
+                            : commandError.includes('403') || commandError.includes('denied') || commandError.includes('Forbidden')
+                            ? '403 FORBIDDEN'
+                            : 'EXECUTION FAILED'}
+                        </span>
+                        <h4 className="text-xs font-bold text-red-100">AI Command Dispatch Error</h4>
+                      </div>
+                      <p className="text-xs text-red-200 mt-1 leading-relaxed">
+                        {commandError}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setCommandError(null)}
+                    className="text-red-400 hover:text-red-200 text-xs px-2.5 py-1 rounded bg-red-900/50 hover:bg-red-900 transition"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+
+                <div className="pt-2 border-t border-red-900/50 flex flex-wrap items-center gap-2">
+                  {(commandError.includes('Authentication') || commandError.includes('401')) && onRequireAuth && (
+                    <button
+                      type="button"
+                      onClick={onRequireAuth}
+                      className="px-3 py-1.5 rounded-xl bg-red-800 hover:bg-red-700 text-white font-bold text-xs flex items-center gap-1.5 transition"
+                    >
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>Log In as Administrator</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleExecuteCommand(lastExecutedCommand || commandText)}
+                    className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 font-semibold text-xs flex items-center gap-1.5 transition"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Retry Command</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Live Command Execution Timeline & Result */}
             {lastCommandResult && (
               <div className="p-4 rounded-2xl bg-slate-950 border border-emerald-900/50 space-y-3 mt-3 animate-in fade-in duration-200">
@@ -742,8 +955,25 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
                     <span className="text-xs font-bold text-slate-100">
                       {lastCommandResult.interpretedIntent}
                     </span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">
+                      COMPLETED
+                    </span>
                   </div>
                   <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLastCommandResult(null);
+                        setExecutionStatus('IDLE');
+                        if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+                          localStorage.removeItem('cricsphere_last_ai_command_result');
+                        }
+                      }}
+                      className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 text-[10px] transition"
+                      title="Clear Result"
+                    >
+                      Clear
+                    </button>
                     {/* Read Aloud TTS button */}
                     <button
                       type="button"
