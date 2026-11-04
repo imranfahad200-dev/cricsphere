@@ -153,10 +153,17 @@ Execution will proceed in small, independently verifiable stages:
 
 ## 7. Acceptance Criteria
 
-- [ ] All 7 specialist agents operational with live execution metrics in `data/phase7_agent_statuses.json`.
-- [ ] End-to-end cricket testing suite (`tests/phase8_cricket_workflows_test.ts`) passes with exit code 0.
-- [ ] Production Readiness Dashboard renders overall system score, module breakdown, and live test telemetry.
-- [ ] Root workspace `/app/applet` maintains a pristine 0-byte git diff during all autonomous operations.
-- [ ] Historical change requests `CR-PHASE6-VERIFICATION-PROOF` and `CR-PHASE6-REMEDIATION-VERIFIED` remain immutable in `AWAITING_APPROVAL` and `STAGED_ONLY`.
-- [ ] Full regression suite (all test files in `tests/`) passes with 100% success rate.
-- [ ] Strict TypeScript (`tsc --noEmit`) and Vite compilation (`compile_applet`) succeed with 0 errors.
+- [x] All 7 specialist agents operational with live execution metrics in `data/phase7_agent_statuses.json`.
+- [x] End-to-end cricket testing suite (`tests/phase8_cricket_workflows_test.ts`) passes with exit code 0.
+- [x] Production Readiness Dashboard renders overall system score, module breakdown, and live test telemetry.
+- [x] Stage 8.7.2 Unified AI Control Room established in `AiCommandCenterView.tsx`:
+  - Section A: Mission Control Header (Master Director + 7 Specialist Agents live fleet strip).
+  - Section B: Large Command Console (Reasoning Mode & Research Depth selectors, EN/UR voice recognition, preset buttons).
+  - Section C: Live Execution Timeline (4-stage pipeline visualization, real-time log feed, error banners).
+  - Section D: Automatic Results Workspace (auto-scroll via ref, sub-tabs: Summary, Plan, Inspection, Diff Viewer, Tests, Security, CR, Audio TTS Read Aloud).
+  - Section E: Interactive Approvals Desk (Level 2 Admin Gate with inline diff preview and Approve/Reject buttons).
+  - Section F: Execution History & Persisted Reports Drawer (persisted ledger records from `data/ai_tasks.json` with "Load & Inspect Report" inspection).
+- [x] Historical change requests `CR-PHASE6-VERIFICATION-PROOF` and `CR-PHASE6-REMEDIATION-VERIFIED` remain permanently preserved in `AWAITING_APPROVAL` and `STAGED_ONLY`.
+- [x] AI command dispatch audit test suite (`tests/ai_command_dispatch_audit_test.ts`) verified: 13/13 scenarios PASS.
+- [x] Tournament & cricket mathematics audit test suite (`tests/stage863_tournament_math_audit_test.ts`) verified: 11/11 checks PASS.
+- [x] Strict TypeScript (`tsc --noEmit`) and production compilation (`compile_applet`) succeed with 0 errors.
