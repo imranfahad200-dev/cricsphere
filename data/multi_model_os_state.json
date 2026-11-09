@@ -3,8 +3,8 @@
     {
       "provider": "google",
       "modelId": "gemini-3.8-flash",
-      "displayName": "Google Gemini 3.8 Flash (Primary Orchestrator)",
-      "role": "Primary Orchestrator & Live Grounding Web Research Specialist",
+      "displayName": "Google Gemini 3.8 Flash (Primary AI Engine)",
+      "role": "Central Intelligence Primary Engine — Multimodal, Code Analysis, Vision & Grounding",
       "reasoningCapability": "MAXIMUM",
       "codingCapability": "ADVANCED",
       "visionCapability": true,
@@ -20,100 +20,8 @@
       "costClass": "FREE_TIER",
       "adminEnabled": true,
       "priority": 1,
-      "lastHealthCheck": "2026-09-23T08:29:46.278Z",
-      "lastUpdated": "2026-09-23T08:29:46.278Z"
-    },
-    {
-      "provider": "openai",
-      "modelId": "gpt-4o-sports-arch",
-      "displayName": "OpenAI GPT-4o (Architecture & Strategy Agent)",
-      "role": "Complex Reasoning, Software Architecture & Implementation Planning",
-      "reasoningCapability": "MAXIMUM",
-      "codingCapability": "ARCHITECTURAL",
-      "visionCapability": true,
-      "webResearchCapability": false,
-      "toolCallingCapability": true,
-      "longContextCapability": true,
-      "multilingualCapability": true,
-      "structuredOutputCapability": true,
-      "maxContext": 128000,
-      "maxOutput": 4096,
-      "availability": "ONLINE",
-      "status": "ACTIVE",
-      "costClass": "MEDIUM",
-      "adminEnabled": true,
-      "priority": 2,
-      "lastHealthCheck": "2026-09-23T08:29:46.278Z",
-      "lastUpdated": "2026-09-23T08:29:46.278Z"
-    },
-    {
-      "provider": "anthropic",
-      "modelId": "claude-3-7-sonnet-audit",
-      "displayName": "Anthropic Claude 3.7 Sonnet (Security & Code Critic)",
-      "role": "Deep Code Analysis, Vulnerability Audit & Specification Review",
-      "reasoningCapability": "MAXIMUM",
-      "codingCapability": "ARCHITECTURAL",
-      "visionCapability": true,
-      "webResearchCapability": false,
-      "toolCallingCapability": true,
-      "longContextCapability": true,
-      "multilingualCapability": true,
-      "structuredOutputCapability": true,
-      "maxContext": 200000,
-      "maxOutput": 8192,
-      "availability": "ONLINE",
-      "status": "ACTIVE",
-      "costClass": "MEDIUM",
-      "adminEnabled": true,
-      "priority": 3,
-      "lastHealthCheck": "2026-09-23T08:29:46.278Z",
-      "lastUpdated": "2026-09-23T08:29:46.278Z"
-    },
-    {
-      "provider": "deepseek",
-      "modelId": "deepseek-r1-cricket-opt",
-      "displayName": "DeepSeek R1 (Technical Reasoning & Cost Optimizer)",
-      "role": "Alternative Technical Solutions, Algorithmic Analysis & Verification",
-      "reasoningCapability": "MAXIMUM",
-      "codingCapability": "ARCHITECTURAL",
-      "visionCapability": false,
-      "webResearchCapability": false,
-      "toolCallingCapability": true,
-      "longContextCapability": true,
-      "multilingualCapability": true,
-      "structuredOutputCapability": true,
-      "maxContext": 64000,
-      "maxOutput": 8192,
-      "availability": "ONLINE",
-      "status": "ACTIVE",
-      "costClass": "LOW",
-      "adminEnabled": true,
-      "priority": 4,
-      "lastHealthCheck": "2026-09-23T08:29:46.278Z",
-      "lastUpdated": "2026-09-23T08:29:46.278Z"
-    },
-    {
-      "provider": "zhipu",
-      "modelId": "glm-4-multilingual-peer",
-      "displayName": "Zhipu GLM-4 (Cross-Check & Multilingual Peer)",
-      "role": "Multilingual Review (Urdu/English), Edge-Case Detection & Peer Critique",
-      "reasoningCapability": "STRONG",
-      "codingCapability": "ADVANCED",
-      "visionCapability": true,
-      "webResearchCapability": false,
-      "toolCallingCapability": true,
-      "longContextCapability": true,
-      "multilingualCapability": true,
-      "structuredOutputCapability": true,
-      "maxContext": 128000,
-      "maxOutput": 4096,
-      "availability": "ONLINE",
-      "status": "ACTIVE",
-      "costClass": "LOW",
-      "adminEnabled": true,
-      "priority": 5,
-      "lastHealthCheck": "2026-09-23T08:29:46.278Z",
-      "lastUpdated": "2026-09-23T08:29:46.278Z"
+      "lastHealthCheck": "2026-11-09T10:05:26.736Z",
+      "lastUpdated": "2026-11-09T10:05:26.736Z"
     }
   ],
   "tools": [
@@ -484,6 +392,564 @@
   ],
   "debates": [
     {
+      "id": "deb_1794219305699",
+      "topic": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "command": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "proposer": {
+        "model": "Google Gemini 3.8 Flash (Primary Engine)",
+        "proposal": "Command routed through Central Intelligence Decision Engine",
+        "keyPoints": [
+          "Stage technical proposal in Approval Center",
+          "Execute automated QA test pass via specialist QA agents"
+        ]
+      },
+      "critic": {
+        "model": "Central Intelligence Security Specialist Agent",
+        "counterPoints": [
+          "Enforce strict Level 2 Admin Approval before any write execution",
+          "Verify offline sync reconciliation safety"
+        ],
+        "vulnerabilitiesIdentified": [
+          "Unapproved production mutation attempt",
+          "Concurrent pitch-side sync race condition guard"
+        ],
+        "riskScore": 12
+      },
+      "verifier": {
+        "model": "Central Intelligence Cricket Rules Specialist Agent",
+        "technicalFeasibility": "VERIFIED",
+        "factualChecks": [
+          {
+            "claim": "MCC Law 21 extras compliance",
+            "verified": true,
+            "notes": "NB+6 = 7 runs verified against Lord's MCC rulebook"
+          },
+          {
+            "claim": "Backward compatible schema",
+            "verified": true,
+            "notes": "Non-breaking JSON persistence verified"
+          },
+          {
+            "claim": "Single Primary Engine compliance",
+            "verified": true,
+            "notes": "Only Google Gemini is active; multi-model debate retired"
+          }
+        ]
+      },
+      "synthesizer": {
+        "model": "Central Intelligence Engine",
+        "finalDecision": "PROCEED_VIA_CENTRAL_INTELLIGENCE",
+        "consensusRatePercent": 100,
+        "decisionFactors": [
+          "Single primary AI engine (Google Gemini) verified",
+          "Immutable security invariants affirmed",
+          "Multi-model debate retired in accordance with Stage 2 architecture"
+        ],
+        "mitigations": [
+          "Level 2 Admin signature required before production rollout",
+          "Zero external secondary model API dependency"
+        ]
+      },
+      "timestamp": "2026-11-09T10:15:05.699Z",
+      "adminReviewed": false
+    },
+    {
+      "id": "deb_1794213259464",
+      "topic": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "command": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "proposer": {
+        "model": "Google Gemini 3.8 Flash (Primary Engine)",
+        "proposal": "Command routed through Central Intelligence Decision Engine",
+        "keyPoints": [
+          "Stage technical proposal in Approval Center",
+          "Execute automated QA test pass via specialist QA agents"
+        ]
+      },
+      "critic": {
+        "model": "Central Intelligence Security Specialist Agent",
+        "counterPoints": [
+          "Enforce strict Level 2 Admin Approval before any write execution",
+          "Verify offline sync reconciliation safety"
+        ],
+        "vulnerabilitiesIdentified": [
+          "Unapproved production mutation attempt",
+          "Concurrent pitch-side sync race condition guard"
+        ],
+        "riskScore": 12
+      },
+      "verifier": {
+        "model": "Central Intelligence Cricket Rules Specialist Agent",
+        "technicalFeasibility": "VERIFIED",
+        "factualChecks": [
+          {
+            "claim": "MCC Law 21 extras compliance",
+            "verified": true,
+            "notes": "NB+6 = 7 runs verified against Lord's MCC rulebook"
+          },
+          {
+            "claim": "Backward compatible schema",
+            "verified": true,
+            "notes": "Non-breaking JSON persistence verified"
+          },
+          {
+            "claim": "Single Primary Engine compliance",
+            "verified": true,
+            "notes": "Only Google Gemini is active; multi-model debate retired"
+          }
+        ]
+      },
+      "synthesizer": {
+        "model": "Central Intelligence Engine",
+        "finalDecision": "PROCEED_VIA_CENTRAL_INTELLIGENCE",
+        "consensusRatePercent": 100,
+        "decisionFactors": [
+          "Single primary AI engine (Google Gemini) verified",
+          "Immutable security invariants affirmed",
+          "Multi-model debate retired in accordance with Stage 2 architecture"
+        ],
+        "mitigations": [
+          "Level 2 Admin signature required before production rollout",
+          "Zero external secondary model API dependency"
+        ]
+      },
+      "timestamp": "2026-11-09T08:34:19.464Z",
+      "adminReviewed": false
+    },
+    {
+      "id": "deb_1794213226886",
+      "topic": "Audit tournament",
+      "command": "Audit tournament",
+      "proposer": {
+        "model": "Google Gemini 3.8 Flash (Primary Engine)",
+        "proposal": "Command routed through Central Intelligence Decision Engine",
+        "keyPoints": [
+          "Stage technical proposal in Approval Center",
+          "Execute automated QA test pass via specialist QA agents"
+        ]
+      },
+      "critic": {
+        "model": "Central Intelligence Security Specialist Agent",
+        "counterPoints": [
+          "Enforce strict Level 2 Admin Approval before any write execution",
+          "Verify offline sync reconciliation safety"
+        ],
+        "vulnerabilitiesIdentified": [
+          "Unapproved production mutation attempt",
+          "Concurrent pitch-side sync race condition guard"
+        ],
+        "riskScore": 12
+      },
+      "verifier": {
+        "model": "Central Intelligence Cricket Rules Specialist Agent",
+        "technicalFeasibility": "VERIFIED",
+        "factualChecks": [
+          {
+            "claim": "MCC Law 21 extras compliance",
+            "verified": true,
+            "notes": "NB+6 = 7 runs verified against Lord's MCC rulebook"
+          },
+          {
+            "claim": "Backward compatible schema",
+            "verified": true,
+            "notes": "Non-breaking JSON persistence verified"
+          },
+          {
+            "claim": "Single Primary Engine compliance",
+            "verified": true,
+            "notes": "Only Google Gemini is active; multi-model debate retired"
+          }
+        ]
+      },
+      "synthesizer": {
+        "model": "Central Intelligence Engine",
+        "finalDecision": "PROCEED_VIA_CENTRAL_INTELLIGENCE",
+        "consensusRatePercent": 100,
+        "decisionFactors": [
+          "Single primary AI engine (Google Gemini) verified",
+          "Immutable security invariants affirmed",
+          "Multi-model debate retired in accordance with Stage 2 architecture"
+        ],
+        "mitigations": [
+          "Level 2 Admin signature required before production rollout",
+          "Zero external secondary model API dependency"
+        ]
+      },
+      "timestamp": "2026-11-09T08:33:46.886Z",
+      "adminReviewed": false
+    },
+    {
+      "id": "deb_1794213043528",
+      "topic": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "command": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "proposer": {
+        "model": "Google Gemini 3.8 Flash (Primary Engine)",
+        "proposal": "Command routed through Central Intelligence Decision Engine",
+        "keyPoints": [
+          "Stage technical proposal in Approval Center",
+          "Execute automated QA test pass via specialist QA agents"
+        ]
+      },
+      "critic": {
+        "model": "Central Intelligence Security Specialist Agent",
+        "counterPoints": [
+          "Enforce strict Level 2 Admin Approval before any write execution",
+          "Verify offline sync reconciliation safety"
+        ],
+        "vulnerabilitiesIdentified": [
+          "Unapproved production mutation attempt",
+          "Concurrent pitch-side sync race condition guard"
+        ],
+        "riskScore": 12
+      },
+      "verifier": {
+        "model": "Central Intelligence Cricket Rules Specialist Agent",
+        "technicalFeasibility": "VERIFIED",
+        "factualChecks": [
+          {
+            "claim": "MCC Law 21 extras compliance",
+            "verified": true,
+            "notes": "NB+6 = 7 runs verified against Lord's MCC rulebook"
+          },
+          {
+            "claim": "Backward compatible schema",
+            "verified": true,
+            "notes": "Non-breaking JSON persistence verified"
+          },
+          {
+            "claim": "Single Primary Engine compliance",
+            "verified": true,
+            "notes": "Only Google Gemini is active; multi-model debate retired"
+          }
+        ]
+      },
+      "synthesizer": {
+        "model": "Central Intelligence Engine",
+        "finalDecision": "PROCEED_VIA_CENTRAL_INTELLIGENCE",
+        "consensusRatePercent": 100,
+        "decisionFactors": [
+          "Single primary AI engine (Google Gemini) verified",
+          "Immutable security invariants affirmed",
+          "Multi-model debate retired in accordance with Stage 2 architecture"
+        ],
+        "mitigations": [
+          "Level 2 Admin signature required before production rollout",
+          "Zero external secondary model API dependency"
+        ]
+      },
+      "timestamp": "2026-11-09T08:30:43.528Z",
+      "adminReviewed": false
+    },
+    {
+      "id": "deb_1794212865874",
+      "topic": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "command": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "proposer": {
+        "model": "Google Gemini 3.8 Flash (Primary Engine)",
+        "proposal": "Command routed through Central Intelligence Decision Engine",
+        "keyPoints": [
+          "Stage technical proposal in Approval Center",
+          "Execute automated QA test pass via specialist QA agents"
+        ]
+      },
+      "critic": {
+        "model": "Central Intelligence Security Specialist Agent",
+        "counterPoints": [
+          "Enforce strict Level 2 Admin Approval before any write execution",
+          "Verify offline sync reconciliation safety"
+        ],
+        "vulnerabilitiesIdentified": [
+          "Unapproved production mutation attempt",
+          "Concurrent pitch-side sync race condition guard"
+        ],
+        "riskScore": 12
+      },
+      "verifier": {
+        "model": "Central Intelligence Cricket Rules Specialist Agent",
+        "technicalFeasibility": "VERIFIED",
+        "factualChecks": [
+          {
+            "claim": "MCC Law 21 extras compliance",
+            "verified": true,
+            "notes": "NB+6 = 7 runs verified against Lord's MCC rulebook"
+          },
+          {
+            "claim": "Backward compatible schema",
+            "verified": true,
+            "notes": "Non-breaking JSON persistence verified"
+          },
+          {
+            "claim": "Single Primary Engine compliance",
+            "verified": true,
+            "notes": "Only Google Gemini is active; multi-model debate retired"
+          }
+        ]
+      },
+      "synthesizer": {
+        "model": "Central Intelligence Engine",
+        "finalDecision": "PROCEED_VIA_CENTRAL_INTELLIGENCE",
+        "consensusRatePercent": 100,
+        "decisionFactors": [
+          "Single primary AI engine (Google Gemini) verified",
+          "Immutable security invariants affirmed",
+          "Multi-model debate retired in accordance with Stage 2 architecture"
+        ],
+        "mitigations": [
+          "Level 2 Admin signature required before production rollout",
+          "Zero external secondary model API dependency"
+        ]
+      },
+      "timestamp": "2026-11-09T08:27:45.874Z",
+      "adminReviewed": false
+    },
+    {
+      "id": "deb_1794132202049",
+      "topic": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "command": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "proposer": {
+        "model": "Google Gemini 3.8 Flash (Primary Engine)",
+        "proposal": "Command routed through Central Intelligence Decision Engine",
+        "keyPoints": [
+          "Stage technical proposal in Approval Center",
+          "Execute automated QA test pass via specialist QA agents"
+        ]
+      },
+      "critic": {
+        "model": "Central Intelligence Security Specialist Agent",
+        "counterPoints": [
+          "Enforce strict Level 2 Admin Approval before any write execution",
+          "Verify offline sync reconciliation safety"
+        ],
+        "vulnerabilitiesIdentified": [
+          "Unapproved production mutation attempt",
+          "Concurrent pitch-side sync race condition guard"
+        ],
+        "riskScore": 12
+      },
+      "verifier": {
+        "model": "Central Intelligence Cricket Rules Specialist Agent",
+        "technicalFeasibility": "VERIFIED",
+        "factualChecks": [
+          {
+            "claim": "MCC Law 21 extras compliance",
+            "verified": true,
+            "notes": "NB+6 = 7 runs verified against Lord's MCC rulebook"
+          },
+          {
+            "claim": "Backward compatible schema",
+            "verified": true,
+            "notes": "Non-breaking JSON persistence verified"
+          },
+          {
+            "claim": "Single Primary Engine compliance",
+            "verified": true,
+            "notes": "Only Google Gemini is active; multi-model debate retired"
+          }
+        ]
+      },
+      "synthesizer": {
+        "model": "Central Intelligence Engine",
+        "finalDecision": "PROCEED_VIA_CENTRAL_INTELLIGENCE",
+        "consensusRatePercent": 100,
+        "decisionFactors": [
+          "Single primary AI engine (Google Gemini) verified",
+          "Immutable security invariants affirmed",
+          "Multi-model debate retired in accordance with Stage 2 architecture"
+        ],
+        "mitigations": [
+          "Level 2 Admin signature required before production rollout",
+          "Zero external secondary model API dependency"
+        ]
+      },
+      "timestamp": "2026-11-08T10:03:22.049Z",
+      "adminReviewed": false
+    },
+    {
+      "id": "deb_1794131482988",
+      "topic": "Audit tournament scoring",
+      "command": "Audit tournament scoring",
+      "proposer": {
+        "model": "Google Gemini 3.8 Flash (Primary Engine)",
+        "proposal": "Command routed through Central Intelligence Decision Engine",
+        "keyPoints": [
+          "Stage technical proposal in Approval Center",
+          "Execute automated QA test pass via specialist QA agents"
+        ]
+      },
+      "critic": {
+        "model": "Central Intelligence Security Specialist Agent",
+        "counterPoints": [
+          "Enforce strict Level 2 Admin Approval before any write execution",
+          "Verify offline sync reconciliation safety"
+        ],
+        "vulnerabilitiesIdentified": [
+          "Unapproved production mutation attempt",
+          "Concurrent pitch-side sync race condition guard"
+        ],
+        "riskScore": 12
+      },
+      "verifier": {
+        "model": "Central Intelligence Cricket Rules Specialist Agent",
+        "technicalFeasibility": "VERIFIED",
+        "factualChecks": [
+          {
+            "claim": "MCC Law 21 extras compliance",
+            "verified": true,
+            "notes": "NB+6 = 7 runs verified against Lord's MCC rulebook"
+          },
+          {
+            "claim": "Backward compatible schema",
+            "verified": true,
+            "notes": "Non-breaking JSON persistence verified"
+          },
+          {
+            "claim": "Single Primary Engine compliance",
+            "verified": true,
+            "notes": "Only Google Gemini is active; multi-model debate retired"
+          }
+        ]
+      },
+      "synthesizer": {
+        "model": "Central Intelligence Engine",
+        "finalDecision": "PROCEED_VIA_CENTRAL_INTELLIGENCE",
+        "consensusRatePercent": 100,
+        "decisionFactors": [
+          "Single primary AI engine (Google Gemini) verified",
+          "Immutable security invariants affirmed",
+          "Multi-model debate retired in accordance with Stage 2 architecture"
+        ],
+        "mitigations": [
+          "Level 2 Admin signature required before production rollout",
+          "Zero external secondary model API dependency"
+        ]
+      },
+      "timestamp": "2026-11-08T09:51:22.988Z",
+      "adminReviewed": false
+    },
+    {
+      "id": "deb_1794042899559",
+      "topic": "Audit tournament scoring",
+      "command": "Audit tournament scoring",
+      "proposer": {
+        "model": "Google Gemini 3.8 Flash (Primary Engine)",
+        "proposal": "Command routed through Central Intelligence Decision Engine",
+        "keyPoints": [
+          "Stage technical proposal in Approval Center",
+          "Execute automated QA test pass via specialist QA agents"
+        ]
+      },
+      "critic": {
+        "model": "Central Intelligence Security Specialist Agent",
+        "counterPoints": [
+          "Enforce strict Level 2 Admin Approval before any write execution",
+          "Verify offline sync reconciliation safety"
+        ],
+        "vulnerabilitiesIdentified": [
+          "Unapproved production mutation attempt",
+          "Concurrent pitch-side sync race condition guard"
+        ],
+        "riskScore": 12
+      },
+      "verifier": {
+        "model": "Central Intelligence Cricket Rules Specialist Agent",
+        "technicalFeasibility": "VERIFIED",
+        "factualChecks": [
+          {
+            "claim": "MCC Law 21 extras compliance",
+            "verified": true,
+            "notes": "NB+6 = 7 runs verified against Lord's MCC rulebook"
+          },
+          {
+            "claim": "Backward compatible schema",
+            "verified": true,
+            "notes": "Non-breaking JSON persistence verified"
+          },
+          {
+            "claim": "Single Primary Engine compliance",
+            "verified": true,
+            "notes": "Only Google Gemini is active; multi-model debate retired"
+          }
+        ]
+      },
+      "synthesizer": {
+        "model": "Central Intelligence Engine",
+        "finalDecision": "PROCEED_VIA_CENTRAL_INTELLIGENCE",
+        "consensusRatePercent": 100,
+        "decisionFactors": [
+          "Single primary AI engine (Google Gemini) verified",
+          "Immutable security invariants affirmed",
+          "Multi-model debate retired in accordance with Stage 2 architecture"
+        ],
+        "mitigations": [
+          "Level 2 Admin signature required before production rollout",
+          "Zero external secondary model API dependency"
+        ]
+      },
+      "timestamp": "2026-11-07T09:14:59.559Z",
+      "adminReviewed": false
+    },
+    {
+      "id": "deb_1794042547378",
+      "topic": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "command": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "proposer": {
+        "model": "Google Gemini 3.8 Flash (Primary Engine)",
+        "proposal": "Command routed through Central Intelligence Decision Engine",
+        "keyPoints": [
+          "Stage technical proposal in Approval Center",
+          "Execute automated QA test pass via specialist QA agents"
+        ]
+      },
+      "critic": {
+        "model": "Central Intelligence Security Specialist Agent",
+        "counterPoints": [
+          "Enforce strict Level 2 Admin Approval before any write execution",
+          "Verify offline sync reconciliation safety"
+        ],
+        "vulnerabilitiesIdentified": [
+          "Unapproved production mutation attempt",
+          "Concurrent pitch-side sync race condition guard"
+        ],
+        "riskScore": 12
+      },
+      "verifier": {
+        "model": "Central Intelligence Cricket Rules Specialist Agent",
+        "technicalFeasibility": "VERIFIED",
+        "factualChecks": [
+          {
+            "claim": "MCC Law 21 extras compliance",
+            "verified": true,
+            "notes": "NB+6 = 7 runs verified against Lord's MCC rulebook"
+          },
+          {
+            "claim": "Backward compatible schema",
+            "verified": true,
+            "notes": "Non-breaking JSON persistence verified"
+          },
+          {
+            "claim": "Single Primary Engine compliance",
+            "verified": true,
+            "notes": "Only Google Gemini is active; multi-model debate retired"
+          }
+        ]
+      },
+      "synthesizer": {
+        "model": "Central Intelligence Engine",
+        "finalDecision": "PROCEED_VIA_CENTRAL_INTELLIGENCE",
+        "consensusRatePercent": 100,
+        "decisionFactors": [
+          "Single primary AI engine (Google Gemini) verified",
+          "Immutable security invariants affirmed",
+          "Multi-model debate retired in accordance with Stage 2 architecture"
+        ],
+        "mitigations": [
+          "Level 2 Admin signature required before production rollout",
+          "Zero external secondary model API dependency"
+        ]
+      },
+      "timestamp": "2026-11-07T09:09:07.378Z",
+      "adminReviewed": false
+    },
+    {
       "id": "deb_1790152200904",
       "topic": "Research how CricSphere can improve cricket broadcast graphics with low-latency alpha overlays",
       "command": "Research how CricSphere can improve cricket broadcast graphics with low-latency alpha overlays",
@@ -548,6 +1014,198 @@
     }
   ],
   "consensusReports": [
+    {
+      "reportId": "cir_1794219305699",
+      "topic": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "modelsConsulted": [
+        "gemini-3.8-flash (Primary Engine)"
+      ],
+      "agreementPoints": [
+        "Executed under approved ONE CENTRAL INTELLIGENCE architecture",
+        "Full compliance with MCC Laws 21/22 and CricSphere scoring invariants",
+        "Autonomous production deployment blocked; Admin gate active"
+      ],
+      "contradictions": [],
+      "missingEvidence": [
+        "GEMINI_API_KEY required for live web grounding"
+      ],
+      "technicalFeasibility": "HIGH",
+      "riskScore": 10,
+      "estimatedCostClass": "FREE_TIER (Gemini 3.8 Flash)",
+      "implementationComplexity": "LOW",
+      "finalRecommendation": "Central Intelligence processed command via Google Gemini primary engine. Verified technical soundness with zero multi-model overhead.",
+      "generatedAt": "2026-11-09T10:15:05.699Z"
+    },
+    {
+      "reportId": "cir_1794213259464",
+      "topic": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "modelsConsulted": [
+        "gemini-3.8-flash (Primary Engine)"
+      ],
+      "agreementPoints": [
+        "Executed under approved ONE CENTRAL INTELLIGENCE architecture",
+        "Full compliance with MCC Laws 21/22 and CricSphere scoring invariants",
+        "Autonomous production deployment blocked; Admin gate active"
+      ],
+      "contradictions": [],
+      "missingEvidence": [
+        "GEMINI_API_KEY required for live web grounding"
+      ],
+      "technicalFeasibility": "HIGH",
+      "riskScore": 10,
+      "estimatedCostClass": "FREE_TIER (Gemini 3.8 Flash)",
+      "implementationComplexity": "LOW",
+      "finalRecommendation": "Central Intelligence processed command via Google Gemini primary engine. Verified technical soundness with zero multi-model overhead.",
+      "generatedAt": "2026-11-09T08:34:19.464Z"
+    },
+    {
+      "reportId": "cir_1794213226886",
+      "topic": "Audit tournament",
+      "modelsConsulted": [
+        "gemini-3.8-flash (Primary Engine)"
+      ],
+      "agreementPoints": [
+        "Executed under approved ONE CENTRAL INTELLIGENCE architecture",
+        "Full compliance with MCC Laws 21/22 and CricSphere scoring invariants",
+        "Autonomous production deployment blocked; Admin gate active"
+      ],
+      "contradictions": [],
+      "missingEvidence": [],
+      "technicalFeasibility": "HIGH",
+      "riskScore": 10,
+      "estimatedCostClass": "FREE_TIER (Gemini 3.8 Flash)",
+      "implementationComplexity": "LOW",
+      "finalRecommendation": "Central Intelligence processed command via Google Gemini primary engine. Verified technical soundness with zero multi-model overhead.",
+      "generatedAt": "2026-11-09T08:33:46.886Z"
+    },
+    {
+      "reportId": "cir_1794213043529",
+      "topic": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "modelsConsulted": [
+        "gemini-3.8-flash (Primary Engine)"
+      ],
+      "agreementPoints": [
+        "Executed under approved ONE CENTRAL INTELLIGENCE architecture",
+        "Full compliance with MCC Laws 21/22 and CricSphere scoring invariants",
+        "Autonomous production deployment blocked; Admin gate active"
+      ],
+      "contradictions": [],
+      "missingEvidence": [
+        "GEMINI_API_KEY required for live web grounding"
+      ],
+      "technicalFeasibility": "HIGH",
+      "riskScore": 10,
+      "estimatedCostClass": "FREE_TIER (Gemini 3.8 Flash)",
+      "implementationComplexity": "LOW",
+      "finalRecommendation": "Central Intelligence processed command via Google Gemini primary engine. Verified technical soundness with zero multi-model overhead.",
+      "generatedAt": "2026-11-09T08:30:43.529Z"
+    },
+    {
+      "reportId": "cir_1794212865874",
+      "topic": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "modelsConsulted": [
+        "gemini-3.8-flash (Primary Engine)"
+      ],
+      "agreementPoints": [
+        "Executed under approved ONE CENTRAL INTELLIGENCE architecture",
+        "Full compliance with MCC Laws 21/22 and CricSphere scoring invariants",
+        "Autonomous production deployment blocked; Admin gate active"
+      ],
+      "contradictions": [],
+      "missingEvidence": [
+        "GEMINI_API_KEY required for live web grounding"
+      ],
+      "technicalFeasibility": "HIGH",
+      "riskScore": 10,
+      "estimatedCostClass": "FREE_TIER (Gemini 3.8 Flash)",
+      "implementationComplexity": "LOW",
+      "finalRecommendation": "Central Intelligence processed command via Google Gemini primary engine. Verified technical soundness with zero multi-model overhead.",
+      "generatedAt": "2026-11-09T08:27:45.874Z"
+    },
+    {
+      "reportId": "cir_1794132202049",
+      "topic": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "modelsConsulted": [
+        "gemini-3.8-flash (Primary Engine)"
+      ],
+      "agreementPoints": [
+        "Executed under approved ONE CENTRAL INTELLIGENCE architecture",
+        "Full compliance with MCC Laws 21/22 and CricSphere scoring invariants",
+        "Autonomous production deployment blocked; Admin gate active"
+      ],
+      "contradictions": [],
+      "missingEvidence": [],
+      "technicalFeasibility": "HIGH",
+      "riskScore": 10,
+      "estimatedCostClass": "FREE_TIER (Gemini 3.8 Flash)",
+      "implementationComplexity": "LOW",
+      "finalRecommendation": "Central Intelligence processed command via Google Gemini primary engine. Verified technical soundness with zero multi-model overhead.",
+      "generatedAt": "2026-11-08T10:03:22.049Z"
+    },
+    {
+      "reportId": "cir_1794131482988",
+      "topic": "Audit tournament scoring",
+      "modelsConsulted": [
+        "gemini-3.8-flash (Primary Engine)"
+      ],
+      "agreementPoints": [
+        "Executed under approved ONE CENTRAL INTELLIGENCE architecture",
+        "Full compliance with MCC Laws 21/22 and CricSphere scoring invariants",
+        "Autonomous production deployment blocked; Admin gate active"
+      ],
+      "contradictions": [],
+      "missingEvidence": [],
+      "technicalFeasibility": "HIGH",
+      "riskScore": 10,
+      "estimatedCostClass": "FREE_TIER (Gemini 3.8 Flash)",
+      "implementationComplexity": "LOW",
+      "finalRecommendation": "Central Intelligence processed command via Google Gemini primary engine. Verified technical soundness with zero multi-model overhead.",
+      "generatedAt": "2026-11-08T09:51:22.988Z"
+    },
+    {
+      "reportId": "cir_1794042899559",
+      "topic": "Audit tournament scoring",
+      "modelsConsulted": [
+        "gemini-3.8-flash (Primary Engine)"
+      ],
+      "agreementPoints": [
+        "Executed under approved ONE CENTRAL INTELLIGENCE architecture",
+        "Full compliance with MCC Laws 21/22 and CricSphere scoring invariants",
+        "Autonomous production deployment blocked; Admin gate active"
+      ],
+      "contradictions": [],
+      "missingEvidence": [
+        "GEMINI_API_KEY required for live web grounding"
+      ],
+      "technicalFeasibility": "HIGH",
+      "riskScore": 10,
+      "estimatedCostClass": "FREE_TIER (Gemini 3.8 Flash)",
+      "implementationComplexity": "LOW",
+      "finalRecommendation": "Central Intelligence processed command via Google Gemini primary engine. Verified technical soundness with zero multi-model overhead.",
+      "generatedAt": "2026-11-07T09:14:59.559Z"
+    },
+    {
+      "reportId": "cir_1794042547378",
+      "topic": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "modelsConsulted": [
+        "gemini-3.8-flash (Primary Engine)"
+      ],
+      "agreementPoints": [
+        "Executed under approved ONE CENTRAL INTELLIGENCE architecture",
+        "Full compliance with MCC Laws 21/22 and CricSphere scoring invariants",
+        "Autonomous production deployment blocked; Admin gate active"
+      ],
+      "contradictions": [],
+      "missingEvidence": [
+        "GEMINI_API_KEY required for live web grounding"
+      ],
+      "technicalFeasibility": "HIGH",
+      "riskScore": 10,
+      "estimatedCostClass": "FREE_TIER (Gemini 3.8 Flash)",
+      "implementationComplexity": "LOW",
+      "finalRecommendation": "Central Intelligence processed command via Google Gemini primary engine. Verified technical soundness with zero multi-model overhead.",
+      "generatedAt": "2026-11-07T09:09:07.378Z"
+    },
     {
       "reportId": "cr_1790152200904",
       "topic": "Research how CricSphere can improve cricket broadcast graphics with low-latency alpha overlays",
@@ -690,6 +1348,348 @@
     }
   ],
   "recentAudits": [
+    {
+      "taskId": "task_ci_1794219302696",
+      "adminId": "App Administrator",
+      "provider": "google",
+      "model": "gemini-3.8-flash (Central Intelligence)",
+      "command": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "toolsUsed": [
+        "centralDecisionEngine",
+        "unifiedCapabilityRegistry"
+      ],
+      "researchSources": [
+        "ICC Official Playing Conditions",
+        "Marylebone Cricket Club Law 21/22",
+        "CricSphere Architecture Governance Rules"
+      ],
+      "modelsConsulted": [
+        "gemini-3.8-flash"
+      ],
+      "actionsTaken": [
+        "Central Intelligence analysis initiated",
+        "Single primary AI engine evaluated command",
+        "Specialist agents coordinated without multi-model debate",
+        "Central audit record committed"
+      ],
+      "approvalRequired": true,
+      "approvalStatus": "PENDING",
+      "executionTimeMs": 3003,
+      "tokenUsage": {
+        "prompt": 0,
+        "completion": 0,
+        "total": 0
+      },
+      "estimatedCostUsd": 0,
+      "result": "Central Intelligence Execution Completed (Single Primary Engine: Google Gemini)",
+      "errors": [],
+      "finalStatus": "SUCCESS",
+      "timestamp": "2026-11-09T10:15:05.699Z"
+    },
+    {
+      "taskId": "task_ci_1794213256462",
+      "adminId": "App Administrator",
+      "provider": "google",
+      "model": "gemini-3.8-flash (Central Intelligence)",
+      "command": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "toolsUsed": [
+        "centralDecisionEngine",
+        "unifiedCapabilityRegistry"
+      ],
+      "researchSources": [
+        "ICC Official Playing Conditions",
+        "Marylebone Cricket Club Law 21/22",
+        "CricSphere Architecture Governance Rules"
+      ],
+      "modelsConsulted": [
+        "gemini-3.8-flash"
+      ],
+      "actionsTaken": [
+        "Central Intelligence analysis initiated",
+        "Single primary AI engine evaluated command",
+        "Specialist agents coordinated without multi-model debate",
+        "Central audit record committed"
+      ],
+      "approvalRequired": true,
+      "approvalStatus": "PENDING",
+      "executionTimeMs": 3002,
+      "tokenUsage": {
+        "prompt": 0,
+        "completion": 0,
+        "total": 0
+      },
+      "estimatedCostUsd": 0,
+      "result": "Central Intelligence Execution Completed (Single Primary Engine: Google Gemini)",
+      "errors": [],
+      "finalStatus": "SUCCESS",
+      "timestamp": "2026-11-09T08:34:19.464Z"
+    },
+    {
+      "taskId": "task_ci_1794213085747",
+      "adminId": "CricSphere Administrator",
+      "provider": "google",
+      "model": "gemini-3.8-flash (Central Intelligence)",
+      "command": "Audit tournament",
+      "toolsUsed": [
+        "centralDecisionEngine",
+        "unifiedCapabilityRegistry"
+      ],
+      "researchSources": [
+        "ICC Official Playing Conditions",
+        "Marylebone Cricket Club Law 21/22",
+        "CricSphere Architecture Governance Rules"
+      ],
+      "modelsConsulted": [
+        "gemini-3.8-flash"
+      ],
+      "actionsTaken": [
+        "Central Intelligence analysis initiated",
+        "Single primary AI engine evaluated command",
+        "Specialist agents coordinated without multi-model debate",
+        "Central audit record committed"
+      ],
+      "approvalRequired": true,
+      "approvalStatus": "PENDING",
+      "executionTimeMs": 141139,
+      "tokenUsage": {
+        "prompt": 450,
+        "completion": 280,
+        "total": 730
+      },
+      "estimatedCostUsd": 0,
+      "result": "Central Intelligence Execution Completed (Single Primary Engine: Google Gemini)",
+      "errors": [],
+      "finalStatus": "SUCCESS",
+      "timestamp": "2026-11-09T08:33:46.886Z"
+    },
+    {
+      "taskId": "task_ci_1794213034315",
+      "adminId": "App Administrator",
+      "provider": "google",
+      "model": "gemini-3.8-flash (Central Intelligence)",
+      "command": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "toolsUsed": [
+        "centralDecisionEngine",
+        "unifiedCapabilityRegistry"
+      ],
+      "researchSources": [
+        "ICC Official Playing Conditions",
+        "Marylebone Cricket Club Law 21/22",
+        "CricSphere Architecture Governance Rules"
+      ],
+      "modelsConsulted": [
+        "gemini-3.8-flash"
+      ],
+      "actionsTaken": [
+        "Central Intelligence analysis initiated",
+        "Single primary AI engine evaluated command",
+        "Specialist agents coordinated without multi-model debate",
+        "Central audit record committed"
+      ],
+      "approvalRequired": true,
+      "approvalStatus": "PENDING",
+      "executionTimeMs": 9214,
+      "tokenUsage": {
+        "prompt": 0,
+        "completion": 0,
+        "total": 0
+      },
+      "estimatedCostUsd": 0,
+      "result": "Central Intelligence Execution Completed (Single Primary Engine: Google Gemini)",
+      "errors": [],
+      "finalStatus": "SUCCESS",
+      "timestamp": "2026-11-09T08:30:43.529Z"
+    },
+    {
+      "taskId": "task_ci_1794212865874",
+      "adminId": "App Administrator",
+      "provider": "google",
+      "model": "gemini-3.8-flash (Central Intelligence)",
+      "command": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "toolsUsed": [
+        "centralDecisionEngine",
+        "unifiedCapabilityRegistry"
+      ],
+      "researchSources": [
+        "ICC Official Playing Conditions",
+        "Marylebone Cricket Club Law 21/22",
+        "CricSphere Architecture Governance Rules"
+      ],
+      "modelsConsulted": [
+        "gemini-3.8-flash"
+      ],
+      "actionsTaken": [
+        "Central Intelligence analysis initiated",
+        "Single primary AI engine evaluated command",
+        "Specialist agents coordinated without multi-model debate",
+        "Central audit record committed"
+      ],
+      "approvalRequired": true,
+      "approvalStatus": "PENDING",
+      "executionTimeMs": 0,
+      "tokenUsage": {
+        "prompt": 0,
+        "completion": 0,
+        "total": 0
+      },
+      "estimatedCostUsd": 0,
+      "result": "Central Intelligence Execution Completed (Single Primary Engine: Google Gemini)",
+      "errors": [],
+      "finalStatus": "SUCCESS",
+      "timestamp": "2026-11-09T08:27:45.874Z"
+    },
+    {
+      "taskId": "task_ci_1794132057944",
+      "adminId": "App Administrator",
+      "provider": "google",
+      "model": "gemini-3.8-flash (Central Intelligence)",
+      "command": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "toolsUsed": [
+        "centralDecisionEngine",
+        "unifiedCapabilityRegistry"
+      ],
+      "researchSources": [
+        "ICC Official Playing Conditions",
+        "Marylebone Cricket Club Law 21/22",
+        "CricSphere Architecture Governance Rules"
+      ],
+      "modelsConsulted": [
+        "gemini-3.8-flash"
+      ],
+      "actionsTaken": [
+        "Central Intelligence analysis initiated",
+        "Single primary AI engine evaluated command",
+        "Specialist agents coordinated without multi-model debate",
+        "Central audit record committed"
+      ],
+      "approvalRequired": true,
+      "approvalStatus": "PENDING",
+      "executionTimeMs": 144105,
+      "tokenUsage": {
+        "prompt": 450,
+        "completion": 280,
+        "total": 730
+      },
+      "estimatedCostUsd": 0,
+      "result": "Central Intelligence Execution Completed (Single Primary Engine: Google Gemini)",
+      "errors": [],
+      "finalStatus": "SUCCESS",
+      "timestamp": "2026-11-08T10:03:22.049Z"
+    },
+    {
+      "taskId": "task_ci_1794131344138",
+      "adminId": "App Administrator",
+      "provider": "google",
+      "model": "gemini-3.8-flash (Central Intelligence)",
+      "command": "Audit tournament scoring",
+      "toolsUsed": [
+        "centralDecisionEngine",
+        "unifiedCapabilityRegistry"
+      ],
+      "researchSources": [
+        "ICC Official Playing Conditions",
+        "Marylebone Cricket Club Law 21/22",
+        "CricSphere Architecture Governance Rules"
+      ],
+      "modelsConsulted": [
+        "gemini-3.8-flash"
+      ],
+      "actionsTaken": [
+        "Central Intelligence analysis initiated",
+        "Single primary AI engine evaluated command",
+        "Specialist agents coordinated without multi-model debate",
+        "Central audit record committed"
+      ],
+      "approvalRequired": true,
+      "approvalStatus": "PENDING",
+      "executionTimeMs": 138850,
+      "tokenUsage": {
+        "prompt": 450,
+        "completion": 280,
+        "total": 730
+      },
+      "estimatedCostUsd": 0,
+      "result": "Central Intelligence Execution Completed (Single Primary Engine: Google Gemini)",
+      "errors": [],
+      "finalStatus": "SUCCESS",
+      "timestamp": "2026-11-08T09:51:22.988Z"
+    },
+    {
+      "taskId": "task_ci_1794042899559",
+      "adminId": "App Administrator",
+      "provider": "google",
+      "model": "gemini-3.8-flash (Central Intelligence)",
+      "command": "Audit tournament scoring",
+      "toolsUsed": [
+        "centralDecisionEngine",
+        "unifiedCapabilityRegistry"
+      ],
+      "researchSources": [
+        "ICC Official Playing Conditions",
+        "Marylebone Cricket Club Law 21/22",
+        "CricSphere Architecture Governance Rules"
+      ],
+      "modelsConsulted": [
+        "gemini-3.8-flash"
+      ],
+      "actionsTaken": [
+        "Central Intelligence analysis initiated",
+        "Single primary AI engine evaluated command",
+        "Specialist agents coordinated without multi-model debate",
+        "Central audit record committed"
+      ],
+      "approvalRequired": true,
+      "approvalStatus": "PENDING",
+      "executionTimeMs": 0,
+      "tokenUsage": {
+        "prompt": 0,
+        "completion": 0,
+        "total": 0
+      },
+      "estimatedCostUsd": 0,
+      "result": "Central Intelligence Execution Completed (Single Primary Engine: Google Gemini)",
+      "errors": [],
+      "finalStatus": "SUCCESS",
+      "timestamp": "2026-11-07T09:14:59.559Z"
+    },
+    {
+      "taskId": "task_ci_1794042536563",
+      "adminId": "App Administrator",
+      "provider": "google",
+      "model": "gemini-3.8-flash (Central Intelligence)",
+      "command": "Audit tournament scoring calculations for tiebreakers and NRR",
+      "toolsUsed": [
+        "centralDecisionEngine",
+        "unifiedCapabilityRegistry"
+      ],
+      "researchSources": [
+        "ICC Official Playing Conditions",
+        "Marylebone Cricket Club Law 21/22",
+        "CricSphere Architecture Governance Rules"
+      ],
+      "modelsConsulted": [
+        "gemini-3.8-flash"
+      ],
+      "actionsTaken": [
+        "Central Intelligence analysis initiated",
+        "Single primary AI engine evaluated command",
+        "Specialist agents coordinated without multi-model debate",
+        "Central audit record committed"
+      ],
+      "approvalRequired": true,
+      "approvalStatus": "PENDING",
+      "executionTimeMs": 10815,
+      "tokenUsage": {
+        "prompt": 0,
+        "completion": 0,
+        "total": 0
+      },
+      "estimatedCostUsd": 0,
+      "result": "Central Intelligence Execution Completed (Single Primary Engine: Google Gemini)",
+      "errors": [],
+      "finalStatus": "SUCCESS",
+      "timestamp": "2026-11-07T09:09:07.378Z"
+    },
     {
       "taskId": "task_mm_1790152193037",
       "adminId": "Muhammad Imran (Super Admin)",

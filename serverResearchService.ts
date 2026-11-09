@@ -20,6 +20,7 @@ import {
   AgenticExecutionResult,
 } from './src/types/aiAgentTypes';
 import { stageThemeChangeMutation, SERVER_AVAILABLE_THEMES } from './serverAppControlService';
+import { classifyIntelligentCommand, mapToLegacyDomainScope } from './serverCommandDecisionEngine';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const SESSIONS_FILE = path.join(DATA_DIR, 'ai_research_sessions.json');
@@ -1622,95 +1623,18 @@ export async function executeAgenticOrchestration(params: {
 
   const cmdLower = command.toLowerCase();
 
-  // 1. UNDERSTAND
-  let domainScope:
-    | 'CRICKET_RULES'
-    | 'LIVE_SCORING'
-    | 'INTERNET_RESEARCH'
-    | 'SYSTEM_HEALTH'
-    | 'CODE_DEV'
-    | 'SECURITY'
-    | 'APP_CONTROL_THEME'
-    | 'APP_CONTROL_SHARE_MATCH'
-    | 'APP_CONTROL_BROADCAST_SHARE'
-    | 'APP_CONTROL_BROADCAST_THEME'
-    | 'APP_CONTROL_OFFICIAL_GRAPHIC'
-    | 'APP_CONTROL_EVENT_GRAPHIC' = 'SYSTEM_HEALTH';
-
-  const isOfficialGraphicCmd =
-    (cmdLower.includes('official') || cmdLower.includes('آفیشل') || cmdLower.includes('بورڈ') || cmdLower.includes('board') || cmdLower.includes('صدر') || cmdLower.includes('چیئرمین') || cmdLower.includes('chairman') || cmdLower.includes('سیکرٹری')) &&
-    (cmdLower.includes('graphic') || cmdLower.includes('گرافکس') || cmdLower.includes('دکھاؤ') || cmdLower.includes('show') || cmdLower.includes('براڈکاسٹ') || cmdLower.includes('broadcast') || cmdLower.includes('on air') || cmdLower.includes('آن ایئر'));
-
-  const isBroadcastThemeCmd =
-    (cmdLower.includes('براڈکاسٹ') || cmdLower.includes('broadcast') || cmdLower.includes('اوورلے') || cmdLower.includes('overlay') || cmdLower.includes('scorebug')) &&
-    (cmdLower.includes('theme') || cmdLower.includes('تھیم') || cmdLower.includes('تبدیل') || cmdLower.includes('بدلو') || cmdLower.includes('change') || cmdLower.includes('ptv') || cmdLower.includes('star'));
-
-  const isBroadcastShareCmd =
-    (cmdLower.includes('براڈکاسٹ') || cmdLower.includes('broadcast') || cmdLower.includes('اسٹریمنگ') || cmdLower.includes('streaming') || cmdLower.includes('obs')) &&
-    (cmdLower.includes('شئیر') || cmdLower.includes('share') || cmdLower.includes('لنک') || cmdLower.includes('link') || cmdLower.includes('whatsapp') || cmdLower.includes('وٹس ایپ'));
-
-  const isScoringShareCmd =
-    (cmdLower.includes('سکورنگ') || cmdLower.includes('score') || cmdLower.includes('میچ')) &&
-    (cmdLower.includes('شئیر') || cmdLower.includes('share') || cmdLower.includes('لنک') || cmdLower.includes('link') || cmdLower.includes('whatsapp') || cmdLower.includes('وٹس ایپ')) &&
-    !cmdLower.includes('براڈکاسٹ') && !cmdLower.includes('broadcast');
-
-  const isEventGraphicCmd =
-    (cmdLower.includes('چھکا') || cmdLower.includes('چوکا') || cmdLower.includes('وکٹ') || cmdLower.includes('six') || cmdLower.includes('four') || cmdLower.includes('boundary') || cmdLower.includes('wicket')) &&
-    (cmdLower.includes('graphic') || cmdLower.includes('گرافکس') || cmdLower.includes('دکھاؤ') || cmdLower.includes('show'));
-
-  const isThemeOrAppMutation =
-    (cmdLower.includes('theme') ||
-    cmdLower.includes('تھیم') ||
-    cmdLower.includes('رنگ') ||
-    cmdLower.includes('طرز') ||
-    cmdLower.includes('look') ||
-    cmdLower.includes('style') ||
-    (cmdLower.includes('ایپ') && (cmdLower.includes('بدلو') || cmdLower.includes('تبدیل') || cmdLower.includes('کنٹرول')))) &&
-    !isBroadcastThemeCmd;
-
-  if (isOfficialGraphicCmd) {
-    domainScope = 'APP_CONTROL_OFFICIAL_GRAPHIC';
-  } else if (isBroadcastThemeCmd) {
-    domainScope = 'APP_CONTROL_BROADCAST_THEME';
-  } else if (isBroadcastShareCmd) {
-    domainScope = 'APP_CONTROL_BROADCAST_SHARE';
-  } else if (isScoringShareCmd) {
-    domainScope = 'APP_CONTROL_SHARE_MATCH';
-  } else if (isEventGraphicCmd) {
-    domainScope = 'APP_CONTROL_EVENT_GRAPHIC';
-  } else if (isThemeOrAppMutation) {
-    domainScope = 'APP_CONTROL_THEME';
-  } else if (
-    cmdLower.includes('research') ||
-    cmdLower.includes('study') ||
-    cmdLower.includes('review') ||
-    cmdLower.includes('internet') ||
-    cmdLower.includes('http://') ||
-    cmdLower.includes('https://') ||
-    cmdLower.includes('compare') ||
-    cmdLower.includes('platforms')
-  ) {
-    domainScope = 'INTERNET_RESEARCH';
-  } else if (
-    cmdLower.includes('scoring') ||
-    cmdLower.includes('no ball') ||
-    cmdLower.includes('wide') ||
-    cmdLower.includes('mcc') ||
-    cmdLower.includes('wicket') ||
-    cmdLower.includes('runs')
-  ) {
-    domainScope = 'CRICKET_RULES';
-  } else if (cmdLower.includes('security') || cmdLower.includes('cnic') || cmdLower.includes('rbac') || cmdLower.includes('leak')) {
-    domainScope = 'SECURITY';
-  } else if (cmdLower.includes('feature') || cmdLower.includes('create') || cmdLower.includes('upgrade') || cmdLower.includes('add')) {
-    domainScope = 'CODE_DEV';
-  }
+  // 1. UNDERSTAND: Powered by Intelligent Command Decision Engine (Stage 1 & 2 Primary Interpretive Core)
+  const classification = classifyIntelligentCommand(command);
+  const domainScope = classification.legacyDomainScope;
 
   const understanding = {
-    intent: `Execute ${domainScope.toLowerCase().replace('_', ' ')} directive under ${reasoningMode} reasoning mode.`,
-    targetEntities: [domainScope, 'CricSphere AI Operating System'],
+    intent: classification.executionPlanSummary,
+    targetEntities: classification.entities.rawEntities.length > 0
+      ? classification.entities.rawEntities
+      : [domainScope, 'CricSphere AI Operating System'],
     domainScope,
     reasoningMode,
+    classification,
   };
 
   // 2. THINK (Deep multi-perspective reasoning)

@@ -1555,6 +1555,20 @@ class AiAgentService {
           requiresAdminApproval: sData.requiresAdminApproval,
           auditLogId: sData.auditLogId,
           summary: sData.summary,
+          taskId: sData.taskId,
+          semanticInterpretation: sData.semanticInterpretation,
+          objectives: sData.objectives,
+          taskClassification: sData.taskClassification,
+          languageDetected: sData.languageDetected,
+          intentConfidence: sData.intentConfidence,
+          capabilityGaps: sData.capabilityGaps,
+          modelConnectivity: sData.modelConnectivity,
+          executionPlan: sData.executionPlan,
+          riskLevel: sData.riskLevel,
+          approvalRequirements: sData.approvalRequirements,
+          clarificationRequired: sData.clarificationRequired,
+          clarificationQuestion: sData.clarificationQuestion,
+          executedToolResult: sData.executedToolResult,
         };
       }
     } catch (apiErr: any) {

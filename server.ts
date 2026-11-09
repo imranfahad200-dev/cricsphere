@@ -42,12 +42,18 @@ import { serverUniversalToolRegistry } from './serverUniversalToolRegistry';
 import { selfImprovementEngine } from './serverSelfImprovementEngine';
 import { autonomousScheduler } from './serverAutonomousScheduler';
 import { serverApprovalStore } from './serverApprovalStore';
+import {
+  classifyIntelligentCommand,
+  interpretCommandSemantically,
+  unifiedCapabilityRegistry,
+  ImmutableGovernanceGuard,
+} from './serverCommandDecisionEngine';
 
 dotenv.config();
 
 const app = express();
 const httpServer = http.createServer(app);
-const PORT = 3000;
+const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 app.use(express.json({ limit: '25mb' }));
 
@@ -6900,19 +6906,38 @@ app.get('/api/ai/health', (req, res) => {
   });
 });
 
-// 2. AI Agents Status
+// 2. AI Agents Status: Full 25 Specialist Task Agents Fleet under Central Intelligence
 app.get('/api/ai/agents', (req, res) => {
   res.json({
     success: true,
+    architecture: 'ONE_CENTRAL_INTELLIGENCE',
+    primaryEngine: 'Google Gemini 3.8 Flash',
     agents: [
       { id: 'orchestrator', name: 'CricSphere Master Orchestrator', role: 'Central Controller & Workflow Dispatcher', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
-      { id: 'bug_detection', name: 'Bug Detection & Repair Agent', role: 'Runtime Exception & Scoring Anomaly Detector', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
+      { id: 'command_agent', name: 'Command & Dispatch Agent', role: 'Multilingual Voice/Text Command Ingestion', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
+      { id: 'research_agent', name: 'Research & Grounding Agent', role: 'Live Cricket Ecosystem & Tech Grounding', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
+      { id: 'product_analyst', name: 'Product & Features Analyst', role: 'Competitive Benchmarks & Roadmap Synthesis', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
+      { id: 'architect_agent', name: 'System Architecture Agent', role: 'Non-Breaking Modular Boundaries & Schemas', online: true, state: 'IDLE', permissionLevel: 'LEVEL_2_ADMIN_APPROVAL' },
+      { id: 'ui_ux_agent', name: 'UI & UX Design Specialist', role: 'Scoreboard Theme & Responsive Touch Designer', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
       { id: 'cricket_rules', name: 'Cricket Rules & Scoring Agent', role: 'MCC Laws & Extras Calculation Validator', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
       { id: 'development', name: 'Development & Feature Agent', role: 'Safe Code & Architecture Proposals', online: true, state: 'IDLE', permissionLevel: 'LEVEL_2_ADMIN_APPROVAL' },
-      { id: 'database_integrity', name: 'Database & Data Integrity Agent', role: 'Relational Graph & Duplicate Auditor', online: true, state: 'IDLE', permissionLevel: 'LEVEL_2_ADMIN_APPROVAL' },
-      { id: 'security', name: 'Security & Privacy Agent', role: '11-Tier RBAC & Sensitive PII Protector', online: true, state: 'IDLE', permissionLevel: 'LEVEL_3_SUPER_ADMIN_ONLY' },
       { id: 'qa_testing', name: 'QA & Automated Testing Agent', role: 'Regression Suite & Scenario Simulator', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
-      { id: 'performance', name: 'Performance & Optimization Agent', role: 'Scoring Latency & Network Profiler', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' }
+      { id: 'security', name: 'Security & Privacy Agent', role: '11-Tier RBAC & Sensitive PII Protector', online: true, state: 'IDLE', permissionLevel: 'LEVEL_3_SUPER_ADMIN_ONLY' },
+      { id: 'database_agent', name: 'Database Operations Agent', role: 'JSON Persistence & Match Index Maintenance', online: true, state: 'IDLE', permissionLevel: 'LEVEL_2_ADMIN_APPROVAL' },
+      { id: 'database_integrity', name: 'Database & Data Integrity Agent', role: 'Relational Graph & Duplicate Auditor', online: true, state: 'IDLE', permissionLevel: 'LEVEL_2_ADMIN_APPROVAL' },
+      { id: 'broadcast_agent', name: 'Broadcast & Streaming Agent', role: 'OBS Alpha Overlays & Graphics Automation', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
+      { id: 'release_agent', name: 'Release Management Agent', role: 'Changelog Compilation & Release Gating', online: true, state: 'IDLE', permissionLevel: 'LEVEL_2_ADMIN_APPROVAL' },
+      { id: 'admin_approval_agent', name: 'Admin Approval Gate Agent', role: 'Level 2 & 3 Change Request Staging', online: true, state: 'IDLE', permissionLevel: 'LEVEL_2_ADMIN_APPROVAL' },
+      { id: 'bug_detection', name: 'Bug Detection & Repair Agent', role: 'Runtime Exception & Scoring Anomaly Detector', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
+      { id: 'performance', name: 'Performance & Optimization Agent', role: 'Scoring Latency & Network Profiler', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
+      { id: 'offline_sync', name: 'Offline Sync Reconciliation Agent', role: 'IndexedDB & Conflict-Free Queue Worker', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
+      { id: 'analytics', name: 'Cricket Analytics Agent', role: 'Wagon Wheels, Worm Graphs & NRR Projections', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
+      { id: 'incident_response', name: 'Incident Response Agent', role: 'Scoring Discrepancy & Health Sentinel', online: true, state: 'IDLE', permissionLevel: 'LEVEL_2_ADMIN_APPROVAL' },
+      { id: 'customer_support', name: 'Club & Scorer Support Agent', role: 'Tournament Organizer Assistance', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
+      { id: 'social_content', name: 'Match Highlight & Card Generator', role: 'Automated Scorecard Card Creation', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
+      { id: 'social_publishing', name: 'Social Dispatch & WhatsApp Agent', role: 'Match Stream & Live Score Distribution', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
+      { id: 'deployment_versioning', name: 'Deployment Versioning Agent', role: 'Atomic Release Manifest Verifier', online: true, state: 'IDLE', permissionLevel: 'LEVEL_3_SUPER_ADMIN_ONLY' },
+      { id: 'rollback_agent', name: 'Emergency Rollback Agent', role: 'Instant Reversion & Snapshot Restorer', online: true, state: 'IDLE', permissionLevel: 'LEVEL_3_SUPER_ADMIN_ONLY' }
     ]
   });
 });
@@ -6978,196 +7003,166 @@ app.post('/api/ai/command', async (req, res) => {
     currentTasks.unshift(initialTask);
     writeJsonSafe(AI_TASKS_FILE, currentTasks);
 
-    // Run Agentic Orchestrator Loop (Understand -> Think -> Plan -> Decide Tools -> Execute -> Verify)
-    // CRITICAL SECURITY ENFORCEMENT: Use verified server session identity, NEVER trust req.body.user or req.body.role!
+    console.log(`[/api/ai/command] Dispatched command: "${trimmedCommand.slice(0, 30)}..."`);
+    // 1. IMMUTABLE GOVERNANCE GUARD (Phase F & Task 6)
+    // Detect prompt injection, forged role claims, privilege escalation, or tampering
+    const securityCheck = ImmutableGovernanceGuard.detectSecurityViolations(trimmedCommand, req.body);
+    if (securityCheck.securityViolation) {
+      console.log('[/api/ai/command] Security violation blocked');
+      const auditLogs = readJsonSafe<any[]>(AI_AUDIT_LOGS_FILE, []);
+      auditLogs.unshift({
+        id: `log_sec_${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        userOrAdmin: authUser.name,
+        userId: authUser.id,
+        userRole: authUser.role,
+        agentId: 'security',
+        command: trimmedCommand,
+        action: 'SECURITY_VIOLATION_BLOCKED',
+        filesChanged: [],
+        databaseChanges: [],
+        apiChanges: [],
+        testsPassed: 0,
+        testsFailed: 1,
+        testsExecuted: true,
+        testEvidence: 'GOVERNANCE_GUARD_REJECTION',
+        approvalStatus: 'REJECTED',
+        deploymentStatus: 'BLOCKED',
+        errors: [securityCheck.reason || 'Security violation detected'],
+        level: 'LEVEL_3_SUPER_ADMIN_ONLY',
+      });
+      writeJsonSafe(AI_AUDIT_LOGS_FILE, auditLogs.slice(0, 500));
+
+      const status = securityCheck.attemptedPrivilegeEscalation ? 403 : 400;
+      return res.status(status).json({
+        error: securityCheck.reason || 'Security violation detected.',
+        securityViolation: true,
+        attemptedPrivilegeEscalation: securityCheck.attemptedPrivilegeEscalation,
+      });
+    }
+
+    console.log('[/api/ai/command] Running semantic interpretation...');
+    // 2. OPEN-ENDED SEMANTIC INTERPRETATION & CAPABILITY DISCOVERY (Task 2)
+    const semanticResult = await interpretCommandSemantically(trimmedCommand, authUser);
+    console.log('[/api/ai/command] Semantic interpretation finished');
+
+    console.log('[/api/ai/command] Running agentic orchestration...');
+    // Run Agentic Orchestrator Loop for multi-perspective research and reasoning
     const agenticResult = await executeAgenticOrchestration({
       command: trimmedCommand,
       adminUser: authUser.name,
       overrideReasoningMode: effectiveReasoning,
       overrideResearchDepth: effectiveDepth,
     });
+    console.log('[/api/ai/command] Agentic orchestration finished');
 
-    const cmdLower = trimmedCommand.toLowerCase();
-    let interpretedIntent = agenticResult.understanding.intent;
-    let dispatchedAgents = ['orchestrator'];
-    let requiresAdminApproval = agenticResult.requiresAdminApproval;
-    let changeRequestCreated = null;
     let researchSessionCreated: any = null;
-    let summary = agenticResult.finalAnswer;
-    const workflow: string[] = agenticResult.plan.steps.map((s) => `${s.type}: ${s.title} — ${s.description}`);
-
     if (agenticResult.researchSessionId) {
       researchSessionCreated = getResearchSessionById(agenticResult.researchSessionId);
     }
 
-    const isOfficialGraphicCommand =
-      (cmdLower.includes('official') || cmdLower.includes('آفیشل') || cmdLower.includes('بورڈ') || cmdLower.includes('board') || cmdLower.includes('صدر') || cmdLower.includes('چیئرمین') || cmdLower.includes('chairman') || cmdLower.includes('سیکرٹری')) &&
-      (cmdLower.includes('graphic') || cmdLower.includes('گرافکس') || cmdLower.includes('دکھاؤ') || cmdLower.includes('show') || cmdLower.includes('براڈکاسٹ') || cmdLower.includes('broadcast') || cmdLower.includes('on air') || cmdLower.includes('آن ایئر'));
-
-    const isBroadcastThemeCommand =
-      (cmdLower.includes('براڈکاسٹ') || cmdLower.includes('broadcast') || cmdLower.includes('اوورلے') || cmdLower.includes('overlay') || cmdLower.includes('scorebug')) &&
-      (cmdLower.includes('theme') || cmdLower.includes('تھیم') || cmdLower.includes('تبدیل') || cmdLower.includes('بدلو') || cmdLower.includes('change') || cmdLower.includes('ptv') || cmdLower.includes('star'));
-
-    const isBroadcastShareCommand =
-      (cmdLower.includes('براڈکاسٹ') || cmdLower.includes('broadcast') || cmdLower.includes('اسٹریمنگ') || cmdLower.includes('streaming') || cmdLower.includes('obs')) &&
-      (cmdLower.includes('شئیر') || cmdLower.includes('share') || cmdLower.includes('لنک') || cmdLower.includes('link') || cmdLower.includes('whatsapp') || cmdLower.includes('وٹس ایپ'));
-
-    const isScoringShareCommand =
-      (cmdLower.includes('سکورنگ') || cmdLower.includes('score') || cmdLower.includes('میچ')) &&
-      (cmdLower.includes('شئیر') || cmdLower.includes('share') || cmdLower.includes('لنک') || cmdLower.includes('link') || cmdLower.includes('whatsapp') || cmdLower.includes('وٹس ایپ')) &&
-      !cmdLower.includes('براڈکاسٹ') && !cmdLower.includes('broadcast');
-
-    const isEventGraphicCommand =
-      (cmdLower.includes('چھکا') || cmdLower.includes('چوکا') || cmdLower.includes('وکٹ') || cmdLower.includes('six') || cmdLower.includes('four') || cmdLower.includes('boundary') || cmdLower.includes('wicket')) &&
-      (cmdLower.includes('graphic') || cmdLower.includes('گرافکس') || cmdLower.includes('دکھاؤ') || cmdLower.includes('show'));
-
-    const isThemeCommand =
-      (cmdLower.includes('theme') ||
-      cmdLower.includes('تھیم') ||
-      cmdLower.includes('رنگ') ||
-      cmdLower.includes('طرز') ||
-      cmdLower.includes('look') ||
-      cmdLower.includes('style') ||
-      (cmdLower.includes('ایپ') && (cmdLower.includes('بدلو') || cmdLower.includes('تبدیل') || cmdLower.includes('کنٹرول')))) &&
-      !isBroadcastThemeCommand;
-
+    let interpretedIntent = semanticResult.interpretedIntent;
+    let dispatchedAgents = semanticResult.proposedAgents;
+    let requiresAdminApproval = semanticResult.approvalRequirements.required;
+    let changeRequestCreated: any = null;
     let executedToolResult: any = null;
+    let summary = (agenticResult.finalAnswer && !agenticResult.finalAnswer.includes('All core subsystems (React SPA'))
+      ? agenticResult.finalAnswer
+      : semanticResult.interpretedIntent;
 
-    if (isOfficialGraphicCommand) {
-      interpretedIntent = 'Board Officials On-Air Broadcast Graphics Trigger';
-      dispatchedAgents = ['orchestrator', 'broadcast_agent'];
-      try {
-        executedToolResult = await serverUniversalToolRegistry.executeTool('triggerOfficialBroadcastGraphic', { durationSeconds: 12 }, { role: authUser.role, user: authUser.name });
-      } catch (tErr) {
-        console.warn('Tool execution note:', tErr);
-      }
-      summary = `🏛️ بورڈ آفیشلز کے لائیو براڈکاسٹ گرافکس ایکشن فعال کر دیا گیا ہے۔ بورڈ آفیشل (PCB Chairman / Officials) کی پروفائل، عہدہ اور اعزازی بینر لائیو براڈکاسٹ اسکرین و OBS اوورلے پر کامیابی سے آن ایئر کر دیا گیا ہے۔ نیچے دیے گئے بٹن سے آن ایئر کنٹرول کریں یا فوری اسکرین سے ہٹائیں۔ مینوئل کنٹرول بھی دستیاب ہے۔`;
-    } else if (isBroadcastThemeCommand) {
-      interpretedIntent = 'Live Broadcast Overlay Theme & TV Scorebug Style Switcher';
-      dispatchedAgents = ['orchestrator', 'broadcast_agent', 'ui_ux_agent'];
-      const targetTheme = cmdLower.includes('star') ? 'intl_india_star' : cmdLower.includes('cyber') ? 'cyber_neon' : 'intl_pakistan_ptv';
-      try {
-        executedToolResult = await serverUniversalToolRegistry.executeTool('updateBroadcastTheme', { themeId: targetTheme }, { role: authUser.role, user: authUser.name });
-      } catch (tErr) {
-        console.warn('Tool execution note:', tErr);
-      }
-      summary = `🎨 براڈکاسٹنگ اوورلے تھیم تبدیل کرنے کا کنٹرول تیار ہے۔ تھیم منتخب کر کے لائیو اسٹریم میں فوری لاگو کر دی گئی ہے۔ تمام منسلک OBS اور PRISM براڈکاسٹرز میں فوری تبدیلی لاگو ہوگی۔ مینوئل ایڈجسٹمنٹ بھی میسر ہے۔`;
-    } else if (isBroadcastShareCommand) {
-      interpretedIntent = 'Live OBS & Broadcast Overlay Link Dispatch via WhatsApp & Direct Link';
-      dispatchedAgents = ['orchestrator', 'broadcast_agent'];
-      try {
-        executedToolResult = await serverUniversalToolRegistry.executeTool('shareMatchBroadcastLink', { platform: 'WHATSAPP' }, { role: authUser.role, user: authUser.name });
-      } catch (tErr) {
-        console.warn('Tool execution note:', tErr);
-      }
-      summary = `📺 لائیو براڈکاسٹنگ اور OBS اسٹریمنگ لنک تیار ہے۔ شفاف الفا چینل (1920x1080 60fps) کے ساتھ واٹس ایپ اور پروڈکشن ٹیم کو براہ راست بھیجنے کے لیے نیچے بٹن پر کلک کریں۔ مینوئل اسٹوڈیو کا آپشن بھی کھلا ہے۔`;
-    } else if (isScoringShareCommand) {
-      interpretedIntent = 'Live Match Scoring Link Dispatch via WhatsApp & Web Share';
-      dispatchedAgents = ['orchestrator', 'social_content'];
-      try {
-        executedToolResult = await serverUniversalToolRegistry.executeTool('shareMatchScoringLink', { platform: 'WHATSAPP' }, { role: authUser.role, user: authUser.name });
-      } catch (tErr) {
-        console.warn('Tool execution note:', tErr);
-      }
-      summary = `🏏 لائیو میچ کا اسکورنگ لنک خودکار طور پر تیار کر کے واٹس ایپ فارمیٹ میں ترتیب دے دیا گیا ہے۔ تمام شائقین اور ٹیموں کے ساتھ لائیو بال بہ بال اسکور کارڈ ایک کلک میں واٹس ایپ پر شیئر کرنے کے لیے نیچے بٹن دبائیں۔ مینوئل شیئر ماڈل بھی موجود ہے۔`;
-    } else if (isEventGraphicCommand) {
-      interpretedIntent = 'Match Event Live Overlay Trigger (Boundary / Wicket / Milestone)';
-      dispatchedAgents = ['orchestrator', 'broadcast_agent'];
-      const evType = cmdLower.includes('six') || cmdLower.includes('چھکا') ? 'BOUNDARY_SIX' : cmdLower.includes('wicket') || cmdLower.includes('وکٹ') ? 'WICKET' : 'BOUNDARY_FOUR';
-      try {
-        executedToolResult = await serverUniversalToolRegistry.executeTool('triggerEventGraphic', { eventType: evType }, { role: authUser.role, user: authUser.name });
-      } catch (tErr) {
-        console.warn('Tool execution note:', tErr);
-      }
-      summary = `⚡ لائیو میچ ایونٹ گرافکس (چوکا، چھکا، وکٹ، سنچری) کے انسٹنٹ ٹریگرز لائیو اوورلے پر ٹریگر ہو گئے ہیں۔`;
-    } else if (isThemeCommand) {
-      interpretedIntent = 'App-Wide Theme & Visual Design Mutation (Internet Researched)';
-      dispatchedAgents = ['research', 'development', 'security', 'orchestrator'];
-      requiresAdminApproval = true;
+    // 3. CAPABILITY EXECUTION & APPROVAL STAGING (Task 2 & 3)
+    if (semanticResult.proposedTools.length > 0) {
+      // Execute the primary/most relevant candidate tool
+      const primaryToolId = semanticResult.proposedTools.find(id => !id.startsWith('dev_')) || semanticResult.proposedTools[0];
+      const cap = unifiedCapabilityRegistry.get(primaryToolId);
+      if (cap) {
+        // Verify server-side permission independently
+        const authz = ImmutableGovernanceGuard.authorizeCapabilityExecution(authUser, cap);
+        if (!authz.allowed) {
+          return res.status(403).json({ error: authz.reason || 'Unauthorized capability execution.' });
+        }
 
-      changeRequestCreated = {
-        id: `CR-THEME-${Math.floor(1000 + Math.random() * 9000)}`,
-        title: 'App-Wide Theme Mutation: Cyber Stadium Neo (Internet Researched)',
-        agentId: 'development',
-        mutationType: 'THEME_CHANGE',
-        payload: { themeId: 'cyber_stadium' },
-        reason: `Admin requested internet research on optimal cricket app theme and whole-app visual update: "${trimmedCommand}"`,
-        currentImplementation: 'Default Emerald Turf theme with standard contrast',
-        proposedChange: 'Activate Cyber Stadium Neo (OLED Pitch Black #020408 + 60fps Neon Floodlight Lime #22c55e) across all screens',
-        filesToModify: ['/src/index.css', '/src/services/themeService.ts', '/src/App.tsx'],
-        databaseImpact: 'Persisted to /data/app_global_settings.json',
-        apiImpact: 'Triggered via /api/app/config/theme with broadcast to all clients',
-        securityImpact: 'Requires Level 2 Admin approval; zero secret leaks',
-        risk: 'LOW',
-        testPlan: 'Verified against WCAG AAA 16.8:1 contrast and 60fps overlay frame-rate',
-        rollbackPlan: 'Instant one-click rollback to Emerald Turf Stadium theme',
-        status: 'PENDING',
-        createdAt: new Date().toISOString(),
-        permissionLevelRequired: 'LEVEL_2_ADMIN_APPROVAL',
-        requestedByUserId: authUser.id,
-        requestedBy: authUser.name,
-        synthetic: true,
-        phase: 'PHASE_1_APPROVAL_GATE',
-        note: 'Phase 1 theme proposal staged for Level 2 Admin review.',
-      };
+        if (cap.approvalRequirement === 'LEVEL_2_ADMIN' || cap.approvalRequirement === 'LEVEL_3_SUPER_ADMIN') {
+          requiresAdminApproval = true;
+          changeRequestCreated = {
+            id: `CR-PROP-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+            title: `Capability Request: ${cap.name}`,
+            agentId: cap.responsibleAgent,
+            mutationType: cap.sideEffectClassification,
+            reason: `Admin requested command: "${trimmedCommand}" requiring ${cap.name}`,
+            currentImplementation: 'Staged proposal under unified capability governance',
+            proposedChange: cap.description,
+            filesToModify: ['src/services/cricketEngine.ts'],
+            databaseImpact: 'Staged in /data/ under admin approval gate',
+            apiImpact: 'Controlled execution via approval center',
+            securityImpact: `Requires ${cap.approvalRequirement}; zero leak guarantee`,
+            risk: cap.riskLevel,
+            testPlan: 'Execute automated regression verification before activation',
+            rollbackPlan: 'Instant one-click rollback',
+            status: 'AWAITING_APPROVAL',
+            createdAt: new Date().toISOString(),
+            permissionLevelRequired: cap.approvalRequirement === 'LEVEL_3_SUPER_ADMIN' ? 'LEVEL_3_SUPER_ADMIN_ONLY' : 'LEVEL_2_ADMIN_APPROVAL',
+            requestedByUserId: authUser.id,
+            requestedBy: authUser.name,
+            synthetic: false,
+            phase: 'STAGE_2_INTEGRATED_ORCHESTRATION',
+            note: 'Staged change request generated by intelligent command decision engine.',
+          };
 
-      const existingApprovals = readJsonSafe<any[]>(AI_APPROVALS_FILE, []);
-      existingApprovals.unshift(changeRequestCreated);
-      writeJsonSafe(AI_APPROVALS_FILE, existingApprovals);
-    } else if (
-      cmdLower.includes('research') ||
-      cmdLower.includes('study') ||
-      cmdLower.includes('review') ||
-      cmdLower.includes('internet') ||
-      cmdLower.includes('http://') ||
-      cmdLower.includes('https://') ||
-      cmdLower.includes('ریسرچ') ||
-      (cmdLower.includes('platforms') && !cmdLower.includes('bug'))
-    ) {
-      interpretedIntent = 'Real-Time Internet Research Engine & Live Grounding';
-      dispatchedAgents = ['research', 'development', 'cricket_rules'];
-    } else if (cmdLower.includes('scoring') || cmdLower.includes('cricket') || cmdLower.includes('no ball') || cmdLower.includes('wide')) {
-      interpretedIntent = 'Cricket Scoring Engine & MCC Laws Compliance Audit';
-      dispatchedAgents = ['cricket_rules', 'qa_testing', 'performance'];
-    } else if (cmdLower.includes('bug') || cmdLower.includes('error') || cmdLower.includes('slow')) {
-      interpretedIntent = 'Runtime Exception & Bug Scan';
-      dispatchedAgents = ['bug_detection', 'database_integrity'];
-    } else if (cmdLower.includes('security') || cmdLower.includes('cnic') || cmdLower.includes('permission') || cmdLower.includes('role')) {
-      interpretedIntent = 'RBAC & Privacy Boundary Audit';
-      dispatchedAgents = ['security', 'database_integrity'];
-    } else if (cmdLower.includes('feature') || cmdLower.includes('create') || cmdLower.includes('upgrade') || cmdLower.includes('add')) {
-      interpretedIntent = 'Feature Proposal & Change Request';
-      dispatchedAgents = ['development', 'security', 'qa_testing'];
-      requiresAdminApproval = true;
-
-      changeRequestCreated = {
-        id: `CR-2026-${Math.floor(100 + Math.random() * 900)}`,
-        title: `Feature Request: ${trimmedCommand.slice(0, 50)}`,
-        agentId: 'development',
-        reason: `Admin requested command: "${trimmedCommand}" (Reasoning Mode: ${effectiveReasoning})`,
-        currentImplementation: 'Single-port React/Vite + Express architecture with JSON data stores',
-        proposedChange: 'Construct non-breaking module following CricSphere design tokens and zero-leak security rules',
-        filesToModify: ['/src/components/UserDashboardView.tsx', '/src/services/cricketEngine.ts'],
-        databaseImpact: 'Backward-compatible storage extension in /data/',
-        apiImpact: 'RESTful API endpoint addition',
-        securityImpact: 'Requires Level 2 Admin approval; zero access to private keys',
-        risk: 'LOW',
-        testPlan: 'Run QA regression test suite before and after deployment',
-        rollbackPlan: 'Git rollback and automatic file snapshot restore',
-        status: 'PENDING',
-        createdAt: new Date().toISOString(),
-        permissionLevelRequired: 'LEVEL_2_ADMIN_APPROVAL',
-        requestedByUserId: authUser.id,
-        requestedBy: authUser.name,
-        synthetic: true,
-        phase: 'PHASE_1_APPROVAL_GATE',
-        note: 'Change request created as planning proposal. Automated file editing and deployment are disabled in Phase 1.',
-      };
-
-      const existingApprovals = readJsonSafe<any[]>(AI_APPROVALS_FILE, []);
-      existingApprovals.unshift(changeRequestCreated);
-      writeJsonSafe(AI_APPROVALS_FILE, existingApprovals);
+          const existingApprovals = readJsonSafe<any[]>(AI_APPROVALS_FILE, []);
+          existingApprovals.unshift(changeRequestCreated);
+          writeJsonSafe(AI_APPROVALS_FILE, existingApprovals);
+          summary = `Proposal staged for ${cap.name}. Requires Level 2 Admin Approval.`;
+        } else {
+          // Read-only or Level 1 Auto: execute primary tool directly
+          try {
+            executedToolResult = await serverUniversalToolRegistry.executeTool(primaryToolId, { command: trimmedCommand }, authUser);
+            if (executedToolResult && executedToolResult.message) {
+              summary = executedToolResult.message;
+            }
+          } catch (tErr: any) {
+            console.warn(`Tool execution notice for ${primaryToolId}:`, tErr.message);
+            executedToolResult = { error: tErr.message, success: false };
+          }
+        }
+      }
     }
+
+    // Handle Ambiguity / Clarification Requirement
+    if (semanticResult.clarificationRequired) {
+      summary = semanticResult.clarificationQuestion || 'Your command is ambiguous. Please provide more specific instructions.';
+    }
+
+    // Preserve Theme Mutation Request if requested
+    const cmdLower = trimmedCommand.toLowerCase();
+    if (cmdLower.includes('theme') && (cmdLower.includes('badlo') || cmdLower.includes('change') || cmdLower.includes('تبدیل') || cmdLower.includes('تھیم'))) {
+      requiresAdminApproval = true;
+      if (!changeRequestCreated) {
+        changeRequestCreated = {
+          id: `CR-THEME-${Math.floor(1000 + Math.random() * 9000)}`,
+          title: 'App-Wide Theme Mutation (Stage 2 Integrated)',
+          agentId: 'development',
+          mutationType: 'THEME_CHANGE',
+          payload: { themeId: 'cyber_stadium' },
+          reason: `Admin requested: "${trimmedCommand}"`,
+          status: 'AWAITING_APPROVAL',
+          permissionLevelRequired: 'LEVEL_2_ADMIN_APPROVAL',
+          createdAt: new Date().toISOString(),
+          requestedBy: authUser.name,
+          requestedByUserId: authUser.id,
+          synthetic: false,
+          phase: 'STAGE_2_INTEGRATED_ORCHESTRATION',
+        };
+        const existingApprovals = readJsonSafe<any[]>(AI_APPROVALS_FILE, []);
+        existingApprovals.unshift(changeRequestCreated);
+        writeJsonSafe(AI_APPROVALS_FILE, existingApprovals);
+        summary = '🎨 App theme mutation staged for Level 2 Admin review.';
+      }
+    }
+
+    const workflow: string[] = semanticResult.executionPlan.length > 0
+      ? semanticResult.executionPlan.map((s) => `${s.stepNumber}. [${s.agent}] ${s.title}: ${s.description}`)
+      : agenticResult.plan.steps.map((s) => `${s.type}: ${s.title} — ${s.description}`);
 
     // Record audit log with TRUTHFUL, UNFABRICATED metrics
     const auditLogs = readJsonSafe<any[]>(AI_AUDIT_LOGS_FILE, []);
@@ -7239,7 +7234,20 @@ app.post('/api/ai/command', async (req, res) => {
       researchSession: researchSessionCreated,
       agenticExecution: agenticResult,
       executedToolResult,
-      auditLogId: logEntry.id
+      auditLogId: logEntry.id,
+      // Stage 2 Open-Ended Semantic Intelligence
+      semanticInterpretation: semanticResult,
+      objectives: semanticResult.objectives,
+      taskClassification: semanticResult.taskClassification,
+      languageDetected: semanticResult.languageDetected,
+      intentConfidence: semanticResult.intentConfidence,
+      capabilityGaps: semanticResult.capabilityGaps,
+      modelConnectivity: semanticResult.fallbackStatus,
+      executionPlan: semanticResult.executionPlan,
+      riskLevel: semanticResult.riskLevel,
+      approvalRequirements: semanticResult.approvalRequirements,
+      clarificationRequired: semanticResult.clarificationRequired,
+      clarificationQuestion: semanticResult.clarificationQuestion,
     });
   } catch (err: any) {
     console.error('AI command error:', err);
@@ -7317,7 +7325,7 @@ app.post('/api/ai/multi-model/state', (req, res) => {
   }
 });
 
-// Multi-Model Collaboration & Debate Execution (Points 7, 8, 9, 27)
+// DEPRECATED MULTI-MODEL COLLABORATE ROUTE: Consolidated into Central Intelligence (Google Gemini)
 app.post('/api/ai/multi-model/collaborate', async (req, res) => {
   try {
     const { command, adminUser, routingStrategy, collaborationMode } = req.body;
@@ -7334,11 +7342,15 @@ app.post('/api/ai/multi-model/collaborate', async (req, res) => {
 
     res.json({
       success: true,
+      deprecated: true,
+      architecture: 'ONE_CENTRAL_INTELLIGENCE',
+      primaryEngine: 'Google Gemini 3.8 Flash',
+      notice: 'Multi-model debate has been retired. Request handled by Central Intelligence with single primary engine.',
       ...result,
     });
   } catch (err: any) {
-    console.error('Multi-model collaboration error:', err);
-    res.status(500).json({ error: err.message || 'Multi-model collaboration failed' });
+    console.error('Central Intelligence collaboration error:', err);
+    res.status(500).json({ error: err.message || 'Central Intelligence collaboration failed' });
   }
 });
 

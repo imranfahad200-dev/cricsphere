@@ -1,5 +1,39 @@
 [
   {
+    "id": "CR-THEME-1286",
+    "title": "App-Wide Theme Mutation (Stage 2 Integrated)",
+    "agentId": "development",
+    "mutationType": "THEME_CHANGE",
+    "payload": {
+      "themeId": "cyber_stadium"
+    },
+    "reason": "Admin requested: \"Live stream ka theme badlo aur dark mode cyber stadium theme apply karo\"",
+    "status": "AWAITING_APPROVAL",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "createdAt": "2026-11-09T08:34:28.582Z",
+    "requestedBy": "App Administrator",
+    "requestedByUserId": "usr_cricsphere_admin",
+    "synthetic": false,
+    "phase": "STAGE_2_INTEGRATED_ORCHESTRATION"
+  },
+  {
+    "id": "CR-THEME-2166",
+    "title": "App-Wide Theme Mutation (Stage 2 Integrated)",
+    "agentId": "development",
+    "mutationType": "THEME_CHANGE",
+    "payload": {
+      "themeId": "cyber_stadium"
+    },
+    "reason": "Admin requested: \"Live stream ka theme badlo aur dark mode cyber stadium theme apply karo\"",
+    "status": "AWAITING_APPROVAL",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "createdAt": "2026-11-07T09:09:35.150Z",
+    "requestedBy": "App Administrator",
+    "requestedByUserId": "usr_cricsphere_admin",
+    "synthetic": false,
+    "phase": "STAGE_2_INTEGRATED_ORCHESTRATION"
+  },
+  {
     "id": "CR-PHASE8-DISPATCH-REMEDIATION",
     "changeId": "CR-PHASE8-DISPATCH-REMEDIATION",
     "adminDecision": "PENDING",

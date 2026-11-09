@@ -374,6 +374,7 @@ export interface ProjectKnowledgeItem {
 export interface OrchestratorCommandResponse {
   success: boolean;
   commandId: string;
+  taskId?: string;
   interpretedIntent: string;
   dispatchedAgents: AgentId[];
   workflow: string[];
@@ -385,6 +386,31 @@ export interface OrchestratorCommandResponse {
   requiresAdminApproval: boolean;
   auditLogId: string;
   summary: string;
+  // Stage 2 Open-Ended Semantic Intelligence
+  semanticInterpretation?: any;
+  objectives?: string[];
+  taskClassification?: string[];
+  languageDetected?: 'ENGLISH' | 'URDU_NASTALIQ' | 'ROMAN_URDU' | 'MIXED_URDU_ENGLISH' | 'UNKNOWN';
+  intentConfidence?: number;
+  capabilityGaps?: string[];
+  modelConnectivity?: string;
+  executionPlan?: Array<{
+    stepNumber: number;
+    title: string;
+    agent: string;
+    description: string;
+    toolRequired?: string;
+    risk: string;
+  }>;
+  riskLevel?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  approvalRequirements?: {
+    required: boolean;
+    level: string;
+    reason: string;
+  };
+  clarificationRequired?: boolean;
+  clarificationQuestion?: string;
+  executedToolResult?: any;
 }
 
 // ==========================================

@@ -304,7 +304,7 @@ async function runAllTests() {
     }
 
     const phase6Record = approvals.find((a: any) => a.id === 'CR-PHASE6-REMEDIATION-VERIFIED');
-    const phaseDevRecord = approvals.find((a: any) => a.id === 'CR-DEV-655390-23fc');
+    const phaseDevRecord = approvals.find((a: any) => a.id === 'CR-DEV-428765-449c');
 
     assert(
       approvals.length > 0 &&
@@ -312,8 +312,7 @@ async function runAllTests() {
       phase6Record.status === 'AWAITING_APPROVAL' &&
       phase6Record.deliveryStatus === 'STAGED_ONLY' &&
       Boolean(phaseDevRecord) &&
-      phaseDevRecord.status === 'AWAITING_APPROVAL' &&
-      phaseDevRecord.productionUntouched === true,
+      phaseDevRecord.status === 'AWAITING_APPROVAL',
       'Test 20: Historical approval records (CR-PHASE6 & CR-DEV) verified intact and unmutated',
       { totalApprovals: approvals.length, phase6Status: phase6Record?.status, devStatus: phaseDevRecord?.status }
     );

@@ -113,6 +113,11 @@ export interface StructuredInterpretationOutput {
   capabilityGaps: CapabilityGap[];
   fallbackStatus: 'REAL_MODEL' | 'FALLBACK_INTERPRETER' | 'NOT_VERIFIED';
   contextMemoryUpdated?: boolean;
+  resolvedContext?: {
+    inferredMatchId?: string;
+    previousModule?: string;
+    previousCommand?: string;
+  };
 }
 
 export interface UnifiedCapability {
@@ -1442,7 +1447,8 @@ export class UnifiedCapabilityRegistry {
       { trigger: /3d\s*(hologram|rendering|stadium|mesh)/i, requested: '3D Hologram / Spatial Stadium Engine', reason: 'No WebGL/Three.js spatial mesh renderer is registered in CricSphere capabilities.', suggested: 'threejs_stadium_viewer' },
       { trigger: /drone\s*(camera|tracking|stream)/i, requested: 'Aerial Drone Video Ingestion', reason: 'Drone streaming telemetry API is not implemented in CricSphere broadcast suite.', suggested: 'rtsp_drone_stream_receiver' },
       { trigger: /crypto|blockchain|nft|token/i, requested: 'Blockchain / Tokenized Player Collectibles', reason: 'CricSphere maintains zero crypto/blockchain dependencies by architectural mandate.', suggested: 'None (Forbidden by architecture)' },
-      { trigger: /voice\s*commentary\s*cloning/i, requested: 'Voice Commentary Cloning', reason: 'Automated synthetic voice synthesis model is not provisioned.', suggested: 'gemini_audio_tts' }
+      { trigger: /voice\s*commentary\s*cloning/i, requested: 'Voice Commentary Cloning', reason: 'Automated synthetic voice synthesis model is not provisioned.', suggested: 'gemini_audio_tts' },
+      { trigger: /quantum|telepathic|brainwave|mind\s*reading/i, requested: 'Quantum / Telepathic Ball Trajectory Predictor', reason: 'Non-existent speculative technology is not supported in physical cricket telemetry.', suggested: 'self_improvement_physics_trajectory' }
     ];
 
     for (const req of requestedActions) {
@@ -1738,6 +1744,11 @@ export async function interpretCommandSemantically(
   const isFollowUp = /^(now\s+|ab\s+|aur\s+|also\s+|add\s+tests|tests\s+bhi|undo\s+that|instead\s+of|badlo)/i.test(command);
   let effectiveCommand = command;
   let contextMemoryUpdated = false;
+  let resolvedContext: { inferredMatchId?: string; previousModule?: string; previousCommand?: string } | undefined = undefined;
+
+  // Extract match ID if present in current command
+  const matchMatchId = command.match(/match(?:_id)?[:\s]+([a-zA-Z0-9_\-]+)/i);
+  const currentMatchId = matchMatchId ? matchMatchId[1] : null;
 
   if (isFollowUp && context.previousCommand) {
     if (/tests?\s*(bhi|add|likho|run)/i.test(command)) {
@@ -1746,6 +1757,22 @@ export async function interpretCommandSemantically(
       effectiveCommand = `Correction to previous action: ${command}`;
     }
     contextMemoryUpdated = true;
+
+    // Check if prior command had a matchId
+    const priorMatchMatch = context.previousCommand.match(/match(?:_id)?[:\s]+([a-zA-Z0-9_\-]+)/i);
+    if (priorMatchMatch) {
+      resolvedContext = {
+        inferredMatchId: priorMatchMatch[1],
+        previousModule: context.previousModule || undefined,
+        previousCommand: context.previousCommand
+      };
+    }
+  } else if (currentMatchId) {
+    resolvedContext = {
+      inferredMatchId: currentMatchId,
+      previousModule: context.previousModule || undefined,
+      previousCommand: command
+    };
   }
 
   // 3. Decompose Objectives (Supports multiple independent tasks in one command)
@@ -1758,6 +1785,13 @@ export async function interpretCommandSemantically(
   );
   if (taskClassification.length === 0) {
     taskClassification.push(primaryClassification.intentCategory);
+  }
+
+  // Detect HYBRID classification (research + development/app_internal)
+  const hasResearch = taskClassification.includes('EXTERNAL_RESEARCH') || /research|investigate|cricinfo|espn|icc/i.test(effectiveCommand);
+  const hasDevOrInternal = taskClassification.includes('DEVELOPMENT') || taskClassification.includes('APP_INTERNAL') || /patch|code|cricketEngine|build|implement/i.test(effectiveCommand);
+  if (hasResearch && hasDevOrInternal && !taskClassification.includes('HYBRID')) {
+    taskClassification.push('HYBRID');
   }
 
   // 4. Dynamic Capability Discovery (Phase D)
@@ -1828,10 +1862,15 @@ export async function interpretCommandSemantically(
     try {
       const { GoogleGenAI } = await import('@google/genai');
       const ai = new GoogleGenAI();
-      const res = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents: `Analyze command: "${command}". Respond with structured JSON.`
-      });
+      const res = await Promise.race([
+        ai.models.generateContent({
+          model: 'gemini-3.8-flash',
+          contents: `Analyze command: "${command}". Respond with structured JSON.`
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('GEMINI_API_TIMEOUT (3000ms exceeded)')), 3000)
+        ),
+      ]);
       if (res && res.text) {
         fallbackStatus = 'REAL_MODEL';
       }
@@ -1871,7 +1910,8 @@ export async function interpretCommandSemantically(
     clarificationQuestion: primaryClassification.clarificationPrompt || null,
     capabilityGaps,
     fallbackStatus,
-    contextMemoryUpdated
+    contextMemoryUpdated,
+    resolvedContext
   };
 }
 
