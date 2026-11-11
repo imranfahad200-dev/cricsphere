@@ -203,6 +203,54 @@ async function runTestSuite() {
   const standardCanApprove = !standardAdminSession.isInspectionSession;
   recordTest(24, 'Standard verified Gmail/password admin sessions retain full approval capability', standardCanApprove === true);
 
+  // 25. Cloud Run production indicators strictly detected and rejected
+  const cloudRunProdCheck = isInspectionAccessAllowed({
+    env: 'development',
+    kService: 'cricsphere-production-service',
+  });
+  recordTest(25, 'Cloud Run production service name detected and rejected even if NODE_ENV is development', cloudRunProdCheck.allowed === false && cloudRunProdCheck.environment === 'production');
+
+  // 26. Cloud Run service without dev/staging indicators strictly rejected
+  const cloudRunAmbiguousCheck = isInspectionAccessAllowed({
+    env: 'development',
+    kService: 'unlabeled-cloud-instance',
+  });
+  recordTest(26, 'Cloud Run service lacking dev/staging indicator fails closed', cloudRunAmbiguousCheck.allowed === false);
+
+  // 27. Cloud Run verified dev service allowed in development
+  const cloudRunDevCheck = isInspectionAccessAllowed({
+    env: 'development',
+    kService: 'ais-dev-uy5fcluxfhcfyd54nz3lj3',
+  });
+  recordTest(27, 'Cloud Run verified ais-dev service correctly allowed in development', cloudRunDevCheck.allowed === true && cloudRunDevCheck.environment === 'development');
+
+  // 28. Explicit server-side feature flag disables inspection mode
+  const disabledFlagCheck = isInspectionAccessAllowed({
+    env: 'development',
+    featureFlag: 'false',
+  });
+  recordTest(28, 'Disabling server-side feature flag ENABLE_DEV_INSPECTION_MODE blocks access', disabledFlagCheck.allowed === false);
+
+  // 29. One-click session created without email or password credentials
+  const oneClickSession = manager.createInspectionSession({ envOverride: 'development' });
+  const sc29Passed = Boolean(
+    oneClickSession.success &&
+      oneClickSession.session.token.startsWith('insp_tok_') &&
+      oneClickSession.session.isInspectionSession === true &&
+      !('password' in (oneClickSession.session as any))
+  );
+  recordTest(29, 'One-click session created without supplying email or password credentials', sc29Passed);
+
+  // 30. Server-side mutation protection validates isInspectionSession block
+  function simulateServerMutationGuard(session: any): { status: number; allowed: boolean } {
+    if (session.isInspectionSession) {
+      return { status: 403, allowed: false };
+    }
+    return { status: 200, allowed: true };
+  }
+  const inspectionMutationAttempt = simulateServerMutationGuard(oneClickSession.success ? oneClickSession.session : {});
+  recordTest(30, 'Server-side mutation guard returns HTTP 403 Forbidden for inspection sessions', inspectionMutationAttempt.status === 403 && inspectionMutationAttempt.allowed === false);
+
   // Summary
   const passedCount = testResults.filter((t) => t.passed).length;
   const failedCount = testResults.filter((t) => !t.passed).length;

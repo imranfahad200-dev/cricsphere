@@ -74,13 +74,27 @@ const auditLogs: InspectionAuditLogEntry[] = [];
 // 2. ENVIRONMENT VALIDATION (FAIL CLOSED)
 // ============================================================================
 
-export function isInspectionAccessAllowed(envOverride?: string): {
+export interface EnvironmentCheckOptions {
+  env?: string;
+  featureFlag?: string;
+  kService?: string;
+  kRevision?: string;
+  gcpProject?: string;
+}
+
+export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOptions): {
   allowed: boolean;
   environment: 'development' | 'staging' | 'production' | 'unknown';
   reason?: string;
 } {
-  const env = (envOverride !== undefined ? envOverride : (process.env.NODE_ENV || '')).toLowerCase().trim();
+  const envInput = typeof options === 'string'
+    ? options
+    : options?.env !== undefined
+      ? options.env
+      : (process.env.CRICSPHERE_ENV || process.env.APP_ENV || process.env.NODE_ENV || '');
+  const env = envInput.toLowerCase().trim();
 
+  // 1. Missing or undefined environment check (fail closed)
   if (!env) {
     return {
       allowed: false,
@@ -89,6 +103,7 @@ export function isInspectionAccessAllowed(envOverride?: string): {
     };
   }
 
+  // 2. Explicit production environment check (fail closed)
   if (env === 'production' || env === 'prod') {
     return {
       allowed: false,
@@ -97,24 +112,79 @@ export function isInspectionAccessAllowed(envOverride?: string): {
     };
   }
 
-  if (env === 'development' || env === 'dev' || env === 'test') {
+  // 3. Ambiguous environment check (only explicit dev/staging permitted)
+  const isDev = env === 'development' || env === 'dev' || env === 'test';
+  const isStaging = env === 'staging' || env === 'stage';
+  if (!isDev && !isStaging) {
     return {
-      allowed: true,
-      environment: 'development',
+      allowed: false,
+      environment: 'unknown',
+      reason: `Ambiguous environment '${env}'. Only explicit development or staging allows inspection access.`,
     };
   }
 
-  if (env === 'staging' || env === 'stage') {
+  // 4. Cloud Run production indicators check (Never rely on NODE_ENV alone)
+  const kService = (typeof options === 'object' && options?.kService !== undefined
+    ? options.kService
+    : (process.env.K_SERVICE || '')).toLowerCase().trim();
+  const kRevision = (typeof options === 'object' && options?.kRevision !== undefined
+    ? options.kRevision
+    : (process.env.K_REVISION || '')).toLowerCase().trim();
+  const gcpProject = (typeof options === 'object' && options?.gcpProject !== undefined
+    ? options.gcpProject
+    : (process.env.GOOGLE_CLOUD_PROJECT || process.env.GCP_PROJECT || '')).toLowerCase().trim();
+
+  if (kService) {
+    const isProdIndicator =
+      kService.includes('prod') ||
+      kService.includes('production') ||
+      kRevision.includes('prod') ||
+      kRevision.includes('production') ||
+      gcpProject.includes('prod') ||
+      gcpProject.includes('production');
+
+    if (isProdIndicator) {
+      return {
+        allowed: false,
+        environment: 'production',
+        reason: 'Cloud Run service, revision, or project name indicates production. Temporary inspection access fails closed.',
+      };
+    }
+
+    // In Cloud Run, verify service has dev/staging indicator
+    const hasDevStagingIndicator =
+      kService.includes('dev') ||
+      kService.includes('stage') ||
+      kService.includes('staging') ||
+      kService.includes('test') ||
+      kService.startsWith('ais-dev-') ||
+      kService.startsWith('ais-staging-');
+
+    if (!hasDevStagingIndicator) {
+      return {
+        allowed: false,
+        environment: 'unknown',
+        reason: `Cloud Run service '${kService}' lacks explicit dev/staging indicator. Fails closed.`,
+      };
+    }
+  }
+
+  // 5. Explicit server-side feature flag check
+  const featureFlag = (typeof options === 'object' && options?.featureFlag !== undefined
+    ? options.featureFlag
+    : (process.env.ENABLE_DEV_INSPECTION_MODE || process.env.ALLOW_DEV_INSPECTION || (isDev || isStaging ? 'true' : 'false'))).toLowerCase().trim();
+
+  if (featureFlag !== 'true' && featureFlag !== '1' && featureFlag !== 'enabled') {
     return {
-      allowed: true,
-      environment: 'staging',
+      allowed: false,
+      environment: isDev ? 'development' : 'staging',
+      reason: 'Server-side feature flag ENABLE_DEV_INSPECTION_MODE is not enabled.',
     };
   }
 
   return {
-    allowed: false,
-    environment: 'unknown',
-    reason: `Ambiguous environment '${env}'. Only explicit development or staging allows inspection access.`,
+    allowed: true,
+    environment: isDev ? 'development' : 'staging',
   };
 }
 
@@ -188,7 +258,7 @@ export class InspectionSessionManager {
   public createInspectionSession(options?: {
     ipAddress?: string;
     userAgent?: string;
-    envOverride?: string;
+    envOverride?: string | EnvironmentCheckOptions;
     bootstrapKeyProvided?: string;
   }): { success: true; session: InspectionSession } | { success: false; status: number; error: string } {
     const ip = options?.ipAddress || '127.0.0.1';
@@ -196,9 +266,10 @@ export class InspectionSessionManager {
     // 1. Rate limiting
     const rateCheck = checkActivationRateLimit(ip);
     if (!rateCheck.allowed) {
+      const rawEnv = typeof options?.envOverride === 'string' ? options.envOverride : options?.envOverride?.env || process.env.NODE_ENV || 'unknown';
       recordAuditLog({
         eventType: 'INSPECTION_RATE_LIMIT_EXCEEDED',
-        environment: options?.envOverride || process.env.NODE_ENV || 'unknown',
+        environment: rawEnv,
         ipAddress: ip,
         reason: 'Too many inspection activation requests. Rate limit exceeded.',
       });

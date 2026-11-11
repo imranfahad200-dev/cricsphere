@@ -189,6 +189,27 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   // Temporary Admin Inspection Mode states
   const [inspectionLoading, setInspectionLoading] = useState(false);
   const [inspectionError, setInspectionError] = useState<string | null>(null);
+  const [inspectionStatusInfo, setInspectionStatusInfo] = useState<{
+    active: boolean;
+    environment: string;
+    inspectionAvailable: boolean;
+    expiresAt?: string;
+    remainingMinutes?: number;
+    reason?: string;
+  } | null>(null);
+
+  const fetchInspectionStatus = async () => {
+    const status = await authService.getInspectionStatus();
+    if (status) {
+      setInspectionStatusInfo(status);
+    }
+  };
+
+  useEffect(() => {
+    fetchInspectionStatus();
+    const interval = setInterval(fetchInspectionStatus, 30000);
+    return () => clearInterval(interval);
+  }, []);
 
   const handleStartInspectionSession = async () => {
     setInspectionLoading(true);
@@ -197,6 +218,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       const res = await authService.startInspectionSession();
       if (res.success) {
         setCurrentUser(authService.getUser());
+        await fetchInspectionStatus();
         fetchHealth();
       } else {
         setInspectionError(res.error || 'Failed to start inspection session.');
@@ -552,8 +574,79 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     'Find security problems.',
   ];
 
-  // ACCESS DENIED VIEW IF NOT SUPER ADMIN / OWNER
+  // ACCESS DENIED OR ONE-CLICK DEVELOPMENT ENTRY VIEW
   if (!isSuperAdminOrOwner) {
+    const isInspectionAvailable = inspectionStatusInfo?.inspectionAvailable !== false;
+
+    // In Development / Staging: Render One-Click Direct Entry Experience (No login form / password)
+    if (isInspectionAvailable) {
+      return (
+        <div className="max-w-md mx-auto px-4 py-16 text-center">
+          <div className="p-8 rounded-3xl bg-slate-900/95 border border-emerald-500/30 shadow-2xl space-y-6 backdrop-blur">
+            {/* Hexagonal / Rounded Terminal Badge */}
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-teal-950/60 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto shadow-inner shadow-emerald-950/60">
+              <Terminal className="w-8 h-8 text-emerald-400" />
+            </div>
+
+            <div className="space-y-1">
+              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-emerald-400 px-2.5 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-800/80">
+                {inspectionStatusInfo?.environment ? inspectionStatusInfo.environment.toUpperCase() : 'DEVELOPMENT'} ENVIRONMENT
+              </span>
+              <h2 className="text-2xl font-black text-slate-100 tracking-tight pt-2">
+                AI COMMAND CENTER
+              </h2>
+            </div>
+
+            {inspectionError && (
+              <div className="p-3 rounded-xl bg-red-950/80 border border-red-800 text-xs text-red-300 text-left">
+                {inspectionError}
+              </div>
+            )}
+
+            {/* One-Click Enter Button */}
+            <div className="space-y-3.5 pt-1">
+              <button
+                type="button"
+                onClick={handleStartInspectionSession}
+                disabled={inspectionLoading}
+                className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-sm tracking-wide shadow-xl shadow-emerald-950/60 hover:shadow-emerald-900/40 active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 group cursor-pointer disabled:opacity-50"
+              >
+                <Zap className="w-4 h-4 text-emerald-200 group-hover:scale-110 transition-transform" />
+                <span>{inspectionLoading ? 'OPENING COMMAND CENTER...' : 'ENTER COMMAND CENTER'}</span>
+                <ArrowRight className="w-4 h-4 text-emerald-200 group-hover:translate-x-1 transition-transform" />
+              </button>
+
+              {/* Scope Details matching user requirements */}
+              <div className="text-center space-y-1 pt-1">
+                <div className="text-xs font-bold text-slate-200 tracking-wide">
+                  Temporary Development Access
+                </div>
+                <div className="text-[11px] text-amber-400 font-semibold flex items-center justify-center gap-1">
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>Read-only inspection mode</span>
+                </div>
+                <div className="text-[10px] text-slate-500 font-mono">
+                  Development/Staging only
+                </div>
+              </div>
+            </div>
+
+            {/* Return to workspace */}
+            <div className="pt-4 border-t border-slate-800/80 flex items-center justify-center">
+              <button
+                type="button"
+                onClick={onBackToDashboard}
+                className="text-xs text-slate-400 hover:text-slate-200 transition font-medium flex items-center gap-1.5"
+              >
+                <span>← Return to Workspace</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // In Production: Render standard locked authentication form
     const isForbiddenRole = !!authToken && !isSuperAdminOrOwner;
 
     return (
@@ -621,16 +714,6 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
                 <span>{adminLoginLoading ? 'Verifying Session...' : 'Log In as Administrator'}</span>
               </button>
 
-              {onRequireAuth && (
-                <button
-                  type="button"
-                  onClick={onRequireAuth}
-                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition"
-                >
-                  Open Sign-In Dialog
-                </button>
-              )}
-
               <button
                 type="button"
                 onClick={onBackToDashboard}
@@ -640,37 +723,6 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
               </button>
             </div>
           </form>
-
-          {/* Temporary Admin Inspection Access (Development / Staging) */}
-          <div className="pt-4 border-t border-slate-800/80 space-y-2.5">
-            <div className="flex items-center justify-between text-[11px] text-slate-400">
-              <span className="font-semibold text-amber-400 flex items-center gap-1.5">
-                <ShieldAlert className="w-3.5 h-3.5 text-amber-400" /> Temporary Inspection Access
-              </span>
-              <span className="text-[10px] bg-amber-950/80 text-amber-300 border border-amber-800/60 px-1.5 py-0.5 rounded font-mono">
-                Dev/Staging Only • 60m
-              </span>
-            </div>
-
-            {inspectionError && (
-              <div className="p-2.5 rounded-xl bg-amber-950/80 border border-amber-800 text-xs text-amber-300 text-left">
-                {inspectionError}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handleStartInspectionSession}
-              disabled={inspectionLoading}
-              className="w-full px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20 text-amber-300 font-bold text-xs flex items-center justify-center gap-2 transition shadow-lg"
-            >
-              <Key className="w-4 h-4 text-amber-400" />
-              <span>{inspectionLoading ? 'Activating Inspection Session...' : 'Enter AI Command Center (Inspection Mode)'}</span>
-            </button>
-            <p className="text-[10px] text-slate-500 text-center leading-relaxed">
-              Provides direct temporary inspection access without entering credentials during development. Strictly restricted to read-only inspection scope and prohibited in production.
-            </p>
-          </div>
         </div>
       </div>
     );
@@ -680,24 +732,30 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     <div className="max-w-7xl mx-auto px-3.5 py-5 space-y-4">
       {/* Temporary Admin Inspection Banner */}
       {effectiveUser?.isInspectionSession && (
-        <div className="bg-gradient-to-r from-amber-950/90 via-slate-900 to-amber-950/90 rounded-2xl border border-amber-600/60 p-4 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+        <div className="bg-gradient-to-r from-amber-950/95 via-slate-900 to-amber-950/95 rounded-2xl border border-amber-500/60 p-4 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 flex items-center justify-center shrink-0">
               <ShieldAlert className="w-5 h-5 text-amber-400" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono font-bold text-amber-300 tracking-wider uppercase text-[10px] bg-amber-950 px-2 py-0.5 rounded border border-amber-700">
-                  TEMPORARY ADMIN INSPECTION MODE
+                <span className="font-mono font-bold text-amber-300 tracking-wider uppercase text-[11px] bg-amber-950 px-2.5 py-0.5 rounded border border-amber-600">
+                  Temporary Inspection Mode — Read Only
                 </span>
                 <span className="text-[10px] text-slate-300 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
-                  Read-Only Inspection Scope
+                  Current environment: {inspectionStatusInfo?.environment ? inspectionStatusInfo.environment.toUpperCase() : 'DEVELOPMENT'}
                 </span>
-                <span className="text-[10px] text-emerald-400 font-mono">
-                  Environment: Development/Staging
+                <span className="text-[10px] text-amber-300 font-mono bg-amber-950/80 px-2 py-0.5 rounded border border-amber-800/60 flex items-center gap-1">
+                  <Clock className="w-3 h-3 text-amber-400" />
+                  <span>
+                    Session expiry:{' '}
+                    {inspectionStatusInfo?.remainingMinutes !== undefined
+                      ? `${inspectionStatusInfo.remainingMinutes} min remaining`
+                      : '60 min remaining'}
+                  </span>
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+              <p className="text-[11px] text-slate-400 mt-1">
                 Full visual inspection of architecture, specialist agents, and tools active. Approval mutations and deployments are strictly disabled.
               </p>
             </div>
@@ -705,8 +763,9 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
           <button
             onClick={async () => {
               await authService.endInspectionSession();
+              setCurrentUser(null);
             }}
-            className="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-semibold text-xs flex items-center gap-1.5 shrink-0 transition"
+            className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-bold text-xs flex items-center gap-1.5 shrink-0 transition"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>End Inspection Session</span>
@@ -2453,9 +2512,10 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
         <ApprovalCenterTab
           changeRequests={changeRequests}
           onReview={handleReviewApproval}
-          currentUserRole={user?.role || 'super_admin'}
+          currentUserRole={effectiveUser?.role || 'super_admin'}
           errorMessage={approvalError}
           onClearError={() => setApprovalError(null)}
+          isReadOnlyInspection={effectiveUser?.isInspectionSession}
         />
       )}
 
@@ -2586,7 +2646,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       )}
 
       {/* LEVEL 2 HUMAN APPROVAL REQUIRED POPUP MODAL */}
-      {isSuperAdminOrOwner && activePendingApproval && (
+      {isSuperAdminOrOwner && !effectiveUser?.isInspectionSession && activePendingApproval && (
         <ApprovalRequiredModal
           changeRequest={activePendingApproval}
           onReview={handleReviewApproval}

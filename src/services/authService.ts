@@ -490,6 +490,29 @@ class AuthService {
     await this.logout();
   }
 
+  public async getInspectionStatus(): Promise<{
+    active: boolean;
+    environment: string;
+    inspectionAvailable: boolean;
+    expiresAt?: string;
+    remainingMinutes?: number;
+    reason?: string;
+  } | null> {
+    try {
+      const headers: Record<string, string> = {};
+      if (this.token) {
+        headers.Authorization = `Bearer ${this.token}`;
+      }
+      const res = await fetch('/api/admin/inspection/status', { headers });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (e) {
+      console.warn('Failed to fetch inspection status', e);
+    }
+    return null;
+  }
+
   private notify() {
     this.listeners.forEach((l) => l(this.currentUser));
   }
