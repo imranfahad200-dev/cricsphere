@@ -276,6 +276,8 @@ export interface UserAccount {
   appAdminLevel?: AppAdminLevel;
   broadcastPermission?: BroadcastPermissionLevel;
   paymentPermissions?: PaymentPermission[];
+  isInspectionSession?: boolean;
+  permissions?: string[];
   bio?: string;
   phone?: string;
   normalizedPhone?: string;

@@ -48,6 +48,9 @@ import {
   unifiedCapabilityRegistry,
   ImmutableGovernanceGuard,
 } from './serverCommandDecisionEngine';
+import { architectureGraphRepository } from './serverArchitectureRepository';
+import { validateSnapshotId } from './serverArchitectureStorage';
+import { inspectionSessionManager, isInspectionAccessAllowed } from './serverInspectionAccess';
 
 dotenv.config();
 
@@ -380,8 +383,10 @@ export interface StoredUser {
     | 'public_viewer';
   isAppAdmin?: boolean; // Distinct privileged security class
   appAdminLevel?: 'SUPER_APP_ADMIN' | 'SECURITY_ADMIN' | 'SYSTEM_ADMIN' | 'OPERATIONS_ADMIN' | 'NONE';
-  broadcastPermission?: 'NONE' | 'BROADCAST_VIEWER' | 'GRAPHICS_OPERATOR' | 'BROADCAST_OPERATOR' | 'BROADCAST_MANAGER' | 'APP_ADMIN';
+   broadcastPermission?: 'NONE' | 'BROADCAST_VIEWER' | 'GRAPHICS_OPERATOR' | 'BROADCAST_OPERATOR' | 'BROADCAST_MANAGER' | 'APP_ADMIN';
   paymentPermissions?: string[];
+  isInspectionSession?: boolean;
+  permissions?: string[];
   isPremium?: boolean;
   plan?: string;
   bio?: string;
@@ -579,6 +584,31 @@ function getAuthenticatedUser(req: express.Request): StoredUser | null {
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.substring(7).trim();
   if (!token) return null;
+
+  // Validate temporary admin inspection session
+  if (token.startsWith('insp_tok_')) {
+    const inspectionSession = inspectionSessionManager.validateInspectionToken(token);
+    if (inspectionSession) {
+      return {
+        id: inspectionSession.userId,
+        name: inspectionSession.userName,
+        email: inspectionSession.userEmail,
+        role: inspectionSession.role,
+        isAppAdmin: true,
+        appAdminLevel: 'SUPER_APP_ADMIN',
+        broadcastPermission: 'APP_ADMIN',
+        accountStatus: 'ACTIVE',
+        isInspectionSession: true,
+        permissions: inspectionSession.permissions,
+        securityMetadata: {
+          failedLoginAttempts: 0,
+        },
+        createdAt: new Date(inspectionSession.createdAt).toISOString(),
+        updatedAt: new Date(inspectionSession.lastActivityAt).toISOString(),
+      };
+    }
+    return null;
+  }
 
   const sessions = loadSessions();
   const session = sessions[token];
@@ -7496,6 +7526,13 @@ app.post('/api/ai/approvals/:id/review', async (req, res) => {
   }
   const authUser = authCheck.user;
 
+  // Strict read-only guard: Inspection sessions cannot mutate change requests or approvals
+  if (authUser.isInspectionSession) {
+    return res.status(403).json({
+      error: 'Forbidden: Temporary admin inspection sessions have read-only permissions and cannot approve, reject, or modify change requests.',
+    });
+  }
+
   const { id } = req.params;
   if (!id || typeof id !== 'string' || !/^[A-Za-z0-9_-]{3,64}$/.test(id)) {
     return res.status(400).json({ error: 'Invalid change request ID format.' });
@@ -9310,6 +9347,337 @@ app.post('/api/broadcast/:token/config', (req, res) => {
     const status = err.message?.startsWith('Forbidden') ? 403 : err.message?.startsWith('Authentication') ? 401 : 500;
     res.status(status).json({ error: err.message });
   }
+});
+
+// ============================================================================
+// MASTER ADMIN ARCHITECTURE CONTROL ROOM READ-ONLY APIS (PHASE B2.2 PART 2B-1)
+// ============================================================================
+
+// 1. GET /api/admin/architecture/graph - Latest committed architecture graph
+app.get('/api/admin/architecture/graph', async (req, res) => {
+  const authCheck = requireAiAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+
+  try {
+    const snapshot = await architectureGraphRepository.getLatestGraph();
+    if (!snapshot) {
+      return res.status(404).json({
+        success: false,
+        error: 'No architecture snapshot has been committed yet.',
+        remedy: 'Run initial architecture scan to generate the baseline snapshot.',
+      });
+    }
+
+    const { subsystemId, type, search, summaryOnly } = req.query;
+    if (summaryOnly === 'true') {
+      return res.json({
+        success: true,
+        versionId: snapshot.versionId,
+        sequence: snapshot.sequence,
+        committedAt: snapshot.committedAt,
+        graphSha256: snapshot.graphSha256,
+        parentVersionId: snapshot.parentVersionId,
+        nodesCount: snapshot.nodesCount,
+        edgesCount: snapshot.edgesCount,
+        metrics: snapshot.metrics,
+      });
+    }
+
+    let filteredNodes = snapshot.nodes;
+    if (subsystemId && typeof subsystemId === 'string') {
+      filteredNodes = filteredNodes.filter((n) => n.subsystemId === subsystemId);
+    }
+    if (type && typeof type === 'string') {
+      filteredNodes = filteredNodes.filter((n) => n.type === type);
+    }
+    if (search && typeof search === 'string') {
+      const q = search.toLowerCase();
+      filteredNodes = filteredNodes.filter(
+        (n) => n.name.toLowerCase().includes(q) || n.id.toLowerCase().includes(q) || (n.label && n.label.toLowerCase().includes(q))
+      );
+    }
+
+    const limit = Math.max(1, Math.min(parseInt(req.query.limit as string, 10) || 500, 2000));
+    const offset = Math.max(0, parseInt(req.query.offset as string, 10) || 0);
+    const paginatedNodes = filteredNodes.slice(offset, offset + limit);
+
+    const returnedNodeIds = new Set(paginatedNodes.map((n) => n.id));
+    const filteredEdges = snapshot.edges.filter(
+      (e) => returnedNodeIds.has(e.source) || returnedNodeIds.has(e.target)
+    );
+
+    res.json({
+      success: true,
+      versionId: snapshot.versionId,
+      sequence: snapshot.sequence,
+      committedAt: snapshot.committedAt,
+      graphSha256: snapshot.graphSha256,
+      parentVersionId: snapshot.parentVersionId,
+      pagination: {
+        totalNodes: filteredNodes.length,
+        returnedNodes: paginatedNodes.length,
+        limit,
+        offset,
+        hasMore: offset + limit < filteredNodes.length,
+      },
+      nodes: paginatedNodes,
+      edges: filteredEdges,
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 2. GET /api/admin/architecture/history - Version history & change summaries
+app.get('/api/admin/architecture/history', async (req, res) => {
+  const authCheck = requireAiAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+
+  try {
+    const limit = Math.max(1, Math.min(parseInt(req.query.limit as string, 10) || 20, 100));
+    const offset = Math.max(0, parseInt(req.query.offset as string, 10) || 0);
+
+    const historyResult = await architectureGraphRepository.getVersionHistory({ limit, offset });
+    res.json({
+      success: true,
+      history: historyResult.versions,
+      totalCount: historyResult.totalCount,
+      limit,
+      offset,
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 3. GET /api/admin/architecture/health - Storage and repository health
+app.get('/api/admin/architecture/health', async (req, res) => {
+  const authCheck = requireAiAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+
+  try {
+    const health = await architectureGraphRepository.getStorageHealth();
+    res.json({
+      success: true,
+      health,
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 4. GET /api/admin/architecture/snapshot/:versionId - Historical snapshot
+app.get('/api/admin/architecture/snapshot/:versionId', async (req, res) => {
+  const authCheck = requireAiAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+
+  const { versionId } = req.params;
+  try {
+    validateSnapshotId(versionId);
+  } catch (err: any) {
+    return res.status(400).json({
+      success: false,
+      error: `Invalid versionId format: ${versionId}. Snapshot IDs must match ^graph-v\\d{4,}-[a-f0-9]{6,16}$.`,
+    });
+  }
+
+  try {
+    const snapshot = await architectureGraphRepository.getSnapshotByVersion(versionId);
+
+    const { subsystemId, type, search, summaryOnly } = req.query;
+    if (summaryOnly === 'true') {
+      return res.json({
+        success: true,
+        versionId: snapshot.versionId,
+        sequence: snapshot.sequence,
+        committedAt: snapshot.committedAt,
+        graphSha256: snapshot.graphSha256,
+        parentVersionId: snapshot.parentVersionId,
+        nodesCount: snapshot.nodesCount,
+        edgesCount: snapshot.edgesCount,
+        metrics: snapshot.metrics,
+      });
+    }
+
+    let filteredNodes = snapshot.nodes;
+    if (subsystemId && typeof subsystemId === 'string') {
+      filteredNodes = filteredNodes.filter((n) => n.subsystemId === subsystemId);
+    }
+    if (type && typeof type === 'string') {
+      filteredNodes = filteredNodes.filter((n) => n.type === type);
+    }
+    if (search && typeof search === 'string') {
+      const q = search.toLowerCase();
+      filteredNodes = filteredNodes.filter(
+        (n) => n.name.toLowerCase().includes(q) || n.id.toLowerCase().includes(q) || (n.label && n.label.toLowerCase().includes(q))
+      );
+    }
+
+    const limit = Math.max(1, Math.min(parseInt(req.query.limit as string, 10) || 500, 2000));
+    const offset = Math.max(0, parseInt(req.query.offset as string, 10) || 0);
+    const paginatedNodes = filteredNodes.slice(offset, offset + limit);
+
+    const returnedNodeIds = new Set(paginatedNodes.map((n) => n.id));
+    const filteredEdges = snapshot.edges.filter(
+      (e) => returnedNodeIds.has(e.source) || returnedNodeIds.has(e.target)
+    );
+
+    res.json({
+      success: true,
+      versionId: snapshot.versionId,
+      sequence: snapshot.sequence,
+      committedAt: snapshot.committedAt,
+      graphSha256: snapshot.graphSha256,
+      parentVersionId: snapshot.parentVersionId,
+      pagination: {
+        totalNodes: filteredNodes.length,
+        returnedNodes: paginatedNodes.length,
+        limit,
+        offset,
+        hasMore: offset + limit < filteredNodes.length,
+      },
+      nodes: paginatedNodes,
+      edges: filteredEdges,
+    });
+  } catch (err: any) {
+    const status = err.name === 'SnapshotNotFoundError' ? 404 : 500;
+    res.status(status).json({ success: false, error: err.message });
+  }
+});
+
+// 5. GET /api/admin/architecture/diff/:fromVersionId/:toVersionId - Compare snapshots
+app.get('/api/admin/architecture/diff/:fromVersionId/:toVersionId', async (req, res) => {
+  const authCheck = requireAiAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+
+  const { fromVersionId, toVersionId } = req.params;
+  try {
+    validateSnapshotId(fromVersionId);
+    validateSnapshotId(toVersionId);
+  } catch (err: any) {
+    return res.status(400).json({
+      success: false,
+      error: 'Invalid versionId format in diff request. Must match ^graph-v\\d{4,}-[a-f0-9]{6,16}$.',
+    });
+  }
+
+  try {
+    const diff = await architectureGraphRepository.diffSnapshots(fromVersionId, toVersionId);
+    res.json({
+      success: true,
+      diff,
+    });
+  } catch (err: any) {
+    const status = err.name === 'SnapshotNotFoundError' ? 404 : 500;
+    res.status(status).json({ success: false, error: err.message });
+  }
+});
+
+// ============================================================================
+// TEMPORARY ADMIN INSPECTION ACCESS APIS (PHASE B2.2 PART 2B-2)
+// ============================================================================
+
+// 1. POST /api/admin/inspection/start - Activate temporary inspection session (dev/staging only)
+app.post('/api/admin/inspection/start', (req, res) => {
+  const ipAddress = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || req.socket.remoteAddress || '127.0.0.1';
+  const userAgent = req.headers['user-agent'];
+  const { bootstrapKey } = req.body || {};
+
+  const result = inspectionSessionManager.createInspectionSession({
+    ipAddress,
+    userAgent,
+    bootstrapKeyProvided: bootstrapKey,
+  });
+
+  if (result.success === false) {
+    return res.status(result.status).json({ success: false, error: result.error });
+  }
+
+  const { session } = result;
+  res.json({
+    success: true,
+    token: session.token,
+    user: {
+      id: session.userId,
+      name: session.userName,
+      email: session.userEmail,
+      role: session.role,
+      isAppAdmin: session.isAppAdmin,
+      isInspectionSession: session.isInspectionSession,
+      permissions: session.permissions,
+    },
+    session: {
+      sessionId: session.sessionId,
+      environment: session.environment,
+      createdAt: new Date(session.createdAt).toISOString(),
+      expiresAt: new Date(session.expiresAt).toISOString(),
+      remainingMinutes: Math.round((session.expiresAt - Date.now()) / (60 * 1000)),
+      scope: 'READ_ONLY_INSPECTION',
+    },
+  });
+});
+
+// 2. GET /api/admin/inspection/status - Check inspection session status and remaining time
+app.get('/api/admin/inspection/status', (req, res) => {
+  const authHeader = req.headers.authorization;
+  const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7).trim() : null;
+
+  const envCheck = isInspectionAccessAllowed();
+
+  if (!token) {
+    return res.json({
+      active: false,
+      environment: envCheck.environment,
+      inspectionAvailable: envCheck.allowed,
+      reason: envCheck.allowed ? undefined : envCheck.reason,
+    });
+  }
+
+  const session = inspectionSessionManager.validateInspectionToken(token);
+  if (!session) {
+    return res.json({
+      active: false,
+      environment: envCheck.environment,
+      inspectionAvailable: envCheck.allowed,
+      reason: 'No active inspection session for provided token.',
+    });
+  }
+
+  const now = Date.now();
+  const remainingMinutes = Math.max(0, Math.round((session.expiresAt - now) / (60 * 1000)));
+
+  res.json({
+    active: true,
+    sessionId: session.sessionId,
+    environment: session.environment,
+    inspectionAvailable: true,
+    expiresAt: new Date(session.expiresAt).toISOString(),
+    remainingMinutes,
+    scope: 'READ_ONLY_INSPECTION',
+    permissions: session.permissions,
+  });
+});
+
+// 3. POST /api/admin/inspection/end - Revoke active inspection session
+app.post('/api/admin/inspection/end', (req, res) => {
+  const authHeader = req.headers.authorization;
+  const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7).trim() : null;
+
+  if (token && token.startsWith('insp_tok_')) {
+    inspectionSessionManager.revokeInspectionSession(token);
+  }
+
+  res.json({ success: true, message: 'Inspection session ended successfully.' });
 });
 
 // ======================== VITE & STATIC SERVING ========================

@@ -114,6 +114,8 @@ import {
   Shield,
   Clock,
   FileCode,
+  Key,
+  LogOut,
 } from 'lucide-react';
 
 interface AiCommandCenterViewProps {
@@ -183,6 +185,28 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   const [adminLoginPassword, setAdminLoginPassword] = useState('');
   const [adminLoginLoading, setAdminLoginLoading] = useState(false);
   const [adminLoginError, setAdminLoginError] = useState<string | null>(null);
+
+  // Temporary Admin Inspection Mode states
+  const [inspectionLoading, setInspectionLoading] = useState(false);
+  const [inspectionError, setInspectionError] = useState<string | null>(null);
+
+  const handleStartInspectionSession = async () => {
+    setInspectionLoading(true);
+    setInspectionError(null);
+    try {
+      const res = await authService.startInspectionSession();
+      if (res.success) {
+        setCurrentUser(authService.getUser());
+        fetchHealth();
+      } else {
+        setInspectionError(res.error || 'Failed to start inspection session.');
+      }
+    } catch (err: any) {
+      setInspectionError(err.message || 'Error activating inspection session.');
+    } finally {
+      setInspectionLoading(false);
+    }
+  };
 
   // Persistent lastCommandResult initialized from localStorage (rehydrated across mount/unmount/refresh)
   const [lastCommandResult, setLastCommandResult] = useState<OrchestratorCommandResponse | null>(() => {
@@ -616,6 +640,37 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
               </button>
             </div>
           </form>
+
+          {/* Temporary Admin Inspection Access (Development / Staging) */}
+          <div className="pt-4 border-t border-slate-800/80 space-y-2.5">
+            <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <span className="font-semibold text-amber-400 flex items-center gap-1.5">
+                <ShieldAlert className="w-3.5 h-3.5 text-amber-400" /> Temporary Inspection Access
+              </span>
+              <span className="text-[10px] bg-amber-950/80 text-amber-300 border border-amber-800/60 px-1.5 py-0.5 rounded font-mono">
+                Dev/Staging Only • 60m
+              </span>
+            </div>
+
+            {inspectionError && (
+              <div className="p-2.5 rounded-xl bg-amber-950/80 border border-amber-800 text-xs text-amber-300 text-left">
+                {inspectionError}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleStartInspectionSession}
+              disabled={inspectionLoading}
+              className="w-full px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20 text-amber-300 font-bold text-xs flex items-center justify-center gap-2 transition shadow-lg"
+            >
+              <Key className="w-4 h-4 text-amber-400" />
+              <span>{inspectionLoading ? 'Activating Inspection Session...' : 'Enter AI Command Center (Inspection Mode)'}</span>
+            </button>
+            <p className="text-[10px] text-slate-500 text-center leading-relaxed">
+              Provides direct temporary inspection access without entering credentials during development. Strictly restricted to read-only inspection scope and prohibited in production.
+            </p>
+          </div>
         </div>
       </div>
     );
@@ -623,6 +678,42 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-3.5 py-5 space-y-4">
+      {/* Temporary Admin Inspection Banner */}
+      {effectiveUser?.isInspectionSession && (
+        <div className="bg-gradient-to-r from-amber-950/90 via-slate-900 to-amber-950/90 rounded-2xl border border-amber-600/60 p-4 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 flex items-center justify-center shrink-0">
+              <ShieldAlert className="w-5 h-5 text-amber-400" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-mono font-bold text-amber-300 tracking-wider uppercase text-[10px] bg-amber-950 px-2 py-0.5 rounded border border-amber-700">
+                  TEMPORARY ADMIN INSPECTION MODE
+                </span>
+                <span className="text-[10px] text-slate-300 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
+                  Read-Only Inspection Scope
+                </span>
+                <span className="text-[10px] text-emerald-400 font-mono">
+                  Environment: Development/Staging
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Full visual inspection of architecture, specialist agents, and tools active. Approval mutations and deployments are strictly disabled.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={async () => {
+              await authService.endInspectionSession();
+            }}
+            className="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-semibold text-xs flex items-center gap-1.5 shrink-0 transition"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>End Inspection Session</span>
+          </button>
+        </div>
+      )}
+
       {/* Top Banner & Super Admin Header */}
       <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-emerald-950/40 rounded-3xl border border-emerald-900/40 p-5 shadow-2xl flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">

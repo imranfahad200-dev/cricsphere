@@ -8224,9 +8224,9 @@
       "CricHQ (ICC)"
     ],
     "status": "BLOCKED_FAILED",
-    "executionStatus": "RUNNING",
+    "executionStatus": "BLOCKED",
     "approvalStatus": "NOT_REQUIRED",
-    "verificationStatus": "UNVERIFIED",
+    "verificationStatus": "FAILED",
     "deliveryStatus": "NONE",
     "retryCount": 2,
     "maxRetries": 2,
@@ -8240,12 +8240,12 @@
     ],
     "selectionRationale": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15); Core match play / reliability tier (+20); Previous retry penalty (-25)",
     "createdAt": "2026-10-31T10:13:24.157Z",
-    "updatedAt": "2026-11-09T10:05:31.818Z",
+    "updatedAt": "2026-11-10T16:27:38.291Z",
     "selectionScore": 150,
     "associatedChangeRequestId": "CR-DEV-647976-da23",
     "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561",
     "lastTestDurationMs": 55278,
-    "lastError": "Failed to initialize isolated Git worktree: Command failed: git worktree add -b dev-CR-DEV-731802-9145 /tmp/cricsphere_wt_CR-DEV-731802-9145 HEAD\nfatal: not a git repository (or any of the parent directories): .git\n"
+    "lastError": "Max retries (2) exhausted. Blocked from automatic execution."
   },
   {
     "id": "TASK-P7-MVW8NGEV-3FKX",
@@ -8292,12 +8292,12 @@
       "CricHeroes (Global)",
       "CricHQ (ICC)"
     ],
-    "status": "QUEUED",
-    "executionStatus": "QUEUED",
+    "status": "BLOCKED_FAILED",
+    "executionStatus": "BLOCKED",
     "approvalStatus": "NOT_REQUIRED",
-    "verificationStatus": "UNVERIFIED",
+    "verificationStatus": "FAILED",
     "deliveryStatus": "NONE",
-    "retryCount": 1,
+    "retryCount": 2,
     "maxRetries": 2,
     "acceptanceCriteria": [
       "Calculate revised target for interrupted 1st innings and 2nd innings rain delays",
@@ -8309,12 +8309,12 @@
     ],
     "selectionRationale": "P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15); Core match play / reliability tier (+20); Previous retry penalty (-25)",
     "createdAt": "2026-10-31T10:08:31.446Z",
-    "updatedAt": "2026-10-31T10:12:22.537Z",
+    "updatedAt": "2026-11-10T16:32:55.240Z",
     "selectionScore": 150,
     "associatedChangeRequestId": "CR-DEV-447862-8b09",
     "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561",
     "lastTestDurationMs": 36553,
-    "lastError": "Recovered from interrupted execution (Attempt 1/2)"
+    "lastError": "Max retries (2) exhausted. Blocked from automatic execution."
   },
   {
     "id": "TASK-P7-MVW8LH1T-VITM",

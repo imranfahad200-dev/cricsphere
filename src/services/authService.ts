@@ -460,6 +460,36 @@ class AuthService {
     };
   }
 
+  public async startInspectionSession(bootstrapKey?: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const res = await fetch('/api/admin/inspection/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bootstrapKey }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.token && data.user) {
+        this.saveToStorage(data.token, data.user);
+        return { success: true };
+      }
+      return { success: false, error: data.error || 'Failed to start inspection session.' };
+    } catch (e: any) {
+      return { success: false, error: e.message || 'Network error starting inspection session.' };
+    }
+  }
+
+  public async endInspectionSession(): Promise<void> {
+    if (this.token && this.token.startsWith('insp_tok_')) {
+      try {
+        await fetch('/api/admin/inspection/end', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${this.token}` },
+        });
+      } catch {}
+    }
+    await this.logout();
+  }
+
   private notify() {
     this.listeners.forEach((l) => l(this.currentUser));
   }
