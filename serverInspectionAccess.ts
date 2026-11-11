@@ -113,7 +113,7 @@ export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOpt
   }
 
   // 3. Ambiguous environment check (only explicit dev/staging permitted)
-  const isDev = env === 'development' || env === 'dev' || env === 'test';
+  const isDev = env === 'development' || env === 'dev' || env === 'test' || env === 'preview' || env === 'pre';
   const isStaging = env === 'staging' || env === 'stage';
   if (!isDev && !isStaging) {
     return {
@@ -157,7 +157,10 @@ export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOpt
       kService.includes('stage') ||
       kService.includes('staging') ||
       kService.includes('test') ||
+      kService.includes('pre') ||
+      kService.includes('preview') ||
       kService.startsWith('ais-dev-') ||
+      kService.startsWith('ais-pre-') ||
       kService.startsWith('ais-staging-');
 
     if (!hasDevStagingIndicator) {

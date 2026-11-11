@@ -530,6 +530,10 @@ export default function App() {
               setCurrentView('board_dashboard');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
+            onNavigateToAiCommand={() => {
+              setCurrentView('ai_command_center');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
           />
         )}
 

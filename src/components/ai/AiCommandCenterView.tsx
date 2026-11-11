@@ -187,6 +187,12 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   const [adminLoginError, setAdminLoginError] = useState<string | null>(null);
 
   // Temporary Admin Inspection Mode states
+  const [localInspectionActive, setLocalInspectionActive] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const t = authService.getToken();
+    const u = authService.getUser();
+    return Boolean(u?.isInspectionSession) || Boolean(t?.startsWith('insp_tok_'));
+  });
   const [inspectionLoading, setInspectionLoading] = useState(false);
   const [inspectionError, setInspectionError] = useState<string | null>(null);
   const [inspectionStatusInfo, setInspectionStatusInfo] = useState<{
@@ -202,6 +208,9 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     const status = await authService.getInspectionStatus();
     if (status) {
       setInspectionStatusInfo(status);
+      if (status.active) {
+        setLocalInspectionActive(true);
+      }
     }
   };
 
@@ -217,6 +226,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     try {
       const res = await authService.startInspectionSession();
       if (res.success) {
+        setLocalInspectionActive(true);
         setCurrentUser(authService.getUser());
         await fetchInspectionStatus();
         fetchHealth();
@@ -379,12 +389,18 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   const effectiveUser = currentUser || user || authService.getUser();
   const authToken = authService.getToken();
 
+  const isInspectionSession =
+    localInspectionActive ||
+    Boolean(effectiveUser?.isInspectionSession) ||
+    Boolean(authToken?.startsWith('insp_tok_'));
+
   const isSuperAdminOrOwner =
-    !!authToken &&
-    (effectiveUser?.role === 'super_admin' ||
-      effectiveUser?.role === 'admin' ||
-      effectiveUser?.id === 'usr_cricsphere_admin' ||
-      effectiveUser?.email?.toLowerCase() === 'admin@cricsphere.com');
+    isInspectionSession ||
+    (!!authToken &&
+      (effectiveUser?.role === 'super_admin' ||
+        effectiveUser?.role === 'admin' ||
+        effectiveUser?.id === 'usr_cricsphere_admin' ||
+        effectiveUser?.email?.toLowerCase() === 'admin@cricsphere.com'));
 
   const fetchHealth = async () => {
     try {
@@ -576,7 +592,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
 
   // ACCESS DENIED OR ONE-CLICK DEVELOPMENT ENTRY VIEW
   if (!isSuperAdminOrOwner) {
-    const isInspectionAvailable = inspectionStatusInfo?.inspectionAvailable !== false;
+    const isInspectionAvailable = inspectionStatusInfo?.environment !== 'production';
 
     // In Development / Staging: Render One-Click Direct Entry Experience (No login form / password)
     if (isInspectionAvailable) {
@@ -612,21 +628,17 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
                 className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-sm tracking-wide shadow-xl shadow-emerald-950/60 hover:shadow-emerald-900/40 active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 group cursor-pointer disabled:opacity-50"
               >
                 <Zap className="w-4 h-4 text-emerald-200 group-hover:scale-110 transition-transform" />
-                <span>{inspectionLoading ? 'OPENING COMMAND CENTER...' : 'ENTER COMMAND CENTER'}</span>
+                <span>{inspectionLoading ? 'OPENING COMMAND CENTER...' : 'ENTER AI COMMAND CENTER'}</span>
                 <ArrowRight className="w-4 h-4 text-emerald-200 group-hover:translate-x-1 transition-transform" />
               </button>
 
               {/* Scope Details matching user requirements */}
               <div className="text-center space-y-1 pt-1">
-                <div className="text-xs font-bold text-slate-200 tracking-wide">
-                  Temporary Development Access
-                </div>
-                <div className="text-[11px] text-amber-400 font-semibold flex items-center justify-center gap-1">
-                  <ShieldAlert className="w-3.5 h-3.5" />
-                  <span>Read-only inspection mode</span>
-                </div>
+                <p className="text-xs text-amber-300 font-medium">
+                  Temporary Development Access — Read-only inspection mode. Development/Staging only.
+                </p>
                 <div className="text-[10px] text-slate-500 font-mono">
-                  Development/Staging only
+                  No email, password, or credentials required
                 </div>
               </div>
             </div>
@@ -731,7 +743,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   return (
     <div className="max-w-7xl mx-auto px-3.5 py-5 space-y-4">
       {/* Temporary Admin Inspection Banner */}
-      {effectiveUser?.isInspectionSession && (
+      {isInspectionSession && (
         <div className="bg-gradient-to-r from-amber-950/95 via-slate-900 to-amber-950/95 rounded-2xl border border-amber-500/60 p-4 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 flex items-center justify-center shrink-0">
@@ -743,15 +755,15 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
                   Temporary Inspection Mode — Read Only
                 </span>
                 <span className="text-[10px] text-slate-300 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
-                  Current environment: {inspectionStatusInfo?.environment ? inspectionStatusInfo.environment.toUpperCase() : 'DEVELOPMENT'}
+                  Environment: {inspectionStatusInfo?.environment ? inspectionStatusInfo.environment.toUpperCase() : 'DEVELOPMENT'}
                 </span>
                 <span className="text-[10px] text-amber-300 font-mono bg-amber-950/80 px-2 py-0.5 rounded border border-amber-800/60 flex items-center gap-1">
                   <Clock className="w-3 h-3 text-amber-400" />
                   <span>
-                    Session expiry:{' '}
+                    Session Expires:{' '}
                     {inspectionStatusInfo?.remainingMinutes !== undefined
-                      ? `${inspectionStatusInfo.remainingMinutes} min remaining`
-                      : '60 min remaining'}
+                      ? `${inspectionStatusInfo.remainingMinutes} min`
+                      : '60 min'}
                   </span>
                 </span>
               </div>
@@ -763,9 +775,11 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
           <button
             onClick={async () => {
               await authService.endInspectionSession();
+              setLocalInspectionActive(false);
               setCurrentUser(null);
+              await fetchInspectionStatus();
             }}
-            className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-bold text-xs flex items-center gap-1.5 shrink-0 transition"
+            className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-bold text-xs flex items-center gap-1.5 shrink-0 transition cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>End Inspection Session</span>
@@ -2515,7 +2529,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
           currentUserRole={effectiveUser?.role || 'super_admin'}
           errorMessage={approvalError}
           onClearError={() => setApprovalError(null)}
-          isReadOnlyInspection={effectiveUser?.isInspectionSession}
+          isReadOnlyInspection={isInspectionSession}
         />
       )}
 
@@ -2646,7 +2660,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       )}
 
       {/* LEVEL 2 HUMAN APPROVAL REQUIRED POPUP MODAL */}
-      {isSuperAdminOrOwner && !effectiveUser?.isInspectionSession && activePendingApproval && (
+      {isSuperAdminOrOwner && !isInspectionSession && activePendingApproval && (
         <ApprovalRequiredModal
           changeRequest={activePendingApproval}
           onReview={handleReviewApproval}

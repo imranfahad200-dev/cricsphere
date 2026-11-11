@@ -35,6 +35,7 @@ interface HomeDashboardViewProps {
   onNavigateToBoards: () => void;
   onSelectTournament: (tournamentId: string) => void;
   onSelectBoard: (boardId: string) => void;
+  onNavigateToAiCommand?: () => void;
 }
 
 export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
@@ -51,6 +52,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   onNavigateToBoards,
   onSelectTournament,
   onSelectBoard,
+  onNavigateToAiCommand,
 }) => {
   const [matches, setMatches] = useState<CricketMatch[]>([]);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
@@ -139,6 +141,38 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* 1B. Quick Access Banner to AI Command Center (Inspection Mode) */}
+      {onNavigateToAiCommand && (
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-950/90 via-slate-900 to-teal-950/90 border border-emerald-500/40 p-4 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shrink-0">
+              <Sparkles className="w-5 h-5 text-emerald-300" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-400 px-2 py-0.5 rounded bg-emerald-950 border border-emerald-800">
+                  DEVELOPMENT INSPECTION
+                </span>
+                <span className="text-xs font-bold text-slate-100">
+                  AI Command Center & Architecture Control Room
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Instant one-click access to inspect architecture, specialist agents, tasks, research, and system health.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onNavigateToAiCommand}
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs tracking-wide shadow-lg shadow-emerald-950/60 transition flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+          >
+            <span>OPEN AI COMMAND CENTER</span>
+            <ArrowRight className="w-3.5 h-3.5 text-emerald-200" />
+          </button>
+        </div>
+      )}
 
       {/* 2. Primary Quick Actions Bar (Section 4) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
