@@ -269,7 +269,14 @@ export const UniversalAppControlCard: React.FC<UniversalAppControlCardProps> = (
   const publicScoringUrl = `${origin}/?view=live_match&matchId=${encodeURIComponent(matchId)}&public=true`;
 
   const overlayConfig = activeMatch ? broadcastService.getOverlayConfig(activeMatch.id) : null;
-  const overlayToken = overlayConfig?.token || (activeMatch ? broadcastService.generateToken(activeMatch.id).token : 'demo_token');
+  let overlayToken = overlayConfig?.token || 'demo_token';
+  if (!overlayConfig?.token && activeMatch) {
+    try {
+      overlayToken = broadcastService.generateToken(activeMatch.id).token;
+    } catch {
+      overlayToken = 'demo_token';
+    }
+  }
   const broadcastOverlayUrl = `${origin}/?view=broadcast_live&token=${encodeURIComponent(overlayToken)}`;
 
   // Formatted WhatsApp Match Scoring Text

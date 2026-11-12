@@ -253,7 +253,7 @@ export const ApprovalCenterTab: React.FC<ApprovalCenterTabProps> = ({
                     Files to Modify:
                   </span>
                   <span className="font-mono text-slate-200 truncate block">
-                    {cr.filesToModify.length} files ({cr.filesToModify[0]?.split('/').pop() || 'none'})
+                    {cr.filesToModify ? `${cr.filesToModify.length} files (${cr.filesToModify[0]?.split('/').pop() || 'none'})` : '0 files (none)'}
                   </span>
                 </div>
                 <div className="p-2 rounded-lg bg-slate-950 border border-slate-800/80">
@@ -261,21 +261,21 @@ export const ApprovalCenterTab: React.FC<ApprovalCenterTabProps> = ({
                     <Database className="w-3 h-3 text-cyan-400" />
                     Database Impact:
                   </span>
-                  <span className="text-slate-200 truncate block">{cr.databaseImpact}</span>
+                  <span className="text-slate-200 truncate block">{cr.databaseImpact || 'None'}</span>
                 </div>
                 <div className="p-2 rounded-lg bg-slate-950 border border-slate-800/80">
                   <span className="text-[10px] text-slate-400 flex items-center gap-1 mb-0.5">
                     <ShieldCheck className="w-3 h-3 text-emerald-400" />
                     Security Impact:
                   </span>
-                  <span className="text-slate-200 truncate block">{cr.securityImpact}</span>
+                  <span className="text-slate-200 truncate block">{cr.securityImpact || 'Standard Level 2 Gate'}</span>
                 </div>
                 <div className="p-2 rounded-lg bg-slate-950 border border-slate-800/80">
                   <span className="text-[10px] text-slate-400 flex items-center gap-1 mb-0.5">
                     <RotateCcw className="w-3 h-3 text-amber-400" />
                     Rollback Plan:
                   </span>
-                  <span className="text-slate-200 truncate block">{cr.rollbackPlan}</span>
+                  <span className="text-slate-200 truncate block">{cr.rollbackPlan || 'One-click Git reversion'}</span>
                 </div>
               </div>
 

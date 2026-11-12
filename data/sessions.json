@@ -492,5 +492,25 @@
     "deviceInfo": "node",
     "ipAddress": "127.0.0.1",
     "authMethod": "password"
+  },
+  "2a00cf0e1ac08cc2a56955ee2eab88c91b62af8ec8a34264fa6d47c29b52b413": {
+    "token": "2a00cf0e1ac08cc2a56955ee2eab88c91b62af8ec8a34264fa6d47c29b52b413",
+    "userId": "usr_cricsphere_headcoach",
+    "createdAt": "2026-11-12T13:29:08.984Z",
+    "lastActivityAt": "2026-11-12T13:29:08.984Z",
+    "expiresAt": 1797082148984,
+    "deviceInfo": "curl/7.88.1",
+    "ipAddress": "127.0.0.1",
+    "authMethod": "password"
+  },
+  "1a495c5f0c46bca1027ebfefe1edc2e4f7d3e381196b37f508129a5cd3de0293": {
+    "token": "1a495c5f0c46bca1027ebfefe1edc2e4f7d3e381196b37f508129a5cd3de0293",
+    "userId": "usr_cricsphere_headcoach",
+    "createdAt": "2026-11-12T13:29:16.246Z",
+    "lastActivityAt": "2026-11-12T13:29:16.270Z",
+    "expiresAt": 1797082156246,
+    "deviceInfo": "curl/7.88.1",
+    "ipAddress": "127.0.0.1",
+    "authMethod": "password"
   }
 }

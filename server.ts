@@ -385,10 +385,12 @@ export interface StoredUser {
     | 'scorer'
     | 'player'
     | 'user'
-    | 'public_viewer';
+    | 'public_viewer'
+    | 'inspection_guest';
+  principalType?: 'inspection_guest' | 'user' | 'admin';
   isAppAdmin?: boolean; // Distinct privileged security class
   appAdminLevel?: 'SUPER_APP_ADMIN' | 'SECURITY_ADMIN' | 'SYSTEM_ADMIN' | 'OPERATIONS_ADMIN' | 'NONE';
-   broadcastPermission?: 'NONE' | 'BROADCAST_VIEWER' | 'GRAPHICS_OPERATOR' | 'BROADCAST_OPERATOR' | 'BROADCAST_MANAGER' | 'APP_ADMIN';
+  broadcastPermission?: 'NONE' | 'BROADCAST_VIEWER' | 'GRAPHICS_OPERATOR' | 'BROADCAST_OPERATOR' | 'BROADCAST_MANAGER' | 'APP_ADMIN';
   paymentPermissions?: string[];
   isInspectionSession?: boolean;
   permissions?: string[];
@@ -598,13 +600,12 @@ function getAuthenticatedUser(req: express.Request): StoredUser | null {
         id: inspectionSession.userId,
         name: inspectionSession.userName,
         email: inspectionSession.userEmail,
-        role: inspectionSession.role,
-        isAppAdmin: true,
-        appAdminLevel: 'SUPER_APP_ADMIN',
-        broadcastPermission: 'APP_ADMIN',
+        role: inspectionSession.role as any,
+        principalType: inspectionSession.principalType,
+        isAppAdmin: false,
         accountStatus: 'ACTIVE',
         isInspectionSession: true,
-        permissions: inspectionSession.permissions,
+        permissions: [...inspectionSession.permissions],
         securityMetadata: {
           failedLoginAttempts: 0,
         },
@@ -6908,12 +6909,164 @@ export function requireAiAdmin(req: express.Request): { user: StoredUser } | { s
   return { user: authUser };
 }
 
+export function requireAiInspectionRead(req: express.Request): { user: StoredUser } | { status: number; error: string } {
+  const envCheck = isInspectionAccessAllowed();
+
+  // In Development / Staging preview environments:
+  // Remove authentication and authorization blockers for Command Center read operations.
+  if (envCheck.allowed) {
+    // 1. If request has an explicit inspection session token
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.substring(7).trim();
+      if (token.startsWith('insp_tok_')) {
+        const session = inspectionSessionManager.validateInspectionToken(token);
+        if (session) {
+          const inspectionUser: StoredUser = {
+            id: session.userId,
+            name: session.userName,
+            email: session.userEmail,
+            role: session.role,
+            principalType: session.principalType,
+            isAppAdmin: false,
+            isInspectionSession: true,
+            permissions: [...session.permissions],
+            accountStatus: 'ACTIVE',
+            securityMetadata: { failedLoginAttempts: 0 },
+            createdAt: new Date(session.createdAt).toISOString(),
+            updatedAt: new Date(session.lastActivityAt).toISOString(),
+          };
+          return { user: inspectionUser };
+        }
+      }
+    }
+
+    // 2. If request has a logged-in user (e.g. coach@cricsphere.com or admin@cricsphere.com)
+    const authUser = getAuthenticatedUser(req);
+    if (authUser) {
+      const isPlatformAdmin =
+        authUser.role === 'admin' ||
+        authUser.role === 'super_admin' ||
+        authUser.isAppAdmin === true ||
+        authUser.id === 'usr_cricsphere_admin' ||
+        (authUser.email && authUser.email.toLowerCase() === 'admin@cricsphere.com');
+
+      if (isPlatformAdmin) {
+        return { user: authUser };
+      }
+
+      // For standard non-admin users (e.g., coach@cricsphere.com), allow read-only inspection access without elevating DB role
+      const nonAdminInspector: StoredUser = {
+        ...authUser,
+        principalType: 'inspection_guest',
+        isInspectionSession: true,
+        permissions: [
+          'READ_ONLY_INSPECTION',
+          'INSPECT_ARCHITECTURE',
+          'INSPECT_AGENTS',
+          'INSPECT_APPROVALS',
+          'INSPECT_HEALTH',
+        ],
+      };
+      return { user: nonAdminInspector };
+    }
+
+    // 3. For unauthenticated requests in Development Preview, grant read-only guest inspection access
+    const devPreviewInspector: StoredUser = {
+      id: 'usr_dev_preview_inspector',
+      name: 'Development Preview Inspector',
+      email: 'inspector@cricsphere.internal',
+      role: 'inspection_guest',
+      principalType: 'inspection_guest',
+      isAppAdmin: false,
+      isInspectionSession: true,
+      permissions: [
+        'READ_ONLY_INSPECTION',
+        'INSPECT_ARCHITECTURE',
+        'INSPECT_AGENTS',
+        'INSPECT_APPROVALS',
+        'INSPECT_HEALTH',
+      ],
+      accountStatus: 'ACTIVE',
+      securityMetadata: { failedLoginAttempts: 0 },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    return { user: devPreviewInspector };
+  }
+
+  // In PRODUCTION: Strictly fail closed and require real Super Admin credentials
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return {
+      status: 401,
+      error: 'Unauthorized: Authentication required. Please provide a valid Bearer token.',
+    };
+  }
+  const token = authHeader.substring(7).trim();
+  if (!token) {
+    return {
+      status: 401,
+      error: 'Unauthorized: Authentication required. Please provide a valid Bearer token.',
+    };
+  }
+
+  // Inspection tokens are strictly prohibited in production
+  if (token.startsWith('insp_tok_')) {
+    return {
+      status: 403,
+      error: 'Forbidden: Inspection access is prohibited in production environments.',
+    };
+  }
+
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return {
+      status: 401,
+      error: 'Unauthorized: Authentication session not found or expired.',
+    };
+  }
+
+  const isPlatformAdmin =
+    authUser.role === 'admin' ||
+    authUser.role === 'super_admin' ||
+    authUser.isAppAdmin === true ||
+    authUser.id === 'usr_cricsphere_admin' ||
+    (authUser.email && authUser.email.toLowerCase() === 'admin@cricsphere.com');
+
+  if (isPlatformAdmin) {
+    return { user: authUser };
+  }
+
+  return {
+    status: 403,
+    error: 'Forbidden: AI Command Center inspection requires platform administrator authorization.',
+  };
+}
+
 export function requireAiAdminMutation(req: express.Request): { user: StoredUser } | { status: number; error: string } {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return {
+      status: 401,
+      error: 'Unauthorized: Authentication required. Please provide a valid Bearer token.',
+    };
+  }
+  const token = authHeader.substring(7).trim();
+
+  // If inspection guest token, immediately block with 403 Forbidden
+  if (token.startsWith('insp_tok_')) {
+    return {
+      status: 403,
+      error: 'Forbidden: Temporary admin inspection sessions have strictly read-only permissions and cannot modify configuration, stage code changes, approve or reject change requests, or trigger mutations.',
+    };
+  }
+
   const authCheck = requireAiAdmin(req);
   if ('status' in authCheck) {
     return authCheck;
   }
-  if (authCheck.user.isInspectionSession) {
+  if (authCheck.user.isInspectionSession || authCheck.user.role === 'inspection_guest' || (authCheck.user as any).principalType === 'inspection_guest') {
     return {
       status: 403,
       error: 'Forbidden: Temporary admin inspection sessions have strictly read-only permissions and cannot modify configuration, stage code changes, approve or reject change requests, or trigger mutations.',
@@ -7546,7 +7699,7 @@ app.post('/api/ai/multi-model/daily-improvement/execute', async (req, res) => {
 
 // 4. AI Approvals (Level 2 & Level 3)
 app.get('/api/ai/approvals', (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiInspectionRead(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8144,7 +8297,7 @@ app.get('/api/ai/incidents', (req, res) => {
 
 // 7. AI Task Queue & Truthful Execution Evidence
 app.get('/api/ai/tasks', (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiInspectionRead(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8153,7 +8306,7 @@ app.get('/api/ai/tasks', (req, res) => {
 });
 
 app.get('/api/ai/tasks/:id/evidence', (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiInspectionRead(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9410,7 +9563,7 @@ app.post('/api/broadcast/:token/config', (req, res) => {
 
 // 1. GET /api/admin/architecture/graph - Latest committed architecture graph
 app.get('/api/admin/architecture/graph', async (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiInspectionRead(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ success: false, error: authCheck.error });
   }
@@ -9487,7 +9640,7 @@ app.get('/api/admin/architecture/graph', async (req, res) => {
 
 // 2. GET /api/admin/architecture/history - Version history & change summaries
 app.get('/api/admin/architecture/history', async (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiInspectionRead(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ success: false, error: authCheck.error });
   }
@@ -9511,7 +9664,7 @@ app.get('/api/admin/architecture/history', async (req, res) => {
 
 // 3. GET /api/admin/architecture/health - Storage and repository health
 app.get('/api/admin/architecture/health', async (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiInspectionRead(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ success: false, error: authCheck.error });
   }
@@ -9529,7 +9682,7 @@ app.get('/api/admin/architecture/health', async (req, res) => {
 
 // 4. GET /api/admin/architecture/snapshot/:versionId - Historical snapshot
 app.get('/api/admin/architecture/snapshot/:versionId', async (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiInspectionRead(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ success: false, error: authCheck.error });
   }
@@ -9610,7 +9763,7 @@ app.get('/api/admin/architecture/snapshot/:versionId', async (req, res) => {
 
 // 5. GET /api/admin/architecture/diff/:fromVersionId/:toVersionId - Compare snapshots
 app.get('/api/admin/architecture/diff/:fromVersionId/:toVersionId', async (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiInspectionRead(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ success: false, error: authCheck.error });
   }

@@ -389,18 +389,36 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   const effectiveUser = currentUser || user || authService.getUser();
   const authToken = authService.getToken();
 
-  const isInspectionSession =
-    localInspectionActive ||
-    Boolean(effectiveUser?.isInspectionSession) ||
-    Boolean(authToken?.startsWith('insp_tok_'));
+  // Environment resolution: In Development Preview (localhost / AI Studio / dev / staging),
+  // direct access is enabled without email/password login or intermediate blocker screens.
+  // Fails closed only when explicitly in real production.
+  const isExplicitProduction =
+    inspectionStatusInfo?.environment === 'production' ||
+    (typeof window !== 'undefined' &&
+      window.location.hostname.endsWith('cricsphere.com') &&
+      !window.location.hostname.includes('dev') &&
+      !window.location.hostname.includes('staging'));
 
-  const isSuperAdminOrOwner =
-    isInspectionSession ||
-    (!!authToken &&
-      (effectiveUser?.role === 'super_admin' ||
-        effectiveUser?.role === 'admin' ||
-        effectiveUser?.id === 'usr_cricsphere_admin' ||
-        effectiveUser?.email?.toLowerCase() === 'admin@cricsphere.com'));
+  const isDevPreview = !isExplicitProduction;
+
+  const isRealSuperAdmin =
+    !!authToken &&
+    (effectiveUser?.role === 'super_admin' ||
+      effectiveUser?.role === 'admin' ||
+      effectiveUser?.id === 'usr_cricsphere_admin' ||
+      effectiveUser?.email?.toLowerCase() === 'admin@cricsphere.com');
+
+  // In Dev Preview, inspection session is automatically active for read access
+  const isInspectionSession =
+    !isRealSuperAdmin &&
+    (isDevPreview ||
+      localInspectionActive ||
+      Boolean(effectiveUser?.isInspectionSession) ||
+      Boolean(effectiveUser?.role === 'inspection_guest') ||
+      Boolean((effectiveUser as any)?.principalType === 'inspection_guest') ||
+      Boolean(authToken?.startsWith('insp_tok_')));
+
+  const isSuperAdminOrOwner = isRealSuperAdmin || isInspectionSession;
 
   const fetchHealth = async () => {
     try {
@@ -590,76 +608,10 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     'Find security problems.',
   ];
 
-  // ACCESS DENIED OR ONE-CLICK DEVELOPMENT ENTRY VIEW
-  if (!isSuperAdminOrOwner) {
-    const isInspectionAvailable = inspectionStatusInfo?.environment !== 'production';
-
-    // In Development / Staging: Render One-Click Direct Entry Experience (No login form / password)
-    if (isInspectionAvailable) {
-      return (
-        <div className="max-w-md mx-auto px-4 py-16 text-center">
-          <div className="p-8 rounded-3xl bg-slate-900/95 border border-emerald-500/30 shadow-2xl space-y-6 backdrop-blur">
-            {/* Hexagonal / Rounded Terminal Badge */}
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-teal-950/60 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto shadow-inner shadow-emerald-950/60">
-              <Terminal className="w-8 h-8 text-emerald-400" />
-            </div>
-
-            <div className="space-y-1">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-emerald-400 px-2.5 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-800/80">
-                {inspectionStatusInfo?.environment ? inspectionStatusInfo.environment.toUpperCase() : 'DEVELOPMENT'} ENVIRONMENT
-              </span>
-              <h2 className="text-2xl font-black text-slate-100 tracking-tight pt-2">
-                AI COMMAND CENTER
-              </h2>
-            </div>
-
-            {inspectionError && (
-              <div className="p-3 rounded-xl bg-red-950/80 border border-red-800 text-xs text-red-300 text-left">
-                {inspectionError}
-              </div>
-            )}
-
-            {/* One-Click Enter Button */}
-            <div className="space-y-3.5 pt-1">
-              <button
-                type="button"
-                onClick={handleStartInspectionSession}
-                disabled={inspectionLoading}
-                className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-sm tracking-wide shadow-xl shadow-emerald-950/60 hover:shadow-emerald-900/40 active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 group cursor-pointer disabled:opacity-50"
-              >
-                <Zap className="w-4 h-4 text-emerald-200 group-hover:scale-110 transition-transform" />
-                <span>{inspectionLoading ? 'OPENING COMMAND CENTER...' : 'ENTER AI COMMAND CENTER'}</span>
-                <ArrowRight className="w-4 h-4 text-emerald-200 group-hover:translate-x-1 transition-transform" />
-              </button>
-
-              {/* Scope Details matching user requirements */}
-              <div className="text-center space-y-1 pt-1">
-                <p className="text-xs text-amber-300 font-medium">
-                  Temporary Development Access — Read-only inspection mode. Development/Staging only.
-                </p>
-                <div className="text-[10px] text-slate-500 font-mono">
-                  No email, password, or credentials required
-                </div>
-              </div>
-            </div>
-
-            {/* Return to workspace */}
-            <div className="pt-4 border-t border-slate-800/80 flex items-center justify-center">
-              <button
-                type="button"
-                onClick={onBackToDashboard}
-                className="text-xs text-slate-400 hover:text-slate-200 transition font-medium flex items-center gap-1.5"
-              >
-                <span>← Return to Workspace</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    // In Production: Render standard locked authentication form
-    const isForbiddenRole = !!authToken && !isSuperAdminOrOwner;
+  // PRODUCTION ACCESS RESTRICTION: Fails closed in real production for unauthorized accounts.
+  // In Development Preview / Staging / AI Studio, direct inspection access is permitted immediately.
+  if (isExplicitProduction && !isRealSuperAdmin) {
+    const isForbiddenRole = !!authToken;
 
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center">
@@ -742,47 +694,36 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-3.5 py-5 space-y-4">
-      {/* Temporary Admin Inspection Banner */}
+      {/* Direct Dev Preview / Inspection Access Banner */}
       {isInspectionSession && (
-        <div className="bg-gradient-to-r from-amber-950/95 via-slate-900 to-amber-950/95 rounded-2xl border border-amber-500/60 p-4 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+        <div className="bg-gradient-to-r from-emerald-950/95 via-slate-900 to-emerald-950/95 rounded-2xl border border-emerald-500/40 p-4 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 flex items-center justify-center shrink-0">
-              <ShieldAlert className="w-5 h-5 text-amber-400" />
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 flex items-center justify-center shrink-0">
+              <Terminal className="w-5 h-5 text-emerald-400" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono font-bold text-amber-300 tracking-wider uppercase text-[11px] bg-amber-950 px-2.5 py-0.5 rounded border border-amber-600">
-                  Temporary Inspection Mode — Read Only
+                <span className="font-mono font-bold text-emerald-300 tracking-wider uppercase text-[11px] bg-emerald-950 px-2.5 py-0.5 rounded border border-emerald-600">
+                  Direct Inspection Mode — Read Only
                 </span>
                 <span className="text-[10px] text-slate-300 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
                   Environment: {inspectionStatusInfo?.environment ? inspectionStatusInfo.environment.toUpperCase() : 'DEVELOPMENT'}
                 </span>
-                <span className="text-[10px] text-amber-300 font-mono bg-amber-950/80 px-2 py-0.5 rounded border border-amber-800/60 flex items-center gap-1">
-                  <Clock className="w-3 h-3 text-amber-400" />
-                  <span>
-                    Session Expires:{' '}
-                    {inspectionStatusInfo?.remainingMinutes !== undefined
-                      ? `${inspectionStatusInfo.remainingMinutes} min`
-                      : '60 min'}
-                  </span>
+                <span className="text-[10px] text-emerald-300 font-mono bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-800/60 flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                  <span>Direct Preview Access Active</span>
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 mt-1">
-                Full visual inspection of architecture, specialist agents, and tools active. Approval mutations and deployments are strictly disabled.
+                Full visual inspection of architecture, specialist agents, tools, tasks, and system health. Approval mutations and deployments remain strictly protected on server.
               </p>
             </div>
           </div>
           <button
-            onClick={async () => {
-              await authService.endInspectionSession();
-              setLocalInspectionActive(false);
-              setCurrentUser(null);
-              await fetchInspectionStatus();
-            }}
-            className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-bold text-xs flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+            onClick={onBackToDashboard}
+            className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-bold text-xs flex items-center gap-1.5 shrink-0 transition cursor-pointer"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>End Inspection Session</span>
+            <span>← Return to Workspace</span>
           </button>
         </div>
       )}

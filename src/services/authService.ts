@@ -462,6 +462,17 @@ class AuthService {
 
   public async startInspectionSession(bootstrapKey?: string): Promise<{ success: boolean; error?: string }> {
     try {
+      // If currently logged in as a normal user (e.g. coach), preserve that session in backup
+      if (this.token && !this.token.startsWith('insp_tok_') && this.currentUser) {
+        if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+          try {
+            localStorage.setItem('cricsphere_pre_inspection_backup', JSON.stringify({
+              token: this.token,
+              user: this.currentUser,
+            }));
+          } catch {}
+        }
+      }
       const res = await fetch('/api/admin/inspection/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -487,7 +498,24 @@ class AuthService {
         });
       } catch {}
     }
-    await this.logout();
+    // Check if we have a backed up normal user session (e.g. coach) to restore
+    let restored = false;
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      try {
+        const backupStr = localStorage.getItem('cricsphere_pre_inspection_backup');
+        if (backupStr) {
+          localStorage.removeItem('cricsphere_pre_inspection_backup');
+          const backup = JSON.parse(backupStr);
+          if (backup.token && backup.user) {
+            this.saveToStorage(backup.token, backup.user);
+            restored = true;
+          }
+        }
+      } catch {}
+    }
+    if (!restored) {
+      await this.logout();
+    }
   }
 
   public async getInspectionStatus(): Promise<{

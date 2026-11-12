@@ -9,7 +9,8 @@ export type UserRole =
   | 'scorer'
   | 'player'
   | 'user'
-  | 'public_viewer';
+  | 'public_viewer'
+  | 'inspection_guest';
 
 export type BroadcastPermissionLevel =
   | 'NONE'
@@ -272,6 +273,7 @@ export interface UserAccount {
   name: string;
   email: string;
   role: UserRole;
+  principalType?: 'inspection_guest' | 'user' | 'admin';
   isAppAdmin?: boolean;
   appAdminLevel?: AppAdminLevel;
   broadcastPermission?: BroadcastPermissionLevel;

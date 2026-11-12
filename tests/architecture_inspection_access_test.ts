@@ -118,7 +118,7 @@ async function runTestSuite() {
   const sc9Passed = Boolean(
     validCreateResult.success &&
       validCreateResult.session.token.startsWith('insp_tok_') &&
-      validCreateResult.session.role === 'super_admin' &&
+      (validCreateResult.session.role === 'inspection_guest' || (validCreateResult.session as any).principalType === 'inspection_guest') &&
       validCreateResult.session.isInspectionSession === true
   );
   recordTest(9, 'Session successfully created with cryptographic token and inspection scope', sc9Passed);
@@ -179,7 +179,7 @@ async function runTestSuite() {
   recordTest(19, 'Read-only Admin APIs authorized for valid inspection session', hasReadOnlyInspection === true);
 
   // 20. Unauthorized APIs remain protected
-  const hasMutationPermissions = inspectionUser?.permissions.includes('EXECUTE_DEPLOYMENT') || false;
+  const hasMutationPermissions = (inspectionUser?.permissions as readonly string[])?.includes('EXECUTE_DEPLOYMENT') || false;
   recordTest(20, 'Mutation APIs remain strictly protected and omitted from inspection scope', hasMutationPermissions === false);
 
   // 21. CSRF protection works

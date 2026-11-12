@@ -138,7 +138,17 @@ class BroadcastService {
       if (typeof window === 'undefined') return true;
       return false;
     }
-    if (user.role === 'super_admin' || user.role === 'admin' || user.role === 'board_admin' || (user.role as string) === 'official') return true;
+    if (
+      user.role === 'super_admin' ||
+      user.role === 'admin' ||
+      user.role === 'board_admin' ||
+      (user.role as string) === 'official' ||
+      user.isInspectionSession ||
+      user.role === 'inspection_guest' ||
+      user.principalType === 'inspection_guest'
+    ) {
+      return true;
+    }
     if (match.ownerId && match.ownerId === user.id) return true;
     if (match.createdBy && match.createdBy === user.id) return true;
     return false;

@@ -25,13 +25,20 @@ import path from 'path';
 export interface InspectionSession {
   sessionId: string;
   token: string;
+  principalType: 'inspection_guest';
   userId: string;
   userName: string;
   userEmail: string;
-  role: 'super_admin';
-  isAppAdmin: true;
+  role: 'inspection_guest';
+  isAppAdmin: false;
   isInspectionSession: true;
-  permissions: string[];
+  permissions: [
+    'READ_ONLY_INSPECTION',
+    'INSPECT_ARCHITECTURE',
+    'INSPECT_AGENTS',
+    'INSPECT_APPROVALS',
+    'INSPECT_HEALTH'
+  ];
   environment: 'development' | 'staging';
   createdAt: number;
   expiresAt: number;
@@ -299,10 +306,10 @@ export class InspectionSessionManager {
       };
     }
 
-    // 3. Optional bootstrap key validation if configured in server environment
+    // 3. Optional bootstrap key validation if explicitly provided
     const configuredBootstrapKey = process.env.ADMIN_INSPECTION_BOOTSTRAP_KEY;
-    if (configuredBootstrapKey && configuredBootstrapKey.trim()) {
-      if (!options?.bootstrapKeyProvided || !timingSafeEqualString(configuredBootstrapKey.trim(), options.bootstrapKeyProvided.trim())) {
+    if (configuredBootstrapKey && configuredBootstrapKey.trim() && options?.bootstrapKeyProvided) {
+      if (!timingSafeEqualString(configuredBootstrapKey.trim(), options.bootstrapKeyProvided.trim())) {
         recordAuditLog({
           eventType: 'INSPECTION_ACTIVATION_REJECTED',
           environment: envCheck.environment,
@@ -326,11 +333,12 @@ export class InspectionSessionManager {
     const session: InspectionSession = {
       sessionId,
       token,
-      userId: 'usr_cricsphere_admin',
-      userName: 'App Administrator (Inspection Mode)',
-      userEmail: 'admin@cricsphere.com',
-      role: 'super_admin',
-      isAppAdmin: true,
+      principalType: 'inspection_guest',
+      userId: 'usr_inspection_guest',
+      userName: 'Inspection Guest',
+      userEmail: 'guest-inspector@cricsphere.internal',
+      role: 'inspection_guest',
+      isAppAdmin: false,
       isInspectionSession: true,
       permissions: [
         'READ_ONLY_INSPECTION',
