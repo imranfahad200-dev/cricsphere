@@ -742,9 +742,15 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
               <span className="text-[10px] font-mono font-bold tracking-widest text-emerald-400 uppercase px-2 py-0.5 rounded bg-emerald-950 border border-emerald-800/60">
                 CRICSPHERE AI AGENT SYSTEM
               </span>
-              <span className="text-[10px] font-bold text-amber-400 px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 flex items-center gap-1">
-                <ShieldCheck className="w-3 h-3" /> SUPER ADMIN ACCESS
-              </span>
+              {isInspectionSession ? (
+                <span className="text-[10px] font-bold text-emerald-300 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-1">
+                  <Eye className="w-3 h-3" /> DEV INSPECTION ACCESS (READ-ONLY)
+                </span>
+              ) : (
+                <span className="text-[10px] font-bold text-amber-400 px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 flex items-center gap-1">
+                  <ShieldCheck className="w-3 h-3" /> SUPER ADMIN ACCESS
+                </span>
+              )}
             </div>
             <h1 className="text-base sm:text-lg font-black text-slate-100 tracking-tight mt-0.5">
               AI COMMAND CENTER & MASTER ORCHESTRATOR

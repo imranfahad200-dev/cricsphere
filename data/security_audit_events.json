@@ -1,5 +1,18 @@
 [
   {
+    "id": "sec_evt_1794587195965_ln6f",
+    "timestamp": "2026-11-13T16:26:35.965Z",
+    "eventType": "LOGIN_SUCCESS",
+    "userId": "usr_cricsphere_headcoach",
+    "userEmailOrPhone": "coach@cricsphere.com",
+    "userRole": "coach",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "curl/7.88.1",
+    "details": "User authenticated successfully via password.",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  },
+  {
     "id": "sec_evt_1794490156245_b7ji",
     "timestamp": "2026-11-12T13:29:16.245Z",
     "eventType": "LOGIN_SUCCESS",
