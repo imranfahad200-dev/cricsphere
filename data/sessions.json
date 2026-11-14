@@ -1,14 +1,4 @@
 {
-  "05d7c8c59934aef53aac39ac01a816a59dfaaca4f142d19797b1888518009911": {
-    "token": "05d7c8c59934aef53aac39ac01a816a59dfaaca4f142d19797b1888518009911",
-    "userId": "usr_cricsphere_headcoach",
-    "createdAt": "2026-10-03T07:13:43.675Z",
-    "lastActivityAt": "2026-10-03T07:13:43.681Z",
-    "expiresAt": 1793603623675,
-    "deviceInfo": "node",
-    "ipAddress": "127.0.0.1",
-    "authMethod": "password"
-  },
   "d87d9bac95a445c710c7728a1a017446f80e6c74fa3619f03885748592b1cbe4": {
     "token": "d87d9bac95a445c710c7728a1a017446f80e6c74fa3619f03885748592b1cbe4",
     "userId": "usr_ab18116a-68a2-4614-9a06-337acec7ce58",
@@ -77,7 +67,7 @@
     "token": "0e0a548619b5e15c7ec03b1ec76032aee6c259aff9648e00ad6d25dc1e573d22",
     "userId": "usr_cricsphere_headcoach",
     "createdAt": "2026-11-03T12:32:00.401Z",
-    "lastActivityAt": "2026-11-04T08:59:15.541Z",
+    "lastActivityAt": "2026-11-13T17:30:16.608Z",
     "expiresAt": 1796301120401,
     "deviceInfo": "node",
     "ipAddress": "127.0.0.1",

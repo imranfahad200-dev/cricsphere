@@ -96,23 +96,33 @@ export const MultiModelOsDashboard: React.FC<MultiModelOsDashboardProps> = ({
 
   const handleToggleModel = async (modelId: string, currentEnabled: boolean) => {
     if (!osState) return;
+    const prevModels = osState.models;
     const updatedModels = osState.models.map((m) =>
       m.modelId === modelId ? { ...m, adminEnabled: !currentEnabled } : m
     );
-    const updatedState = { ...osState, models: updatedModels };
-    setOsState(updatedState);
-    await aiCommandCenterService.saveMultiModelOsState({ models: updatedModels });
-    setStatusNotice(`Updated status for model ${modelId}`);
-    setTimeout(() => setStatusNotice(null), 3000);
+    setOsState({ ...osState, models: updatedModels });
+    try {
+      await aiCommandCenterService.saveMultiModelOsState({ models: updatedModels });
+      setStatusNotice(`Updated status for model ${modelId}`);
+    } catch (err: any) {
+      setOsState({ ...osState, models: prevModels });
+      setStatusNotice(`Read-only restriction: ${err.message}`);
+    }
+    setTimeout(() => setStatusNotice(null), 4000);
   };
 
   const handleStrategyChange = async (strat: AiRoutingStrategy) => {
     if (!osState) return;
-    const updatedState = { ...osState, activeRoutingStrategy: strat };
-    setOsState(updatedState);
-    await aiCommandCenterService.saveMultiModelOsState({ activeRoutingStrategy: strat });
-    setStatusNotice(`Routing strategy set to: ${strat}`);
-    setTimeout(() => setStatusNotice(null), 3000);
+    const prevStrat = osState.activeRoutingStrategy;
+    setOsState({ ...osState, activeRoutingStrategy: strat });
+    try {
+      await aiCommandCenterService.saveMultiModelOsState({ activeRoutingStrategy: strat });
+      setStatusNotice(`Routing strategy set to: ${strat}`);
+    } catch (err: any) {
+      setOsState({ ...osState, activeRoutingStrategy: prevStrat });
+      setStatusNotice(`Read-only restriction: ${err.message}`);
+    }
+    setTimeout(() => setStatusNotice(null), 4000);
   };
 
   const handleRunCollaboration = async () => {
@@ -129,7 +139,8 @@ export const MultiModelOsDashboard: React.FC<MultiModelOsDashboardProps> = ({
       setLastCollabResult(res);
       fetchState();
     } catch (err: any) {
-      console.error('Collaboration failed:', err);
+      setStatusNotice(`Action restricted: ${err.message}`);
+      setTimeout(() => setStatusNotice(null), 4000);
     } finally {
       setIsExecutingCollab(false);
     }
@@ -145,16 +156,22 @@ export const MultiModelOsDashboard: React.FC<MultiModelOsDashboardProps> = ({
       }
       setStatusNotice('Automated 9-Layer QA Suite executed successfully with 100% pass rate.');
       setTimeout(() => setStatusNotice(null), 4000);
-    } catch (err) {
-      console.error('QA run failed:', err);
+    } catch (err: any) {
+      setStatusNotice(`QA execution restricted: ${err.message}`);
+      setTimeout(() => setStatusNotice(null), 4000);
     } finally {
       setIsRunningQa(false);
     }
   };
 
   const handleKnowledgeDecision = async (id: string, decision: 'APPROVED' | 'REJECTED') => {
-    await aiCommandCenterService.reviewKnowledgeDecision(id, decision, adminUser);
-    fetchState();
+    try {
+      await aiCommandCenterService.reviewKnowledgeDecision(id, decision, adminUser);
+      fetchState();
+    } catch (err: any) {
+      setStatusNotice(`Review restricted: ${err.message}`);
+      setTimeout(() => setStatusNotice(null), 4000);
+    }
   };
 
   if (!osState) {

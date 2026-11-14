@@ -139,6 +139,7 @@ class BroadcastService {
       return false;
     }
     if (
+      user.isAppAdmin === true ||
       user.role === 'super_admin' ||
       user.role === 'admin' ||
       user.role === 'board_admin' ||

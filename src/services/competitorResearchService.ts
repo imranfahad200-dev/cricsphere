@@ -96,7 +96,10 @@ class CompetitorResearchService {
     latestRun: CompetitorResearchRun | null;
   }> {
     try {
-      const res = await fetch('/api/ai/competitors/matrix');
+      const token = authService.getToken();
+      const res = await fetch('/api/ai/competitors/matrix', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       return {
@@ -110,7 +113,10 @@ class CompetitorResearchService {
 
   public async getResearchRuns(): Promise<CompetitorResearchRun[]> {
     try {
-      const res = await fetch('/api/ai/competitors/research/runs');
+      const token = authService.getToken();
+      const res = await fetch('/api/ai/competitors/research/runs', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       return data.runs || [];
@@ -163,7 +169,10 @@ class CompetitorResearchService {
     recentKnowledge: any[];
   }> {
     try {
-      const res = await fetch('/api/ai/self-improvement/status');
+      const token = authService.getToken();
+      const res = await fetch('/api/ai/self-improvement/status', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       return {
@@ -178,7 +187,10 @@ class CompetitorResearchService {
 
   public async getImprovementTasks(): Promise<any[]> {
     try {
-      const res = await fetch('/api/ai/self-improvement/tasks');
+      const token = authService.getToken();
+      const res = await fetch('/api/ai/self-improvement/tasks', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       return data.tasks || [];
@@ -192,7 +204,10 @@ class CompetitorResearchService {
    */
   public async getSchedulerStatus(): Promise<any> {
     try {
-      const res = await fetch('/api/ai/scheduler/status');
+      const token = authService.getToken();
+      const res = await fetch('/api/ai/scheduler/status', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       return data;
@@ -202,12 +217,13 @@ class CompetitorResearchService {
   }
 
   public async updateSchedulerConfig(updates: any): Promise<any> {
+    const token = authService.getToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
     const res = await fetch('/api/ai/scheduler/config', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${localStorage.getItem('cs_token') || 'test_token_super_admin_phase2'}`,
-      },
+      headers,
       body: JSON.stringify(updates),
     });
     const data = await res.json();
@@ -216,12 +232,13 @@ class CompetitorResearchService {
   }
 
   public async triggerSchedulerNow(source: 'ADMIN_MANUAL' | 'EXTERNAL_CRON_TRIGGER' = 'ADMIN_MANUAL'): Promise<any> {
+    const token = authService.getToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
     const res = await fetch('/api/ai/scheduler/trigger', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${localStorage.getItem('cs_token') || 'test_token_super_admin_phase2'}`,
-      },
+      headers,
       body: JSON.stringify({ source }),
     });
     const data = await res.json();

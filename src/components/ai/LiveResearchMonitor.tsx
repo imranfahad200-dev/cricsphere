@@ -24,6 +24,7 @@ import {
   ResearchEvent,
   SourceActivityStatus,
 } from '../../types/aiAgentTypes';
+import { authService } from '../../services/authService';
 
 interface LiveResearchMonitorProps {
   onViewFullActivity: (session: ResearchSession) => void;
@@ -48,7 +49,10 @@ export const LiveResearchMonitor: React.FC<LiveResearchMonitorProps> = ({
     // Initial fetch of active session
     const fetchActive = async () => {
       try {
-        const res = await fetch('/api/ai/research/active');
+        const token = authService.getToken();
+        const res = await fetch('/api/ai/research/active', {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
         if (res.ok) {
           const data = await res.json();
           if (data.session && isMounted) {
@@ -142,13 +146,19 @@ export const LiveResearchMonitor: React.FC<LiveResearchMonitorProps> = ({
     if (!session) return;
     setIsCancelling(true);
     try {
+      const token = authService.getToken();
+      const postHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) postHeaders.Authorization = `Bearer ${token}`;
+
       await fetch('/api/ai/research/cancel', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: postHeaders,
         body: JSON.stringify({ sessionId: session.researchSessionId }),
       });
       // reload
-      const res = await fetch(`/api/ai/research/session/${session.researchSessionId}`);
+      const res = await fetch(`/api/ai/research/session/${session.researchSessionId}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (res.ok) {
         const d = await res.json();
         if (d.session) setSession(d.session);

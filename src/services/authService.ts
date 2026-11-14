@@ -522,6 +522,7 @@ class AuthService {
     active: boolean;
     environment: string;
     inspectionAvailable: boolean;
+    isCloudRunPreview?: boolean;
     expiresAt?: string;
     remainingMinutes?: number;
     reason?: string;
@@ -531,7 +532,10 @@ class AuthService {
       if (this.token) {
         headers.Authorization = `Bearer ${this.token}`;
       }
-      const res = await fetch('/api/admin/inspection/status', { headers });
+      const res = await fetch('/api/admin/inspection/status', {
+        headers,
+        cache: 'no-store',
+      });
       if (res.ok) {
         return await res.json();
       }
@@ -539,6 +543,24 @@ class AuthService {
       console.warn('Failed to fetch inspection status', e);
     }
     return null;
+  }
+
+  public async loginAsDevPreviewAdmin(): Promise<UserAccount> {
+    const res = await fetch('/api/admin/dev-preview/login-as-admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success || !data.token || !data.user) {
+      throw new Error(data.error || 'App Administrator access is unavailable in this environment.');
+    }
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem('cricsphere_pre_inspection_backup');
+      } catch {}
+    }
+    this.saveToStorage(data.token, data.user);
+    return data.user;
   }
 
   private notify() {

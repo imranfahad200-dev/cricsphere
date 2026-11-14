@@ -1474,16 +1474,12 @@ class AiAgentService {
 
     try {
       const token = authService.getToken();
-      if (!token) {
-        const unauthErr = 'Authentication required. Please log in as an administrator.';
-        this.updateAgentState('orchestrator', 'ERROR', unauthErr);
-        throw new Error(unauthErr);
-      }
-
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
       };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
 
       const serverRes = await fetch('/api/ai/command', {
         method: 'POST',
@@ -1501,7 +1497,7 @@ class AiAgentService {
       clearTimeout(timeoutId);
 
       if (!serverRes.ok) {
-        let errMessage = `Server error (${serverRes.status} ${serverRes.statusText})`;
+        let errMessage = '';
         try {
           const errData = await serverRes.json();
           if (errData && errData.error) {
@@ -1509,10 +1505,14 @@ class AiAgentService {
           }
         } catch {}
 
-        if (serverRes.status === 401) {
-          errMessage = 'Authentication required. Please log in as an administrator.';
-        } else if (serverRes.status === 403) {
-          errMessage = 'Access denied: Super Admin authorization required.';
+        if (!errMessage) {
+          if (serverRes.status === 401) {
+            errMessage = 'Authentication required. Please log in as an administrator.';
+          } else if (serverRes.status === 403) {
+            errMessage = 'Access denied: Administrator authorization required.';
+          } else {
+            errMessage = `Server error (${serverRes.status} ${serverRes.statusText})`;
+          }
         }
 
         this.updateAgentState('orchestrator', 'ERROR', errMessage);
@@ -1526,17 +1526,19 @@ class AiAgentService {
           this.addChangeRequest(sData.changeRequestCreated);
         }
 
-        // Execute client-side tool action if plan steps match Universal Tool Registry
+        // Execute client-side tool action only for full admin sessions (skip during read-only inspection)
         const results: any = {};
-        try {
-          const plan = universalToolRegistry.planCommand(command, currentUser);
-          if (plan.steps.length > 0) {
-            const execRes = await universalToolRegistry.executeCommandPlan(plan, currentUser);
-            results.toolPlan = plan;
-            results.toolExecution = execRes.results;
+        if (!sData.readOnlyInspection) {
+          try {
+            const plan = universalToolRegistry.planCommand(command, currentUser);
+            if (plan.steps.length > 0) {
+              const execRes = await universalToolRegistry.executeCommandPlan(plan, currentUser);
+              results.toolPlan = plan;
+              results.toolExecution = execRes.results;
+            }
+          } catch (toolPlanErr) {
+            console.warn('Universal Tool client execution note:', toolPlanErr);
           }
-        } catch (toolPlanErr) {
-          console.warn('Universal Tool client execution note:', toolPlanErr);
         }
 
         return {
@@ -2027,12 +2029,33 @@ class AiAgentService {
     };
   }
 
+  private deduplicateChangeRequests(items: ChangeRequest[]): ChangeRequest[] {
+    if (!Array.isArray(items)) return [];
+    const seen = new Map<string, ChangeRequest>();
+    for (const item of items) {
+      if (!item || typeof item !== 'object') continue;
+      const canonicalId = String((item as any).changeId || item.id || '').trim();
+      if (!canonicalId) continue;
+      const existing = seen.get(canonicalId);
+      if (!existing) {
+        seen.set(canonicalId, item);
+      } else {
+        const existingTs = Date.parse(String((existing as any).updatedAt || (existing as any).createdAt || '')) || 0;
+        const incomingTs = Date.parse(String((item as any).updatedAt || (item as any).createdAt || '')) || 0;
+        if (incomingTs > existingTs) {
+          seen.set(canonicalId, item);
+        }
+      }
+    }
+    return Array.from(seen.values());
+  }
+
   // 7. APPROVAL CENTER METHODS
   public getChangeRequests(): ChangeRequest[] {
     if (typeof window === 'undefined' || typeof localStorage === 'undefined') return [];
     try {
       const data = localStorage.getItem(APPROVALS_KEY);
-      return data ? JSON.parse(data) : [];
+      return data ? this.deduplicateChangeRequests(JSON.parse(data)) : [];
     } catch {
       return [];
     }
@@ -2049,13 +2072,14 @@ class AiAgentService {
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.approvals)) {
+          const deduped = this.deduplicateChangeRequests(data.approvals);
           if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
             try {
-              localStorage.setItem(APPROVALS_KEY, JSON.stringify(data.approvals));
+              localStorage.setItem(APPROVALS_KEY, JSON.stringify(deduped));
             } catch {}
           }
           this.notify();
-          return data.approvals;
+          return deduped;
         }
       }
     } catch (err) {

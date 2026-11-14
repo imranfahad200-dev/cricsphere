@@ -1,5 +1,18 @@
 [
   {
+    "id": "sec_evt_1794645424452_itn2",
+    "timestamp": "2026-11-14T08:37:04.452Z",
+    "eventType": "LOGIN_SUCCESS",
+    "userId": "usr_cricsphere_admin",
+    "userEmailOrPhone": "admin@cricsphere.com",
+    "userRole": "super_admin",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "node",
+    "details": "Full App Administrator session activated in verified development preview.",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  },
+  {
     "id": "sec_evt_1794587195965_ln6f",
     "timestamp": "2026-11-13T16:26:35.965Z",
     "eventType": "LOGIN_SUCCESS",

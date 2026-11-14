@@ -1,0 +1,18 @@
+{
+  "defaultRateCoinsPerMin": 500,
+  "maxAirtimeSeconds": 300,
+  "autoApproveVerifiedUsers": true,
+  "moderationStrictness": "STRICT",
+  "enableLiveMarketplace": true,
+  "autoRefundOnMatchEnd": true,
+  "bannedKeywords": [
+    "betting",
+    "gambling",
+    "casino",
+    "satta",
+    "1xbet",
+    "stake",
+    "official pcb sponsor",
+    "official icc partner"
+  ]
+}

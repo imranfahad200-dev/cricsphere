@@ -83,26 +83,174 @@ const auditLogs: InspectionAuditLogEntry[] = [];
 
 export interface EnvironmentCheckOptions {
   env?: string;
+  cricsphereEnv?: string;
+  appEnv?: string;
+  productionMode?: string;
   featureFlag?: string;
   kService?: string;
   kRevision?: string;
   gcpProject?: string;
 }
 
+const VERIFIED_PREVIEW_SERVICE_PREFIXES = ['ais-dev-', 'ais-pre-', 'ais-staging-'];
+
+function isProductionEnvValue(val: string): boolean {
+  return val === 'production' || val === 'prod' || val === 'live';
+}
+
+function isDevEnvValue(val: string): boolean {
+  return val === 'development' || val === 'dev' || val === 'test' || val === 'preview' || val === 'pre';
+}
+
+function isStagingEnvValue(val: string): boolean {
+  return val === 'staging' || val === 'stage';
+}
+
 export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOptions): {
   allowed: boolean;
   environment: 'development' | 'staging' | 'production' | 'unknown';
+  isCloudRunPreview?: boolean;
   reason?: string;
 } {
-  const envInput = typeof options === 'string'
-    ? options
-    : options?.env !== undefined
-      ? options.env
-      : (process.env.CRICSPHERE_ENV || process.env.APP_ENV || process.env.NODE_ENV || '');
-  const env = envInput.toLowerCase().trim();
+  const optsObj: EnvironmentCheckOptions | undefined = typeof options === 'object' ? options : undefined;
 
-  // 1. Missing or undefined environment check (fail closed)
-  if (!env) {
+  const cricsphereEnv = (
+    optsObj?.cricsphereEnv !== undefined
+      ? optsObj.cricsphereEnv
+      : (process.env.CRICSPHERE_ENV || '')
+  ).toLowerCase().trim();
+
+  const appEnv = (
+    optsObj?.appEnv !== undefined
+      ? optsObj.appEnv
+      : (process.env.APP_ENV || '')
+  ).toLowerCase().trim();
+
+  const productionMode = (
+    optsObj?.productionMode !== undefined
+      ? optsObj.productionMode
+      : (process.env.PRODUCTION_MODE || '')
+  ).toLowerCase().trim();
+
+  const nodeEnv = (
+    typeof options === 'string'
+      ? options
+      : optsObj?.env !== undefined
+        ? optsObj.env
+        : (process.env.NODE_ENV || '')
+  ).toLowerCase().trim();
+
+  const kService = (
+    optsObj?.kService !== undefined
+      ? optsObj.kService
+      : (process.env.K_SERVICE || '')
+  ).toLowerCase().trim();
+
+  const kRevision = (
+    optsObj?.kRevision !== undefined
+      ? optsObj.kRevision
+      : (process.env.K_REVISION || '')
+  ).toLowerCase().trim();
+
+  const gcpProject = (
+    optsObj?.gcpProject !== undefined
+      ? optsObj.gcpProject
+      : (process.env.GOOGLE_CLOUD_PROJECT || process.env.GCP_PROJECT || '')
+  ).toLowerCase().trim();
+
+  // 1. Explicit production overrides ALWAYS win and fail closed immediately
+  if (
+    isProductionEnvValue(cricsphereEnv) ||
+    isProductionEnvValue(appEnv) ||
+    productionMode === 'true' ||
+    productionMode === '1'
+  ) {
+    return {
+      allowed: false,
+      environment: 'production',
+      reason: 'Explicit production override is active. Inspection access fails closed.',
+    };
+  }
+
+  // 2. Cloud Run production indicators check ALWAYS wins over preview heuristics
+  const hasCloudRunProdIndicator =
+    kService.includes('prod') ||
+    kService.includes('production') ||
+    kService.includes('cricsphere-live') ||
+    kRevision.includes('prod') ||
+    kRevision.includes('production') ||
+    gcpProject.includes('prod') ||
+    gcpProject.includes('production');
+
+  if (hasCloudRunProdIndicator) {
+    return {
+      allowed: false,
+      environment: 'production',
+      reason: 'Cloud Run service, revision, or project name indicates production. Temporary inspection access fails closed.',
+    };
+  }
+
+  // Resolve explicit feature flag
+  const rawFeatureFlag =
+    optsObj?.featureFlag !== undefined
+      ? optsObj.featureFlag
+      : (process.env.ENABLE_DEV_INSPECTION_MODE ?? process.env.ALLOW_DEV_INSPECTION ?? 'true');
+  const featureFlag = String(rawFeatureFlag).toLowerCase().trim();
+  const isFlagEnabled = featureFlag === 'true' || featureFlag === '1' || featureFlag === 'enabled';
+
+  // 3. Verified Google AI Studio Cloud Run preview instances (ais-dev-*, ais-pre-*, ais-staging-*)
+  // Check BEFORE rejecting on NODE_ENV === 'production' because Cloud Run containers often run with NODE_ENV=production.
+  // Note: If the caller passed an explicit string override (e.g. isInspectionAccessAllowed('production')), respect that override in step 4.
+  if (typeof options !== 'string' && kService) {
+    const matchedPrefix = VERIFIED_PREVIEW_SERVICE_PREFIXES.find((prefix) => kService.startsWith(prefix));
+    if (!matchedPrefix) {
+      return {
+        allowed: false,
+        environment: 'unknown',
+        reason: `Cloud Run service '${kService}' is not a verified AI Studio preview service. Fails closed.`,
+      };
+    }
+
+    // If explicit CRICSPHERE_ENV or APP_ENV was set to something non-dev/non-staging, fail closed
+    const explicitAppOverride = cricsphereEnv || appEnv;
+    if (explicitAppOverride && !isDevEnvValue(explicitAppOverride) && !isStagingEnvValue(explicitAppOverride)) {
+      return {
+        allowed: false,
+        environment: 'unknown',
+        reason: `Ambiguous CRICSPHERE_ENV/APP_ENV '${explicitAppOverride}' on preview service. Fails closed.`,
+      };
+    }
+
+    const resolvedEnv: 'development' | 'staging' =
+      matchedPrefix === 'ais-staging-' || isStagingEnvValue(explicitAppOverride)
+        ? 'staging'
+        : 'development';
+
+    if (!isFlagEnabled) {
+      return {
+        allowed: false,
+        environment: resolvedEnv,
+        isCloudRunPreview: true,
+        reason: 'Server-side feature flag ENABLE_DEV_INSPECTION_MODE is not enabled.',
+      };
+    }
+
+    return {
+      allowed: true,
+      environment: resolvedEnv,
+      isCloudRunPreview: true,
+    };
+  }
+
+  // 4. Non-Cloud-Run environment resolution (string argument or CRICSPHERE_ENV / APP_ENV / NODE_ENV)
+  const effectiveEnv =
+    typeof options === 'string'
+      ? nodeEnv
+      : optsObj?.env !== undefined
+        ? nodeEnv
+        : (cricsphereEnv || appEnv || nodeEnv);
+
+  if (!effectiveEnv) {
     return {
       allowed: false,
       environment: 'unknown',
@@ -110,8 +258,7 @@ export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOpt
     };
   }
 
-  // 2. Explicit production environment check (fail closed)
-  if (env === 'production' || env === 'prod') {
+  if (isProductionEnvValue(effectiveEnv)) {
     return {
       allowed: false,
       environment: 'production',
@@ -119,72 +266,17 @@ export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOpt
     };
   }
 
-  // 3. Ambiguous environment check (only explicit dev/staging permitted)
-  const isDev = env === 'development' || env === 'dev' || env === 'test' || env === 'preview' || env === 'pre';
-  const isStaging = env === 'staging' || env === 'stage';
+  const isDev = isDevEnvValue(effectiveEnv);
+  const isStaging = isStagingEnvValue(effectiveEnv);
   if (!isDev && !isStaging) {
     return {
       allowed: false,
       environment: 'unknown',
-      reason: `Ambiguous environment '${env}'. Only explicit development or staging allows inspection access.`,
+      reason: `Ambiguous environment '${effectiveEnv}'. Only explicit development or staging allows inspection access.`,
     };
   }
 
-  // 4. Cloud Run production indicators check (Never rely on NODE_ENV alone)
-  const kService = (typeof options === 'object' && options?.kService !== undefined
-    ? options.kService
-    : (process.env.K_SERVICE || '')).toLowerCase().trim();
-  const kRevision = (typeof options === 'object' && options?.kRevision !== undefined
-    ? options.kRevision
-    : (process.env.K_REVISION || '')).toLowerCase().trim();
-  const gcpProject = (typeof options === 'object' && options?.gcpProject !== undefined
-    ? options.gcpProject
-    : (process.env.GOOGLE_CLOUD_PROJECT || process.env.GCP_PROJECT || '')).toLowerCase().trim();
-
-  if (kService) {
-    const isProdIndicator =
-      kService.includes('prod') ||
-      kService.includes('production') ||
-      kRevision.includes('prod') ||
-      kRevision.includes('production') ||
-      gcpProject.includes('prod') ||
-      gcpProject.includes('production');
-
-    if (isProdIndicator) {
-      return {
-        allowed: false,
-        environment: 'production',
-        reason: 'Cloud Run service, revision, or project name indicates production. Temporary inspection access fails closed.',
-      };
-    }
-
-    // In Cloud Run, verify service has dev/staging indicator
-    const hasDevStagingIndicator =
-      kService.includes('dev') ||
-      kService.includes('stage') ||
-      kService.includes('staging') ||
-      kService.includes('test') ||
-      kService.includes('pre') ||
-      kService.includes('preview') ||
-      kService.startsWith('ais-dev-') ||
-      kService.startsWith('ais-pre-') ||
-      kService.startsWith('ais-staging-');
-
-    if (!hasDevStagingIndicator) {
-      return {
-        allowed: false,
-        environment: 'unknown',
-        reason: `Cloud Run service '${kService}' lacks explicit dev/staging indicator. Fails closed.`,
-      };
-    }
-  }
-
-  // 5. Explicit server-side feature flag check
-  const featureFlag = (typeof options === 'object' && options?.featureFlag !== undefined
-    ? options.featureFlag
-    : (process.env.ENABLE_DEV_INSPECTION_MODE || process.env.ALLOW_DEV_INSPECTION || (isDev || isStaging ? 'true' : 'false'))).toLowerCase().trim();
-
-  if (featureFlag !== 'true' && featureFlag !== '1' && featureFlag !== 'enabled') {
+  if (!isFlagEnabled) {
     return {
       allowed: false,
       environment: isDev ? 'development' : 'staging',
@@ -195,6 +287,94 @@ export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOpt
   return {
     allowed: true,
     environment: isDev ? 'development' : 'staging',
+    isCloudRunPreview: false,
+  };
+}
+
+// ============================================================================
+// 2B. DETERMINISTIC READ-ONLY INSPECTION COMMAND POLICY
+// ============================================================================
+
+export interface ReadOnlyCommandPolicyResult {
+  allowed: boolean;
+  category: 'READ_ONLY_DIAGNOSTIC' | 'MUTATION_BLOCKED';
+  reason?: string;
+  matchedRule?: string;
+}
+
+const MUTATION_COMMAND_PATTERNS: Array<{ rule: string; pattern: RegExp; message: string }> = [
+  {
+    rule: 'APPROVAL_MUTATION',
+    pattern: /\b(approve|reject|request\s+changes|review\s+change\s*request|sign\s*off|authorize\s+(?:\w+\s+){0,2}proposal|manzoor|rad)\b/i,
+    message: 'Approving, rejecting, or reviewing change requests is forbidden in read-only inspection mode.',
+  },
+  {
+    rule: 'DEPLOY_OR_GIT_MUTATION',
+    pattern: /\b(deploy|release|rollback|revert|git\s+(commit|push|merge|checkout|reset|rebase|worktree)|create\s+(?:\w+\s+){0,2}worktree|merge\s+pr|push\s+to\s+main)\b/i,
+    message: 'Deployment, rollback, Git, or worktree mutations are forbidden in read-only inspection mode.',
+  },
+  {
+    rule: 'FILE_OR_CODE_MUTATION',
+    pattern: /\b(create\s+(?:a\s+|new\s+)?file|modify\s+(?:\w+\s+){0,2}(?:file|code|server|component)|edit\s+(?:\w+\s+){0,2}(?:file|code|server|component)|write\s+(?:\w+\s+){0,2}(?:file|code)|delete\s+(?:\w+\s+){0,2}(?:file|code)|remove\s+(?:\w+\s+){0,2}file|apply\s+(?:\w+\s+){0,2}patch|stage\s+(?:\w+\s+){0,2}change|stage-change|refactor\s+|auto-?fix|fix\s+(?:\w+\s+){0,2}(?:bug|code|file|issue)|implement\s+(?:\w+\s+){0,2}(?:feature|component|module|fix)|add\s+(?:new\s+)?feature|update\s+(?:\w+\s+){0,2}code|badlo|tabdeel)\b/i,
+    message: 'File creation, code modification, patching, or staging changes are forbidden in read-only inspection mode.',
+  },
+  {
+    rule: 'THEME_OR_CONFIG_MUTATION',
+    pattern: /\b((?:change|apply|update|switch|set|modify)\s+(?:\w+\s+){0,3}theme|theme\s+(?:\w+\s+){0,2}(?:change|badlo|update|switch|apply)|thim\s+badlo|(?:freeze|unfreeze|resume)\s+(?:\w+\s+){0,2}ai|(?:toggle|enable|disable)\s+(?:\w+\s+){0,2}self[- ]?learning|(?:change|update|modify|set)\s+(?:\w+\s+){0,3}(?:permission\s+mode|settings|config|configuration|feature\s+flags?)|save\s+(?:\w+\s+){0,2}settings)\b/i,
+    message: 'Theme, AI freeze, permission mode, and configuration mutations are forbidden in read-only inspection mode.',
+  },
+  {
+    rule: 'SCHEDULER_OR_CYCLE_MUTATION',
+    pattern: /\b((?:run|execute|trigger)\s+(?:\w+\s+){0,2}cycle|run-cycle|(?:trigger|update|modify)\s+(?:\w+\s+){0,2}scheduler|(?:start|execute|cancel|run)\s+(?:\w+\s+){0,2}research|daily\s+improvement|run\s+daily\s+ai\s+operations|run\s+(?:\w+\s+){0,2}qa\s+suite|trigger\s+learning\s+cycle)\b/i,
+    message: 'Executing improvement cycles, scheduler triggers, or persistent research runs is forbidden in read-only inspection mode.',
+  },
+  {
+    rule: 'USER_ROLE_OR_DB_MUTATION',
+    pattern: /\b((?:promote|create|delete|suspend)\s+(?:\w+\s+){0,2}user|(?:elevate|change|update|modify)\s+(?:\w+\s+){0,2}role|grant\s+(?:\w+\s+){0,2}admin|reset\s+(?:\w+\s+){0,2}password|drop\s+table|truncate|delete\s+(?:\w+\s+){0,2}(?:match|player)|modify\s+(?:\w+\s+){0,2}database|mutate\s+)\b/i,
+    message: 'User, role, credential, and database mutations are forbidden in read-only inspection mode.',
+  },
+  {
+    rule: 'DESTRUCTIVE_SYSTEM_COMMAND',
+    pattern: /(rm\s+-rf|sudo\s+|shutdown|kill\s+-9|process\.exit|eval\(|exec\()/i,
+    message: 'Destructive or arbitrary system commands are strictly blocked.',
+  },
+];
+
+export function evaluateReadOnlyInspectionCommandPolicy(command: string): ReadOnlyCommandPolicyResult {
+  const trimmed = (command || '').trim();
+  if (!trimmed) {
+    return {
+      allowed: false,
+      category: 'MUTATION_BLOCKED',
+      matchedRule: 'EMPTY_COMMAND',
+      reason: 'Command string is required.',
+    };
+  }
+
+  for (const rule of MUTATION_COMMAND_PATTERNS) {
+    if (rule.pattern.test(trimmed)) {
+      return {
+        allowed: false,
+        category: 'MUTATION_BLOCKED',
+        matchedRule: rule.rule,
+        reason: `Forbidden: Read-only Development Preview inspection cannot execute mutating commands. ${rule.message}`,
+      };
+    }
+  }
+
+  // Catch Urdu/Arabic script theme or mutation verbs (note: JS \b does not work on non-ASCII Arabic letters)
+  if (/(بدلو|بدل\s*د|بدلیں|تبدیل|منظور|مسترد|اپلائی|تھیم.*بدل|theme.*بدل)/i.test(trimmed)) {
+    return {
+      allowed: false,
+      category: 'MUTATION_BLOCKED',
+      matchedRule: 'URDU_MUTATION_INTENT',
+      reason: 'Forbidden: Read-only Development Preview inspection cannot execute state-changing or theme mutation commands.',
+    };
+  }
+
+  return {
+    allowed: true,
+    category: 'READ_ONLY_DIAGNOSTIC',
   };
 }
 

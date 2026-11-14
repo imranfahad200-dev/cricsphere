@@ -1,3 +1,4 @@
+import { authService } from './authService';
 import {
   AiPermissionMode,
   FreezeControlState,
@@ -1709,9 +1710,13 @@ export class AiCommandCenterService {
     }
 
     // Mirror to backend server configuration endpoint if available
+    const token = authService.getToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
     fetch('/api/ai/admin-settings', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(updated),
     }).catch((err) => console.warn('Backend settings sync note:', err.message));
 
@@ -1843,9 +1848,19 @@ export class AiCommandCenterService {
   // MULTI-MODEL AI OPERATING SYSTEM CLIENT API (POINTS 1 - 28)
   // ==========================================================================
 
+  private getAuthHeaders(withJson = false): Record<string, string> {
+    const headers: Record<string, string> = {};
+    if (withJson) headers['Content-Type'] = 'application/json';
+    const token = authService.getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return headers;
+  }
+
   public async getMultiModelOsState(): Promise<MultiModelOsState | null> {
     try {
-      const res = await fetch('/api/ai/multi-model/state');
+      const res = await fetch('/api/ai/multi-model/state', {
+        headers: this.getAuthHeaders(false),
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.success && data.state) return data.state;
@@ -1860,13 +1875,17 @@ export class AiCommandCenterService {
     try {
       const res = await fetch('/api/ai/multi-model/state', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.getAuthHeaders(true),
         body: JSON.stringify(partialState),
       });
-      return res.ok;
-    } catch (e) {
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Request rejected (HTTP ${res.status})`);
+      }
+      return true;
+    } catch (e: any) {
       console.error('Failed to update multi-model state:', e);
-      return false;
+      throw e;
     }
   }
 
@@ -1884,18 +1903,21 @@ export class AiCommandCenterService {
   }> {
     const res = await fetch('/api/ai/multi-model/collaborate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.getAuthHeaders(true),
       body: JSON.stringify(params),
     });
     if (!res.ok) {
-      throw new Error(`Collaboration request failed with status: ${res.status}`);
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Collaboration request failed with status: ${res.status}`);
     }
     return await res.json();
   }
 
   public async getPersistentKnowledge(): Promise<PersistentKnowledgeEntry[]> {
     try {
-      const res = await fetch('/api/ai/multi-model/knowledge');
+      const res = await fetch('/api/ai/multi-model/knowledge', {
+        headers: this.getAuthHeaders(false),
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.entries)) return data.entries;
@@ -1907,54 +1929,52 @@ export class AiCommandCenterService {
   }
 
   public async addPersistentKnowledge(entry: Partial<PersistentKnowledgeEntry>): Promise<boolean> {
-    try {
-      const res = await fetch('/api/ai/multi-model/knowledge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(entry),
-      });
-      return res.ok;
-    } catch (e) {
-      console.error('Failed to add knowledge entry:', e);
-      return false;
+    const res = await fetch('/api/ai/multi-model/knowledge', {
+      method: 'POST',
+      headers: this.getAuthHeaders(true),
+      body: JSON.stringify(entry),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Failed to add knowledge entry (HTTP ${res.status})`);
     }
+    return true;
   }
 
   public async reviewKnowledgeDecision(id: string, decision: 'APPROVED' | 'REJECTED', reviewerName?: string): Promise<boolean> {
-    try {
-      const res = await fetch(`/api/ai/multi-model/knowledge/${id}/decision`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ decision, reviewedBy: reviewerName }),
-      });
-      return res.ok;
-    } catch (e) {
-      console.error('Failed to review knowledge decision:', e);
-      return false;
+    const res = await fetch(`/api/ai/multi-model/knowledge/${id}/decision`, {
+      method: 'POST',
+      headers: this.getAuthHeaders(true),
+      body: JSON.stringify({ decision, reviewedBy: reviewerName }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Knowledge review denied (HTTP ${res.status})`);
     }
+    return true;
   }
 
   public async runAutomatedQaSuite(adminUser?: string): Promise<QaAgentResult[]> {
-    try {
-      const res = await fetch('/api/ai/multi-model/qa/run', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ adminUser }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && Array.isArray(data.results)) return data.results;
-      }
-    } catch (e) {
-      console.error('Failed to execute automated QA suite:', e);
+    const res = await fetch('/api/ai/multi-model/qa/run', {
+      method: 'POST',
+      headers: this.getAuthHeaders(true),
+      body: JSON.stringify({ adminUser }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `QA suite requires Super Admin authorization (HTTP ${res.status})`);
     }
+    const data = await res.json();
+    if (data.success && Array.isArray(data.results)) return data.results;
     return [];
   }
 
   // AI Roadmap Engine (Point 29)
   public async getAiRoadmap(): Promise<AiRoadmapItem[]> {
     try {
-      const res = await fetch('/api/ai/multi-model/roadmap');
+      const res = await fetch('/api/ai/multi-model/roadmap', {
+        headers: this.getAuthHeaders(false),
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.roadmap)) return data.roadmap;
@@ -1966,23 +1986,24 @@ export class AiCommandCenterService {
   }
 
   public async updateRoadmapCategory(id: string, category: RoadmapCategory): Promise<boolean> {
-    try {
-      const res = await fetch(`/api/ai/multi-model/roadmap/${id}/status`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category }),
-      });
-      return res.ok;
-    } catch (e) {
-      console.error('Failed to update roadmap category:', e);
-      return false;
+    const res = await fetch(`/api/ai/multi-model/roadmap/${id}/status`, {
+      method: 'POST',
+      headers: this.getAuthHeaders(true),
+      body: JSON.stringify({ category }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Roadmap update denied (HTTP ${res.status})`);
     }
+    return true;
   }
 
   // 15-Step Daily Auto-Improvement Cycle (Point 30)
   public async getDailyImprovementRuns(): Promise<DailyImprovementCycleRun[]> {
     try {
-      const res = await fetch('/api/ai/multi-model/daily-improvement/runs');
+      const res = await fetch('/api/ai/multi-model/daily-improvement/runs', {
+        headers: this.getAuthHeaders(false),
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.runs)) return data.runs;
@@ -1994,19 +2015,17 @@ export class AiCommandCenterService {
   }
 
   public async execute15StepDailyImprovementCycle(adminUser?: string): Promise<DailyImprovementCycleRun | null> {
-    try {
-      const res = await fetch('/api/ai/multi-model/daily-improvement/execute', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ adminUser }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.run) return data.run;
-      }
-    } catch (e) {
-      console.error('Failed to execute daily improvement cycle:', e);
+    const res = await fetch('/api/ai/multi-model/daily-improvement/execute', {
+      method: 'POST',
+      headers: this.getAuthHeaders(true),
+      body: JSON.stringify({ adminUser }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Daily improvement execution denied (HTTP ${res.status})`);
     }
+    const data = await res.json();
+    if (data.success && data.run) return data.run;
     return null;
   }
 }

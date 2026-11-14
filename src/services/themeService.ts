@@ -1,3 +1,4 @@
+import { authService } from './authService';
 import {
   AppThemeId,
   ThemeDefinition,
@@ -407,9 +408,13 @@ class ThemeService {
 
     // Persist to backend server so entire app ecosystem updates
     try {
+      const token = authService.getToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
       const res = await fetch('/api/app/config/theme', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           themeId,
           appliedBy: adminUser,

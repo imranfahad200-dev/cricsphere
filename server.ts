@@ -50,12 +50,19 @@ import {
 } from './serverCommandDecisionEngine';
 import { architectureGraphRepository } from './serverArchitectureRepository';
 import { validateSnapshotId } from './serverArchitectureStorage';
-import { inspectionSessionManager, isInspectionAccessAllowed } from './serverInspectionAccess';
+import {
+  inspectionSessionManager,
+  isInspectionAccessAllowed,
+  evaluateReadOnlyInspectionCommandPolicy,
+  recordAuditLog,
+} from './serverInspectionAccess';
 
 dotenv.config();
 
 // Explicit server-side feature flag for temporary development inspection access
-if (process.env.ENABLE_DEV_INSPECTION_MODE === undefined && process.env.NODE_ENV !== 'production') {
+// Evaluate via isInspectionAccessAllowed() first so verified ais-dev/ais-pre previews resolve accurately even if NODE_ENV=production
+const startupInspectionEnv = isInspectionAccessAllowed();
+if (process.env.ENABLE_DEV_INSPECTION_MODE === undefined && startupInspectionEnv.allowed) {
   process.env.ENABLE_DEV_INSPECTION_MODE = 'true';
 }
 
@@ -649,6 +656,7 @@ function checkBroadcastApiAuthorization(
 
   // App Admin / Super Admin always allowed
   if (
+    authUser.isAppAdmin === true ||
     authUser.role === 'admin' ||
     authUser.role === 'super_admin' ||
     authUser.id === 'usr_cricsphere_admin' ||
@@ -1685,16 +1693,20 @@ app.post('/api/auth/refresh', (req, res) => {
   }
   const authHeader = req.headers.authorization;
   const token = authHeader?.substring(7).trim();
+  let stepUpActiveUntil: string | undefined = undefined;
   if (token) {
     const sessions = loadSessions();
     if (sessions[token]) {
       sessions[token].lastActivityAt = new Date().toISOString();
       sessions[token].expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
+      if (sessions[token].stepUpVerifiedUntil && new Date(sessions[token].stepUpVerifiedUntil!).getTime() > Date.now()) {
+        stepUpActiveUntil = sessions[token].stepUpVerifiedUntil;
+      }
       saveSessions(sessions);
     }
   }
   const { passwordHash: _, salt: __, ...userSafe } = user;
-  res.json({ success: true, user: userSafe });
+  res.json({ success: true, user: { ...userSafe, ...(stepUpActiveUntil ? { stepUpActiveUntil } : {}) } });
 });
 
 // GET /api/auth/me (Current Authenticated User)
@@ -1703,8 +1715,18 @@ app.get('/api/auth/me', (req, res) => {
   if (!user) {
     return res.status(401).json({ error: 'Not authenticated.' });
   }
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.substring(7).trim();
+  let stepUpActiveUntil: string | undefined = undefined;
+  if (token) {
+    const sessions = loadSessions();
+    const s = sessions[token];
+    if (s?.stepUpVerifiedUntil && new Date(s.stepUpVerifiedUntil).getTime() > Date.now()) {
+      stepUpActiveUntil = s.stepUpVerifiedUntil;
+    }
+  }
   const { passwordHash: _, salt: __, ...userSafe } = user;
-  res.json({ success: true, user: userSafe });
+  res.json({ success: true, user: { ...userSafe, ...(stepUpActiveUntil ? { stepUpActiveUntil } : {}) } });
 });
 
 // PUT /api/auth/profile (Update Profile)
@@ -7075,8 +7097,236 @@ export function requireAiAdminMutation(req: express.Request): { user: StoredUser
   return authCheck;
 }
 
+export function requireAiInspectionCommand(req: express.Request): {
+  user: StoredUser;
+  isReadOnlyInspector: boolean;
+  environment: 'development' | 'staging' | 'production' | 'unknown';
+} | { status: number; error: string } {
+  const envCheck = isInspectionAccessAllowed();
+
+  // Fail closed outside verified Development / Staging preview environments
+  if (!envCheck.allowed) {
+    const adminCheck = requireAiAdminMutation(req);
+    if ('status' in adminCheck) {
+      return adminCheck;
+    }
+    return {
+      user: adminCheck.user,
+      isReadOnlyInspector: false,
+      environment: envCheck.environment,
+    };
+  }
+
+  // Verified Development / Staging preview:
+  const authHeader = req.headers.authorization;
+  const rawToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7).trim() : '';
+  if (rawToken.startsWith('insp_tok_')) {
+    const session = inspectionSessionManager.validateInspectionToken(rawToken);
+    if (session) {
+      const inspectionUser: StoredUser = {
+        id: session.userId,
+        name: session.userName,
+        email: session.userEmail,
+        role: session.role,
+        principalType: session.principalType,
+        isAppAdmin: false,
+        isInspectionSession: true,
+        permissions: [...session.permissions],
+        accountStatus: 'ACTIVE',
+        securityMetadata: { failedLoginAttempts: 0 },
+        createdAt: new Date(session.createdAt).toISOString(),
+        updatedAt: new Date(session.lastActivityAt).toISOString(),
+      };
+      return {
+        user: inspectionUser,
+        isReadOnlyInspector: true,
+        environment: envCheck.environment,
+      };
+    }
+  }
+
+  const authUser = getAuthenticatedUser(req);
+  if (authUser) {
+    const isPlatformAdmin =
+      authUser.role === 'admin' ||
+      authUser.role === 'super_admin' ||
+      authUser.isAppAdmin === true ||
+      authUser.id === 'usr_cricsphere_admin' ||
+      (authUser.email && authUser.email.toLowerCase() === 'admin@cricsphere.com');
+
+    if (isPlatformAdmin) {
+      return {
+        user: authUser,
+        isReadOnlyInspector: false,
+        environment: envCheck.environment,
+      };
+    }
+
+    // Preserve original coach/non-admin role without elevating it; grant read-only inspector capability
+    const nonAdminInspector: StoredUser = {
+      ...authUser,
+      principalType: 'inspection_guest',
+      isInspectionSession: true,
+      permissions: [
+        'READ_ONLY_INSPECTION',
+        'INSPECT_ARCHITECTURE',
+        'INSPECT_AGENTS',
+        'INSPECT_APPROVALS',
+        'INSPECT_HEALTH',
+      ],
+    };
+    return {
+      user: nonAdminInspector,
+      isReadOnlyInspector: true,
+      environment: envCheck.environment,
+    };
+  }
+
+  const devPreviewInspector: StoredUser = {
+    id: 'usr_dev_preview_inspector',
+    name: 'Development Preview Inspector',
+    email: 'inspector@cricsphere.internal',
+    role: 'inspection_guest',
+    principalType: 'inspection_guest',
+    isAppAdmin: false,
+    isInspectionSession: true,
+    permissions: [
+      'READ_ONLY_INSPECTION',
+      'INSPECT_ARCHITECTURE',
+      'INSPECT_AGENTS',
+      'INSPECT_APPROVALS',
+      'INSPECT_HEALTH',
+    ],
+    accountStatus: 'ACTIVE',
+    securityMetadata: { failedLoginAttempts: 0 },
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    user: devPreviewInspector,
+    isReadOnlyInspector: true,
+    environment: envCheck.environment,
+  };
+}
+
+async function buildReadOnlyInspectionCommandResponse(
+  trimmedCommand: string,
+  authUser: StoredUser,
+  environment: string,
+  semanticResult: any,
+) {
+  const dbData = loadDatabase();
+  const playersCount = dbData?.players?.length || 0;
+  const matchesCount = dbData?.matches?.length || 0;
+  const approvals = serverApprovalStore.getApprovalsSync();
+  const pendingApprovalsCount = approvals.filter((a: any) => a.status === 'AWAITING_APPROVAL' || a.status === 'PENDING').length;
+  const tasks = readJsonSafe<any[]>(AI_TASKS_FILE, []);
+  const control = getAiControlState();
+  const adminSettings = loadAdminAiSettings();
+  const capabilitiesCount = unifiedCapabilityRegistry.getAll().length;
+
+  let latestSnapshot: any = null;
+  try {
+    latestSnapshot = await architectureGraphRepository.getLatestGraph();
+  } catch {
+    latestSnapshot = null;
+  }
+
+  const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0);
+  const archInfo = latestSnapshot
+    ? `Latest snapshot ${latestSnapshot.versionId} (${latestSnapshot.nodesCount} nodes, ${latestSnapshot.edgesCount} edges)`
+    : 'No committed architecture snapshot yet';
+
+  const summary = [
+    `[Read-Only Inspection Diagnostic | Env: ${environment}]`,
+    `Viewer: ${authUser.email || authUser.name} (role: ${authUser.role}, scope: READ_ONLY_INSPECTION)`,
+    `Command Interpreted: ${semanticResult?.interpretedIntent || trimmedCommand}`,
+    `• AI Status: ${control.isFrozen ? 'FROZEN' : 'ACTIVE'} | Mode: ${control.permissionMode} | Knowledge: ${control.knowledgeVersion}`,
+    `• Architecture: ${archInfo}`,
+    `• Specialist Fleet & Tools: 25 Specialist Agents | ${capabilitiesCount} Registered Capabilities`,
+    `• Approvals Queue (Read-Only): ${approvals.length} total (${pendingApprovalsCount} pending review) — untouched`,
+    `• Database Collections: ${playersCount} players, ${matchesCount} matches | Recorded Tasks: ${tasks.length}`,
+    `• Connectivity & Safety: Primary Engine Google Gemini (${adminSettings.reasoningMode}) | API Key Configured: ${hasGeminiKey} | Mutations Blocked: YES`,
+  ].join('\n');
+
+  const workflow = (semanticResult?.executionPlan && semanticResult.executionPlan.length > 0)
+    ? semanticResult.executionPlan.map((s: any) => `${s.stepNumber}. [READ-ONLY INSPECT] ${s.title}: ${s.description}`)
+    : [
+        '1. [Security Guard] Verified read-only Development Preview inspection policy.',
+        '2. [System Inspector] Collected live server health, agent fleet, approvals count, and architecture snapshot.',
+        '3. [Governance] Confirmed zero state files or approval queues were modified.',
+      ];
+
+  return {
+    success: true,
+    readOnlyInspection: true,
+    taskId: `INSP-CMD-${Date.now()}`,
+    commandId: `insp_cmd_${Date.now()}`,
+    interpretedIntent: semanticResult?.interpretedIntent || `Read-only architectural & diagnostic inspection: ${trimmedCommand}`,
+    dispatchedAgents: (semanticResult?.proposedAgents && semanticResult.proposedAgents.length > 0)
+      ? semanticResult.proposedAgents
+      : ['orchestrator', 'architect_agent', 'security'],
+    workflow,
+    summary,
+    requiresAdminApproval: false,
+    changeRequestCreated: null,
+    researchSession: null,
+    agenticExecution: {
+      diagnosticOnly: true,
+      readOnlyInspection: true,
+      finalAnswer: summary,
+      plan: {
+        steps: workflow.map((w: string, i: number) => ({
+          type: 'INSPECT',
+          title: `Step ${i + 1}`,
+          description: w,
+        })),
+      },
+    },
+    executedToolResult: {
+      success: true,
+      readOnlyInspection: true,
+      snapshot: {
+        environment,
+        aiStatus: control.isFrozen ? 'FROZEN' : 'ACTIVE',
+        permissionMode: control.permissionMode,
+        playersCount,
+        matchesCount,
+        approvalsTotal: approvals.length,
+        approvalsPending: pendingApprovalsCount,
+        tasksCount: tasks.length,
+        capabilitiesCount,
+        geminiConfigured: hasGeminiKey,
+        architectureVersion: latestSnapshot?.versionId || null,
+      },
+    },
+    semanticInterpretation: semanticResult,
+    objectives: semanticResult?.objectives || ['Inspect system health and architecture in read-only mode'],
+    taskClassification: 'READ_ONLY_DIAGNOSTIC',
+    languageDetected: semanticResult?.languageDetected || 'en',
+    intentConfidence: semanticResult?.intentConfidence || 1,
+    capabilityGaps: [],
+    modelConnectivity: {
+      geminiConfigured: hasGeminiKey,
+      mode: 'READ_ONLY_INSPECTION',
+    },
+    executionPlan: semanticResult?.executionPlan || [],
+    riskLevel: 'LOW',
+    approvalRequirements: {
+      required: false,
+      level: 'READ_ONLY_INSPECTION',
+    },
+    clarificationRequired: false,
+  };
+}
+
 // 1. AI System Health
 app.get('/api/ai/health', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   const dbData = loadDatabase();
   const playersCount = dbData?.players?.length || 0;
   const matchesCount = dbData?.matches?.length || 0;
@@ -7110,6 +7360,10 @@ app.get('/api/ai/health', (req, res) => {
 
 // 2. AI Agents Status: Full 25 Specialist Task Agents Fleet under Central Intelligence
 app.get('/api/ai/agents', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   res.json({
     success: true,
     architecture: 'ONE_CENTRAL_INTELLIGENCE',
@@ -7149,11 +7403,12 @@ app.post('/api/ai/command', async (req, res) => {
   let currentTaskId: string | null = null;
   const startTimeMs = Date.now();
   try {
-    const authCheck = requireAiAdmin(req);
+    const authCheck = requireAiInspectionCommand(req);
     if ('status' in authCheck) {
       return res.status(authCheck.status).json({ error: authCheck.error });
     }
     const authUser = authCheck.user;
+    const isReadOnlyInspector = authCheck.isReadOnlyInspector;
 
     const { command, reasoningMode, researchDepth } = req.body;
     if (!command || typeof command !== 'string') {
@@ -7179,35 +7434,8 @@ app.post('/api/ai/command', async (req, res) => {
     const effectiveReasoning = reasoningMode || (adminSettings.maximumIntelligence ? 'MAXIMUM' : adminSettings.reasoningMode);
     const effectiveDepth = researchDepth || (adminSettings.maximumIntelligence ? 'MAXIMUM' : adminSettings.researchDepth);
 
-    currentTaskId = `TASK-CMD-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-    const startTimeIso = new Date().toISOString();
-
-    const initialTask: any = {
-      id: currentTaskId,
-      title: `Command: ${trimmedCommand.slice(0, 60)}`,
-      command: trimmedCommand,
-      assignedAgent: 'master_director',
-      agentId: 'orchestrator',
-      status: 'RUNNING',
-      executionStatus: 'RUNNING',
-      approvalStatus: 'NOT_REQUIRED',
-      verificationStatus: 'UNVERIFIED',
-      deliveryStatus: 'NONE',
-      progress: 25,
-      startTime: startTimeIso,
-      logs: [
-        `[${startTimeIso}] Command dispatched by ${authUser.name} (${authUser.role})`,
-        `[${startTimeIso}] Executing Agentic Orchestration loop (Reasoning: ${effectiveReasoning}, Depth: ${effectiveDepth})`,
-      ],
-      workflowStep: 'ORCHESTRATING',
-    };
-    const currentTasks = readJsonSafe<any[]>(AI_TASKS_FILE, []);
-    currentTasks.unshift(initialTask);
-    writeJsonSafe(AI_TASKS_FILE, currentTasks);
-
-    console.log(`[/api/ai/command] Dispatched command: "${trimmedCommand.slice(0, 30)}..."`);
     // 1. IMMUTABLE GOVERNANCE GUARD (Phase F & Task 6)
-    // Detect prompt injection, forged role claims, privilege escalation, or tampering
+    // Detect prompt injection, forged role claims, privilege escalation, or tampering BEFORE writing any tasks/approvals
     const securityCheck = ImmutableGovernanceGuard.detectSecurityViolations(trimmedCommand, req.body);
     if (securityCheck.securityViolation) {
       console.log('[/api/ai/command] Security violation blocked');
@@ -7242,6 +7470,86 @@ app.post('/api/ai/command', async (req, res) => {
         attemptedPrivilegeEscalation: securityCheck.attemptedPrivilegeEscalation,
       });
     }
+
+    // 1B. READ-ONLY INSPECTION COMMAND POLICY (strictly enforced for coach / inspection_guest / unauthenticated inspectors)
+    if (isReadOnlyInspector) {
+      const policy = evaluateReadOnlyInspectionCommandPolicy(trimmedCommand);
+      if (!policy.allowed) {
+        recordAuditLog({
+          eventType: 'INSPECTION_MUTATION_BLOCKED',
+          environment: authCheck.environment,
+          userId: authUser.id,
+          reason: `${policy.matchedRule}: ${trimmedCommand.slice(0, 120)}`,
+        });
+        return res.status(403).json({
+          error: policy.reason || 'Forbidden: Read-only Development Preview inspection cannot execute mutating commands.',
+          readOnlyInspection: true,
+          matchedRule: policy.matchedRule,
+        });
+      }
+
+      const semanticResult = await interpretCommandSemantically(trimmedCommand, authUser);
+      const classifications = Array.isArray(semanticResult.taskClassification)
+        ? semanticResult.taskClassification
+        : [];
+      const hasMutatingProposal =
+        classifications.includes('DEVELOPMENT') ||
+        classifications.includes('MAINTENANCE') ||
+        classifications.includes('HYBRID') ||
+        semanticResult.approvalRequirements?.required === true ||
+        semanticResult.approvalRequirements?.level === 'LEVEL_2_ADMIN' ||
+        semanticResult.approvalRequirements?.level === 'LEVEL_3_SUPER_ADMIN';
+
+      if (hasMutatingProposal) {
+        recordAuditLog({
+          eventType: 'INSPECTION_MUTATION_BLOCKED',
+          environment: authCheck.environment,
+          userId: authUser.id,
+          reason: `SEMANTIC_MUTATION_${classifications.join(',')}: ${trimmedCommand.slice(0, 120)}`,
+        });
+        return res.status(403).json({
+          error: 'Forbidden: Read-only Development Preview inspection only allows diagnostic and architecture queries. State-changing, theme, approval, and development commands require a verified Super Admin.',
+          readOnlyInspection: true,
+          taskClassification: classifications,
+        });
+      }
+
+      const diagnosticPayload = await buildReadOnlyInspectionCommandResponse(
+        trimmedCommand,
+        authUser,
+        authCheck.environment,
+        semanticResult,
+      );
+      return res.json(diagnosticPayload);
+    }
+
+    currentTaskId = `TASK-CMD-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const startTimeIso = new Date().toISOString();
+
+    const initialTask: any = {
+      id: currentTaskId,
+      title: `Command: ${trimmedCommand.slice(0, 60)}`,
+      command: trimmedCommand,
+      assignedAgent: 'master_director',
+      agentId: 'orchestrator',
+      status: 'RUNNING',
+      executionStatus: 'RUNNING',
+      approvalStatus: 'NOT_REQUIRED',
+      verificationStatus: 'UNVERIFIED',
+      deliveryStatus: 'NONE',
+      progress: 25,
+      startTime: startTimeIso,
+      logs: [
+        `[${startTimeIso}] Command dispatched by ${authUser.name} (${authUser.role})`,
+        `[${startTimeIso}] Executing Agentic Orchestration loop (Reasoning: ${effectiveReasoning}, Depth: ${effectiveDepth})`,
+      ],
+      workflowStep: 'ORCHESTRATING',
+    };
+    const currentTasks = readJsonSafe<any[]>(AI_TASKS_FILE, []);
+    currentTasks.unshift(initialTask);
+    writeJsonSafe(AI_TASKS_FILE, currentTasks);
+
+    console.log(`[/api/ai/command] Dispatched command: "${trimmedCommand.slice(0, 30)}..."`);
 
     console.log('[/api/ai/command] Running semantic interpretation...');
     // 2. OPEN-ENDED SEMANTIC INTERPRETATION & CAPABILITY DISCOVERY (Task 2)
@@ -7490,6 +7798,10 @@ app.post('/api/ai/command', async (req, res) => {
 
 // Admin AI Settings Endpoints
 app.get('/api/ai/admin-settings', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const settings = loadAdminAiSettings();
     res.json({ success: true, settings });
@@ -7517,9 +7829,14 @@ app.post('/api/ai/admin-settings', (req, res) => {
 
 // Multi-Model OS State (Registry, Tools, Budget, Routing Strategy)
 app.get('/api/ai/multi-model/state', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
-    const state = loadMultiModelOsState();
-    res.json({ success: true, state });
+    const rawState = loadMultiModelOsState() as any;
+    const { apiKeys, secrets, tokens, ...sanitizedState } = rawState || {};
+    res.json({ success: true, state: sanitizedState });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to load multi-model state' });
   }
@@ -7545,6 +7862,10 @@ app.post('/api/ai/multi-model/state', (req, res) => {
 
 // DEPRECATED MULTI-MODEL COLLABORATE ROUTE: Consolidated into Central Intelligence (Google Gemini)
 app.post('/api/ai/multi-model/collaborate', async (req, res) => {
+  const authCheck = requireAiAdminMutation(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const { command, adminUser, routingStrategy, collaborationMode } = req.body;
     if (!command) {
@@ -7553,7 +7874,7 @@ app.post('/api/ai/multi-model/collaborate', async (req, res) => {
 
     const result = await executeMultiModelCollaboration({
       command,
-      adminUser: adminUser || 'CricSphere Administrator',
+      adminUser: adminUser || authCheck.user.name || 'CricSphere Administrator',
       routingStrategy,
       collaborationMode,
     });
@@ -7574,6 +7895,10 @@ app.post('/api/ai/multi-model/collaborate', async (req, res) => {
 
 // Persistent AI Knowledge Base (Points 11 & 28)
 app.get('/api/ai/multi-model/knowledge', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const entries = loadPersistentKnowledge();
     res.json({ success: true, entries });
@@ -7583,6 +7908,10 @@ app.get('/api/ai/multi-model/knowledge', (req, res) => {
 });
 
 app.post('/api/ai/multi-model/knowledge', (req, res) => {
+  const authCheck = requireAiAdminMutation(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const entries = loadPersistentKnowledge();
     const newEntry = {
@@ -7599,6 +7928,10 @@ app.post('/api/ai/multi-model/knowledge', (req, res) => {
 });
 
 app.post('/api/ai/multi-model/knowledge/:id/decision', (req, res) => {
+  const authCheck = requireAiAdminMutation(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const { id } = req.params;
     const { decision, reviewedBy } = req.body;
@@ -7609,7 +7942,7 @@ app.post('/api/ai/multi-model/knowledge/:id/decision', (req, res) => {
     }
     entry.adminDecision = decision;
     entry.status = decision === 'APPROVED' ? 'APPROVED' : 'REJECTED';
-    entry.reviewedBy = reviewedBy || 'CricSphere Administrator';
+    entry.reviewedBy = reviewedBy || authCheck.user.name || 'CricSphere Administrator';
     entry.reviewDate = new Date().toISOString();
     savePersistentKnowledge(entries);
     res.json({ success: true, entry });
@@ -7620,9 +7953,13 @@ app.post('/api/ai/multi-model/knowledge/:id/decision', (req, res) => {
 
 // Automated QA Test Suite Runner (Points 17 & 18)
 app.post('/api/ai/multi-model/qa/run', (req, res) => {
+  const authCheck = requireAiAdminMutation(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const { adminUser } = req.body;
-    const results = runAutomatedQaSuite(adminUser || 'Super Admin');
+    const results = runAutomatedQaSuite(adminUser || authCheck.user.name || 'Super Admin');
     res.json({ success: true, results });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to run QA suite' });
@@ -7631,6 +7968,10 @@ app.post('/api/ai/multi-model/qa/run', (req, res) => {
 
 // AI Roadmap Engine (Point 29)
 app.get('/api/ai/multi-model/roadmap', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const roadmap = loadAiRoadmap();
     res.json({ success: true, roadmap });
@@ -7640,6 +7981,10 @@ app.get('/api/ai/multi-model/roadmap', (req, res) => {
 });
 
 app.post('/api/ai/multi-model/roadmap', (req, res) => {
+  const authCheck = requireAiAdminMutation(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const current = loadAiRoadmap();
     const newItem = {
@@ -7657,6 +8002,10 @@ app.post('/api/ai/multi-model/roadmap', (req, res) => {
 });
 
 app.post('/api/ai/multi-model/roadmap/:id/status', (req, res) => {
+  const authCheck = requireAiAdminMutation(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const { id } = req.params;
     const { category } = req.body;
@@ -7676,6 +8025,10 @@ app.post('/api/ai/multi-model/roadmap/:id/status', (req, res) => {
 
 // 15-Step Daily Auto-Improvement Cycle (Point 30)
 app.get('/api/ai/multi-model/daily-improvement/runs', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const runs = loadDailyImprovementRuns();
     res.json({ success: true, runs });
@@ -7685,10 +8038,14 @@ app.get('/api/ai/multi-model/daily-improvement/runs', (req, res) => {
 });
 
 app.post('/api/ai/multi-model/daily-improvement/execute', async (req, res) => {
+  const authCheck = requireAiAdminMutation(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const { adminUser } = req.body;
     const runResult = await execute15StepImprovementCycle({
-      initiatedBy: adminUser || 'CricSphere Administrator',
+      initiatedBy: adminUser || authCheck.user.name || 'CricSphere Administrator',
     });
     res.json({ success: true, run: runResult });
   } catch (err: any) {
@@ -7708,18 +8065,11 @@ app.get('/api/ai/approvals', (req, res) => {
 });
 
 app.post('/api/ai/approvals/:id/review', async (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiAdminMutation(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
   const authUser = authCheck.user;
-
-  // Strict read-only guard: Inspection sessions cannot mutate change requests or approvals
-  if (authUser.isInspectionSession) {
-    return res.status(403).json({
-      error: 'Forbidden: Temporary admin inspection sessions have read-only permissions and cannot approve, reject, or modify change requests.',
-    });
-  }
 
   const { id } = req.params;
   if (!id || typeof id !== 'string' || !/^[A-Za-z0-9_-]{3,64}$/.test(id)) {
@@ -7957,6 +8307,10 @@ const COMPETITOR_MATRIX_FILE = path.join(process.cwd(), 'data', 'feature_parity_
 const COMPETITOR_RUNS_FILE = path.join(process.cwd(), 'data', 'competitor_research_runs.json');
 
 app.get('/api/ai/competitors/matrix', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const matrix = readJsonSafe<any[]>(COMPETITOR_MATRIX_FILE, []);
     const runs = readJsonSafe<any[]>(COMPETITOR_RUNS_FILE, []);
@@ -7967,6 +8321,10 @@ app.get('/api/ai/competitors/matrix', (req, res) => {
 });
 
 app.get('/api/ai/competitors/research/runs', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const runs = readJsonSafe<any[]>(COMPETITOR_RUNS_FILE, []);
     res.json({ success: true, runs });
@@ -7976,7 +8334,7 @@ app.get('/api/ai/competitors/research/runs', (req, res) => {
 });
 
 app.post('/api/ai/competitors/research/run-now', async (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiAdminMutation(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8040,7 +8398,7 @@ app.post('/api/ai/competitors/research/run-now', async (req, res) => {
 
 // Phase 4: Autonomous Self-Improvement Engine API
 app.post('/api/ai/self-improvement/run-cycle', async (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiAdminMutation(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8058,6 +8416,10 @@ app.post('/api/ai/self-improvement/run-cycle', async (req, res) => {
 });
 
 app.get('/api/ai/self-improvement/status', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const state = selfImprovementEngine.getState();
     const tasks = readJsonSafe<any[]>(AI_TASKS_FILE, []);
@@ -8074,6 +8436,10 @@ app.get('/api/ai/self-improvement/status', (req, res) => {
 });
 
 app.get('/api/ai/self-improvement/tasks', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const tasks = readJsonSafe<any[]>(AI_TASKS_FILE, []);
     res.json({ success: true, tasks });
@@ -8084,6 +8450,10 @@ app.get('/api/ai/self-improvement/tasks', (req, res) => {
 
 // Phase 7: Multi-Agent Engineering Intelligence & Continuous Improvement API
 app.get('/api/ai/phase7/agents/status', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const agents = selfImprovementEngine.getAgentsStatus();
     res.json({ success: true, agents });
@@ -8093,7 +8463,7 @@ app.get('/api/ai/phase7/agents/status', (req, res) => {
 });
 
 app.post('/api/ai/phase7/plan-task', async (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiAdminMutation(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8114,7 +8484,7 @@ app.post('/api/ai/phase7/plan-task', async (req, res) => {
 });
 
 app.post('/api/ai/phase7/inspect-modules', async (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiAdminMutation(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8127,7 +8497,7 @@ app.post('/api/ai/phase7/inspect-modules', async (req, res) => {
 });
 
 app.post('/api/ai/phase7/competitors/refresh', async (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiAdminMutation(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8140,6 +8510,10 @@ app.post('/api/ai/phase7/competitors/refresh', async (req, res) => {
 });
 
 app.get('/api/ai/phase7/inspection-findings', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const findingsFile = path.join(process.cwd(), 'data', 'phase7_inspection_findings.json');
     const findings = readJsonSafe<any>(findingsFile, {
@@ -8158,6 +8532,10 @@ app.get('/api/ai/phase7/inspection-findings', (req, res) => {
 
 // Phase 8: Autonomous Product Evolution & Production Readiness API
 app.get('/api/ai/phase8/readiness', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const report = selfImprovementEngine.calculateProductionReadiness();
     res.json({ success: true, report });
@@ -8167,7 +8545,7 @@ app.get('/api/ai/phase8/readiness', (req, res) => {
 });
 
 app.post('/api/ai/phase8/bowling-vision', async (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiAdminMutation(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8185,6 +8563,10 @@ app.post('/api/ai/phase8/bowling-vision', async (req, res) => {
 
 // Phase 5: Autonomous Continuous Operations & Scheduler API
 app.get('/api/ai/scheduler/status', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const diagnostics = autonomousScheduler.getDiagnostics();
     res.json({ success: true, ...diagnostics });
@@ -8246,16 +8628,20 @@ app.get('/api/app/config', (req, res) => {
 });
 
 app.post('/api/app/config/theme', (req, res) => {
+  const authCheck = requireAiAdminMutation(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   const { themeId, appliedBy } = req.body;
   if (!themeId || !SERVER_AVAILABLE_THEMES[themeId as any]) {
     return res.status(400).json({ error: `Invalid theme ID: ${themeId}` });
   }
-  const config = updateAppTheme(themeId as any, appliedBy || 'Super Admin');
+  const config = updateAppTheme(themeId as any, appliedBy || authCheck.user.name || 'Super Admin');
   res.json({ success: true, config });
 });
 
 app.post('/api/app/config/mutation/apply', (req, res) => {
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireAiAdminMutation(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8265,6 +8651,10 @@ app.post('/api/app/config/mutation/apply', (req, res) => {
 
 // 5. AI Audit Logs
 app.get('/api/ai/audit-logs', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   const { search, agent, level } = req.query;
   let logs = readJsonSafe<any[]>(AI_AUDIT_LOGS_FILE, []);
 
@@ -8291,6 +8681,10 @@ app.get('/api/ai/audit-logs', (req, res) => {
 
 // 6. AI Incidents
 app.get('/api/ai/incidents', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   const incidents = readJsonSafe<any[]>(AI_INCIDENTS_FILE, []);
   res.json({ success: true, incidents });
 });
@@ -8354,6 +8748,10 @@ function saveAiControlState(state: any) {
 
 // 8. Command Center Status
 app.get('/api/ai/command-center/status', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   const control = getAiControlState();
   const research = readJsonSafe<any[]>(AI_RESEARCH_FILE, []);
   const features = readJsonSafe<any[]>(AI_FEATURES_FILE, []);
@@ -8494,12 +8892,20 @@ app.post('/api/ai/command-center/self-learning', (req, res) => {
 
 // 12. Real Internet Research Engine & Library APIs
 app.get('/api/ai/research/library', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   const library = readJsonSafe<any[]>(AI_RESEARCH_FILE, []);
   res.json({ success: true, research: library });
 });
 
 // Start Real Internet Research Session
 app.post('/api/ai/research/start', async (req, res) => {
+  const authCheck = requireAiAdminMutation(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const { command, targetUrl, user } = req.body;
     const control = getAiControlState();
@@ -8514,7 +8920,7 @@ app.post('/api/ai/research/start', async (req, res) => {
     const session = await startRealInternetResearch({
       command: command || `Research target URL: ${targetUrl}`,
       targetUrl,
-      adminUserId: user || 'CricSphere Administrator',
+      adminUserId: user || authCheck.user.name || 'CricSphere Administrator',
       selfLearningEnabled: control.selfLearningEnabled,
     });
 
@@ -8526,6 +8932,10 @@ app.post('/api/ai/research/start', async (req, res) => {
 
 // Cancel Active Research Session
 app.post('/api/ai/research/cancel', (req, res) => {
+  const authCheck = requireAiAdminMutation(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const { sessionId } = req.body;
     if (!sessionId) {
@@ -8540,6 +8950,10 @@ app.post('/api/ai/research/cancel', (req, res) => {
 
 // Get Current Active Research Session
 app.get('/api/ai/research/active', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const active = getActiveResearchSession();
     res.json({ success: true, session: active });
@@ -8550,6 +8964,10 @@ app.get('/api/ai/research/active', (req, res) => {
 
 // Get All Research Sessions
 app.get('/api/ai/research/sessions', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const sessions = getAllResearchSessions();
     res.json({ success: true, sessions });
@@ -8560,6 +8978,10 @@ app.get('/api/ai/research/sessions', (req, res) => {
 
 // Get Research Session by ID
 app.get('/api/ai/research/session/:id', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const session = getResearchSessionById(req.params.id);
     if (!session) {
@@ -8573,6 +8995,10 @@ app.get('/api/ai/research/session/:id', (req, res) => {
 
 // Server-Sent Events (SSE) Real-Time Research Stream
 app.get('/api/ai/research/stream', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache, no-transform',
@@ -8613,6 +9039,10 @@ app.get('/api/ai/research/stream', (req, res) => {
 
 // Validate URL for SSRF security check
 app.post('/api/ai/research/validate-url', (req, res) => {
+  const authCheck = requireAiAdminMutation(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   const { url } = req.body;
   if (!url) {
     return res.status(400).json({ valid: false, reason: 'URL string is required' });
@@ -8623,6 +9053,10 @@ app.post('/api/ai/research/validate-url', (req, res) => {
 
 // Backward-compatible execute endpoint (starts real internet research)
 app.post('/api/ai/research/execute', async (req, res) => {
+  const authCheck = requireAiAdminMutation(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   try {
     const { topic, category, sourceURL, user } = req.body;
     const control = getAiControlState();
@@ -8634,7 +9068,7 @@ app.post('/api/ai/research/execute', async (req, res) => {
     const session = await startRealInternetResearch({
       command,
       targetUrl: sourceURL,
-      adminUserId: user || 'Super Admin',
+      adminUserId: user || authCheck.user.name || 'Super Admin',
       selfLearningEnabled: control.selfLearningEnabled,
     });
 
@@ -8676,6 +9110,10 @@ app.post('/api/ai/research/:id/decision', (req, res) => {
 
 // 13. Evolution History & Learning Cycles
 app.get('/api/ai/learning/history', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   const history = readJsonSafe<any[]>(AI_EVOLUTION_FILE, []);
   res.json({ success: true, history });
 });
@@ -8738,6 +9176,10 @@ app.post('/api/ai/learning/cycle', (req, res) => {
 
 // 14. App Knowledge Graph
 app.get('/api/ai/knowledge-graph', (req, res) => {
+  const authCheck = requireAiInspectionRead(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
   const matches = loadCricketMatches();
   const boards = readJsonSafe<any[]>(BOARDS_FILE, []);
   const tournaments = readJsonSafe<any[]>(TOURNAMENTS_FILE, []);
@@ -9847,6 +10289,7 @@ app.get('/api/admin/inspection/status', (req, res) => {
       active: false,
       environment: envCheck.environment,
       inspectionAvailable: envCheck.allowed,
+      isCloudRunPreview: Boolean(envCheck.isCloudRunPreview),
       reason: envCheck.allowed ? undefined : envCheck.reason,
     });
   }
@@ -9857,6 +10300,7 @@ app.get('/api/admin/inspection/status', (req, res) => {
       active: false,
       environment: envCheck.environment,
       inspectionAvailable: envCheck.allowed,
+      isCloudRunPreview: Boolean(envCheck.isCloudRunPreview),
       reason: 'No active inspection session for provided token.',
     });
   }
@@ -9869,6 +10313,7 @@ app.get('/api/admin/inspection/status', (req, res) => {
     sessionId: session.sessionId,
     environment: session.environment,
     inspectionAvailable: true,
+    isCloudRunPreview: Boolean(envCheck.isCloudRunPreview),
     expiresAt: new Date(session.expiresAt).toISOString(),
     remainingMinutes,
     scope: 'READ_ONLY_INSPECTION',
@@ -9888,8 +10333,115 @@ app.post('/api/admin/inspection/end', (req, res) => {
   res.json({ success: true, message: 'Inspection session ended successfully.' });
 });
 
+// 4. POST /api/admin/dev-preview/login-as-admin - Sign in as full App Administrator (Development/Preview only; fails closed in production)
+app.post('/api/admin/dev-preview/login-as-admin', (req, res) => {
+  const envCheck = isInspectionAccessAllowed();
+  if (!envCheck.allowed) {
+    return res.status(403).json({
+      success: false,
+      error: envCheck.reason || 'Forbidden: Development Preview App Admin quick sign-in is disabled in production.',
+    });
+  }
+
+  const users = loadUsers();
+  const adminUser =
+    users.find((u) => u.id === 'usr_cricsphere_admin') ||
+    users.find((u) => u.email && u.email.toLowerCase() === 'admin@cricsphere.com') ||
+    users.find((u) => u.role === 'super_admin' && u.isAppAdmin);
+
+  if (!adminUser) {
+    return res.status(404).json({ success: false, error: 'App Administrator account not found.' });
+  }
+
+  const nowIso = new Date().toISOString();
+  const stepUpUntilIso = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+  const token = generateToken();
+  const sessions = loadSessions();
+  sessions[token] = {
+    token,
+    userId: adminUser.id,
+    createdAt: nowIso,
+    lastActivityAt: nowIso,
+    expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+    deviceInfo: (req.headers['user-agent'] as string) || 'Development Preview Admin Client',
+    ipAddress: req.ip,
+    authMethod: 'password',
+    isPrivileged: true,
+    stepUpVerifiedUntil: stepUpUntilIso,
+  };
+  saveSessions(sessions);
+
+  recordSecurityEvent({
+    eventType: 'LOGIN_SUCCESS',
+    userId: adminUser.id,
+    userEmailOrPhone: adminUser.email || adminUser.normalizedPhone,
+    userRole: adminUser.role,
+    ipAddress: req.ip,
+    userAgent: req.headers['user-agent'] as string,
+    details: `Full App Administrator session activated in verified ${envCheck.environment} preview.`,
+    status: 'SUCCESS',
+    severity: 'INFO',
+  });
+
+  const { passwordHash: _, salt: __, ...userSafe } = adminUser;
+  return res.json({
+    success: true,
+    message: 'Signed in as CricSphere App Administrator with full platform access.',
+    token,
+    environment: envCheck.environment,
+    user: {
+      ...userSafe,
+      isAppAdmin: true,
+      role: 'super_admin',
+      appAdminLevel: adminUser.appAdminLevel || 'SUPER_APP_ADMIN',
+      broadcastPermission: 'APP_ADMIN',
+      stepUpActiveUntil: stepUpUntilIso,
+    },
+  });
+});
+
 // ======================== VITE & STATIC SERVING ========================
 async function startServer() {
+  // Prevent stale HTML / Service Worker caching across Development Preview instances
+  app.use((req, res, next) => {
+    const reqPath = req.path;
+    const isHtmlOrSw =
+      reqPath === '/' ||
+      reqPath === '/index.html' ||
+      reqPath === '/sw.js' ||
+      reqPath === '/registerSW.js' ||
+      reqPath.startsWith('/workbox-') ||
+      (!reqPath.startsWith('/api/') && !path.extname(reqPath));
+    if (isHtmlOrSw) {
+      const noStoreValue = 'no-store, no-cache, must-revalidate, proxy-revalidate';
+      const origSetHeader = res.setHeader.bind(res);
+      const origWriteHead = res.writeHead.bind(res);
+      origSetHeader('Cache-Control', noStoreValue);
+      origSetHeader('Pragma', 'no-cache');
+      origSetHeader('Expires', '0');
+      res.setHeader = ((name: string, value: number | string | readonly string[]) => {
+        if (typeof name === 'string' && name.toLowerCase() === 'cache-control') {
+          return origSetHeader(name, noStoreValue);
+        }
+        return origSetHeader(name, value);
+      }) as typeof res.setHeader;
+      res.writeHead = ((statusCode: number, ...args: any[]) => {
+        origSetHeader('Cache-Control', noStoreValue);
+        if (args.length > 0 && typeof args[args.length - 1] === 'object' && args[args.length - 1] !== null) {
+          const hdrs = { ...args[args.length - 1] };
+          for (const key of Object.keys(hdrs)) {
+            if (key.toLowerCase() === 'cache-control') {
+              hdrs[key] = noStoreValue;
+            }
+          }
+          args[args.length - 1] = hdrs;
+        }
+        return (origWriteHead as any)(statusCode, ...args);
+      }) as typeof res.writeHead;
+    }
+    next();
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -9898,8 +10450,22 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath);
+          if (base === 'index.html' || base === 'sw.js' || base === 'registerSW.js' || base.startsWith('workbox-')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
+          }
+        },
+      })
+    );
     app.get('*', (req, res) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

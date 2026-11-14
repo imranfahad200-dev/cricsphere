@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { authService } from '../../services/authService';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -89,9 +90,13 @@ export const ProductionReadinessTab: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/ai/phase8/readiness');
+      const token = authService.getToken();
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const res = await fetch('/api/ai/phase8/readiness', { headers });
       const data = await res.json();
-      if (data.success && data.report) {
+      if (res.ok && data.success && data.report) {
         setReport(data.report);
       } else {
         throw new Error(data.error || 'Failed to fetch readiness report');
@@ -106,21 +111,25 @@ export const ProductionReadinessTab: React.FC = () => {
   const runSampleVisionAnalysis = async () => {
     setIsAnalyzingVision(true);
     try {
-      const token = localStorage.getItem('cricsphere_token') || 'token_super_admin_ui';
+      const token = authService.getToken();
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
       const res = await fetch('/api/ai/phase8/bowling-vision', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers,
         body: JSON.stringify({ deliveries: SAMPLE_DELIVERIES }),
       });
       const data = await res.json();
-      if (data.success && data.analysis) {
+      if (res.ok && data.success && data.analysis) {
         setBowlingAnalysis(data.analysis);
+      } else if (!res.ok) {
+        setError(data.error || `Bowling Vision requires Super Admin authorization (HTTP ${res.status}).`);
       }
-    } catch (err) {
-      console.error('Vision analysis error', err);
+    } catch (err: any) {
+      setError(err.message || 'Vision analysis error');
     } finally {
       setIsAnalyzingVision(false);
     }
@@ -128,7 +137,14 @@ export const ProductionReadinessTab: React.FC = () => {
 
   useEffect(() => {
     fetchReadiness();
-    runSampleVisionAnalysis();
+    const u = authService.getUser();
+    const isAdmin =
+      Boolean(authService.getToken()) &&
+      !u?.isInspectionSession &&
+      (u?.role === 'super_admin' || u?.role === 'admin' || u?.isAppAdmin === true);
+    if (isAdmin) {
+      runSampleVisionAnalysis();
+    }
   }, []);
 
   return (

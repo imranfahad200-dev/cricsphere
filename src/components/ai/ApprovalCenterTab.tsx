@@ -176,9 +176,9 @@ export const ApprovalCenterTab: React.FC<ApprovalCenterTabProps> = ({
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredRequests.map((cr) => (
+          {filteredRequests.map((cr, idx) => (
             <div
-              key={cr.id}
+              key={`${cr.id || (cr as any).changeId || 'cr'}-${idx}`}
               className="bg-slate-900/90 rounded-2xl border border-slate-800 p-4.5 hover:border-slate-700 transition space-y-3"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">

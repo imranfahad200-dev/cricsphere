@@ -65,12 +65,18 @@ export const Phase7MultiAgentHub: React.FC = () => {
   const [competitorSummary, setCompetitorSummary] = useState<any | null>(null);
   const [competitorLoading, setCompetitorLoading] = useState(false);
 
-  const token = authService.getToken() || 'dev-token';
+  const buildAuthHeaders = (withJson = false): Record<string, string> => {
+    const headers: Record<string, string> = {};
+    if (withJson) headers['Content-Type'] = 'application/json';
+    const currentToken = authService.getToken();
+    if (currentToken) headers.Authorization = `Bearer ${currentToken}`;
+    return headers;
+  };
 
   const loadAgentStatuses = async () => {
     try {
       const res = await fetch('/api/ai/phase7/agents/status', {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: buildAuthHeaders(false),
       });
       if (res.ok) {
         const data = await res.json();
@@ -96,11 +102,8 @@ export const Phase7MultiAgentHub: React.FC = () => {
     try {
       const res = await fetch('/api/ai/phase7/plan-task', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ inputPrompt: textToPlan })
+        headers: buildAuthHeaders(true),
+        body: JSON.stringify({ inputPrompt: textToPlan }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
@@ -123,10 +126,7 @@ export const Phase7MultiAgentHub: React.FC = () => {
     try {
       const res = await fetch('/api/ai/phase7/inspect-modules', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        }
+        headers: buildAuthHeaders(true),
       });
       const data = await res.json();
       if (res.ok && data.success) {
@@ -149,10 +149,7 @@ export const Phase7MultiAgentHub: React.FC = () => {
     try {
       const res = await fetch('/api/ai/phase7/competitors/refresh', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        }
+        headers: buildAuthHeaders(true),
       });
       const data = await res.json();
       if (res.ok && data.success) {
@@ -175,10 +172,7 @@ export const Phase7MultiAgentHub: React.FC = () => {
     try {
       const res = await fetch('/api/ai/self-improvement/run-cycle', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        }
+        headers: buildAuthHeaders(true),
       });
       const data = await res.json();
       if (res.ok && data.success) {

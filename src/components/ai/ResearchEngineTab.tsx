@@ -6,6 +6,7 @@ import {
   ResearchSession,
 } from '../../types/aiAgentTypes';
 import { aiCommandCenterService } from '../../services/aiCommandCenterService';
+import { authService } from '../../services/authService';
 import {
   Search,
   Sparkles,
@@ -67,7 +68,9 @@ export const ResearchEngineTab: React.FC<ResearchEngineTabProps> = ({
     if (activeSession && (activeSession.status === 'STARTING' || activeSession.status === 'SEARCHING' || activeSession.status === 'READING' || activeSession.status === 'ANALYZING')) {
       interval = setInterval(async () => {
         try {
-          const res = await fetch(`/api/ai/research/session/${activeSession.researchSessionId}`);
+          const token = authService.getToken();
+          const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+          const res = await fetch(`/api/ai/research/session/${activeSession.researchSessionId}`, { headers: authHeaders });
           if (res.ok) {
             const data = await res.json();
             if (data.session) {
@@ -75,7 +78,7 @@ export const ResearchEngineTab: React.FC<ResearchEngineTabProps> = ({
               if (data.session.status === 'COMPLETED' || data.session.status === 'PARTIALLY_COMPLETED') {
                 setIsResearching(false);
                 // Also fetch library to find latest record
-                const libRes = await fetch('/api/ai/research/library');
+                const libRes = await fetch('/api/ai/research/library', { headers: authHeaders });
                 if (libRes.ok) {
                   const libData = await libRes.json();
                   if (libData.research && libData.research.length > 0) {
@@ -108,15 +111,23 @@ export const ResearchEngineTab: React.FC<ResearchEngineTabProps> = ({
       return;
     }
 
+    const token = authService.getToken();
+    const postHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) postHeaders.Authorization = `Bearer ${token}`;
+
     // SSRF URL validation check
     if (sourceURL.trim()) {
       try {
         const valRes = await fetch('/api/ai/research/validate-url', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: postHeaders,
           body: JSON.stringify({ url: sourceURL.trim() }),
         });
         const valData = await valRes.json();
+        if (!valRes.ok) {
+          setError(valData.error || `URL Validation rejected (HTTP ${valRes.status})`);
+          return;
+        }
         if (!valData.valid) {
           setError(`URL Security Check Failed: ${valData.reason}`);
           return;
@@ -134,7 +145,7 @@ export const ResearchEngineTab: React.FC<ResearchEngineTabProps> = ({
     try {
       const res = await fetch('/api/ai/research/start', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: postHeaders,
         body: JSON.stringify({
           command: targetTopic,
           targetUrl: sourceURL.trim() || undefined,

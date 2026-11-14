@@ -1345,7 +1345,11 @@ export class UniversalToolRegistry {
       tool.requiredPermissions?.includes('BROADCAST_OPERATOR') ||
       tool.requiredPermissions?.includes('APP_ADMIN')
     ) {
-      const isSuperAdmin = userRole === 'admin' || userRole === 'super_admin' || effectiveUser?.id === 'usr_muhammad_imran';
+      const isSuperAdmin =
+        effectiveUser?.isAppAdmin === true ||
+        userRole === 'admin' ||
+        userRole === 'super_admin' ||
+        effectiveUser?.id === 'usr_muhammad_imran';
       const userBroadcastPerm = (effectiveUser as any)?.broadcastPermission;
       if (!isSuperAdmin && (!userBroadcastPerm || userBroadcastPerm === 'NONE')) {
         throw new Error(
@@ -1354,9 +1358,11 @@ export class UniversalToolRegistry {
       }
     }
 
-    const hasRole = tool.requiredRole.some(
-      (r) => r.toLowerCase() === userRole || userRole === 'super_admin' || userRole === 'admin'
-    );
+    const hasRole =
+      effectiveUser?.isAppAdmin === true ||
+      tool.requiredRole.some(
+        (r) => r.toLowerCase() === userRole || userRole === 'super_admin' || userRole === 'admin'
+      );
     if (!hasRole) {
       throw new Error(
         `Permission Denied: User role "${userRole}" cannot execute ${tool.name}. Required: [${tool.requiredRole.join(', ')}]`

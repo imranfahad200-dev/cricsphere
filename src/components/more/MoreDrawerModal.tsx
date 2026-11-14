@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   Bell,
@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { UserAccount } from '../../types';
 import { canAccessBroadcast, canAccessAiCommand, canManageThemes, isAppAdmin } from '../../utils/rbac';
+import { authService } from '../../services/authService';
 
 interface MoreDrawerModalProps {
   isOpen: boolean;
@@ -67,12 +68,40 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
   onNavigateToAdvertising,
   onNavigateToAdminAdvertising,
 }) => {
+  const [devAdminAvailable, setDevAdminAvailable] = useState(false);
+  const [switchingAdmin, setSwitchingAdmin] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    authService.getInspectionStatus().then((status) => {
+      if (!cancelled) {
+        setDevAdminAvailable(Boolean(status?.inspectionAvailable));
+      }
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const hasBroadcastAccess = canAccessBroadcast(user);
   const hasAiAccess = canAccessAiCommand(user);
   const hasThemeAccess = canManageThemes(user);
   const hasAppAdminAccess = isAppAdmin(user);
+
+  const handleSwitchToAppAdmin = async () => {
+    setSwitchingAdmin(true);
+    try {
+      await authService.loginAsDevPreviewAdmin();
+      onClose();
+    } catch (err) {
+      console.warn('Could not switch to App Administrator:', err);
+    } finally {
+      setSwitchingAdmin(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
@@ -126,6 +155,18 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
                 </div>
               </div>
             </div>
+
+            {devAdminAvailable && !hasAppAdminAccess && (
+              <button
+                type="button"
+                disabled={switchingAdmin}
+                onClick={handleSwitchToAppAdmin}
+                className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-amber-500/20 to-emerald-500/20 hover:from-amber-500/30 hover:to-emerald-500/30 border border-amber-500/40 text-amber-200 font-bold text-xs transition flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <ShieldCheck className="w-4 h-4 text-amber-400" />
+                <span>{switchingAdmin ? 'Activating App Admin...' : 'Switch to App Administrator (Full Access)'}</span>
+              </button>
+            )}
 
             {user ? (
               <button

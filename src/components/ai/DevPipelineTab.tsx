@@ -210,9 +210,9 @@ export const DevPipelineTab: React.FC<DevPipelineTabProps> = ({
             </div>
 
             <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-1">
-              {changeRequests.map((cr) => (
+              {changeRequests.map((cr, idx) => (
                 <div
-                  key={cr.changeId}
+                  key={`${cr.changeId || (cr as any).id || 'cr'}-${idx}`}
                   onClick={() => setSelectedChangeId(cr.changeId)}
                   className={`p-3.5 rounded-xl border text-left cursor-pointer transition ${
                     selectedChangeId === cr.changeId

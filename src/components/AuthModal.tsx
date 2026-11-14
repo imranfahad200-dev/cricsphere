@@ -66,6 +66,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [otpCode, setOtpCode] = useState('');
   const [otpHint, setOtpHint] = useState<string | null>(null);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [devAdminAvailable, setDevAdminAvailable] = useState(false);
+
+  // Check if Development Preview App Admin quick sign-in is available on server
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    authService.getInspectionStatus().then((status) => {
+      if (!cancelled && status?.inspectionAvailable) {
+        setDevAdminAvailable(true);
+      } else if (!cancelled) {
+        setDevAdminAvailable(false);
+      }
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   // Cooldown countdown timer
   useEffect(() => {
@@ -82,6 +99,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setError(null);
     setErrorCode(null);
     setSuccessMessage(null);
+  };
+
+  const handleDevPreviewAdminLogin = async () => {
+    setLoading(true);
+    resetMessages();
+    try {
+      const user = await authService.loginAsDevPreviewAdmin();
+      setSuccessMessage(`Signed in as ${user.name} (Full App Administrator Access)!`);
+      setTimeout(() => {
+        if (onSuccess) onSuccess(user);
+        onClose();
+      }, 400);
+    } catch (err: any) {
+      setError(err.message || 'App Administrator quick sign-in failed');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleQuickTestLogin = async () => {
@@ -743,6 +777,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </svg>
                   <span>Continue with Google</span>
                 </button>
+
+                {devAdminAvailable && (
+                  <button
+                    type="button"
+                    onClick={handleDevPreviewAdminLogin}
+                    disabled={loading}
+                    className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500/20 to-emerald-500/20 hover:from-amber-500/30 hover:to-emerald-500/30 border border-amber-500/40 text-amber-200 text-xs font-bold flex items-center justify-center gap-2 transition shadow-md"
+                  >
+                    <ShieldCheck className="w-4 h-4 text-amber-400" />
+                    <span>Sign In as App Administrator (Full Access)</span>
+                  </button>
+                )}
 
                 <button
                   type="button"

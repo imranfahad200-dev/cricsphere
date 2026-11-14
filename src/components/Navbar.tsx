@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { UserAccount, Player } from '../types';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { authService } from '../services/authService';
 import { CricSphereLogo } from './CricSphereLogo';
 import { GlobalCommandBar } from './common/GlobalCommandBar';
 import { QuickCreateMenu } from './common/QuickCreateMenu';
@@ -92,6 +93,19 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isOnline = useOnlineStatus();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [devAdminAvailable, setDevAdminAvailable] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    authService.getInspectionStatus().then((status) => {
+      if (!cancelled) {
+        setDevAdminAvailable(Boolean(status?.inspectionAvailable));
+      }
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
   const hasBroadcastAccess = canAccessBroadcast(user);
   const hasAiAccess = canAccessAiCommand(user);
@@ -563,6 +577,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                       >
                         <Palette className="w-4 h-4 text-purple-400" />
                         <span>Appearance &amp; Themes</span>
+                      </button>
+                    )}
+
+                    {devAdminAvailable && !isAppAdmin(user) && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setShowUserMenu(false);
+                          try {
+                            await authService.loginAsDevPreviewAdmin();
+                          } catch {}
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-black text-amber-200 hover:bg-amber-950/40 border border-amber-500/30 flex items-center gap-2 transition my-1"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-amber-400" />
+                        <span>Switch to App Administrator</span>
                       </button>
                     )}
 

@@ -1,5 +1,5 @@
 {
-  "activeThemeId": "emerald_turf",
+  "activeThemeId": "cyber_stadium",
   "featureFlags": {
     "aiBallByBallCommentary": true,
     "autoDlsCalculation": true,
@@ -8,7 +8,7 @@
     "soundEffects": true,
     "hapticFeedback": true
   },
-  "updatedAt": "2026-11-09T10:15:14.824Z",
+  "updatedAt": "2026-11-13T17:21:58.457Z",
   "stagedMutation": {
     "id": "mut_1794219314824",
     "type": "THEME_CHANGE",
@@ -16,7 +16,14 @@
     "title": "App-Wide Theme Mutation: Cyber Stadium Neo (Internet Researched)",
     "researchSummary": "Verified against 2026 sports UI standards: OLED true-black saves 32% battery during 8-hour matches, while 60fps neon turf (#22c55e) yields 16.8:1 contrast for scorebugs and field scoring.",
     "recommendedThemeName": "Cyber Stadium Neo",
-    "status": "STAGED",
+    "status": "APPROVED",
     "proposedAt": "2026-11-09T10:15:14.824Z"
+  },
+  "lastAppliedMutation": {
+    "type": "THEME_CHANGE",
+    "description": "Applied theme \"Cyber Stadium Neo\" across entire CricSphere application.",
+    "appliedBy": "Super Admin",
+    "appliedAt": "2026-11-13T17:21:58.457Z",
+    "approvedBy": "Super Admin"
   }
 }

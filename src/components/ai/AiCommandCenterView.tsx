@@ -59,6 +59,7 @@ import { authService } from '../../services/authService';
 import {
   Terminal,
   Bot,
+  Loader2,
   ShieldAlert,
   ShieldCheck,
   CheckCircle2,
@@ -195,22 +196,28 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   });
   const [inspectionLoading, setInspectionLoading] = useState(false);
   const [inspectionError, setInspectionError] = useState<string | null>(null);
+  const [inspectionStatusLoaded, setInspectionStatusLoaded] = useState(false);
   const [inspectionStatusInfo, setInspectionStatusInfo] = useState<{
     active: boolean;
     environment: string;
     inspectionAvailable: boolean;
+    isCloudRunPreview?: boolean;
     expiresAt?: string;
     remainingMinutes?: number;
     reason?: string;
   } | null>(null);
 
   const fetchInspectionStatus = async () => {
-    const status = await authService.getInspectionStatus();
-    if (status) {
-      setInspectionStatusInfo(status);
-      if (status.active) {
-        setLocalInspectionActive(true);
+    try {
+      const status = await authService.getInspectionStatus();
+      if (status) {
+        setInspectionStatusInfo(status);
+        if (status.active) {
+          setLocalInspectionActive(true);
+        }
       }
+    } finally {
+      setInspectionStatusLoaded(true);
     }
   };
 
@@ -235,6 +242,18 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       }
     } catch (err: any) {
       setInspectionError(err.message || 'Error activating inspection session.');
+    } finally {
+      setInspectionLoading(false);
+    }
+  };
+
+  const handleEndInspectionSession = async () => {
+    setInspectionLoading(true);
+    try {
+      await authService.endInspectionSession();
+      setLocalInspectionActive(false);
+      setCurrentUser(authService.getUser());
+      await fetchInspectionStatus();
     } finally {
       setInspectionLoading(false);
     }
@@ -389,26 +408,22 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   const effectiveUser = currentUser || user || authService.getUser();
   const authToken = authService.getToken();
 
-  // Environment resolution: In Development Preview (localhost / AI Studio / dev / staging),
-  // direct access is enabled without email/password login or intermediate blocker screens.
-  // Fails closed only when explicitly in real production.
-  const isExplicitProduction =
-    inspectionStatusInfo?.environment === 'production' ||
-    (typeof window !== 'undefined' &&
-      window.location.hostname.endsWith('cricsphere.com') &&
-      !window.location.hostname.includes('dev') &&
-      !window.location.hostname.includes('staging'));
-
-  const isDevPreview = !isExplicitProduction;
+  // Environment resolution: rely strictly on server-verified /api/admin/inspection/status.
+  // Never infer environment from window.location.hostname alone.
+  const isServerVerifiedDevPreview = inspectionStatusInfo?.inspectionAvailable === true;
+  const isExplicitProduction = inspectionStatusLoaded && !isServerVerifiedDevPreview;
+  const isDevPreview = isServerVerifiedDevPreview;
 
   const isRealSuperAdmin =
     !!authToken &&
-    (effectiveUser?.role === 'super_admin' ||
+    !effectiveUser?.isInspectionSession &&
+    (effectiveUser?.isAppAdmin === true ||
+      effectiveUser?.role === 'super_admin' ||
       effectiveUser?.role === 'admin' ||
       effectiveUser?.id === 'usr_cricsphere_admin' ||
       effectiveUser?.email?.toLowerCase() === 'admin@cricsphere.com');
 
-  // In Dev Preview, inspection session is automatically active for read access
+  // In verified Dev Preview, read-only inspection is active for non-admin / coach / unauthenticated viewers
   const isInspectionSession =
     !isRealSuperAdmin &&
     (isDevPreview ||
@@ -418,7 +433,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       Boolean((effectiveUser as any)?.principalType === 'inspection_guest') ||
       Boolean(authToken?.startsWith('insp_tok_')));
 
-  const isSuperAdminOrOwner = isRealSuperAdmin || isInspectionSession;
+  const isSuperAdminOrOwner = isRealSuperAdmin || (isDevPreview && isInspectionSession);
 
   const fetchHealth = async () => {
     try {
@@ -446,6 +461,24 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       setAdminLoginError(err.message || 'Authentication failed. Please check credentials.');
     } finally {
       setAdminLoginLoading(false);
+    }
+  };
+
+  const handleSwitchToAppAdmin = async () => {
+    setInspectionLoading(true);
+    setCommandError(null);
+    setApprovalError(null);
+    try {
+      const u = await authService.loginAsDevPreviewAdmin();
+      setLocalInspectionActive(false);
+      setCurrentUser(u);
+      fetchHealth();
+      aiAgentService.fetchTasksFromServer();
+      aiAgentService.fetchApprovalsFromServer();
+    } catch (err: any) {
+      setCommandError(err.message || 'Failed to activate App Administrator session.');
+    } finally {
+      setInspectionLoading(false);
     }
   };
 
@@ -522,8 +555,8 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       const res = await aiAgentService.processAdminCommand(
         text,
         {
-          name: effectiveUser?.name || 'CricSphere Administrator',
-          role: effectiveUser?.role || 'super_admin',
+          name: effectiveUser?.name || 'Guest Inspector',
+          role: effectiveUser?.role || 'inspection_guest',
         },
         {
           reasoningMode: currentSettings.reasoningMode,
@@ -608,8 +641,25 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     'Find security problems.',
   ];
 
-  // PRODUCTION ACCESS RESTRICTION: Fails closed in real production for unauthorized accounts.
-  // In Development Preview / Staging / AI Studio, direct inspection access is permitted immediately.
+  // Wait briefly for server environment status before rendering gate/dashboard so neither 403 nor login form flashes
+  if (!isRealSuperAdmin && !inspectionStatusLoaded) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 text-center">
+        <div className="p-8 rounded-3xl bg-slate-900 border border-emerald-900/40 shadow-2xl space-y-3">
+          <Loader2 className="w-8 h-8 text-emerald-400 animate-spin mx-auto" />
+          <h2 className="text-sm font-black text-slate-100 uppercase tracking-wider">
+            Verifying Command Center Environment
+          </h2>
+          <p className="text-xs text-slate-400">
+            Checking server inspection availability and read-only governance policy...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // PRODUCTION ACCESS RESTRICTION: Fails closed in real production (or unverified server environment) for non-admin accounts.
+  // In server-verified Development Preview / Staging / AI Studio, direct read-only inspection opens immediately.
   if (isExplicitProduction && !isRealSuperAdmin) {
     const isForbiddenRole = !!authToken;
 
@@ -704,27 +754,54 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-mono font-bold text-emerald-300 tracking-wider uppercase text-[11px] bg-emerald-950 px-2.5 py-0.5 rounded border border-emerald-600">
-                  Direct Inspection Mode — Read Only
+                  DEVELOPMENT PREVIEW — READ-ONLY INSPECTION
                 </span>
                 <span className="text-[10px] text-slate-300 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
-                  Environment: {inspectionStatusInfo?.environment ? inspectionStatusInfo.environment.toUpperCase() : 'DEVELOPMENT'}
+                  Environment: {(inspectionStatusInfo?.environment || 'development').toUpperCase()}
+                </span>
+                <span className="text-[10px] text-amber-200 bg-slate-800/90 px-2 py-0.5 rounded border border-slate-700 font-mono">
+                  Viewer: {effectiveUser?.email || effectiveUser?.name || 'Guest Inspector'}{effectiveUser?.role ? ` (${effectiveUser.role})` : ''}
                 </span>
                 <span className="text-[10px] text-emerald-300 font-mono bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-800/60 flex items-center gap-1">
                   <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                  <span>Direct Preview Access Active</span>
+                  <span>{inspectionStatusInfo?.active ? 'Inspection Session Active' : 'Direct Preview Access'}</span>
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 mt-1">
-                Full visual inspection of architecture, specialist agents, tools, tasks, and system health. Approval mutations and deployments remain strictly protected on server.
+                Full visual inspection of architecture, specialist agents, tools, tasks, and system health. Approvals, config changes, and deployments remain strictly protected on server.
               </p>
             </div>
           </div>
-          <button
-            onClick={onBackToDashboard}
-            className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-bold text-xs flex items-center gap-1.5 shrink-0 transition cursor-pointer"
-          >
-            <span>← Return to Workspace</span>
-          </button>
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
+            {isDevPreview && (
+              <button
+                type="button"
+                disabled={inspectionLoading}
+                onClick={handleSwitchToAppAdmin}
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-lg transition cursor-pointer disabled:opacity-50"
+              >
+                <UserCheck className="w-3.5 h-3.5" />
+                <span>{inspectionLoading ? 'Switching...' : 'Switch to App Admin (Full Edit Mode)'}</span>
+              </button>
+            )}
+            {(localInspectionActive || inspectionStatusInfo?.active) && (
+              <button
+                type="button"
+                disabled={inspectionLoading}
+                onClick={handleEndInspectionSession}
+                className="px-3 py-2 rounded-xl bg-amber-950/70 hover:bg-amber-900/80 border border-amber-700/60 text-amber-200 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+              >
+                <span>End Inspection</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onBackToDashboard}
+              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <span>← Return to Workspace</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -2078,7 +2155,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
               </div>
             ) : (
               <div className="space-y-3">
-                {(showAllApprovals ? changeRequests : pendingApprovals).map((cr: any) => {
+                {(showAllApprovals ? changeRequests : pendingApprovals).map((cr: any, idx: number) => {
                   const crId = cr.changeId || cr.id;
                   const isPending = cr.status === 'PENDING' || cr.approvalStatus === 'AWAITING_APPROVAL';
                   const isExpanded = expandedCrId === crId;
@@ -2086,7 +2163,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
 
                   return (
                     <div
-                      key={crId}
+                      key={`${crId || 'cr'}-${idx}`}
                       className="p-4 rounded-xl bg-slate-950/90 border border-slate-800 space-y-3 transition hover:border-slate-700"
                     >
                       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
@@ -2274,14 +2351,14 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
                     return true;
                   })
                   .slice(0, 30)
-                  .map((task: any) => {
+                  .map((task: any, idx: number) => {
                     const isCompleted = task.status === 'COMPLETED' || task.executionStatus === 'COMPLETED';
                     const isFailed = task.status === 'FAILED' || task.executionStatus === 'FAILED';
                     const isSelected = selectedHistoricalTaskId === task.id;
 
                     return (
                       <div
-                        key={task.id}
+                        key={`${task.id || 'task'}-${idx}`}
                         className={`p-3 rounded-xl border transition flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
                           isSelected
                             ? 'bg-emerald-950/30 border-emerald-600/80 shadow-md'
@@ -2473,7 +2550,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
         <ApprovalCenterTab
           changeRequests={changeRequests}
           onReview={handleReviewApproval}
-          currentUserRole={effectiveUser?.role || 'super_admin'}
+          currentUserRole={effectiveUser?.role || 'inspection_guest'}
           errorMessage={approvalError}
           onClearError={() => setApprovalError(null)}
           isReadOnlyInspection={isInspectionSession}

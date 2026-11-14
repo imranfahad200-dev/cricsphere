@@ -6,6 +6,7 @@ import {
   FeatureParityStatus,
 } from '../../services/competitorResearchService';
 import { aiAgentService } from '../../services/aiAgentService';
+import { authService } from '../../services/authService';
 import {
   Compass,
   RefreshCw,
@@ -83,14 +84,23 @@ export const CompetitorParityTab: React.FC<CompetitorParityTabProps> = ({
       setLatestRun(data.latestRun);
 
       // Load pending change requests
+      const token = authService.getToken();
+      const approvalHeaders: Record<string, string> = {};
+      if (token) approvalHeaders.Authorization = `Bearer ${token}`;
+
       const approvalsRes = await fetch('/api/ai/approvals', {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('cs_token') || 'test_token_super_admin_phase2'}`,
-        },
+        headers: approvalHeaders,
       });
       if (approvalsRes.ok) {
         const approvalsData = await approvalsRes.json();
-        setPendingApprovals(approvalsData.changeRequests || []);
+        const rawApprovals = approvalsData.approvals || approvalsData.changeRequests || [];
+        const dedupMap = new Map<string, any>();
+        for (const item of rawApprovals) {
+          if (!item || typeof item !== 'object') continue;
+          const k = String(item.changeId || item.id || '').trim();
+          if (k && !dedupMap.has(k)) dedupMap.set(k, item);
+        }
+        setPendingApprovals(Array.from(dedupMap.values()));
       }
 
       // Load Phase 4 Self-Improvement state, tasks, and memory
@@ -310,12 +320,15 @@ export function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationRe
     setReviewingTaskId(changeId);
     setStatusMessage(null);
     try {
+      const token = authService.getToken();
+      const reviewHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (token) reviewHeaders.Authorization = `Bearer ${token}`;
+
       const res = await fetch(`/api/ai/approvals/${changeId}/review`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('cs_token') || 'test_token_super_admin_phase2'}`,
-        },
+        headers: reviewHeaders,
         body: JSON.stringify({
           action,
           notes: reviewNotes || `${action} by ${adminName}`,
@@ -746,9 +759,9 @@ export function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationRe
           </div>
 
           <div className="space-y-3">
-            {pendingApprovals.map((task) => (
+            {pendingApprovals.map((task, idx) => (
               <div
-                key={task.id}
+                key={`${task.id || (task as any).changeId || 'task'}-${idx}`}
                 className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
