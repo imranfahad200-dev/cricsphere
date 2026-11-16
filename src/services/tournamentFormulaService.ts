@@ -525,7 +525,7 @@ export class TournamentFormulaService {
     const allCompleted = hasFixtures && tournMatches.every((m) => m.status === 'Completed' || m.status === 'Abandoned');
 
     const canAdminOverride = currentUser
-      ? currentUser.role === 'admin' || currentUser.role === 'super_admin'
+      ? currentUser.isAppAdmin === true || currentUser.role === 'admin' || currentUser.role === 'super_admin'
       : false;
 
     if (allCompleted) {

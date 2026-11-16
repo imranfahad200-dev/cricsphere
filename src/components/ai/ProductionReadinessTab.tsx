@@ -90,11 +90,9 @@ export const ProductionReadinessTab: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const token = authService.getToken();
-      const headers: Record<string, string> = {};
-      if (token) headers.Authorization = `Bearer ${token}`;
-
-      const res = await fetch('/api/ai/phase8/readiness', { headers });
+      const res = await fetch('/api/ai/phase8/readiness', {
+        headers: authService.getAiAuthHeaders(false),
+      });
       const data = await res.json();
       if (res.ok && data.success && data.report) {
         setReport(data.report);
@@ -111,15 +109,9 @@ export const ProductionReadinessTab: React.FC = () => {
   const runSampleVisionAnalysis = async () => {
     setIsAnalyzingVision(true);
     try {
-      const token = authService.getToken();
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (token) headers.Authorization = `Bearer ${token}`;
-
       const res = await fetch('/api/ai/phase8/bowling-vision', {
         method: 'POST',
-        headers,
+        headers: authService.getAiAuthHeaders(true),
         body: JSON.stringify({ deliveries: SAMPLE_DELIVERIES }),
       });
       const data = await res.json();

@@ -19,6 +19,10 @@ export const AI_APPROVALS_FILE = path.join(DATA_DIR, 'ai_approvals.json');
 const AI_APPROVALS_LOCK_FILE = path.join(DATA_DIR, 'ai_approvals.lock');
 
 export const ACTIVE_PENDING_STATUSES = new Set(['AWAITING_APPROVAL', 'PENDING']);
+export const PROTECTED_HISTORICAL_IDS = new Set([
+  'CR-PHASE6-VERIFICATION-PROOF',
+  'CR-PHASE6-REMEDIATION-VERIFIED',
+]);
 
 export interface DeduplicationKeyParams {
   taskId?: string;
@@ -270,8 +274,15 @@ export class ServerApprovalStore {
         resolvedDiffHash = computedDiffHash;
       }
 
-      // No active duplicate found: stage new request
+      // Historical Proof Immutability Guard
       const reqId = changeRequestData.id || changeRequestData.changeId || `CR-${Date.now()}`;
+      if (PROTECTED_HISTORICAL_IDS.has(reqId)) {
+        const err: any = new Error(`Forbidden: Historical proof record ${reqId} is immutable and cannot be modified or overwritten.`);
+        err.statusCode = 403;
+        throw err;
+      }
+
+      // No active duplicate found: stage new request
       const newRecord = {
         id: reqId,
         changeId: reqId,
@@ -319,6 +330,12 @@ export class ServerApprovalStore {
       if (!item) {
         const err: any = new Error('Change request not found');
         err.statusCode = 404;
+        throw err;
+      }
+
+      if (PROTECTED_HISTORICAL_IDS.has(item.id) || PROTECTED_HISTORICAL_IDS.has(item.changeId)) {
+        const err: any = new Error(`Forbidden: Historical proof record ${changeRequestId} is permanently immutable.`);
+        err.statusCode = 403;
         throw err;
       }
 

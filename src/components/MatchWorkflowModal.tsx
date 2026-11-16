@@ -247,7 +247,7 @@ export const MatchWorkflowModal: React.FC<MatchWorkflowModalProps> = ({
     setErrorMsg(null);
 
     if (currentStep === 1) {
-      if (teamAPlayingXI.length !== 11 && currentRole !== 'admin') {
+      if (teamAPlayingXI.length !== 11 && currentRole !== 'admin' && currentRole !== 'super_admin') {
         setErrorMsg(`Team A must have exactly 11 players in the Playing XI (currently ${teamAPlayingXI.length}).`);
         return;
       }
@@ -257,7 +257,7 @@ export const MatchWorkflowModal: React.FC<MatchWorkflowModalProps> = ({
       }
       setCurrentStep(2);
     } else if (currentStep === 2) {
-      if (teamBPlayingXI.length !== 11 && currentRole !== 'admin') {
+      if (teamBPlayingXI.length !== 11 && currentRole !== 'admin' && currentRole !== 'super_admin') {
         setErrorMsg(`Team B must have exactly 11 players in the Playing XI (currently ${teamBPlayingXI.length}).`);
         return;
       }

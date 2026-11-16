@@ -1710,9 +1710,7 @@ export class AiCommandCenterService {
     }
 
     // Mirror to backend server configuration endpoint if available
-    const token = authService.getToken();
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) headers.Authorization = `Bearer ${token}`;
+    const headers = authService.getAiAuthHeaders(true);
 
     fetch('/api/ai/admin-settings', {
       method: 'POST',
@@ -1849,11 +1847,7 @@ export class AiCommandCenterService {
   // ==========================================================================
 
   private getAuthHeaders(withJson = false): Record<string, string> {
-    const headers: Record<string, string> = {};
-    if (withJson) headers['Content-Type'] = 'application/json';
-    const token = authService.getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-    return headers;
+    return authService.getAiAuthHeaders(withJson);
   }
 
   public async getMultiModelOsState(): Promise<MultiModelOsState | null> {

@@ -1473,13 +1473,7 @@ class AiAgentService {
     const timeoutId = setTimeout(() => controller.abort(), 20000);
 
     try {
-      const token = authService.getToken();
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
+      const headers = authService.getAiAuthHeaders(true);
 
       const serverRes = await fetch('/api/ai/command', {
         method: 'POST',
@@ -2063,11 +2057,7 @@ class AiAgentService {
 
   public async fetchApprovalsFromServer(): Promise<ChangeRequest[]> {
     try {
-      const token = authService.getToken();
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
+      const headers = authService.getAiAuthHeaders(false);
       const res = await fetch('/api/ai/approvals', { headers });
       if (res.ok) {
         const data = await res.json();
@@ -2112,11 +2102,7 @@ class AiAgentService {
     notes?: string,
     expectedDiffHash?: string
   ): Promise<ChangeRequest> {
-    const token = authService.getToken();
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
+    const headers = authService.getAiAuthHeaders(true);
 
     const res = await fetch(`/api/ai/approvals/${encodeURIComponent(id)}/review`, {
       method: 'POST',
@@ -2170,11 +2156,7 @@ class AiAgentService {
     title?: string,
     reason?: string
   ): Promise<{ success: boolean; changeRequest: ChangeRequest; patchResult: any; verificationResults: any[] }> {
-    const token = authService.getToken();
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
+    const headers = authService.getAiAuthHeaders(true);
 
     const res = await fetch('/api/ai/dev/executor/stage-change', {
       method: 'POST',
@@ -2196,6 +2178,48 @@ class AiAgentService {
     const data = await res.json();
     this.addChangeRequest(data.changeRequest);
     return data;
+  }
+
+  public async getRobotCapabilities(): Promise<{
+    engine: string;
+    primaryModel: string;
+    architectureSummary: any;
+    capabilities: string[];
+    verificationCommands: string[];
+    restrictedPaths: string[];
+  } | null> {
+    try {
+      const headers = authService.getAiAuthHeaders(false);
+      const res = await fetch('/api/ai/robot/capabilities', { headers });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  }
+
+  public async executeRobotWorkflow(params: {
+    goal: string;
+    targetFile?: string;
+    targetContent?: string;
+    replacementContent?: string;
+    runTests?: string[];
+    stageApproval?: boolean;
+  }): Promise<any> {
+    const headers = authService.getAiAuthHeaders(true);
+    const res = await fetch('/api/ai/robot/execute', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(params),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || `AI Robot workflow failed (HTTP ${res.status})`);
+    }
+    if (data.workflow?.stagedChangeRequest) {
+      this.addChangeRequest(data.workflow.stagedChangeRequest);
+    }
+    return data.workflow;
   }
 
   // 8. AUDIT LOGS METHODS
@@ -2265,11 +2289,7 @@ class AiAgentService {
 
   public async fetchTasksFromServer(): Promise<AgentTask[]> {
     try {
-      const token = authService.getToken();
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
+      const headers = authService.getAiAuthHeaders(false);
       const res = await fetch('/api/ai/tasks', { headers });
       if (res.ok) {
         const data = await res.json();

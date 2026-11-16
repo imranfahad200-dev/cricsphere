@@ -796,7 +796,7 @@ export class SelfImprovementEngine {
       }
 
       // Allowlist readiness (Controlled Executor safety)
-      const isAllowlisted = ALLOWLISTED_DEV_FILES.includes(task.cricsphereModule as AllowlistedFile);
+      const isAllowlisted = (ALLOWLISTED_DEV_FILES as readonly string[]).includes(task.cricsphereModule);
       if (isAllowlisted) {
         score += 40;
         reasons.push(`Target '${task.cricsphereModule}' is allowlisted for safe worktree dev (+40)`);
@@ -849,7 +849,7 @@ export class SelfImprovementEngine {
     error?: string;
   }> {
     const targetFile = task.cricsphereModule;
-    const isAllowlisted = ALLOWLISTED_DEV_FILES.includes(targetFile as AllowlistedFile);
+    const isAllowlisted = (ALLOWLISTED_DEV_FILES as readonly string[]).includes(targetFile);
 
     if (!isAllowlisted) {
       task.status = 'NOT_ALLOWLISTED';

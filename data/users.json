@@ -44,7 +44,7 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "passwordChangedAt": "2026-10-03T07:13:43.638Z",
-      "lastLoginAt": "2026-11-09T10:15:02.650Z",
+      "lastLoginAt": "2026-11-14T09:35:37.112Z",
       "lastLoginIp": "127.0.0.1"
     },
     "authProvider": "password",
@@ -89,5 +89,42 @@
     "authProvider": "password",
     "createdAt": "2026-10-03T07:13:43.691Z",
     "updatedAt": "2026-10-03T07:13:43.714Z"
+  },
+  {
+    "id": "usr_cricsphere_owner",
+    "name": "Imran Fahad (App Owner)",
+    "email": "imranfahad200@gmail.com",
+    "phone": "+92 300 0000200",
+    "normalizedPhone": "+923000000200",
+    "phoneVerified": true,
+    "emailVerified": true,
+    "passwordHash": "2c108028c78348a5a4502328401e46f222ce0bfc3fcdde8fd8264f7750517c8742fb97802af018548b4b2e0aa208129400e074a3cae8dcd95c48c1206d729315",
+    "salt": "35056f257481c9d4b3fdb4c80ba6774a",
+    "role": "super_admin",
+    "isAppAdmin": true,
+    "appAdminLevel": "SUPER_APP_ADMIN",
+    "broadcastPermission": "APP_ADMIN",
+    "paymentPermissions": [
+      "PAYMENT_VIEW",
+      "PAYMENT_CREATE",
+      "PAYMENT_VERIFY",
+      "REFUND_CREATE",
+      "REFUND_APPROVE",
+      "SUBSCRIPTION_MANAGE",
+      "PAYMENT_SETTINGS_MANAGE"
+    ],
+    "organization": "CricSphere Platform Ownership & Command",
+    "bio": "Authoritative Application Owner & Master Super Administrator",
+    "accountStatus": "ACTIVE",
+    "securityMetadata": {
+      "failedLoginAttempts": 0,
+      "lockedUntil": null,
+      "passwordChangedAt": "2026-11-14T09:33:15.108Z",
+      "lastLoginAt": "2026-11-14T09:35:37.103Z",
+      "lastLoginIp": "127.0.0.1"
+    },
+    "authProvider": "password",
+    "createdAt": "2026-11-14T09:33:15.108Z",
+    "updatedAt": "2026-11-14T09:33:15.108Z"
   }
 ]

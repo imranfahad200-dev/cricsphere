@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { ALLOWLISTED_DEV_FILES } from "./serverControlledCodingExecutor";
+import { isAllowlistedDevFile } from "./serverControlledCodingExecutor";
 import type { TaskExecutionEvidence } from "./src/types/aiAgentTypes";
 export type { TaskExecutionEvidence };
 
@@ -38,6 +38,7 @@ export interface ProductionBaselineSnapshot {
   uncommittedFiles: string[];
   clean: boolean;
   capturedAt: string;
+  capturedAtMs?: number;
 }
 
 export interface IndependentVerificationResult {
@@ -137,7 +138,12 @@ export class ExecutionVerifier {
   public getCurrentHeadCommit(): string {
     const cwd = process.cwd();
     if (!fs.existsSync(path.join(cwd, ".git"))) {
-      return "386d6ea8a078c18eb565e545e79efa31d648a5c3";
+      const pkgPath = path.join(cwd, "package.json");
+      const tscPath = path.join(cwd, "tsconfig.json");
+      const h = crypto.createHash("sha256");
+      if (fs.existsSync(pkgPath)) h.update(fs.readFileSync(pkgPath));
+      if (fs.existsSync(tscPath)) h.update(fs.readFileSync(tscPath));
+      return "snap_" + h.digest("hex").slice(0, 32);
     }
     try {
       return execSync("git rev-parse HEAD", { encoding: "utf-8" }).trim();
@@ -183,7 +189,7 @@ export class ExecutionVerifier {
 
   public captureProductionBaseline(): ProductionBaselineSnapshot {
     const cwd = process.cwd();
-    let baseCommit = "386d6ea8a078c18eb565e545e79efa31d648a5c3";
+    let baseCommit = this.getCurrentHeadCommit();
     let statusPorcelain = "";
 
     if (fs.existsSync(path.join(cwd, ".git"))) {
@@ -191,8 +197,6 @@ export class ExecutionVerifier {
         baseCommit = execSync("git rev-parse HEAD", { cwd, encoding: "utf-8" }).trim();
         statusPorcelain = execSync("git status --porcelain", { cwd, encoding: "utf-8" });
       } catch {
-        // Fallback cleanly without emitting unhandled error warnings
-        baseCommit = "386d6ea8a078c18eb565e545e79efa31d648a5c3";
         statusPorcelain = "";
       }
     }
@@ -209,6 +213,7 @@ export class ExecutionVerifier {
       uncommittedFiles,
       clean: uncommittedFiles.length === 0,
       capturedAt: new Date().toISOString(),
+      capturedAtMs: Date.now(),
     };
   }
 
@@ -217,6 +222,21 @@ export class ExecutionVerifier {
     targetFiles: string[] = []
   ): Promise<boolean> {
     const cwd = process.cwd();
+
+    if (!fs.existsSync(path.join(cwd, ".git"))) {
+      // Container snapshot mode: verify no target file mtime advanced after baseline capture
+      const baselineMs = baseline.capturedAtMs || new Date(baseline.capturedAt).getTime();
+      for (const file of targetFiles) {
+        const full = path.join(cwd, file);
+        if (fs.existsSync(full)) {
+          const stat = fs.statSync(full);
+          if (stat.mtimeMs > baselineMs + 100) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
 
     for (const file of targetFiles) {
       try {
@@ -258,6 +278,14 @@ export class ExecutionVerifier {
       throw new Error("Worktree directory does not exist: " + worktreePath);
     }
 
+    const metaPath = path.join(worktreePath, ".cricsphere_baseline", "meta.json");
+    const patchFilePath = path.join(worktreePath, ".cricsphere_baseline", "last_diff.patch");
+    if (!fs.existsSync(path.join(worktreePath, ".git")) && fs.existsSync(metaPath) && fs.existsSync(patchFilePath)) {
+      const canonicalDiff = fs.readFileSync(patchFilePath, "utf-8").replace(/\r\n/g, "\n");
+      const diffHash = crypto.createHash("sha256").update(canonicalDiff, "utf-8").digest("hex");
+      return { canonicalDiff, diffHash };
+    }
+
     const statusRes = await execFileAsync("git", ["status", "--porcelain=v1"], { cwd: worktreePath });
     const statusOutput = statusRes.stdout;
 
@@ -274,9 +302,8 @@ export class ExecutionVerifier {
         if (!entry.oldPath || !entry.newPath) {
           throw new Error("Failed to parse rename paths from git status: " + line);
         }
-        // Enforce ALLOWLIST against both old and new rename paths
-        const oldAllowlisted = ALLOWLISTED_DEV_FILES.includes(entry.oldPath as any);
-        const newAllowlisted = ALLOWLISTED_DEV_FILES.includes(entry.newPath as any);
+        const oldAllowlisted = isAllowlistedDevFile(entry.oldPath);
+        const newAllowlisted = isAllowlistedDevFile(entry.newPath);
         if (!oldAllowlisted || !newAllowlisted) {
           throw new Error(
             `Worktree rename touches disallowed path: oldPath='${entry.oldPath}' (allowlisted: ${oldAllowlisted}), newPath='${entry.newPath}' (allowlisted: ${newAllowlisted})`
@@ -289,7 +316,7 @@ export class ExecutionVerifier {
           throw new Error("Worktree rename outside target scope: " + line);
         }
       } else {
-        const isAllowlisted = ALLOWLISTED_DEV_FILES.includes(entry.newPath as any);
+        const isAllowlisted = isAllowlistedDevFile(entry.newPath);
         if (!isAllowlisted) {
           throw new Error(`Worktree contains disallowed path '${entry.newPath}' outside allowlist: ${line}`);
         }
@@ -345,7 +372,7 @@ export class ExecutionVerifier {
     const worktreePath = params.worktreePath;
 
     // Check allowlisted files immediately
-    const disallowed = targetFiles.filter((f) => !ALLOWLISTED_DEV_FILES.includes(f as any));
+    const disallowed = targetFiles.filter((f) => !isAllowlistedDevFile(f));
     if (disallowed.length > 0) {
       const msg = "Disallowed file modification: " + disallowed.join(", ");
       return {
@@ -424,19 +451,29 @@ export class ExecutionVerifier {
 
     try {
       if (fs.existsSync(worktreePath)) {
-        const headRes = await execFileAsync("git", ["rev-parse", "HEAD"], { cwd: worktreePath });
-        actualBaseCommit = headRes.stdout.trim();
+        const metaPath = path.join(worktreePath, ".cricsphere_baseline", "meta.json");
+        if (fs.existsSync(path.join(worktreePath, ".git"))) {
+          const headRes = await execFileAsync("git", ["rev-parse", "HEAD"], { cwd: worktreePath });
+          actualBaseCommit = headRes.stdout.trim();
+          try {
+            const branchRes = await execFileAsync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+              cwd: worktreePath,
+            });
+            worktreeBranch = branchRes.stdout.trim();
+          } catch {}
+        } else if (fs.existsSync(metaPath)) {
+          const meta = JSON.parse(fs.readFileSync(metaPath, "utf-8"));
+          actualBaseCommit = meta.baseCommit || this.getCurrentHeadCommit();
+          worktreeBranch = path.basename(worktreePath);
+        } else {
+          actualBaseCommit = this.getCurrentHeadCommit();
+          worktreeBranch = "container-snapshot";
+        }
+
         baseCommitMatches = actualBaseCommit === expectedBaseCommit;
         if (!baseCommitMatches) {
           failureOrBlockingReason = "Base commit mismatch: expected " + expectedBaseCommit + ", found " + actualBaseCommit;
         }
-
-        try {
-          const branchRes = await execFileAsync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
-            cwd: worktreePath,
-          });
-          worktreeBranch = branchRes.stdout.trim();
-        } catch {}
 
         if (params.diffContent !== undefined) {
           if (params.diffContent.trim().length === 0 && targetFiles.length > 0) {

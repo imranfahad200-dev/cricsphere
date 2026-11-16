@@ -1,5 +1,41 @@
 [
   {
+    "runId": "CYCLE-1794792205286",
+    "startedAt": "2026-11-16T01:23:25.286Z",
+    "completedAt": "2026-11-16T01:23:25.299Z",
+    "initiatedBy": "Autonomous Scheduler (STARTUP_CATCHUP)",
+    "overallStatus": "COMPLETED_NO_WORKTREE_CHANGE",
+    "selectedTaskTitle": "None",
+    "selectedTaskId": null,
+    "selectionRationale": "No eligible queued tasks found. All detected gaps are either staged, approved, or stopped at max retry limit.",
+    "changeRequestId": null,
+    "diffHash": null
+  },
+  {
+    "runId": "CYCLE-1794757180678",
+    "startedAt": "2026-11-15T15:39:40.678Z",
+    "completedAt": "2026-11-15T15:40:25.902Z",
+    "initiatedBy": "Autonomous Scheduler (IN_PROCESS_INTERVAL)",
+    "overallStatus": "STOPPED_RETRY_LIMIT",
+    "selectedTaskTitle": "Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "selectedTaskId": "TASK-P7-MVW8KN5A-MU0W",
+    "selectionRationale": "Selected 'Duckworth-Lewis-Stern (DLS) Target Revision Engine' (Score: 150): P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15); Core match play / reliability tier (+20); Previous retry penalty (-25)",
+    "changeRequestId": null,
+    "diffHash": null
+  },
+  {
+    "runId": "CYCLE-1794756267874",
+    "startedAt": "2026-11-15T15:24:27.874Z",
+    "completedAt": "2026-11-15T15:24:27.934Z",
+    "initiatedBy": "Autonomous Scheduler (STARTUP_CATCHUP)",
+    "overallStatus": "STOPPED_RETRY_LIMIT",
+    "selectedTaskTitle": "Duckworth-Lewis-Stern (DLS) Target Revision Engine",
+    "selectedTaskId": "TASK-P7-MVW8LH1S-YES8",
+    "selectionRationale": "Selected 'Duckworth-Lewis-Stern (DLS) Target Revision Engine' (Score: 150): P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHeroes (Global), CricHQ (ICC) (+15); Core match play / reliability tier (+20); Previous retry penalty (-25)",
+    "changeRequestId": null,
+    "diffHash": null
+  },
+  {
     "runId": "cycle_1794219314861",
     "startedAt": "2026-11-09T10:15:14.861Z",
     "completedAt": "2026-11-09T10:15:14.861Z",
@@ -892,41 +928,5 @@
     "selectionRationale": "Selected 'Automated Milestone Video Clip Reel Generator' (Score: 25): P3 advanced backlog (+10); Target 'src/services/videoIngestionService.ts' requires Level 3 allowlist expansion; Active competitor benchmark: NV Play (Global (ECB Play-Cricket)) (+15)",
     "changeRequestId": null,
     "diffHash": null
-  },
-  {
-    "runId": "CYCLE-1792915080660",
-    "startedAt": "2026-10-25T07:58:00.660Z",
-    "completedAt": "2026-10-25T07:58:00.662Z",
-    "initiatedBy": "Autonomous Scheduler (STARTUP_CATCHUP)",
-    "overallStatus": "COMPLETED_NO_WORKTREE_CHANGE",
-    "selectedTaskTitle": "Cross-Tournament Weekly Bowler Fatigue & Workload Monitor",
-    "selectedTaskId": "TASK-FEAT-BOWLER-FATIGUE-07",
-    "selectionRationale": "Selected 'Cross-Tournament Weekly Bowler Fatigue & Workload Monitor' (Score: 85): P1 essential competitive gap (+70); Target 'src/services/aiCoachService.ts' requires Level 3 allowlist expansion; Active competitor benchmark: PitchVision (Global (Academies)) (+15)",
-    "changeRequestId": null,
-    "diffHash": null
-  },
-  {
-    "runId": "CYCLE-1792781600772",
-    "startedAt": "2026-10-23T18:53:20.772Z",
-    "completedAt": "2026-10-23T18:54:22.971Z",
-    "initiatedBy": "App Administrator (EXTERNAL_CRON_TRIGGER)",
-    "overallStatus": "COMPLETED_STAGED_AWAITING_APPROVAL",
-    "selectedTaskTitle": "Duckworth-Lewis-Stern (DLS) Target Revision Engine",
-    "selectedTaskId": "TASK-FEAT-DLS-REVISION-02",
-    "selectionRationale": "Selected 'Duckworth-Lewis-Stern (DLS) Target Revision Engine' (Score: 175): P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHQ (Global (ICC Certified)) (+15); Core match play / reliability tier (+20)",
-    "changeRequestId": "CR-DEV-600772-368f",
-    "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561"
-  },
-  {
-    "runId": "CYCLE-1792781562891",
-    "startedAt": "2026-10-23T18:52:42.891Z",
-    "completedAt": "2026-10-23T18:53:23.283Z",
-    "initiatedBy": "App Administrator",
-    "overallStatus": "COMPLETED_STAGED_AWAITING_APPROVAL",
-    "selectedTaskTitle": "Duckworth-Lewis-Stern (DLS) Target Revision Engine",
-    "selectedTaskId": "TASK-FEAT-DLS-REVISION-02",
-    "selectionRationale": "Selected 'Duckworth-Lewis-Stern (DLS) Target Revision Engine' (Score: 175): P0 core integrity (+100); Target 'src/utils/dlsCalculator.ts' is allowlisted for safe worktree dev (+40); Active competitor benchmark: CricHQ (Global (ICC Certified)) (+15); Core match play / reliability tier (+20)",
-    "changeRequestId": "CR-DEV-562893-96ae",
-    "diffHash": "283907e4549e0b99030e140d671f4ded4fec44d6e33dda9b5c7b27a291be2561"
   }
 ]

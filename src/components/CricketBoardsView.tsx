@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { CricketBoard, UserAccount } from '../types';
 import { boardService } from '../services/boardService';
+import { isAppAdmin } from '../utils/rbac';
 import { CreateBoardModal } from './CreateBoardModal';
 import {
   Building,
@@ -46,7 +47,8 @@ export const CricketBoardsView: React.FC<CricketBoardsViewProps> = ({
       b.ownerId === user.id ||
       b.createdBy === user.id ||
       b.ownerId === 'user-imran' ||
-      user.role === 'admin'
+      user.role === 'admin' ||
+      isAppAdmin(user)
     );
   });
 

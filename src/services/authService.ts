@@ -2,6 +2,8 @@ import { UserAccount, UserRole, UserSessionRecord } from '../types';
 
 const TOKEN_STORAGE_KEY = 'criccoach_auth_token';
 const USER_STORAGE_KEY = 'criccoach_current_user';
+const INSPECTION_TOKEN_KEY = 'cricsphere_inspection_token';
+const INSPECTION_META_KEY = 'cricsphere_inspection_meta';
 
 export function normalizePhone(rawPhone: string): string {
   if (!rawPhone) return '';
@@ -34,6 +36,16 @@ type AuthListener = (user: UserAccount | null) => void;
 class AuthService {
   private currentUser: UserAccount | null = null;
   private token: string | null = null;
+  private inspectionToken: string | null = null;
+  private inspectionMeta: { expiresAt?: string; environment?: string } | null = null;
+  private inspectionInitPromise: Promise<{
+    active: boolean;
+    inspectionAvailable: boolean;
+    token?: string;
+    expiresAt?: string;
+    remainingMinutes?: number;
+    error?: string;
+  }> | null = null;
   private listeners: AuthListener[] = [];
   private isInitialized = false;
 
@@ -48,10 +60,28 @@ class AuthService {
   private loadFromStorage() {
     if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
     try {
-      this.token = localStorage.getItem(TOKEN_STORAGE_KEY);
-      const userStr = localStorage.getItem(USER_STORAGE_KEY);
-      if (userStr) {
-        this.currentUser = JSON.parse(userStr);
+      const savedTok = localStorage.getItem(TOKEN_STORAGE_KEY);
+      // Clean up legacy sessions where insp_tok_ was saved in primary auth slot
+      if (savedTok && savedTok.startsWith('insp_tok_')) {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        localStorage.removeItem(USER_STORAGE_KEY);
+        this.token = null;
+        this.currentUser = null;
+      } else {
+        this.token = savedTok;
+        const userStr = localStorage.getItem(USER_STORAGE_KEY);
+        if (userStr) {
+          this.currentUser = JSON.parse(userStr);
+        }
+      }
+
+      const savedInsp = sessionStorage.getItem(INSPECTION_TOKEN_KEY) || localStorage.getItem(INSPECTION_TOKEN_KEY);
+      if (savedInsp && savedInsp.startsWith('insp_tok_')) {
+        this.inspectionToken = savedInsp;
+      }
+      const savedMeta = sessionStorage.getItem(INSPECTION_META_KEY) || localStorage.getItem(INSPECTION_META_KEY);
+      if (savedMeta) {
+        this.inspectionMeta = JSON.parse(savedMeta);
       }
     } catch (e) {
       console.warn('Failed to load auth from localStorage', e);
@@ -301,6 +331,32 @@ class AuthService {
       err.remainingAttempts = data.remainingAttempts;
       throw err;
     }
+    if (data.mfaRequired && data.tempToken) {
+      const err: any = new Error(data.message || 'Two-Factor Authentication required.');
+      err.code = 'MFA_REQUIRED';
+      err.tempToken = data.tempToken;
+      throw err;
+    }
+    this.saveToStorage(data.token, data.user);
+    return data.user;
+  }
+
+  public async verifyMfa(tempToken: string, code: string): Promise<UserAccount> {
+    const trimmed = code.trim();
+    const isTotp = /^\d{6}$/.test(trimmed);
+    const res = await fetch('/api/auth/mfa/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(
+        isTotp ? { tempToken, totpCode: trimmed } : { tempToken, backupCode: trimmed }
+      ),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success || !data.token || !data.user) {
+      const err: any = new Error(data.error || 'Invalid MFA verification code');
+      err.code = data.code;
+      throw err;
+    }
     this.saveToStorage(data.token, data.user);
     return data.user;
   }
@@ -401,17 +457,23 @@ class AuthService {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Google login failed');
+        const err: any = new Error(data.error || 'Google login failed');
+        err.status = res.status;
+        err.code = data.code;
+        throw err;
       }
       this.saveToStorage(data.token, data.user);
       return data.user;
     } catch (err: any) {
-      // Local fallback for demo / preview
+      if (err?.status || err?.code) {
+        throw err;
+      }
+      // Local fallback ONLY when backend is unreachable
       const googleUser: UserAccount = {
         id: `usr_goog_${cleanEmail.replace(/[^a-zA-Z0-9]/g, '_')}`,
         name: params.name || cleanEmail.split('@')[0],
         email: cleanEmail,
-        role: params.role || 'coach',
+        role: params.role === 'admin' || params.role === 'super_admin' ? 'coach' : (params.role || 'coach'),
         avatar: params.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(params.name || cleanEmail)}`,
         authProvider: 'google',
         createdAt: new Date().toISOString(),
@@ -460,29 +522,141 @@ class AuthService {
     };
   }
 
-  public async startInspectionSession(bootstrapKey?: string): Promise<{ success: boolean; error?: string }> {
-    try {
-      // If currently logged in as a normal user (e.g. coach), preserve that session in backup
-      if (this.token && !this.token.startsWith('insp_tok_') && this.currentUser) {
-        if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-          try {
-            localStorage.setItem('cricsphere_pre_inspection_backup', JSON.stringify({
-              token: this.token,
-              user: this.currentUser,
-            }));
-          } catch {}
+  private saveInspectionToken(token: string | null, meta?: { expiresAt?: string; environment?: string } | null) {
+    this.inspectionToken = token;
+    this.inspectionMeta = meta || null;
+    if (typeof window !== 'undefined') {
+      try {
+        if (token) {
+          sessionStorage.setItem(INSPECTION_TOKEN_KEY, token);
+          localStorage.setItem(INSPECTION_TOKEN_KEY, token);
+        } else {
+          sessionStorage.removeItem(INSPECTION_TOKEN_KEY);
+          localStorage.removeItem(INSPECTION_TOKEN_KEY);
         }
+        if (meta) {
+          const s = JSON.stringify(meta);
+          sessionStorage.setItem(INSPECTION_META_KEY, s);
+          localStorage.setItem(INSPECTION_META_KEY, s);
+        } else {
+          sessionStorage.removeItem(INSPECTION_META_KEY);
+          localStorage.removeItem(INSPECTION_META_KEY);
+        }
+      } catch {}
+    }
+  }
+
+  public getInspectionToken(): string | null {
+    return this.inspectionToken;
+  }
+
+  public getAiAuthHeaders(withJson = false): Record<string, string> {
+    const headers: Record<string, string> = {};
+    if (withJson) {
+      headers['Content-Type'] = 'application/json';
+    }
+    const isRealAdmin =
+      !!this.token &&
+      !this.token.startsWith('insp_tok_') &&
+      (this.currentUser?.role === 'super_admin' ||
+        this.currentUser?.role === 'admin' ||
+        this.currentUser?.isAppAdmin === true);
+
+    if (isRealAdmin && this.token) {
+      headers['Authorization'] = `Bearer ${this.token}`;
+      return headers;
+    }
+
+    if (this.inspectionToken) {
+      headers['X-Inspection-Token'] = this.inspectionToken;
+    }
+    if (this.token && !this.token.startsWith('insp_tok_')) {
+      headers['Authorization'] = `Bearer ${this.token}`;
+    } else if (this.inspectionToken) {
+      headers['Authorization'] = `Bearer ${this.inspectionToken}`;
+    }
+    return headers;
+  }
+
+  public async ensureInspectionSession(): Promise<{
+    active: boolean;
+    inspectionAvailable: boolean;
+    token?: string;
+    expiresAt?: string;
+    remainingMinutes?: number;
+    error?: string;
+  }> {
+    if (this.inspectionInitPromise) {
+      return this.inspectionInitPromise;
+    }
+    this.inspectionInitPromise = (async () => {
+      try {
+        const status = await this.getInspectionStatus();
+        if (!status || !status.inspectionAvailable) {
+          this.saveInspectionToken(null, null);
+          return {
+            active: false,
+            inspectionAvailable: false,
+            error: status?.reason || 'Development inspection mode is unavailable in this environment.',
+          };
+        }
+        if (status.active && this.inspectionToken && (status.remainingMinutes ?? 0) >= 2) {
+          return {
+            active: true,
+            inspectionAvailable: true,
+            token: this.inspectionToken,
+            expiresAt: status.expiresAt,
+            remainingMinutes: status.remainingMinutes,
+          };
+        }
+        const started = await this.startInspectionSession();
+        if (started.success && this.inspectionToken) {
+          return {
+            active: true,
+            inspectionAvailable: true,
+            token: this.inspectionToken,
+            expiresAt: started.expiresAt,
+            remainingMinutes: started.remainingMinutes,
+          };
+        }
+        return {
+          active: false,
+          inspectionAvailable: status.inspectionAvailable,
+          error: started.error || 'Could not obtain short-lived inspection token.',
+        };
+      } finally {
+        this.inspectionInitPromise = null;
       }
+    })();
+    return this.inspectionInitPromise;
+  }
+
+  public async startInspectionSession(bootstrapKey?: string): Promise<{
+    success: boolean;
+    expiresAt?: string;
+    remainingMinutes?: number;
+    error?: string;
+  }> {
+    try {
       const res = await fetch('/api/admin/inspection/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ bootstrapKey }),
       });
       const data = await res.json();
-      if (res.ok && data.success && data.token && data.user) {
-        this.saveToStorage(data.token, data.user);
-        return { success: true };
+      if (res.ok && data.success && data.token) {
+        // Keep primary coach/user session completely intact; store insp_tok_* in separated slot
+        this.saveInspectionToken(data.token, {
+          expiresAt: data.expiresAt,
+          environment: data.environment,
+        });
+        return {
+          success: true,
+          expiresAt: data.expiresAt,
+          remainingMinutes: data.remainingMinutes ?? 15,
+        };
       }
+      this.saveInspectionToken(null, null);
       return { success: false, error: data.error || 'Failed to start inspection session.' };
     } catch (e: any) {
       return { success: false, error: e.message || 'Network error starting inspection session.' };
@@ -490,32 +664,16 @@ class AuthService {
   }
 
   public async endInspectionSession(): Promise<void> {
-    if (this.token && this.token.startsWith('insp_tok_')) {
+    if (this.inspectionToken) {
       try {
         await fetch('/api/admin/inspection/end', {
           method: 'POST',
-          headers: { Authorization: `Bearer ${this.token}` },
+          headers: { 'X-Inspection-Token': this.inspectionToken },
         });
       } catch {}
     }
-    // Check if we have a backed up normal user session (e.g. coach) to restore
-    let restored = false;
-    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-      try {
-        const backupStr = localStorage.getItem('cricsphere_pre_inspection_backup');
-        if (backupStr) {
-          localStorage.removeItem('cricsphere_pre_inspection_backup');
-          const backup = JSON.parse(backupStr);
-          if (backup.token && backup.user) {
-            this.saveToStorage(backup.token, backup.user);
-            restored = true;
-          }
-        }
-      } catch {}
-    }
-    if (!restored) {
-      await this.logout();
-    }
+    this.saveInspectionToken(null, null);
+    this.notify();
   }
 
   public async getInspectionStatus(): Promise<{
@@ -523,12 +681,17 @@ class AuthService {
     environment: string;
     inspectionAvailable: boolean;
     isCloudRunPreview?: boolean;
+    isSharedPreview?: boolean;
     expiresAt?: string;
     remainingMinutes?: number;
+    ttlMinutes?: number;
     reason?: string;
   } | null> {
     try {
       const headers: Record<string, string> = {};
+      if (this.inspectionToken) {
+        headers['X-Inspection-Token'] = this.inspectionToken;
+      }
       if (this.token) {
         headers.Authorization = `Bearer ${this.token}`;
       }
@@ -537,30 +700,18 @@ class AuthService {
         cache: 'no-store',
       });
       if (res.ok) {
-        return await res.json();
+        const data = await res.json();
+        if (!data.inspectionAvailable || (!data.active && this.inspectionToken)) {
+          if (!data.active && this.inspectionToken) {
+            this.saveInspectionToken(null, null);
+          }
+        }
+        return data;
       }
     } catch (e) {
       console.warn('Failed to fetch inspection status', e);
     }
     return null;
-  }
-
-  public async loginAsDevPreviewAdmin(): Promise<UserAccount> {
-    const res = await fetch('/api/admin/dev-preview/login-as-admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.success || !data.token || !data.user) {
-      throw new Error(data.error || 'App Administrator access is unavailable in this environment.');
-    }
-    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-      try {
-        localStorage.removeItem('cricsphere_pre_inspection_backup');
-      } catch {}
-    }
-    this.saveToStorage(data.token, data.user);
-    return data.user;
   }
 
   private notify() {

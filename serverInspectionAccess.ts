@@ -56,8 +56,12 @@ export interface InspectionAuditLogEntry {
     | 'INSPECTION_SESSION_EXPIRED'
     | 'INSPECTION_SESSION_REVOKED'
     | 'INSPECTION_ACTIVATION_REJECTED'
+    | 'INSPECTION_HOST_BLOCKED'
     | 'INSPECTION_RATE_LIMIT_EXCEEDED'
-    | 'INSPECTION_MUTATION_BLOCKED';
+    | 'INSPECTION_MUTATION_BLOCKED'
+    | 'DEV_ROBOT_EXECUTION_STARTED'
+    | 'DEV_ROBOT_EXECUTION_COMPLETED'
+    | 'DEV_ROBOT_EXECUTION_BLOCKED';
   environment: string;
   reason?: string;
   ipAddress?: string;
@@ -65,8 +69,8 @@ export interface InspectionAuditLogEntry {
   userId?: string;
 }
 
-const DEFAULT_LIFETIME_MS = 60 * 60 * 1000; // 60 minutes
-const MAX_ACTIVATION_ATTEMPTS_PER_MIN = 10;
+const DEFAULT_LIFETIME_MS = 15 * 60 * 1000; // Short-lived 15-minute server-validated inspection session
+const MAX_ACTIVATION_ATTEMPTS_PER_MIN = 20;
 
 // Rate limiting memory store
 const activationAttemptsByIp: Map<string, { count: number; resetAt: number }> = new Map();
@@ -90,26 +94,45 @@ export interface EnvironmentCheckOptions {
   kService?: string;
   kRevision?: string;
   gcpProject?: string;
+  requestHost?: string;
 }
 
-const VERIFIED_PREVIEW_SERVICE_PREFIXES = ['ais-dev-', 'ais-pre-', 'ais-staging-'];
+// ONLY Development Preview (ais-dev-*) and Staging (ais-staging-*) prefixes are permitted.
+// Shared Preview (ais-pre-*) is EXPLICITLY EXCLUDED and fails closed.
+const VERIFIED_PREVIEW_SERVICE_PREFIXES = ['ais-dev-', 'ais-staging-'];
+const SHARED_PREVIEW_PREFIX = 'ais-pre-';
 
 function isProductionEnvValue(val: string): boolean {
   return val === 'production' || val === 'prod' || val === 'live';
 }
 
 function isDevEnvValue(val: string): boolean {
-  return val === 'development' || val === 'dev' || val === 'test' || val === 'preview' || val === 'pre';
+  return val === 'development' || val === 'dev' || val === 'test';
 }
 
 function isStagingEnvValue(val: string): boolean {
   return val === 'staging' || val === 'stage';
 }
 
+function extractCleanHostname(rawHost?: string): string {
+  if (!rawHost || typeof rawHost !== 'string') return '';
+  const first = rawHost.split(',')[0].trim().toLowerCase();
+  if (!first) return '';
+  try {
+    if (first.startsWith('http://') || first.startsWith('https://')) {
+      return new URL(first).hostname.toLowerCase();
+    }
+  } catch {
+    // ignore malformed URL
+  }
+  return first.replace(/:\d+$/, '').trim();
+}
+
 export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOptions): {
   allowed: boolean;
   environment: 'development' | 'staging' | 'production' | 'unknown';
   isCloudRunPreview?: boolean;
+  isSharedPreview?: boolean;
   reason?: string;
 } {
   const optsObj: EnvironmentCheckOptions | undefined = typeof options === 'object' ? options : undefined;
@@ -158,6 +181,8 @@ export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOpt
       : (process.env.GOOGLE_CLOUD_PROJECT || process.env.GCP_PROJECT || '')
   ).toLowerCase().trim();
 
+  const cleanHost = extractCleanHostname(optsObj?.requestHost);
+
   // 1. Explicit production overrides ALWAYS win and fail closed immediately
   if (
     isProductionEnvValue(cricsphereEnv) ||
@@ -172,7 +197,23 @@ export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOpt
     };
   }
 
-  // 2. Cloud Run production indicators check ALWAYS wins over preview heuristics
+  // 2. Shared Preview (ais-pre-*) is STRICTLY BLOCKED regardless of service/flag settings
+  if (
+    kService.startsWith(SHARED_PREVIEW_PREFIX) ||
+    kRevision.startsWith(SHARED_PREVIEW_PREFIX) ||
+    cleanHost.startsWith(SHARED_PREVIEW_PREFIX) ||
+    cleanHost.includes(`.${SHARED_PREVIEW_PREFIX}`)
+  ) {
+    return {
+      allowed: false,
+      environment: 'unknown',
+      isCloudRunPreview: true,
+      isSharedPreview: true,
+      reason: 'Shared Preview (ais-pre-*) is explicitly prohibited from inheriting development inspection bypass.',
+    };
+  }
+
+  // 3. Cloud Run / Host production indicators check ALWAYS wins over preview heuristics
   const hasCloudRunProdIndicator =
     kService.includes('prod') ||
     kService.includes('production') ||
@@ -180,38 +221,43 @@ export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOpt
     kRevision.includes('prod') ||
     kRevision.includes('production') ||
     gcpProject.includes('prod') ||
-    gcpProject.includes('production');
+    gcpProject.includes('production') ||
+    (cleanHost.length > 0 &&
+      !cleanHost.startsWith('localhost') &&
+      !cleanHost.startsWith('127.0.0.1') &&
+      !cleanHost.startsWith('[::1]') &&
+      !cleanHost.startsWith('ais-dev-') &&
+      !cleanHost.startsWith('ais-staging-') &&
+      (cleanHost.includes('cricsphere.com') || cleanHost.includes('prod')));
 
   if (hasCloudRunProdIndicator) {
     return {
       allowed: false,
       environment: 'production',
-      reason: 'Cloud Run service, revision, or project name indicates production. Temporary inspection access fails closed.',
+      reason: 'Service, revision, project, or host indicates production. Temporary inspection access fails closed.',
     };
   }
 
-  // Resolve explicit feature flag
+  // Resolve explicit feature flag (FAIL CLOSED BY DEFAULT when unset)
   const rawFeatureFlag =
     optsObj?.featureFlag !== undefined
       ? optsObj.featureFlag
-      : (process.env.ENABLE_DEV_INSPECTION_MODE ?? process.env.ALLOW_DEV_INSPECTION ?? 'true');
+      : (process.env.ENABLE_DEV_INSPECTION_MODE ?? process.env.ALLOW_DEV_INSPECTION ?? 'false');
   const featureFlag = String(rawFeatureFlag).toLowerCase().trim();
   const isFlagEnabled = featureFlag === 'true' || featureFlag === '1' || featureFlag === 'enabled';
 
-  // 3. Verified Google AI Studio Cloud Run preview instances (ais-dev-*, ais-pre-*, ais-staging-*)
-  // Check BEFORE rejecting on NODE_ENV === 'production' because Cloud Run containers often run with NODE_ENV=production.
-  // Note: If the caller passed an explicit string override (e.g. isInspectionAccessAllowed('production')), respect that override in step 4.
+  // 4. Verified Google AI Studio Development Preview instances (ais-dev-*, ais-staging-*)
+  // Note: Never classify Shared Preview (ais-pre-*) here — already blocked above.
   if (typeof options !== 'string' && kService) {
     const matchedPrefix = VERIFIED_PREVIEW_SERVICE_PREFIXES.find((prefix) => kService.startsWith(prefix));
     if (!matchedPrefix) {
       return {
         allowed: false,
         environment: 'unknown',
-        reason: `Cloud Run service '${kService}' is not a verified AI Studio preview service. Fails closed.`,
+        reason: `Cloud Run service '${kService}' is not an explicitly authorized development preview service. Fails closed.`,
       };
     }
 
-    // If explicit CRICSPHERE_ENV or APP_ENV was set to something non-dev/non-staging, fail closed
     const explicitAppOverride = cricsphereEnv || appEnv;
     if (explicitAppOverride && !isDevEnvValue(explicitAppOverride) && !isStagingEnvValue(explicitAppOverride)) {
       return {
@@ -231,7 +277,7 @@ export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOpt
         allowed: false,
         environment: resolvedEnv,
         isCloudRunPreview: true,
-        reason: 'Server-side feature flag ENABLE_DEV_INSPECTION_MODE is not enabled.',
+        reason: 'Explicit non-production feature flag ENABLE_DEV_INSPECTION_MODE is not enabled.',
       };
     }
 
@@ -239,10 +285,11 @@ export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOpt
       allowed: true,
       environment: resolvedEnv,
       isCloudRunPreview: true,
+      isSharedPreview: false,
     };
   }
 
-  // 4. Non-Cloud-Run environment resolution (string argument or CRICSPHERE_ENV / APP_ENV / NODE_ENV)
+  // 5. Non-Cloud-Run local/development resolution
   const effectiveEnv =
     typeof options === 'string'
       ? nodeEnv
@@ -272,7 +319,7 @@ export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOpt
     return {
       allowed: false,
       environment: 'unknown',
-      reason: `Ambiguous environment '${effectiveEnv}'. Only explicit development or staging allows inspection access.`,
+      reason: `Ambiguous environment '${effectiveEnv}'. Only explicit local development or authorized ais-dev-* preview allows inspection access.`,
     };
   }
 
@@ -280,7 +327,7 @@ export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOpt
     return {
       allowed: false,
       environment: isDev ? 'development' : 'staging',
-      reason: 'Server-side feature flag ENABLE_DEV_INSPECTION_MODE is not enabled.',
+      reason: 'Explicit non-production feature flag ENABLE_DEV_INSPECTION_MODE is not enabled.',
     };
   }
 
@@ -288,6 +335,27 @@ export function isInspectionAccessAllowed(options?: string | EnvironmentCheckOpt
     allowed: true,
     environment: isDev ? 'development' : 'staging',
     isCloudRunPreview: false,
+  };
+}
+
+/**
+ * Verifies whether the AI Robot autonomous development & sandbox verification workflow
+ * is allowed to execute in the current environment (local dev or ais-dev-* only; never ais-pre-* or production).
+ */
+export function isDevRobotModeAllowed(options?: EnvironmentCheckOptions): {
+  allowed: boolean;
+  environment: 'development' | 'staging' | 'production' | 'unknown';
+  isSharedPreview?: boolean;
+  reason?: string;
+} {
+  const check = isInspectionAccessAllowed(options);
+  if (!check.allowed) {
+    return check;
+  }
+  return {
+    allowed: true,
+    environment: check.environment,
+    isSharedPreview: false,
   };
 }
 
@@ -474,7 +542,7 @@ export class InspectionSessionManager {
     const envCheck = isInspectionAccessAllowed(options?.envOverride);
     if (!envCheck.allowed) {
       recordAuditLog({
-        eventType: 'INSPECTION_ACTIVATION_REJECTED',
+        eventType: envCheck.isSharedPreview ? 'INSPECTION_HOST_BLOCKED' : 'INSPECTION_ACTIVATION_REJECTED',
         environment: envCheck.environment,
         ipAddress: ip,
         reason: envCheck.reason,

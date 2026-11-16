@@ -54,6 +54,7 @@ function checkEngineAuthorization(
 ): void {
   if (!user) return;
   const isAuthorized =
+    user.isAppAdmin === true ||
     user.role === 'admin' ||
     user.role === 'super_admin' ||
     user.id === record.ownerId ||
@@ -2362,7 +2363,7 @@ class CricketMatchEngine {
     const tourn = this.getTournament(params.tournamentId);
     if (!tourn) throw new Error('Tournament not found');
 
-    if (params.user.role !== 'admin' && params.user.role !== 'super_admin') {
+    if (params.user.isAppAdmin !== true && params.user.role !== 'admin' && params.user.role !== 'super_admin') {
       throw new Error('Unauthorized: Locked tournament structures can only be overridden with App Administrator privileges.');
     }
 
@@ -2445,7 +2446,7 @@ class CricketMatchEngine {
     if (!match) throw new Error('Match not found');
 
     const currentUser = authService.getUser();
-    if (currentUser && currentUser.role !== 'admin' && currentUser.role !== 'super_admin' && currentUser.id !== match.ownerId && currentUser.id !== match.createdBy) {
+    if (currentUser && currentUser.isAppAdmin !== true && currentUser.role !== 'admin' && currentUser.role !== 'super_admin' && currentUser.id !== match.ownerId && currentUser.id !== match.createdBy) {
       throw new Error('Unauthorized: Only an Administrator or Match Owner can generate Live Broadcast URLs.');
     }
 
@@ -2474,7 +2475,7 @@ class CricketMatchEngine {
     if (!match) throw new Error('Match not found');
 
     const currentUser = authService.getUser();
-    if (currentUser && currentUser.role !== 'admin' && currentUser.role !== 'super_admin' && currentUser.id !== match.ownerId && currentUser.id !== match.createdBy) {
+    if (currentUser && currentUser.isAppAdmin !== true && currentUser.role !== 'admin' && currentUser.role !== 'super_admin' && currentUser.id !== match.ownerId && currentUser.id !== match.createdBy) {
       throw new Error('Unauthorized: Only an Administrator or Match Owner can manage Live Broadcast URLs.');
     }
 
@@ -2506,7 +2507,7 @@ class CricketMatchEngine {
     if (!match) throw new Error('Match not found');
 
     const currentUser = authService.getUser();
-    if (currentUser && currentUser.role !== 'admin' && currentUser.role !== 'super_admin' && currentUser.id !== match.ownerId && currentUser.id !== match.createdBy) {
+    if (currentUser && currentUser.isAppAdmin !== true && currentUser.role !== 'admin' && currentUser.role !== 'super_admin' && currentUser.id !== match.ownerId && currentUser.id !== match.createdBy) {
       throw new Error('Unauthorized: Only an Administrator or Match Owner can configure Live Broadcast URLs.');
     }
 

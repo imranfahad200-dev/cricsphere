@@ -83,13 +83,8 @@ export const CompetitorParityTab: React.FC<CompetitorParityTabProps> = ({
       setMatrix(data.matrix);
       setLatestRun(data.latestRun);
 
-      // Load pending change requests
-      const token = authService.getToken();
-      const approvalHeaders: Record<string, string> = {};
-      if (token) approvalHeaders.Authorization = `Bearer ${token}`;
-
       const approvalsRes = await fetch('/api/ai/approvals', {
-        headers: approvalHeaders,
+        headers: authService.getAiAuthHeaders(false),
       });
       if (approvalsRes.ok) {
         const approvalsData = await approvalsRes.json();
@@ -320,15 +315,9 @@ export function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationRe
     setReviewingTaskId(changeId);
     setStatusMessage(null);
     try {
-      const token = authService.getToken();
-      const reviewHeaders: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (token) reviewHeaders.Authorization = `Bearer ${token}`;
-
       const res = await fetch(`/api/ai/approvals/${changeId}/review`, {
         method: 'POST',
-        headers: reviewHeaders,
+        headers: authService.getAiAuthHeaders(true),
         body: JSON.stringify({
           action,
           notes: reviewNotes || `${action} by ${adminName}`,

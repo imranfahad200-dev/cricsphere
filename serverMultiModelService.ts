@@ -36,8 +36,8 @@ function ensureDataDir() {
 // 1. Primary AI Engine Configuration (Single Approved Provider: Google Gemini)
 export const PRIMARY_MODEL: ModelCapabilityRecord = {
   provider: 'google',
-  modelId: 'gemini-3.8-flash',
-  displayName: 'Google Gemini 3.8 Flash (Primary AI Engine)',
+  modelId: 'gemini-4-hydrogen',
+  displayName: 'Google Gemini 4 Hydrogen (Primary AI Engine)',
   role: 'Central Intelligence Primary Engine — Multimodal, Code Analysis, Vision & Grounding',
   reasoningCapability: 'MAXIMUM',
   codingCapability: 'ADVANCED',
@@ -470,18 +470,21 @@ export async function executeMultiModelCollaboration(params: {
   const command = params.command.trim();
   const taskId = `task_ci_${Date.now()}`;
 
-  // 1. Primary AI Engine Execution (Google Gemini 3.8 Flash via @google/genai)
+  // 1. Primary AI Engine Execution (Google Gemini via @google/genai)
   let geminiOutputText = '';
   let executionMode: 'REAL_GEMINI' | 'DETERMINISTIC_FALLBACK' = 'DETERMINISTIC_FALLBACK';
   const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY && !process.env.GEMINI_API_KEY.includes('MY_'));
 
   if (hasGeminiKey) {
     try {
-      const ai = new GoogleGenAI();
+      const ai = new GoogleGenAI({
+        apiKey: process.env.GEMINI_API_KEY,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
       const response = await Promise.race([
         ai.models.generateContent({
-          model: 'gemini-3.8-flash',
-          contents: `You are the Central Intelligence Engine of CricSphere (Google Gemini 3.8 Flash).
+          model: 'gemini-4-hydrogen',
+          contents: `You are the Central Intelligence Engine of CricSphere (Google Gemini).
 The App Admin gave the command: "${command}"
 Provide an authoritative cricket technology and system analysis under the Single Central Intelligence Architecture.
 List:
@@ -492,7 +495,7 @@ List:
 Keep response structured, factual, and concise.`,
         }),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('GEMINI_API_TIMEOUT (3000ms exceeded)')), 3000)
+          setTimeout(() => reject(new Error('GEMINI_API_TIMEOUT (8000ms exceeded)')), 8000)
         ),
       ]);
       geminiOutputText = response.text || '';
@@ -509,16 +512,16 @@ Keep response structured, factual, and concise.`,
   } else {
     geminiOutputText = `Central Intelligence Analysis (Deterministic Local Fallback — Gemini API Key not configured in environment):
 1. Command Evaluated: "${command}"
-2. Execution Path: Single Primary Engine (Google Gemini 3.8 Flash) with local deterministic heuristic parser.
+2. Execution Path: Single Primary Engine (Google Gemini 4 Hydrogen) with local deterministic heuristic parser.
 3. System Invariants: MCC Law 21 (No Ball) / Law 22 (Wide) zero-discrepancy enforcement.
 4. Governance Gate: All state mutations staged for Level 2 Admin review.`;
     executionMode = 'DETERMINISTIC_FALLBACK';
   }
 
-  // Model Output: Sole Primary Engine (Google Gemini 3.8 Flash)
+  // Model Output: Sole Primary Engine (Google Gemini)
   const primaryOutput: ModelOutputItem = {
-    source: `Google Gemini 3.8 Flash (${executionMode === 'REAL_GEMINI' ? 'Live Gemini AI' : 'Deterministic Local Fallback'})`,
-    model: 'gemini-3.8-flash',
+    source: `Google Gemini 4 Hydrogen (${executionMode === 'REAL_GEMINI' ? 'Live Gemini AI' : 'Deterministic Local Fallback'})`,
+    model: 'gemini-4-hydrogen',
     provider: 'google',
     timestamp: new Date().toISOString(),
     taskId,
@@ -554,7 +557,7 @@ Keep response structured, factual, and concise.`,
     topic: command,
     command,
     proposer: {
-      model: 'Google Gemini 3.8 Flash (Primary Engine)',
+      model: 'Google Gemini 4 Hydrogen (Primary Engine)',
       proposal: primaryOutput.claims[0] || 'Execute command via Central Intelligence',
       keyPoints: primaryOutput.recommendations,
     },
@@ -601,7 +604,7 @@ Keep response structured, factual, and concise.`,
   const consensusReport: ConsensusReport = {
     reportId: `cir_${Date.now()}`,
     topic: command,
-    modelsConsulted: ['gemini-3.8-flash (Primary Engine)'],
+    modelsConsulted: ['gemini-4-hydrogen (Primary Engine)'],
     agreementPoints: [
       'Executed under approved ONE CENTRAL INTELLIGENCE architecture',
       'Full compliance with MCC Laws 21/22 and CricSphere scoring invariants',
@@ -611,7 +614,7 @@ Keep response structured, factual, and concise.`,
     missingEvidence: executionMode === 'REAL_GEMINI' ? [] : ['GEMINI_API_KEY required for live web grounding'],
     technicalFeasibility: 'HIGH',
     riskScore: 10,
-    estimatedCostClass: 'FREE_TIER (Gemini 3.8 Flash)',
+    estimatedCostClass: 'FREE_TIER (Gemini 4 Hydrogen)',
     implementationComplexity: 'LOW',
     finalRecommendation:
       'Central Intelligence processed command via Google Gemini primary engine. Verified technical soundness with zero multi-model overhead.',
@@ -624,7 +627,7 @@ Keep response structured, factual, and concise.`,
     taskId,
     adminId: params.adminUser,
     provider: 'google',
-    model: 'gemini-3.8-flash (Central Intelligence)',
+    model: 'gemini-4-hydrogen (Central Intelligence)',
     command,
     toolsUsed: ['centralDecisionEngine', 'unifiedCapabilityRegistry'],
     researchSources: [
@@ -632,7 +635,7 @@ Keep response structured, factual, and concise.`,
       'Marylebone Cricket Club Law 21/22',
       'CricSphere Architecture Governance Rules',
     ],
-    modelsConsulted: ['gemini-3.8-flash'],
+    modelsConsulted: ['gemini-4-hydrogen'],
     actionsTaken: [
       'Central Intelligence analysis initiated',
       'Single primary AI engine evaluated command',

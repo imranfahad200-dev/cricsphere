@@ -29,11 +29,23 @@ export const APP_ADMIN_HIERARCHY: Record<AppAdminLevel, number> = {
  * Ordinary users (or users attempting to send role="admin" from client)
  * are never recognized unless verified by server session metadata.
  */
+const AUTHORITATIVE_ADMIN_EMAILS = ['admin@cricsphere.com', 'imranfahad200@gmail.com'];
+
 export function isAppAdmin(user: UserAccount | null): boolean {
   if (!user) return false;
+  if (user.isInspectionSession || user.role === 'inspection_guest' || (user as any).principalType === 'inspection_guest') {
+    return false;
+  }
   if (user.isAppAdmin === true) return true;
   if (user.role === 'super_admin') return true;
-  if (user.id === 'usr_cricsphere_admin' || user.email === 'admin@cricsphere.com') return true;
+  const emailLower = user.email?.trim().toLowerCase() || '';
+  if (
+    user.id === 'usr_cricsphere_admin' ||
+    user.id === 'usr_cricsphere_owner' ||
+    AUTHORITATIVE_ADMIN_EMAILS.includes(emailLower)
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -42,7 +54,15 @@ export function isAppAdmin(user: UserAccount | null): boolean {
  */
 export function getAppAdminLevel(user: UserAccount | null): AppAdminLevel {
   if (!user) return 'NONE';
-  if (user.id === 'usr_cricsphere_admin' || user.email === 'admin@cricsphere.com') {
+  if (user.isInspectionSession || user.role === 'inspection_guest' || (user as any).principalType === 'inspection_guest') {
+    return 'NONE';
+  }
+  const emailLower = user.email?.trim().toLowerCase() || '';
+  if (
+    user.id === 'usr_cricsphere_admin' ||
+    user.id === 'usr_cricsphere_owner' ||
+    AUTHORITATIVE_ADMIN_EMAILS.includes(emailLower)
+  ) {
     return 'SUPER_APP_ADMIN';
   }
   if (user.appAdminLevel && user.appAdminLevel !== 'NONE') {

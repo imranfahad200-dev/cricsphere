@@ -1,5 +1,239 @@
 [
   {
+    "id": "CR-DEV-645915-1464",
+    "changeId": "CR-DEV-645915-1464",
+    "adminDecision": "PENDING",
+    "title": "Add sanitizeEntityName Safe Trim Utility",
+    "reason": "Improve entity input normalization across tournament and team name fields",
+    "agentId": "development",
+    "status": "APPROVED",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/duplicatePrevention.ts"
+    ],
+    "beforeSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';",
+    "afterSnippet": "export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n\n/**\n * Sanitizes and collapses whitespace in an entity name (safe trim utility).\n */\nexport function sanitizeEntityName(rawName: string): string {\n  if (!rawName) return '';\n  return rawName.trim().replace(/\\s+/g, ' ');\n}",
+    "actualDiff": "--- a/src/utils/duplicatePrevention.ts\n+++ b/src/utils/duplicatePrevention.ts\n@@ -11,6 +11,14 @@\n export const DUPLICATE_ERROR_MESSAGE = 'This name already exists. Please use a different name.';\n \n /**\n+ * Sanitizes and collapses whitespace in an entity name (safe trim utility).\n+ */\n+export function sanitizeEntityName(rawName: string): string {\n+  if (!rawName) return '';\n+  return rawName.trim().replace(/\\s+/g, ' ');\n+}\n+\n+/**\n  * Normalizes text for comparison:\n  * - Lowercases\n  * - Trims leading and trailing spaces\n",
+    "diffHash": "863d95d09251c1fef57f7e628fd88eaac6fe982874f53830e5e19213e069aea2",
+    "baseCommit": "snap_b657cd1dbf94d5de94433bd25212eb40",
+    "verificationResults": [
+      {
+        "verificationType": "typecheck",
+        "name": "TypeScript Compilation Check",
+        "command": "node node_modules/typescript/bin/tsc --noEmit",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 46541,
+        "stdout": "",
+        "stderr": "",
+        "executedAt": "2026-11-15T15:48:12.738Z"
+      },
+      {
+        "verificationType": "regression_tests",
+        "name": "Player Registration & Duplicate Regression Test",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/player_registration_test.ts",
+        "exitCode": 0,
+        "passed": true,
+        "durationMs": 1187,
+        "stdout": "--- Starting Player Registration Regression Tests ---\nPASS: isDuplicatePlayerInTeam permits same-name registration.\nPASS: Registered Player 1 (Ali Raza, ID: bply-1794757693411-nja7, Reg: RAWA-PLY-30898)\nPASS: Registered Player 2 with same name in same team (Ali Raza, ID: bply-1794757693412-a3hm, Reg: RAWA-PLY-82498)\nPASS: Registered Player 3 with same name in different club (Ali Raza, ID: bply-1794757693412-vk6n, Reg: RAWA-PLY-58024)\nSUCCESS: All 3 same-name players verified with independent identity, distinct IDs, and valid club links.\n",
+        "stderr": "",
+        "executedAt": "2026-11-15T15:48:13.925Z"
+      }
+    ],
+    "testsPassed": 2,
+    "testsFailed": 0,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "sandbox-CR-DEV-645915-1464",
+    "requestedBy": "App Administrator",
+    "requestedByUserId": "usr_cricsphere_admin",
+    "createdAt": "2026-11-15T15:48:13.925Z",
+    "updatedAt": "2026-11-15T15:48:14.005Z",
+    "synthetic": false,
+    "phase": "PHASE_3_CONTROLLED_EXECUTOR",
+    "note": "Change prepared and verified in isolated Git worktree. Awaiting Level 2 Admin authorization.",
+    "taskId": "stage_src_utils_duplicatePrevention_ts",
+    "deduplicationKey": "task:stage_src_utils_duplicatePrevention_ts|files:src/utils/duplicatePrevention.ts|diff:863d95d09251c1fef57f7e628fd88eaac6fe982874f53830e5e19213e069aea2|base:snap_b657cd1dbf94d5de94433bd25212eb40",
+    "reviewedBy": "App Administrator",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-11-15T15:48:14.005Z",
+    "adminNotes": "Phase 2 acceptance change authorized by Super Admin"
+  },
+  {
+    "id": "CR-REPLAY-TEST-1794757643029",
+    "changeId": "CR-REPLAY-TEST-1794757643029",
+    "adminDecision": "PENDING",
+    "title": "Replay Protection Test",
+    "description": "Testing that replaying approvals is rejected",
+    "agentId": "development",
+    "requestedBy": "Tester",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Replay test\n",
+    "diffHash": "77e0369a9348f76cfc125bedbc56d135aff6db2ef3a2ab6285da038429f8e673",
+    "baseCommit": "snap_b657cd1dbf94d5de94433bd25212eb40",
+    "taskId": "",
+    "deduplicationKey": "task:|files:src/utils/dlsCalculator.ts|diff:77e0369a9348f76cfc125bedbc56d135aff6db2ef3a2ab6285da038429f8e673|base:",
+    "status": "REJECTED",
+    "createdAt": "2026-11-15T15:47:23.038Z",
+    "updatedAt": "2026-11-15T15:47:23.072Z",
+    "reviewedBy": "Admin",
+    "reviewedByUserId": "usr_cricsphere_admin",
+    "reviewedByUserRole": "super_admin",
+    "reviewedAt": "2026-11-15T15:47:23.072Z",
+    "adminNotes": "Initial rejection"
+  },
+  {
+    "id": "CR-TEST-L2-1794757642920",
+    "changeId": "CR-TEST-L2-1794757642920",
+    "adminDecision": "PENDING",
+    "title": "Phase 6 Level 2 Gate Integrity Test",
+    "description": "Test that automated tasks remain strictly awaiting approval",
+    "agentId": "development",
+    "requestedBy": "CricSphere Test Runner",
+    "targetFiles": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1 +1 @@\n+// Verification test 1794757642920\n",
+    "diffHash": "20ef5909e852c92fba2ab380495e9d15ea929fdb994e27b45e36500c068d330c",
+    "baseCommit": "snap_b657cd1dbf94d5de94433bd25212eb40",
+    "regressionRisk": "LOW",
+    "taskId": "",
+    "deduplicationKey": "task:|files:src/utils/dlsCalculator.ts|diff:20ef5909e852c92fba2ab380495e9d15ea929fdb994e27b45e36500c068d330c|base:",
+    "status": "AWAITING_APPROVAL",
+    "createdAt": "2026-11-15T15:47:22.942Z",
+    "updatedAt": "2026-11-15T15:47:22.942Z"
+  },
+  {
+    "id": "ROBOT-220195-e3b9",
+    "changeId": "ROBOT-220195-e3b9",
+    "adminDecision": "PENDING",
+    "title": "AI Robot Code Change: Attempt forbidden patch against server.ts",
+    "reason": "Attempt forbidden patch against server.ts",
+    "agentId": "development",
+    "status": "FAILED",
+    "permissionLevelRequired": "LEVEL_2_ADMIN_APPROVAL",
+    "filesToModify": [
+      "src/utils/dlsCalculator.ts"
+    ],
+    "currentImplementation": "app.listen",
+    "proposedChange": "Architectural Diagnosis: Scanned 262 TypeScript/TSX modules across 5 subsystems (Snapshot: live-workspace). Technical Research Context: Grounded against MCC Laws 21/22 & DLS Standard Resource Tables. Identified 2 engineering observation(s) with non-breaking schema preservation. Execution Governance: All edits execute exclusively inside /tmp/cricsphere_wt_* isolated sandboxes with full TypeScript & domain test verification before Level 2 Admin Approval staging.",
+    "beforeSnippet": "app.listen",
+    "afterSnippet": "// tampered",
+    "diffContent": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1,1 +1,1 @@\n-\n+// tampered\n",
+    "actualDiff": "--- a/src/utils/dlsCalculator.ts\n+++ b/src/utils/dlsCalculator.ts\n@@ -1,1 +1,1 @@\n-\n+// tampered\n",
+    "diffHash": "29aea26cd76ec3707cb2e5c4b6b7c0551a769a9d264b8adf4244eb137155c4c8",
+    "baseCommit": "snap_b657cd1dbf94d5de94433bd25212eb40",
+    "isExecutablePatch": true,
+    "implementationPlan": {
+      "goal": "Attempt forbidden patch against server.ts",
+      "architecturalImpact": "Scoped modification to server.ts with zero changes to production root, governance guards, or auth layers.",
+      "targetFiles": [
+        "server.ts"
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "persona": "architect_agent",
+          "title": "Architecture & Dependency Audit",
+          "detail": "Mapped 262 modules and validated non-restricted target scope."
+        },
+        {
+          "step": 2,
+          "persona": "research_agent",
+          "title": "Technical Research Synthesis",
+          "detail": "Synthesized implementation guidance (DETERMINISTIC_LOCAL_PLANNER)."
+        },
+        {
+          "step": 3,
+          "persona": "development",
+          "title": "Isolated Sandbox Patching",
+          "detail": "Create /tmp isolated workspace, apply bounded diff, and compute SHA-256 diffHash."
+        },
+        {
+          "step": 4,
+          "persona": "qa_testing",
+          "title": "Subprocess Verification",
+          "detail": "Execute real tsc --noEmit and domain test suites inside isolated sandbox."
+        },
+        {
+          "step": 5,
+          "persona": "admin_approval_agent",
+          "title": "Approval Queue Submission",
+          "detail": "Stage verified diff and test proof in Approval Center (AWAITING_APPROVAL)."
+        }
+      ],
+      "riskLevel": "LOW",
+      "testStrategy": [
+        "TypeScript strict typecheck (tsc --noEmit)",
+        "Domain unit regression checks inside isolated workspace"
+      ],
+      "rollbackStrategy": "Clean discard of /tmp sandbox or instant git/snapshot revert before any human approval."
+    },
+    "discoveredDefects": [
+      {
+        "id": "FIND-EMPTYCATCH-src_services_cricketEngine_ts-L1201",
+        "severity": "LOW",
+        "file": "src/services/cricketEngine.ts",
+        "line": 1201,
+        "category": "DEFECT",
+        "description": "Silent empty catch block at line 1201 may mask edge-case runtime failures.",
+        "recommendation": "Add structured error telemetry or explicit fallback recovery at src/services/cricketEngine.ts:1201."
+      },
+      {
+        "id": "FIND-EMPTYCATCH-src_services_cricketEngine_ts-L4354",
+        "severity": "LOW",
+        "file": "src/services/cricketEngine.ts",
+        "line": 4354,
+        "category": "DEFECT",
+        "description": "Silent empty catch block at line 4354 may mask edge-case runtime failures.",
+        "recommendation": "Add structured error telemetry or explicit fallback recovery at src/services/cricketEngine.ts:4354."
+      }
+    ],
+    "verificationResults": [
+      {
+        "verificationType": "typecheck",
+        "name": "TypeScript Compilation Check",
+        "command": "node node_modules/typescript/bin/tsc --noEmit",
+        "exitCode": 2,
+        "passed": false,
+        "durationMs": 27034,
+        "stdout": "tests/approval_deduplication_test.ts(26,8): error TS2307: Cannot find module '../serverApprovalStore' or its corresponding type declarations.\ntests/architecture_inspection_access_test.ts(38,8): error TS2307: Cannot find module '../serverInspectionAccess' or its corresponding type declarations.\ntests/architecture_repository_test.ts(49,8): error TS2307: Cannot find module '../serverArchitectureRepository' or its corresponding type declarations.\ntests/architecture_repository_test.ts(58,8): error TS2307: Cannot find module '../serverArchitectureStorage' or its corresponding type declarations.\ntests/architecture_repository_test.ts(59,71): error TS2307: Cannot find module '../serverArchitectureScanner' or its corresponding type declarations.\ntests/architecture_scanner_test.ts(43,56): error TS2307: Cannot find module '../serverArchitectureScanner' or its corresponding type declarations.\ntests/architecture_storage_test.ts(44,8): error TS2307: Cannot find module '../serverArchitectureStorage' or its corresponding type declarations.\ntests/architecture_storage_test.ts(45,35): error TS2307: Cannot find module '../serverArchitectureScanner' or its corresponding type declarations.\ntests/command_decision_engine_test.ts(16,8): error TS2307: Cannot find module '../serverCommandDecisionEngine' or its corresponding type declarations.\ntests/execution_verification_test.ts(9,8): error TS2307: Cannot find module '../serverExecutionVerifier' or its corresponding type declarations.\ntests/execution_verification_test.ts(10,39): error TS2307: Cannot find module '../serverSelfImprovementEngine' or its corresponding type declarations.\ntests/execution_verification_test.ts(11,37): error TS2307: Cannot find module '../serverApprovalStore' or its corresponding type declarations.\ntests/macc_dev_robot_mode_test.ts(20,8): error TS2307: Cannot find module '../serverInspectionAccess' or its corresponding type declarations.\ntests/macc_dev_robot_mode_test.ts(21,37): error TS2307: Cannot find module '../serverApprovalStore' or its corresponding type declarations.\ntests/macc_emergency_hotfix_test.ts(24,8): error TS2307: Cannot find module '../serverInspectionAccess' or its corresponding type declarations.\ntests/phase7_autonomous_intelligence_test.ts(5,39): error TS2307: Cannot find module '../serverSelfImprovementEngine' or its corresponding type declarations.\ntests/phase7_autonomous_intelligence_test.ts(6,42): error TS2307: Cannot find module '../serverControlledCodingExecutor' or its corresponding type declarations.\ntests/phase7_autonomous_intelligence_test.ts(7,37): error TS2307: Cannot find module '../serverApprovalStore' or its corresponding type declarations.\ntests/phase7_autonomous_intelligence_test.ts(8,35): error TS2307: Cannot find module '../serverExecutionVerifier' or its corresponding type declarations.\ntests/phase8_cricket_workflows_test.ts(4,39): error TS2307: Cannot find module '../serverSelfImprovementEngine' or its corresponding type declarations.\ntests/phase8_stage85_remediation_test.ts(19,39): error TS2307: Cannot find module '../serverSelfImprovementEngine' or its corresponding type declarations.\ntests/phase8_stage85_remediation_test.ts(20,42): error TS2307: Cannot find module '../serverControlledCodingExecutor' or its corresponding type declarations.\ntests/remediation_verification_test.ts(27,8): error TS2307: Cannot find module '../serverExecutionVerifier' or its corresponding type declarations.\ntests/remediation_verification_test.ts(28,37): error TS2307: Cannot find module '../serverApprovalStore' or its corresponding type declarations.\ntests/worktree_isolation_governance_test.ts(5,42): error TS2307: Cannot find module '../serverControlledCodingExecutor' or its corresponding type declarations.\n",
+        "stderr": "Command failed: node node_modules/typescript/bin/tsc --noEmit\n",
+        "executedAt": "2026-11-15T15:40:54.396Z"
+      },
+      {
+        "verificationType": "dls_tests",
+        "name": "Duckworth-Lewis-Stern Target Revision Tests",
+        "command": "node node_modules/tsx/dist/cli.mjs tests/dls_calculator_test.ts",
+        "exitCode": 1,
+        "passed": false,
+        "durationMs": 371,
+        "stdout": "=== CricSphere DLS Mathematical Engine Acceptance Tests ===\n\n",
+        "stderr": "Unhandled test failure: TypeError: calculateDlsResourcePercentage is not a function\n    at main (/tmp/cricsphere_wt_ROBOT-220195-e3b9/tests/dls_calculator_test.ts:46:19)\n",
+        "executedAt": "2026-11-15T15:40:54.767Z"
+      }
+    ],
+    "testsPassed": 0,
+    "testsFailed": 2,
+    "testsExecuted": true,
+    "testEvidence": "REAL_EXECUTION_IN_ISOLATED_WORKTREE",
+    "productionUntouched": true,
+    "worktreeBranch": "sandbox-ROBOT-220195-e3b9",
+    "requestedBy": "Dev AI Robot (Inspection Session)",
+    "requestedByUserId": "usr_inspection_guest",
+    "createdAt": "2026-11-15T15:40:54.768Z",
+    "updatedAt": "2026-11-15T15:40:54.775Z",
+    "synthetic": false,
+    "phase": "MACC_DEV_ROBOT_MODE",
+    "note": "Prepared & verified by AI Robot in isolated sandbox. Requires App Admin approval before integration.",
+    "taskId": "robot_src_utils_dlsCalculator_ts_6c2cb006480b",
+    "deduplicationKey": "task:robot_src_utils_dlsCalculator_ts_6c2cb006480b|files:src/utils/dlsCalculator.ts|diff:6c2cb006480bc41243101cd60215dbcb45240bdfb9088be99efd9e2483786df2|base:snap_b657cd1dbf94d5de94433bd25212eb40"
+  },
+  {
     "id": "CR-THEME-1286",
     "title": "App-Wide Theme Mutation (Stage 2 Integrated)",
     "agentId": "development",
@@ -8824,12 +9058,12 @@
     ],
     "currentImplementation": "Baseline test implementation",
     "proposedChange": "Phase 1 security gate verification probe",
-    "createdAt": "2026-11-01T08:24:00.155Z",
+    "createdAt": "2026-11-15T15:48:32.951Z",
     "reviewedBy": "App Administrator",
     "reviewedByUserId": "usr_cricsphere_admin",
     "reviewedByUserRole": "super_admin",
-    "reviewedAt": "2026-11-01T08:24:00.473Z",
+    "reviewedAt": "2026-11-15T15:48:36.552Z",
     "adminNotes": "Phase 1 verification approval",
-    "updatedAt": "2026-11-01T08:24:00.473Z"
+    "updatedAt": "2026-11-15T15:48:36.552Z"
   }
 ]

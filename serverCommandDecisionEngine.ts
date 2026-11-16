@@ -1861,10 +1861,13 @@ export async function interpretCommandSemantically(
   if (hasGeminiKey) {
     try {
       const { GoogleGenAI } = await import('@google/genai');
-      const ai = new GoogleGenAI();
+      const ai = new GoogleGenAI({
+        apiKey: process.env.GEMINI_API_KEY,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
       const res = await Promise.race([
         ai.models.generateContent({
-          model: 'gemini-3.8-flash',
+          model: 'gemini-4-hydrogen',
           contents: `Analyze command: "${command}". Respond with structured JSON.`
         }),
         new Promise<never>((_, reject) =>

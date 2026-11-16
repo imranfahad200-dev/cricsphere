@@ -27,7 +27,7 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: (user: UserAccount) => void;
-  initialMode?: 'login' | 'signup' | 'otp' | 'recover';
+  initialMode?: 'login' | 'signup' | 'otp' | 'recover' | 'admin';
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -36,10 +36,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onSuccess,
   initialMode = 'login',
 }) => {
-  const [activeTab, setActiveTab] = useState<'login' | 'signup' | 'recover'>(
-    initialMode === 'recover' ? 'recover' : initialMode === 'signup' ? 'signup' : 'login'
+  const resolveTabFromMode = (mode?: AuthModalProps['initialMode']): 'login' | 'signup' | 'recover' | 'admin' => {
+    if (mode === 'recover') return 'recover';
+    if (mode === 'signup') return 'signup';
+    if (mode === 'admin') return 'admin';
+    return 'login';
+  };
+
+  const [activeTab, setActiveTab] = useState<'login' | 'signup' | 'recover' | 'admin'>(() =>
+    resolveTabFromMode(initialMode)
   );
-  const [loginMethod, setLoginMethod] = useState<'phone_password' | 'phone_otp' | 'email_password'>('phone_password');
+  const [loginMethod, setLoginMethod] = useState<'phone_password' | 'phone_otp' | 'email_password'>(
+    initialMode === 'otp' ? 'phone_otp' : 'phone_password'
+  );
   
   // Signup multi-step: 1 = Enter phone, 2 = Verify OTP, 3 = Profile & Password
   const [signupStep, setSignupStep] = useState<1 | 2 | 3>(1);
@@ -66,23 +75,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [otpCode, setOtpCode] = useState('');
   const [otpHint, setOtpHint] = useState<string | null>(null);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
-  const [devAdminAvailable, setDevAdminAvailable] = useState(false);
+  const [mfaTempToken, setMfaTempToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
 
-  // Check if Development Preview App Admin quick sign-in is available on server
+  // Sync active tab and method whenever modal opens or initialMode changes
   useEffect(() => {
     if (!isOpen) return;
-    let cancelled = false;
-    authService.getInspectionStatus().then((status) => {
-      if (!cancelled && status?.inspectionAvailable) {
-        setDevAdminAvailable(true);
-      } else if (!cancelled) {
-        setDevAdminAvailable(false);
+    const nextTab = resolveTabFromMode(initialMode);
+    setActiveTab(nextTab);
+    if (initialMode === 'otp') {
+      setLoginMethod('phone_otp');
+    } else if (nextTab === 'admin') {
+      setLoginMethod('email_password');
+      if (!email) {
+        setEmail('imranfahad200@gmail.com');
       }
-    }).catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen]);
+    }
+    setMfaTempToken(null);
+    setMfaCode('');
+    setError(null);
+    setErrorCode(null);
+    setSuccessMessage(null);
+  }, [isOpen, initialMode]);
 
   // Cooldown countdown timer
   useEffect(() => {
@@ -99,23 +113,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setError(null);
     setErrorCode(null);
     setSuccessMessage(null);
-  };
-
-  const handleDevPreviewAdminLogin = async () => {
-    setLoading(true);
-    resetMessages();
-    try {
-      const user = await authService.loginAsDevPreviewAdmin();
-      setSuccessMessage(`Signed in as ${user.name} (Full App Administrator Access)!`);
-      setTimeout(() => {
-        if (onSuccess) onSuccess(user);
-        onClose();
-      }, 400);
-    } catch (err: any) {
-      setError(err.message || 'App Administrator quick sign-in failed');
-    } finally {
-      setLoading(false);
-    }
   };
 
   const handleQuickTestLogin = async () => {
@@ -159,14 +156,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   // ===================== LOGIN ACTIONS =====================
-  const handlePasswordLogin = async (e: React.FormEvent) => {
+  const handlePasswordLogin = async (e: React.FormEvent, forceEmailIdentifier = false) => {
     e.preventDefault();
     resetMessages();
     setLoading(true);
 
-    const identifier = loginMethod === 'email_password' ? email : phone;
+    const useEmail = forceEmailIdentifier || loginMethod === 'email_password';
+    const identifier = useEmail ? email : phone;
     if (!identifier.trim()) {
-      setError(loginMethod === 'email_password' ? 'Please enter your email address' : 'Please enter your mobile phone number');
+      setError(useEmail ? 'Please enter your email address' : 'Please enter your mobile phone number');
       setLoading(false);
       return;
     }
@@ -177,14 +175,41 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
 
     try {
-      const user = await authService.login(identifier, password);
+      const user = await authService.login(identifier.trim(), password);
       setSuccessMessage(`Welcome back, ${user.name}!`);
       setTimeout(() => {
         if (onSuccess) onSuccess(user);
         onClose();
       }, 500);
     } catch (err: any) {
-      setError(err.message || 'Failed to sign in. Please verify your credentials.');
+      if (err.code === 'MFA_REQUIRED' && err.tempToken) {
+        setMfaTempToken(err.tempToken);
+        setSuccessMessage('Password verified. Enter your 6-digit 2FA / backup code to complete sign in.');
+      } else {
+        setError(err.message || 'Failed to sign in. Please verify your credentials.');
+        setErrorCode(err.code || null);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyMfaLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mfaTempToken || !mfaCode.trim()) return;
+    resetMessages();
+    setLoading(true);
+    try {
+      const user = await authService.verifyMfa(mfaTempToken, mfaCode);
+      setMfaTempToken(null);
+      setMfaCode('');
+      setSuccessMessage(`2FA verified! Signed in as ${user.name}.`);
+      setTimeout(() => {
+        if (onSuccess) onSuccess(user);
+        onClose();
+      }, 400);
+    } catch (err: any) {
+      setError(err.message || 'Invalid MFA verification code.');
       setErrorCode(err.code || null);
     } finally {
       setLoading(false);
@@ -407,66 +432,91 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
             <div>
               <h3 className="text-lg font-bold text-white tracking-tight">
-                {activeTab === 'login'
+                {activeTab === 'admin'
+                  ? 'App Administrator Sign In'
+                  : activeTab === 'login'
                   ? 'Sign In to CricSphere'
                   : activeTab === 'signup'
                   ? 'Create CricSphere Account'
                   : 'Account Recovery'}
               </h3>
               <p className="text-xs text-slate-400">
-                Authoritative Identity & Tournament Operations Platform
+                {activeTab === 'admin'
+                  ? 'Full Platform Authority • Command Center, Ads, Payments, Security & Themes'
+                  : 'Authoritative Identity & Tournament Operations Platform'}
               </p>
             </div>
           </div>
 
           {/* Primary Tab Navigation */}
-          <div className="flex mt-4 p-1 bg-slate-800/80 rounded-xl border border-slate-700/60 text-xs font-semibold">
+          <div className="grid grid-cols-4 gap-1 mt-4 p-1 bg-slate-800/80 rounded-xl border border-slate-700/60 text-[11px] font-semibold">
             <button
               type="button"
               onClick={() => {
                 setActiveTab('login');
+                setMfaTempToken(null);
                 resetMessages();
               }}
-              className={`flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition ${
+              className={`py-1.5 rounded-lg flex items-center justify-center gap-1 transition ${
                 activeTab === 'login'
                   ? 'bg-emerald-600 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <LogIn className="w-3.5 h-3.5" />
-              Sign In
+              <span>Sign In</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('admin');
+                setLoginMethod('email_password');
+                if (!email) setEmail('imranfahad200@gmail.com');
+                setMfaTempToken(null);
+                resetMessages();
+              }}
+              className={`py-1.5 rounded-lg flex items-center justify-center gap-1 transition ${
+                activeTab === 'admin'
+                  ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm'
+                  : 'text-amber-300/80 hover:text-amber-200'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>App Admin</span>
             </button>
             <button
               type="button"
               onClick={() => {
                 setActiveTab('signup');
                 setSignupStep(1);
+                setMfaTempToken(null);
                 resetMessages();
               }}
-              className={`flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition ${
+              className={`py-1.5 rounded-lg flex items-center justify-center gap-1 transition ${
                 activeTab === 'signup'
                   ? 'bg-emerald-600 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
-              Create Account
+              <span>Sign Up</span>
             </button>
             <button
               type="button"
               onClick={() => {
                 setActiveTab('recover');
                 setRecoverStep(1);
+                setMfaTempToken(null);
                 resetMessages();
               }}
-              className={`py-1.5 px-3 rounded-lg flex items-center justify-center gap-1 transition ${
+              className={`py-1.5 rounded-lg flex items-center justify-center gap-1 transition ${
                 activeTab === 'recover'
                   ? 'bg-amber-600/40 border border-amber-500 text-amber-300 shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Recovery
+              <span>Recovery</span>
             </button>
           </div>
         </div>
@@ -751,6 +801,39 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               {/* Alternate Continues */}
               <div className="mt-4 pt-4 border-t border-slate-800 space-y-2">
+                {mfaTempToken && (
+                  <form onSubmit={handleVerifyMfaLogin} className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 space-y-2.5 mb-2">
+                    <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                      <KeyRound className="w-4 h-4" />
+                      <span>Two-Factor Verification Required</span>
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={mfaCode}
+                      onChange={(e) => setMfaCode(e.target.value)}
+                      placeholder="6-digit TOTP or backup code"
+                      className="w-full px-3 py-2 bg-slate-900 border border-amber-500/40 rounded-lg text-xs text-white font-mono text-center tracking-widest focus:outline-none focus:border-amber-400"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => { setMfaTempToken(null); setMfaCode(''); }}
+                        className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={loading || !mfaCode.trim()}
+                        className="flex-1 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition"
+                      >
+                        {loading ? 'Verifying...' : 'Complete Sign In'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
                 <button
                   type="button"
                   onClick={handleGoogleLogin}
@@ -778,18 +861,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <span>Continue with Google</span>
                 </button>
 
-                {devAdminAvailable && (
-                  <button
-                    type="button"
-                    onClick={handleDevPreviewAdminLogin}
-                    disabled={loading}
-                    className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500/20 to-emerald-500/20 hover:from-amber-500/30 hover:to-emerald-500/30 border border-amber-500/40 text-amber-200 text-xs font-bold flex items-center justify-center gap-2 transition shadow-md"
-                  >
-                    <ShieldCheck className="w-4 h-4 text-amber-400" />
-                    <span>Sign In as App Administrator (Full Access)</span>
-                  </button>
-                )}
-
                 <button
                   type="button"
                   onClick={handleQuickTestLogin}
@@ -800,6 +871,167 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <span>Quick Sign In as CricSphere Head Coach</span>
                 </button>
               </div>
+            </div>
+          )}
+
+          {/* ======================= APP ADMIN BUILT-IN SIGN IN ======================= */}
+          {activeTab === 'admin' && (
+            <div className="space-y-4">
+              <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/30 text-[11px] text-amber-200/90 leading-relaxed">
+                <div className="font-bold text-amber-300 flex items-center gap-1.5 mb-1">
+                  <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Authoritative App Administrator Access</span>
+                </div>
+                <p>
+                  Grants full Super Admin control across AI Command Center, Advertising, Payment Systems, Security &amp; RBAC, Global Themes, Broadcasts, Boards, and Tournaments inside the built app.
+                </p>
+              </div>
+
+              <div>
+                <span className="block text-[11px] font-semibold text-slate-400 mb-1.5">
+                  Select Authorized Administrator Account:
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmail('imranfahad200@gmail.com');
+                      resetMessages();
+                    }}
+                    className={`p-2 rounded-xl border text-left transition ${
+                      email.toLowerCase() === 'imranfahad200@gmail.com'
+                        ? 'bg-amber-500/15 border-amber-400 text-amber-200'
+                        : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:border-slate-500'
+                    }`}
+                  >
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                      Project Owner
+                    </span>
+                    <span className="block text-[11px] font-mono truncate">
+                      imranfahad200@gmail.com
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmail('admin@cricsphere.com');
+                      resetMessages();
+                    }}
+                    className={`p-2 rounded-xl border text-left transition ${
+                      email.toLowerCase() === 'admin@cricsphere.com'
+                        ? 'bg-amber-500/15 border-amber-400 text-amber-200'
+                        : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:border-slate-500'
+                    }`}
+                  >
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                      Master Admin
+                    </span>
+                    <span className="block text-[11px] font-mono truncate">
+                      admin@cricsphere.com
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {mfaTempToken ? (
+                <form onSubmit={handleVerifyMfaLogin} className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-amber-300 mb-1">
+                      Two-Factor Verification Code <span className="text-red-400">*</span>
+                    </label>
+                    <div className="relative">
+                      <KeyRound className="absolute left-3 top-2.5 w-4 h-4 text-amber-400" />
+                      <input
+                        type="text"
+                        required
+                        value={mfaCode}
+                        onChange={(e) => setMfaCode(e.target.value)}
+                        placeholder="6-digit TOTP or backup code"
+                        className="w-full pl-9 pr-3 py-2 bg-slate-800/80 border border-amber-500/50 rounded-xl text-center text-sm font-mono tracking-widest text-white focus:outline-none focus:border-amber-400 transition"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => { setMfaTempToken(null); setMfaCode(''); }}
+                      className="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={loading || !mfaCode.trim()}
+                      className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-600 hover:from-amber-400 hover:to-emerald-500 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-2 transition"
+                    >
+                      {loading ? 'Verifying...' : 'Verify & Unlock App Admin'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={(e) => handlePasswordLogin(e, true)} className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1">
+                      Administrator Email <span className="text-red-400">*</span>
+                    </label>
+                    <div className="relative">
+                      <Mail className="absolute left-3 top-2.5 w-4 h-4 text-slate-500" />
+                      <input
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="imranfahad200@gmail.com"
+                        className="w-full pl-9 pr-3 py-2 bg-slate-800/80 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 transition"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-semibold text-slate-300">
+                        Administrator Password <span className="text-red-400">*</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('recover');
+                          resetMessages();
+                        }}
+                        className="text-[11px] text-amber-400 hover:underline"
+                      >
+                        Forgot Password?
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <Lock className="absolute left-3 top-2.5 w-4 h-4 text-slate-500" />
+                      <input
+                        type="password"
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full pl-9 pr-3 py-2 bg-slate-800/80 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 transition"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-600 hover:from-amber-400 hover:to-emerald-500 text-slate-950 text-xs font-extrabold shadow-lg transition disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    {loading ? (
+                      <span>Verifying App Administrator...</span>
+                    ) : (
+                      <>
+                        <ShieldCheck className="w-4 h-4" />
+                        <span>Sign In as App Administrator</span>
+                      </>
+                    )}
+                  </button>
+                </form>
+              )}
             </div>
           )}
 

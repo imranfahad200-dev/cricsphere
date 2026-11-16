@@ -129,9 +129,10 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      setActiveTab(initialTab);
       loadAllSecurityData();
     }
-  }, [isOpen]);
+  }, [isOpen, initialTab]);
 
   useEffect(() => {
     let timer: any = null;
@@ -150,6 +151,9 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
       setOverview(ov);
       if (ov.stepUpRemainingSeconds > 0) {
         setStepUpRemaining(ov.stepUpRemainingSeconds);
+      } else if (currentUser?.stepUpActiveUntil) {
+        const diffSec = Math.max(0, Math.ceil((new Date(currentUser.stepUpActiveUntil).getTime() - Date.now()) / 1000));
+        setStepUpRemaining(diffSec);
       }
     } catch (e) {
       console.warn('Could not load security overview', e);

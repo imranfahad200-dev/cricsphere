@@ -146,7 +146,7 @@ export default function App() {
 
   // Auth & Creation Modals
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'signup' | 'admin'>('login');
   const [isCreateMatchModalOpen, setIsCreateMatchModalOpen] = useState(false);
   const [isCreateTournamentModalOpen, setIsCreateTournamentModalOpen] = useState(false);
   const [isCreateLeagueModalOpen, setIsCreateLeagueModalOpen] = useState(false);
@@ -255,7 +255,7 @@ export default function App() {
     };
   }, [isOnline]);
 
-  const handleOpenAuth = (mode: 'login' | 'signup' = 'login') => {
+  const handleOpenAuth = (mode: 'login' | 'signup' | 'admin' = 'login') => {
     setAuthModalMode(mode);
     setIsAuthModalOpen(true);
   };
@@ -707,7 +707,14 @@ export default function App() {
               }
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            onRequireAuth={() => handleOpenAuth('login')}
+            onRequireAuth={() => handleOpenAuth('admin')}
+            onOpenSecurityCenter={(tab) => {
+              setSecurityCenterTab(tab || 'admin');
+              setIsSecurityCenterOpen(true);
+            }}
+            onOpenAdminPayments={() => setIsAdminPaymentModalOpen(true)}
+            onOpenAdminAdvertising={() => setIsAdminAdvertisingModalOpen(true)}
+            onOpenThemeManager={() => setIsThemeModalOpen(true)}
           />
         )}
 
@@ -1196,6 +1203,7 @@ export default function App() {
           setCurrentView('advertising');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
+        onNavigateToAdminAdvertising={() => setIsAdminAdvertisingModalOpen(true)}
       />
 
       {/* CricSphere Central Security Center & App Admin Master Modal */}

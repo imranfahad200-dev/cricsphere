@@ -12,6 +12,7 @@ import {
   BoardOfficial,
 } from '../types';
 import { boardService, maskCnic } from '../services/boardService';
+import { isAppAdmin } from '../utils/rbac';
 import { cricketEngine } from '../services/cricketEngine';
 import { RegisterBoardTeamModal } from './RegisterBoardTeamModal';
 import { RegisterBoardPlayerModal } from './RegisterBoardPlayerModal';
@@ -145,6 +146,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   // Authorization check: Is user authorized administrator of this board?
   const isAuthorizedAdmin =
     user?.role === 'admin' ||
+    isAppAdmin(user) ||
     user?.id === board.ownerId ||
     user?.id === board.createdBy ||
     user?.id === 'user-imran';

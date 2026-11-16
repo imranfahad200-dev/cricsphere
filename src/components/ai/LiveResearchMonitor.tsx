@@ -49,9 +49,8 @@ export const LiveResearchMonitor: React.FC<LiveResearchMonitorProps> = ({
     // Initial fetch of active session
     const fetchActive = async () => {
       try {
-        const token = authService.getToken();
         const res = await fetch('/api/ai/research/active', {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: authService.getAiAuthHeaders(false),
         });
         if (res.ok) {
           const data = await res.json();
@@ -66,10 +65,14 @@ export const LiveResearchMonitor: React.FC<LiveResearchMonitorProps> = ({
     };
     fetchActive();
 
-    // Setup SSE connection
+    // Setup SSE connection (pass short-lived inspectionToken query param if present)
     let eventSource: EventSource | null = null;
     try {
-      eventSource = new EventSource('/api/ai/research/stream');
+      const inspTok = authService.getInspectionToken();
+      const streamUrl = inspTok
+        ? `/api/ai/research/stream?inspectionToken=${encodeURIComponent(inspTok)}`
+        : '/api/ai/research/stream';
+      eventSource = new EventSource(streamUrl);
       eventSource.onopen = () => {
         if (isMounted) setIsConnected(true);
       };
@@ -146,18 +149,14 @@ export const LiveResearchMonitor: React.FC<LiveResearchMonitorProps> = ({
     if (!session) return;
     setIsCancelling(true);
     try {
-      const token = authService.getToken();
-      const postHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) postHeaders.Authorization = `Bearer ${token}`;
-
       await fetch('/api/ai/research/cancel', {
         method: 'POST',
-        headers: postHeaders,
+        headers: authService.getAiAuthHeaders(true),
         body: JSON.stringify({ sessionId: session.researchSessionId }),
       });
       // reload
       const res = await fetch(`/api/ai/research/session/${session.researchSessionId}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: authService.getAiAuthHeaders(false),
       });
       if (res.ok) {
         const d = await res.json();

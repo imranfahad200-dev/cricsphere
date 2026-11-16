@@ -40,7 +40,7 @@ interface NavbarProps {
   activeNav: string;
   onNavigate: (nav: string) => void;
   unreadNotificationsCount: number;
-  onOpenAuth: (mode?: 'login' | 'signup') => void;
+  onOpenAuth: (mode?: 'login' | 'signup' | 'admin') => void;
   onLogout: () => void;
   onOpenNotifications: () => void;
   onOpenSecurityCenter?: (initialTab?: 'overview' | 'factors' | 'sessions' | 'audit' | 'admin') => void;
@@ -93,19 +93,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isOnline = useOnlineStatus();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
-  const [devAdminAvailable, setDevAdminAvailable] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    authService.getInspectionStatus().then((status) => {
-      if (!cancelled) {
-        setDevAdminAvailable(Boolean(status?.inspectionAvailable));
-      }
-    }).catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.id]);
 
   const hasBroadcastAccess = canAccessBroadcast(user);
   const hasAiAccess = canAccessAiCommand(user);
@@ -580,19 +567,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </button>
                     )}
 
-                    {devAdminAvailable && !isAppAdmin(user) && (
+                    {!isAppAdmin(user) && (
                       <button
                         type="button"
-                        onClick={async () => {
+                        onClick={() => {
                           setShowUserMenu(false);
-                          try {
-                            await authService.loginAsDevPreviewAdmin();
-                          } catch {}
+                          onOpenAuth('admin');
                         }}
                         className="w-full text-left px-3 py-2 rounded-xl text-xs font-black text-amber-200 hover:bg-amber-950/40 border border-amber-500/30 flex items-center gap-2 transition my-1"
                       >
                         <ShieldCheck className="w-4 h-4 text-amber-400" />
-                        <span>Switch to App Administrator</span>
+                        <span>App Administrator Sign In</span>
                       </button>
                     )}
 

@@ -66,11 +66,7 @@ export const Phase7MultiAgentHub: React.FC = () => {
   const [competitorLoading, setCompetitorLoading] = useState(false);
 
   const buildAuthHeaders = (withJson = false): Record<string, string> => {
-    const headers: Record<string, string> = {};
-    if (withJson) headers['Content-Type'] = 'application/json';
-    const currentToken = authService.getToken();
-    if (currentToken) headers.Authorization = `Bearer ${currentToken}`;
-    return headers;
+    return authService.getAiAuthHeaders(withJson);
   };
 
   const loadAgentStatuses = async () => {

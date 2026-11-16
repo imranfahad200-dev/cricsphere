@@ -49,6 +49,7 @@ import {
   liveAdMarketplaceService,
   CREATIVE_THEMES,
 } from '../../services/liveAdMarketplaceService';
+import { authService } from '../../services/authService';
 
 interface AdminAdvertisingControlCenterModalProps {
   isOpen: boolean;
@@ -135,11 +136,21 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
     setTimeout(() => setToastMessage(null), 3000);
   };
 
+  const getAdminHeaders = (withJson = false): Record<string, string> => {
+    const token = authService.getToken();
+    return {
+      ...(withJson ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  };
+
   const loadAllData = async () => {
     setLoading(true);
     try {
+      const authHeaders = getAdminHeaders(false);
+
       // 1. Overview metrics
-      const ovRes = await fetch('/api/ads/admin/overview');
+      const ovRes = await fetch('/api/ads/admin/overview', { headers: authHeaders });
       if (ovRes.ok) {
         const ovData = await ovRes.json();
         setMetrics(ovData.metrics);
@@ -148,21 +159,21 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
       }
 
       // 2. Campaigns
-      const campRes = await fetch('/api/ads/campaigns');
+      const campRes = await fetch('/api/ads/campaigns', { headers: authHeaders });
       if (campRes.ok) {
         const campData = await campRes.json();
         setCampaigns(campData.campaigns || []);
       }
 
       // 3. Offers
-      const offRes = await fetch('/api/ads/offers');
+      const offRes = await fetch('/api/ads/offers', { headers: authHeaders });
       if (offRes.ok) {
         const offData = await offRes.json();
         setOffers(offData.offers || []);
       }
 
       // 4. Audit Logs
-      const logRes = await fetch('/api/ads/admin/audit-logs');
+      const logRes = await fetch('/api/ads/admin/audit-logs', { headers: authHeaders });
       if (logRes.ok) {
         const logData = await logRes.json();
         setAuditLogs(logData.logs || []);
@@ -190,7 +201,7 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
     try {
       const res = await fetch(`/api/ads/admin/campaigns/${campaignId}/review`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminHeaders(true),
         body: JSON.stringify({ action, failureReason: reason }),
       });
       if (res.ok) {
@@ -210,7 +221,7 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
     try {
       const res = await fetch(`/api/ads/admin/campaigns/${refundModal.campaign.id}/refund`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminHeaders(true),
         body: JSON.stringify({
           refundCoins: refundModal.amount,
           note: refundModal.reason,
@@ -239,7 +250,7 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
     try {
       const res = await fetch('/api/ads/admin/offers/batch', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminHeaders(true),
         body: JSON.stringify({
           title: batchOffer.title,
           titleUrdu: batchOffer.titleUrdu || batchOffer.title,
@@ -280,7 +291,7 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
     try {
       const res = await fetch('/api/ads/admin/settings', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminHeaders(true),
         body: JSON.stringify(settings),
       });
       if (res.ok) {

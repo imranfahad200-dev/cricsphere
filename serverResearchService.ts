@@ -74,7 +74,7 @@ function getAi(): GoogleGenAI | null {
       apiKey: process.env.GEMINI_API_KEY,
       httpOptions: {
         headers: {
-          'User-Agent': 'CricSphere-AI-Research/1.0',
+          'User-Agent': 'aistudio-build',
         },
       },
     });
@@ -813,7 +813,7 @@ Provide structured analysis covering:
 
     try {
       const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model: 'gemini-4-hydrogen',
         contents: analysisPrompt,
         config: {
           tools: [{ googleSearch: {} }],
@@ -931,7 +931,7 @@ Requirements:
 
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
+      model: 'gemini-4-hydrogen',
       contents: searchPrompt,
       config: {
         tools: [{ googleSearch: {} }],

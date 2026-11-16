@@ -40,6 +40,7 @@ export function checkOwnerAuthorization(
   entityName: string
 ): void {
   const isAuthorized =
+    user.isAppAdmin === true ||
     user.role === 'admin' ||
     user.role === 'super_admin' ||
     user.id === record.ownerId ||
@@ -265,9 +266,15 @@ class BoardService {
     if (!user) {
       return this.boards.filter((b) => b.status === 'ACTIVE');
     }
-    // Return boards owned or created by this user, plus active public boards
+    // Return boards owned or created by this user, plus all boards for App Admins
     return this.boards.filter(
-      (b) => b.ownerId === user.id || b.createdBy === user.id || b.ownerId === 'user-imran' || user.role === 'admin'
+      (b) =>
+        b.ownerId === user.id ||
+        b.createdBy === user.id ||
+        b.ownerId === 'user-imran' ||
+        user.role === 'admin' ||
+        user.role === 'super_admin' ||
+        user.isAppAdmin === true
     );
   }
 

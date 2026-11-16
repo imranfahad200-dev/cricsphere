@@ -68,8 +68,7 @@ export const ResearchEngineTab: React.FC<ResearchEngineTabProps> = ({
     if (activeSession && (activeSession.status === 'STARTING' || activeSession.status === 'SEARCHING' || activeSession.status === 'READING' || activeSession.status === 'ANALYZING')) {
       interval = setInterval(async () => {
         try {
-          const token = authService.getToken();
-          const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+          const authHeaders = authService.getAiAuthHeaders(false);
           const res = await fetch(`/api/ai/research/session/${activeSession.researchSessionId}`, { headers: authHeaders });
           if (res.ok) {
             const data = await res.json();
@@ -111,9 +110,7 @@ export const ResearchEngineTab: React.FC<ResearchEngineTabProps> = ({
       return;
     }
 
-    const token = authService.getToken();
-    const postHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) postHeaders.Authorization = `Bearer ${token}`;
+    const postHeaders = authService.getAiAuthHeaders(true);
 
     // SSRF URL validation check
     if (sourceURL.trim()) {

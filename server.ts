@@ -53,24 +53,91 @@ import { validateSnapshotId } from './serverArchitectureStorage';
 import {
   inspectionSessionManager,
   isInspectionAccessAllowed,
+  isDevRobotModeAllowed,
   evaluateReadOnlyInspectionCommandPolicy,
   recordAuditLog,
 } from './serverInspectionAccess';
+import {
+  getRobotArchitectureSummary,
+  executeRobotDevWorkflow,
+} from './serverAiRobotService';
 
 dotenv.config();
 
-// Explicit server-side feature flag for temporary development inspection access
-// Evaluate via isInspectionAccessAllowed() first so verified ais-dev/ais-pre previews resolve accurately even if NODE_ENV=production
-const startupInspectionEnv = isInspectionAccessAllowed();
-if (process.env.ENABLE_DEV_INSPECTION_MODE === undefined && startupInspectionEnv.allowed) {
-  process.env.ENABLE_DEV_INSPECTION_MODE = 'true';
-}
+// Explicit non-production feature flag activation ONLY for local dev or verified ais-dev-* / ais-staging-* preview.
+// Strictly excluded for Shared Preview (ais-pre-*) and Production.
+(() => {
+  const kSvc = (process.env.K_SERVICE || '').toLowerCase().trim();
+  const kRev = (process.env.K_REVISION || '').toLowerCase().trim();
+  const gcpProj = (process.env.GOOGLE_CLOUD_PROJECT || process.env.GCP_PROJECT || '').toLowerCase().trim();
+  const cEnv = (process.env.CRICSPHERE_ENV || '').toLowerCase().trim();
+  const aEnv = (process.env.APP_ENV || '').toLowerCase().trim();
+  const nEnv = (process.env.NODE_ENV || '').toLowerCase().trim();
+  const isProdFlag =
+    cEnv === 'production' || cEnv === 'prod' ||
+    aEnv === 'production' || aEnv === 'prod' ||
+    process.env.PRODUCTION_MODE === 'true' ||
+    kSvc.includes('prod') || kRev.includes('prod') || gcpProj.includes('prod');
+  const isSharedPreview = kSvc.startsWith('ais-pre-') || kRev.startsWith('ais-pre-');
+  const isAllowedDevTarget =
+    kSvc.startsWith('ais-dev-') ||
+    kSvc.startsWith('ais-staging-') ||
+    (!kSvc && nEnv === 'development');
+
+  if (
+    process.env.ENABLE_DEV_INSPECTION_MODE === undefined &&
+    !isProdFlag &&
+    !isSharedPreview &&
+    isAllowedDevTarget
+  ) {
+    process.env.ENABLE_DEV_INSPECTION_MODE = 'true';
+  }
+})();
 
 const app = express();
 const httpServer = http.createServer(app);
-const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+const PORT = (() => {
+  const envPort = process.env.PORT ? parseInt(process.env.PORT, 10) : NaN;
+  const nginxPort = process.env.NGINX_PORT ? parseInt(process.env.NGINX_PORT, 10) : NaN;
+  const defaultAppPort = process.env.DEFAULT_APP_PORT ? parseInt(process.env.DEFAULT_APP_PORT, 10) : 3000;
+  if (process.env.NODE_ENV !== 'production') {
+    return !Number.isNaN(defaultAppPort) ? defaultAppPort : 3000;
+  }
+  if (!Number.isNaN(envPort) && envPort !== nginxPort) {
+    return envPort;
+  }
+  return !Number.isNaN(defaultAppPort) ? defaultAppPort : 3000;
+})();
 
 app.use(express.json({ limit: '25mb' }));
+
+// Phase 4 Scope Isolation: insp_tok_* tokens are STRICTLY scoped to Dev Command Center endpoints.
+// They must NEVER authenticate or be accepted on DB, state, sync, user, payment, or app mutation routes.
+app.use('/api', (req, res, next) => {
+  const xInsp = typeof req.headers['x-inspection-token'] === 'string' ? req.headers['x-inspection-token'].trim() : '';
+  const authHdr = typeof req.headers.authorization === 'string' ? req.headers.authorization.trim() : '';
+  const qInsp = typeof req.query?.inspectionToken === 'string' ? req.query.inspectionToken.trim() : '';
+  const hasInspToken =
+    xInsp.startsWith('insp_tok_') ||
+    (authHdr.startsWith('Bearer ') && authHdr.substring(7).trim().startsWith('insp_tok_')) ||
+    qInsp.startsWith('insp_tok_');
+
+  if (hasInspToken) {
+    const allowedPrefixes = [
+      '/health',
+      '/ai/',
+      '/admin/inspection/',
+      '/admin/architecture/',
+    ];
+    const isScopedAllowed = allowedPrefixes.some((p) => req.path === p || req.path.startsWith(p));
+    if (!isScopedAllowed) {
+      return res.status(403).json({
+        error: 'Forbidden: Short-lived inspection tokens are strictly isolated to Development Command Center inspection and cannot access database, sync, user, or payment endpoints.',
+      });
+    }
+  }
+  next();
+});
 
 // Database path for server-side persistence
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -100,6 +167,37 @@ function normalizeName(name: string): string {
   return (name || '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+const APP_OWNER_EMAIL = 'imranfahad200@gmail.com';
+const ALL_PAYMENT_PERMISSIONS = [
+  'PAYMENT_VIEW',
+  'PAYMENT_CREATE',
+  'PAYMENT_VERIFY',
+  'REFUND_CREATE',
+  'REFUND_APPROVE',
+  'SUBSCRIPTION_MANAGE',
+  'PAYMENT_SETTINGS_MANAGE',
+];
+
+function isAuthoritativeAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const clean = email.trim().toLowerCase();
+  return clean === 'admin@cricsphere.com' || clean === APP_OWNER_EMAIL;
+}
+
+function isAuthoritativeAppAdmin(user: StoredUser | null | undefined): boolean {
+  if (!user) return false;
+  if (user.isInspectionSession || user.role === 'inspection_guest' || (user as any).principalType === 'inspection_guest') {
+    return false;
+  }
+  return (
+    user.isAppAdmin === true ||
+    user.role === 'super_admin' ||
+    user.id === 'usr_cricsphere_admin' ||
+    user.id === 'usr_cricsphere_owner' ||
+    isAuthoritativeAdminEmail(user.email)
+  );
+}
+
 function checkApiOwnerAuthorization(
   record: { ownerId?: string; createdBy?: string },
   user: StoredUser | null,
@@ -110,9 +208,7 @@ function checkApiOwnerAuthorization(
   }
   const isAuthorized =
     user.role === 'admin' ||
-    user.role === 'super_admin' ||
-    user.isAppAdmin === true ||
-    user.id === 'usr_cricsphere_admin' ||
+    isAuthoritativeAppAdmin(user) ||
     user.id === record.ownerId ||
     user.id === record.createdBy;
 
@@ -446,48 +542,103 @@ function generateToken(): string {
   return crypto.randomBytes(32).toString('hex');
 }
 
+function ensureOwnerAccountRecord(users: StoredUser[]): boolean {
+  const now = new Date().toISOString();
+  let updated = false;
+
+  // Synchronize existing admin & owner records
+  users.forEach((u) => {
+    if (!u.normalizedPhone && u.phone) {
+      u.normalizedPhone = normalizePhone(u.phone);
+      updated = true;
+    }
+    if (!u.accountStatus) {
+      u.accountStatus = 'ACTIVE';
+      updated = true;
+    }
+    if (!u.securityMetadata) {
+      u.securityMetadata = {
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        lastLoginAt: u.createdAt || now,
+      };
+      updated = true;
+    }
+    if (
+      u.id === 'usr_cricsphere_admin' ||
+      u.id === 'usr_cricsphere_owner' ||
+      u.role === 'super_admin' ||
+      isAuthoritativeAdminEmail(u.email)
+    ) {
+      if (isAuthoritativeAdminEmail(u.email) && u.role !== 'super_admin') {
+        u.role = 'super_admin';
+        updated = true;
+      }
+      if (!u.isAppAdmin) {
+        u.isAppAdmin = true;
+        updated = true;
+      }
+      if (u.appAdminLevel !== 'SUPER_APP_ADMIN') {
+        u.appAdminLevel = 'SUPER_APP_ADMIN';
+        updated = true;
+      }
+      if (u.broadcastPermission !== 'APP_ADMIN') {
+        u.broadcastPermission = 'APP_ADMIN';
+        updated = true;
+      }
+      if (!Array.isArray(u.paymentPermissions) || u.paymentPermissions.length < ALL_PAYMENT_PERMISSIONS.length) {
+        u.paymentPermissions = [...ALL_PAYMENT_PERMISSIONS];
+        updated = true;
+      }
+    }
+  });
+
+  // Ensure Project Owner account (imranfahad200@gmail.com) exists natively in the app user store
+  const hasOwnerAccount = users.some(
+    (u) => u.id === 'usr_cricsphere_owner' || (u.email && u.email.toLowerCase() === APP_OWNER_EMAIL)
+  );
+  if (!hasOwnerAccount) {
+    const ownerSalt = crypto.randomBytes(16).toString('hex');
+    users.push({
+      id: 'usr_cricsphere_owner',
+      name: 'Imran Fahad (App Owner)',
+      email: APP_OWNER_EMAIL,
+      phone: '+92 300 0000200',
+      normalizedPhone: '+923000000200',
+      phoneVerified: true,
+      emailVerified: true,
+      passwordHash: hashPassword('criccoach123', ownerSalt),
+      salt: ownerSalt,
+      role: 'super_admin',
+      isAppAdmin: true,
+      appAdminLevel: 'SUPER_APP_ADMIN',
+      broadcastPermission: 'APP_ADMIN',
+      paymentPermissions: [...ALL_PAYMENT_PERMISSIONS],
+      organization: 'CricSphere Platform Ownership & Command',
+      bio: 'Authoritative Application Owner & Master Super Administrator',
+      accountStatus: 'ACTIVE',
+      securityMetadata: {
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        passwordChangedAt: now,
+        lastLoginAt: now,
+      },
+      authProvider: 'password',
+      createdAt: now,
+      updatedAt: now,
+    });
+    updated = true;
+  }
+
+  return updated;
+}
+
 function loadUsers(): StoredUser[] {
   ensureDataDir();
   if (fs.existsSync(USERS_FILE)) {
     try {
       const users: StoredUser[] = JSON.parse(fs.readFileSync(USERS_FILE, 'utf-8'));
-      let updated = false;
-      users.forEach((u) => {
-        if (!u.normalizedPhone && u.phone) {
-          u.normalizedPhone = normalizePhone(u.phone);
-          updated = true;
-        }
-        if (!u.accountStatus) {
-          u.accountStatus = 'ACTIVE';
-          updated = true;
-        }
-        if (!u.securityMetadata) {
-          u.securityMetadata = {
-            failedLoginAttempts: 0,
-            lockedUntil: null,
-            lastLoginAt: u.createdAt || new Date().toISOString(),
-          };
-          updated = true;
-        }
-        // App Admin distinct class synchronization
-        if (u.id === 'usr_cricsphere_admin' || u.role === 'super_admin' || (u.email && u.email.toLowerCase() === 'admin@cricsphere.com')) {
-          if (!u.isAppAdmin) {
-            u.isAppAdmin = true;
-            u.appAdminLevel = 'SUPER_APP_ADMIN';
-            u.broadcastPermission = 'APP_ADMIN';
-            u.paymentPermissions = [
-              'PAYMENT_VIEW',
-              'PAYMENT_CREATE',
-              'PAYMENT_VERIFY',
-              'REFUND_CREATE',
-              'REFUND_APPROVE',
-              'SUBSCRIPTION_MANAGE',
-              'PAYMENT_SETTINGS_MANAGE',
-            ];
-            updated = true;
-          }
-        }
-      });
+      const updated = ensureOwnerAccountRecord(users);
       if (updated) {
         saveUsers(users);
       }
@@ -500,6 +651,7 @@ function loadUsers(): StoredUser[] {
   // Initialize with authoritative default CricSphere administrative users
   const defaultSalt = crypto.randomBytes(16).toString('hex');
   const adminSalt = crypto.randomBytes(16).toString('hex');
+  const ownerSalt = crypto.randomBytes(16).toString('hex');
   const now = new Date().toISOString();
 
   const defaultUsers: StoredUser[] = [
@@ -543,17 +695,37 @@ function loadUsers(): StoredUser[] {
       isAppAdmin: true,
       appAdminLevel: 'SUPER_APP_ADMIN',
       broadcastPermission: 'APP_ADMIN',
-      paymentPermissions: [
-        'PAYMENT_VIEW',
-        'PAYMENT_CREATE',
-        'PAYMENT_VERIFY',
-        'REFUND_CREATE',
-        'REFUND_APPROVE',
-        'SUBSCRIPTION_MANAGE',
-        'PAYMENT_SETTINGS_MANAGE',
-      ],
+      paymentPermissions: [...ALL_PAYMENT_PERMISSIONS],
       organization: 'CricSphere Central Security & Operations',
       bio: 'Master Security & Cricket Platform Administrator',
+      accountStatus: 'ACTIVE',
+      securityMetadata: {
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        passwordChangedAt: now,
+        lastLoginAt: now,
+      },
+      authProvider: 'password',
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: 'usr_cricsphere_owner',
+      name: 'Imran Fahad (App Owner)',
+      email: APP_OWNER_EMAIL,
+      phone: '+92 300 0000200',
+      normalizedPhone: '+923000000200',
+      phoneVerified: true,
+      emailVerified: true,
+      passwordHash: hashPassword('criccoach123', ownerSalt),
+      salt: ownerSalt,
+      role: 'super_admin',
+      isAppAdmin: true,
+      appAdminLevel: 'SUPER_APP_ADMIN',
+      broadcastPermission: 'APP_ADMIN',
+      paymentPermissions: [...ALL_PAYMENT_PERMISSIONS],
+      organization: 'CricSphere Platform Ownership & Command',
+      bio: 'Authoritative Application Owner & Master Super Administrator',
       accountStatus: 'ACTIVE',
       securityMetadata: {
         failedLoginAttempts: 0,
@@ -599,27 +771,10 @@ function getAuthenticatedUser(req: express.Request): StoredUser | null {
   const token = authHeader.substring(7).trim();
   if (!token) return null;
 
-  // Validate temporary admin inspection session
+  // SECURITY INVARIANT: Inspection tokens (insp_tok_*) are strictly isolated to scoped
+  // Dev Command Center inspection endpoints and MUST NEVER authenticate against global app,
+  // database state, sync, user, or payment routes.
   if (token.startsWith('insp_tok_')) {
-    const inspectionSession = inspectionSessionManager.validateInspectionToken(token);
-    if (inspectionSession) {
-      return {
-        id: inspectionSession.userId,
-        name: inspectionSession.userName,
-        email: inspectionSession.userEmail,
-        role: inspectionSession.role as any,
-        principalType: inspectionSession.principalType,
-        isAppAdmin: false,
-        accountStatus: 'ACTIVE',
-        isInspectionSession: true,
-        permissions: [...inspectionSession.permissions],
-        securityMetadata: {
-          failedLoginAttempts: 0,
-        },
-        createdAt: new Date(inspectionSession.createdAt).toISOString(),
-        updatedAt: new Date(inspectionSession.lastActivityAt).toISOString(),
-      };
-    }
     return null;
   }
 
@@ -1433,6 +1588,11 @@ app.post('/api/auth/login', (req, res) => {
 
     const token = generateToken();
     const sessions = loadSessions();
+    const isAdminAccount = isAuthoritativeAppAdmin(user);
+    const stepUpUntilIso = isAdminAccount
+      ? new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString()
+      : undefined;
+
     sessions[token] = {
       token,
       userId: user.id,
@@ -1442,11 +1602,28 @@ app.post('/api/auth/login', (req, res) => {
       deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
       ipAddress: req.ip,
       authMethod: 'password',
+      ...(isAdminAccount ? { isPrivileged: true, stepUpVerifiedUntil: stepUpUntilIso } : {}),
     };
     saveSessions(sessions);
 
     const { passwordHash: _, salt: __, ...userSafe } = user;
-    res.json({ success: true, message: 'Logged in successfully', user: userSafe, token });
+    res.json({
+      success: true,
+      message: 'Logged in successfully',
+      user: {
+        ...userSafe,
+        ...(isAdminAccount
+          ? {
+              isAppAdmin: true,
+              role: user.role === 'super_admin' ? 'super_admin' : 'super_admin',
+              appAdminLevel: user.appAdminLevel || 'SUPER_APP_ADMIN',
+              broadcastPermission: 'APP_ADMIN',
+              stepUpActiveUntil: stepUpUntilIso,
+            }
+          : {}),
+      },
+      token,
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Login failed.' });
   }
@@ -1559,6 +1736,32 @@ app.post('/api/auth/google', (req, res) => {
     const users = loadUsers();
     let user = users.find((u) => u.email && u.email.toLowerCase() === cleanEmail);
 
+    // Security guard: App Administrator accounts require verified password authentication
+    // rather than an unverified client-supplied Google email payload.
+    const isAdminTarget = isAuthoritativeAppAdmin(user) || isAuthoritativeAdminEmail(cleanEmail);
+    if (isAdminTarget) {
+      recordSecurityEvent({
+        eventType: 'BLOCKED_ACCESS',
+        userId: user?.id,
+        userEmailOrPhone: cleanEmail,
+        userRole: user?.role || 'super_admin',
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] as string,
+        details: 'Blocked passwordless Google continuation for App Administrator account.',
+        status: 'BLOCKED',
+        severity: 'CRITICAL',
+      });
+      return res.status(403).json({
+        error: 'App Administrator accounts require password authentication via App Admin Sign In.',
+        code: 'ADMIN_PASSWORD_REQUIRED',
+      });
+    }
+
+    // Prevent clients from self-assigning privileged admin roles during Google sign-in
+    const requestedRole = typeof role === 'string' && (role === 'admin' || role === 'super_admin')
+      ? 'coach'
+      : role;
+
     if (!user) {
       const userId = `usr_${crypto.randomUUID()}`;
       const salt = crypto.randomBytes(16).toString('hex');
@@ -1571,7 +1774,8 @@ app.post('/api/auth/google', (req, res) => {
         email: cleanEmail,
         passwordHash,
         salt,
-        role: role as any,
+        role: requestedRole as any,
+        isAppAdmin: false,
         avatar: avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name || cleanEmail)}`,
         organization: 'CricSphere Club Member',
         accountStatus: 'ACTIVE',
@@ -1693,12 +1897,22 @@ app.post('/api/auth/refresh', (req, res) => {
   }
   const authHeader = req.headers.authorization;
   const token = authHeader?.substring(7).trim();
+  const isAdminAccount = isAuthoritativeAppAdmin(user);
   let stepUpActiveUntil: string | undefined = undefined;
   if (token) {
     const sessions = loadSessions();
     if (sessions[token]) {
       sessions[token].lastActivityAt = new Date().toISOString();
       sessions[token].expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
+      if (isAdminAccount && (sessions[token].authMethod === 'password' || sessions[token].authMethod === 'mfa_totp' || sessions[token].isPrivileged)) {
+        const currentUntil = sessions[token].stepUpVerifiedUntil
+          ? new Date(sessions[token].stepUpVerifiedUntil!).getTime()
+          : 0;
+        if (currentUntil <= Date.now() + 60 * 60 * 1000) {
+          sessions[token].stepUpVerifiedUntil = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+          sessions[token].isPrivileged = true;
+        }
+      }
       if (sessions[token].stepUpVerifiedUntil && new Date(sessions[token].stepUpVerifiedUntil!).getTime() > Date.now()) {
         stepUpActiveUntil = sessions[token].stepUpVerifiedUntil;
       }
@@ -1706,7 +1920,21 @@ app.post('/api/auth/refresh', (req, res) => {
     }
   }
   const { passwordHash: _, salt: __, ...userSafe } = user;
-  res.json({ success: true, user: { ...userSafe, ...(stepUpActiveUntil ? { stepUpActiveUntil } : {}) } });
+  res.json({
+    success: true,
+    user: {
+      ...userSafe,
+      ...(isAdminAccount
+        ? {
+            isAppAdmin: true,
+            role: 'super_admin',
+            appAdminLevel: user.appAdminLevel || 'SUPER_APP_ADMIN',
+            broadcastPermission: 'APP_ADMIN',
+          }
+        : {}),
+      ...(stepUpActiveUntil ? { stepUpActiveUntil } : {}),
+    },
+  });
 });
 
 // GET /api/auth/me (Current Authenticated User)
@@ -1717,16 +1945,41 @@ app.get('/api/auth/me', (req, res) => {
   }
   const authHeader = req.headers.authorization;
   const token = authHeader?.substring(7).trim();
+  const isAdminAccount = isAuthoritativeAppAdmin(user);
   let stepUpActiveUntil: string | undefined = undefined;
   if (token) {
     const sessions = loadSessions();
     const s = sessions[token];
-    if (s?.stepUpVerifiedUntil && new Date(s.stepUpVerifiedUntil).getTime() > Date.now()) {
-      stepUpActiveUntil = s.stepUpVerifiedUntil;
+    if (s) {
+      if (isAdminAccount && (s.authMethod === 'password' || s.authMethod === 'mfa_totp' || s.isPrivileged)) {
+        const currentUntil = s.stepUpVerifiedUntil ? new Date(s.stepUpVerifiedUntil).getTime() : 0;
+        if (currentUntil <= Date.now()) {
+          s.stepUpVerifiedUntil = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+          s.isPrivileged = true;
+          saveSessions(sessions);
+        }
+      }
+      if (s.stepUpVerifiedUntil && new Date(s.stepUpVerifiedUntil).getTime() > Date.now()) {
+        stepUpActiveUntil = s.stepUpVerifiedUntil;
+      }
     }
   }
   const { passwordHash: _, salt: __, ...userSafe } = user;
-  res.json({ success: true, user: { ...userSafe, ...(stepUpActiveUntil ? { stepUpActiveUntil } : {}) } });
+  res.json({
+    success: true,
+    user: {
+      ...userSafe,
+      ...(isAdminAccount
+        ? {
+            isAppAdmin: true,
+            role: 'super_admin',
+            appAdminLevel: user.appAdminLevel || 'SUPER_APP_ADMIN',
+            broadcastPermission: 'APP_ADMIN',
+          }
+        : {}),
+      ...(stepUpActiveUntil ? { stepUpActiveUntil } : {}),
+    },
+  });
 });
 
 // PUT /api/auth/profile (Update Profile)
@@ -2318,6 +2571,11 @@ app.post('/api/auth/mfa/verify', (req, res) => {
     // Replace temporary token with authoritative 30-day session
     delete sessions[tempToken];
     const token = generateToken();
+    const isAdminAccount = isAuthoritativeAppAdmin(user);
+    const stepUpUntilIso = isAdminAccount
+      ? new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString()
+      : undefined;
+
     sessions[token] = {
       token,
       userId: user.id,
@@ -2327,7 +2585,8 @@ app.post('/api/auth/mfa/verify', (req, res) => {
       deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
       ipAddress: req.ip,
       authMethod: 'mfa_totp',
-      isPrivileged: user.isAppAdmin === true || user.role === 'super_admin',
+      isPrivileged: isAdminAccount,
+      ...(stepUpUntilIso ? { stepUpVerifiedUntil: stepUpUntilIso } : {}),
     };
     saveSessions(sessions);
 
@@ -2354,7 +2613,18 @@ app.post('/api/auth/mfa/verify', (req, res) => {
     res.json({
       success: true,
       message: 'MFA verified successfully. Welcome to CricSphere!',
-      user: userSafe,
+      user: {
+        ...userSafe,
+        ...(isAdminAccount
+          ? {
+              isAppAdmin: true,
+              role: 'super_admin',
+              appAdminLevel: user.appAdminLevel || 'SUPER_APP_ADMIN',
+              broadcastPermission: 'APP_ADMIN',
+              stepUpActiveUntil: stepUpUntilIso,
+            }
+          : {}),
+      },
       token,
     });
   } catch (err: any) {
@@ -2688,10 +2958,7 @@ app.get('/api/admin/users', (req, res) => {
   }
 
   // App Admin authorization check
-  const isAppAdmin =
-    authUser.isAppAdmin === true ||
-    authUser.role === 'super_admin' ||
-    authUser.id === 'usr_cricsphere_admin';
+  const isAppAdmin = isAuthoritativeAppAdmin(authUser);
 
   if (!isAppAdmin) {
     return res.status(403).json({ error: 'Forbidden: App Administrator authorization required.' });
@@ -2715,10 +2982,7 @@ app.put('/api/admin/users/:id/permissions', (req, res) => {
     return res.status(401).json({ error: 'Authentication required.' });
   }
 
-  const isAppAdmin =
-    authUser.isAppAdmin === true ||
-    authUser.role === 'super_admin' ||
-    authUser.id === 'usr_cricsphere_admin';
+  const isAppAdmin = isAuthoritativeAppAdmin(authUser);
 
   if (!isAppAdmin) {
     return res.status(403).json({ error: 'Forbidden: App Administrator authorization required.' });
@@ -2742,8 +3006,8 @@ app.put('/api/admin/users/:id/permissions', (req, res) => {
       return res.status(404).json({ error: 'Target user not found.' });
     }
 
-    // Prevent self-demotion of the master super admin account
-    if (users[idx].id === 'usr_cricsphere_admin' && newAppAdminStatus === false) {
+    // Prevent self-demotion of the master super admin / owner accounts
+    if ((users[idx].id === 'usr_cricsphere_admin' || users[idx].id === 'usr_cricsphere_owner') && newAppAdminStatus === false) {
       return res.status(400).json({ error: 'Cannot revoke App Admin status from root administrator.' });
     }
 
@@ -2781,10 +3045,7 @@ app.put('/api/admin/users/:id/status', (req, res) => {
     return res.status(401).json({ error: 'Authentication required.' });
   }
 
-  const isAppAdmin =
-    authUser.isAppAdmin === true ||
-    authUser.role === 'super_admin' ||
-    authUser.id === 'usr_cricsphere_admin';
+  const isAppAdmin = isAuthoritativeAppAdmin(authUser);
 
   if (!isAppAdmin) {
     return res.status(403).json({ error: 'Forbidden: App Administrator authorization required.' });
@@ -2808,7 +3069,7 @@ app.put('/api/admin/users/:id/status', (req, res) => {
     const idx = users.findIndex((u) => u.id === targetUserId);
     if (idx === -1) return res.status(404).json({ error: 'User not found.' });
 
-    if (users[idx].id === 'usr_cricsphere_admin') {
+    if (users[idx].id === 'usr_cricsphere_admin' || users[idx].id === 'usr_cricsphere_owner') {
       return res.status(400).json({ error: 'Root administrator cannot be suspended.' });
     }
 
@@ -4150,7 +4411,14 @@ app.get('/api/ads/offers', (req, res) => {
 
     // Audience targeting evaluation
     if (o.targetAudience === 'VERIFIED_USERS' && !authUser?.phoneVerified) return false;
-    if (o.targetAudience === 'BUSINESS_USERS' && (authUser?.role as any) !== 'sponsor' && authUser?.role !== 'admin') return false;
+    if (
+      o.targetAudience === 'BUSINESS_USERS' &&
+      (authUser?.role as any) !== 'sponsor' &&
+      authUser?.role !== 'admin' &&
+      !isAuthoritativeAppAdmin(authUser)
+    ) {
+      return false;
+    }
     if (o.targetAudience === 'SELECTED_USERS' && (!o.allowedUserIds || !authUser || !o.allowedUserIds.includes(authUser.id))) return false;
 
     return true;
@@ -4589,10 +4857,7 @@ function verifyAdAdmin(req: any, res: any): any | null {
     res.status(401).json({ error: 'Authentication required.' });
     return null;
   }
-  const isAppAdmin =
-    authUser.isAppAdmin === true ||
-    authUser.role === 'super_admin' ||
-    authUser.id === 'usr_cricsphere_admin';
+  const isAppAdmin = isAuthoritativeAppAdmin(authUser);
   if (!isAppAdmin) {
     res.status(403).json({ error: 'Access denied: App Admin authorization required.' });
     return null;
@@ -5182,7 +5447,7 @@ app.put('/api/tournaments/:id', (req, res) => {
       (updated.crossPoolPairings && JSON.stringify(updated.crossPoolPairings) !== JSON.stringify(current.crossPoolPairings));
 
     if (matchesStarted && isModifyingStructure) {
-      const isAppAdmin = authUser && ((authUser.role as string) === 'admin' || (authUser.role as string) === 'super_admin');
+      const isAppAdmin = authUser && ((authUser.role as string) === 'admin' || isAuthoritativeAppAdmin(authUser));
       if (!isAppAdmin) {
         return res.status(403).json({
           error: 'Tournament structure is locked because matches have already commenced. Only an App Administrator can unlock or modify with a logged reason.'
@@ -6389,7 +6654,7 @@ Return a detailed, structured JSON response with this EXACT structure:
 Respond with valid JSON only.`;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
+      model: 'gemini-4-hydrogen',
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -6717,7 +6982,7 @@ Return a valid JSON object matching this structure:
 Return JSON only.`;
 
         const response = await ai.models.generateContent({
-          model: 'gemini-3.8-flash',
+          model: 'gemini-4-hydrogen',
           contents: prompt,
           config: {
             responseMimeType: 'application/json',
@@ -6916,10 +7181,7 @@ export function requireAiAdmin(req: express.Request): { user: StoredUser } | { s
 
   const isAuthorized =
     authUser.role === 'admin' ||
-    authUser.role === 'super_admin' ||
-    authUser.isAppAdmin === true ||
-    authUser.id === 'usr_cricsphere_admin' ||
-    (authUser.email && authUser.email.toLowerCase() === 'admin@cricsphere.com');
+    isAuthoritativeAppAdmin(authUser);
 
   if (!isAuthorized) {
     return {
@@ -6931,113 +7193,107 @@ export function requireAiAdmin(req: express.Request): { user: StoredUser } | { s
   return { user: authUser };
 }
 
+function extractRequestHost(req: express.Request): string {
+  const forwardedHost = typeof req.headers['x-forwarded-host'] === 'string' ? req.headers['x-forwarded-host'] : '';
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+  const host = typeof req.headers.host === 'string' ? req.headers.host : '';
+  // If ANY header identifies Shared Preview (ais-pre-*), preserve it so env check fails closed immediately
+  for (const candidate of [forwardedHost, origin, host]) {
+    if (candidate.toLowerCase().includes('ais-pre-')) {
+      return candidate;
+    }
+  }
+  return forwardedHost || origin || host || '';
+}
+
+function hasForgedRoleHeader(req: express.Request): boolean {
+  const suspiciousHeaders = ['x-user-role', 'x-role', 'x-admin-override', 'x-impersonate-role', 'x-app-admin'];
+  return suspiciousHeaders.some((h) => req.headers[h] !== undefined);
+}
+
+function extractInspectionToken(req: express.Request): string | null {
+  const xInsp = req.headers['x-inspection-token'];
+  if (typeof xInsp === 'string' && xInsp.trim().startsWith('insp_tok_')) {
+    return xInsp.trim();
+  }
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const t = authHeader.substring(7).trim();
+    if (t.startsWith('insp_tok_')) return t;
+  }
+  const qTok = req.query?.inspectionToken;
+  if (typeof qTok === 'string' && qTok.trim().startsWith('insp_tok_')) {
+    return qTok.trim();
+  }
+  return null;
+}
+
 export function requireAiInspectionRead(req: express.Request): { user: StoredUser } | { status: number; error: string } {
-  const envCheck = isInspectionAccessAllowed();
-
-  // In Development / Staging preview environments:
-  // Remove authentication and authorization blockers for Command Center read operations.
-  if (envCheck.allowed) {
-    // 1. If request has an explicit inspection session token
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.substring(7).trim();
-      if (token.startsWith('insp_tok_')) {
-        const session = inspectionSessionManager.validateInspectionToken(token);
-        if (session) {
-          const inspectionUser: StoredUser = {
-            id: session.userId,
-            name: session.userName,
-            email: session.userEmail,
-            role: session.role,
-            principalType: session.principalType,
-            isAppAdmin: false,
-            isInspectionSession: true,
-            permissions: [...session.permissions],
-            accountStatus: 'ACTIVE',
-            securityMetadata: { failedLoginAttempts: 0 },
-            createdAt: new Date(session.createdAt).toISOString(),
-            updatedAt: new Date(session.lastActivityAt).toISOString(),
-          };
-          return { user: inspectionUser };
-        }
-      }
-    }
-
-    // 2. If request has a logged-in user (e.g. coach@cricsphere.com or admin@cricsphere.com)
-    const authUser = getAuthenticatedUser(req);
-    if (authUser) {
-      const isPlatformAdmin =
-        authUser.role === 'admin' ||
-        authUser.role === 'super_admin' ||
-        authUser.isAppAdmin === true ||
-        authUser.id === 'usr_cricsphere_admin' ||
-        (authUser.email && authUser.email.toLowerCase() === 'admin@cricsphere.com');
-
-      if (isPlatformAdmin) {
-        return { user: authUser };
-      }
-
-      // For standard non-admin users (e.g., coach@cricsphere.com), allow read-only inspection access without elevating DB role
-      const nonAdminInspector: StoredUser = {
-        ...authUser,
-        principalType: 'inspection_guest',
-        isInspectionSession: true,
-        permissions: [
-          'READ_ONLY_INSPECTION',
-          'INSPECT_ARCHITECTURE',
-          'INSPECT_AGENTS',
-          'INSPECT_APPROVALS',
-          'INSPECT_HEALTH',
-        ],
-      };
-      return { user: nonAdminInspector };
-    }
-
-    // 3. For unauthenticated requests in Development Preview, grant read-only guest inspection access
-    const devPreviewInspector: StoredUser = {
-      id: 'usr_dev_preview_inspector',
-      name: 'Development Preview Inspector',
-      email: 'inspector@cricsphere.internal',
-      role: 'inspection_guest',
-      principalType: 'inspection_guest',
-      isAppAdmin: false,
-      isInspectionSession: true,
-      permissions: [
-        'READ_ONLY_INSPECTION',
-        'INSPECT_ARCHITECTURE',
-        'INSPECT_AGENTS',
-        'INSPECT_APPROVALS',
-        'INSPECT_HEALTH',
-      ],
-      accountStatus: 'ACTIVE',
-      securityMetadata: { failedLoginAttempts: 0 },
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+  if (hasForgedRoleHeader(req)) {
+    return {
+      status: 403,
+      error: 'Forbidden: Client-supplied role override headers are strictly rejected.',
     };
-    return { user: devPreviewInspector };
   }
 
-  // In PRODUCTION: Strictly fail closed and require real Super Admin credentials
+  const requestHost = extractRequestHost(req);
+  const envCheck = isInspectionAccessAllowed({ requestHost });
+
+  if (envCheck.allowed) {
+    // 1. Real authenticated App Administrator session always retains authoritative access
+    const authUser = getAuthenticatedUser(req);
+    if (authUser && (authUser.role === 'admin' || isAuthoritativeAppAdmin(authUser))) {
+      return { user: authUser };
+    }
+
+    // 2. Short-lived server-validated inspection session token (insp_tok_*, 15m TTL)
+    const inspToken = extractInspectionToken(req);
+    if (inspToken) {
+      const session = inspectionSessionManager.validateInspectionToken(inspToken);
+      if (session) {
+        const inspectionUser: StoredUser = {
+          id: session.userId,
+          name: session.userName,
+          email: session.userEmail,
+          role: session.role,
+          principalType: session.principalType,
+          isAppAdmin: false,
+          isInspectionSession: true,
+          permissions: [...session.permissions],
+          accountStatus: 'ACTIVE',
+          securityMetadata: { failedLoginAttempts: 0 },
+          createdAt: new Date(session.createdAt).toISOString(),
+          updatedAt: new Date(session.lastActivityAt).toISOString(),
+        };
+        return { user: inspectionUser };
+      }
+      return {
+        status: 401,
+        error: 'Unauthorized: Inspection session expired or invalid. Refresh inspection session via POST /api/admin/inspection/start.',
+      };
+    }
+
+    // 3. Reject missing token or non-admin token without valid insp_tok_* (no unauthenticated/bypass fallback)
+    return {
+      status: 401,
+      error: 'Unauthorized: Active server-validated inspection session (insp_tok_*) or App Administrator sign-in required.',
+    };
+  }
+
+  // In Shared Preview (ais-pre-*), Production, or when feature flag is off: STRICTLY fail closed
+  const inspToken = extractInspectionToken(req);
+  if (inspToken) {
+    return {
+      status: 403,
+      error: envCheck.reason || 'Forbidden: Development inspection sessions are disabled in Shared Preview and Production.',
+    };
+  }
+
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return {
       status: 401,
       error: 'Unauthorized: Authentication required. Please provide a valid Bearer token.',
-    };
-  }
-  const token = authHeader.substring(7).trim();
-  if (!token) {
-    return {
-      status: 401,
-      error: 'Unauthorized: Authentication required. Please provide a valid Bearer token.',
-    };
-  }
-
-  // Inspection tokens are strictly prohibited in production
-  if (token.startsWith('insp_tok_')) {
-    return {
-      status: 403,
-      error: 'Forbidden: Inspection access is prohibited in production environments.',
     };
   }
 
@@ -7051,10 +7307,7 @@ export function requireAiInspectionRead(req: express.Request): { user: StoredUse
 
   const isPlatformAdmin =
     authUser.role === 'admin' ||
-    authUser.role === 'super_admin' ||
-    authUser.isAppAdmin === true ||
-    authUser.id === 'usr_cricsphere_admin' ||
-    (authUser.email && authUser.email.toLowerCase() === 'admin@cricsphere.com');
+    isAuthoritativeAppAdmin(authUser);
 
   if (isPlatformAdmin) {
     return { user: authUser };
@@ -7067,20 +7320,26 @@ export function requireAiInspectionRead(req: express.Request): { user: StoredUse
 }
 
 export function requireAiAdminMutation(req: express.Request): { user: StoredUser } | { status: number; error: string } {
+  if (hasForgedRoleHeader(req)) {
+    return {
+      status: 403,
+      error: 'Forbidden: Client-supplied role override headers are strictly rejected.',
+    };
+  }
+
+  const inspToken = extractInspectionToken(req);
+  if (inspToken) {
+    return {
+      status: 403,
+      error: 'Forbidden: Temporary inspection sessions cannot modify configuration, approve or reject change requests, merge, or deploy.',
+    };
+  }
+
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return {
       status: 401,
       error: 'Unauthorized: Authentication required. Please provide a valid Bearer token.',
-    };
-  }
-  const token = authHeader.substring(7).trim();
-
-  // If inspection guest token, immediately block with 403 Forbidden
-  if (token.startsWith('insp_tok_')) {
-    return {
-      status: 403,
-      error: 'Forbidden: Temporary admin inspection sessions have strictly read-only permissions and cannot modify configuration, stage code changes, approve or reject change requests, or trigger mutations.',
     };
   }
 
@@ -7097,12 +7356,79 @@ export function requireAiAdminMutation(req: express.Request): { user: StoredUser
   return authCheck;
 }
 
+export function requireAiDevRobotAccess(req: express.Request): {
+  user: StoredUser;
+  environment: 'development' | 'staging' | 'production' | 'unknown';
+} | { status: number; error: string } {
+  if (hasForgedRoleHeader(req)) {
+    return {
+      status: 403,
+      error: 'Forbidden: Client-supplied role override headers are strictly rejected.',
+    };
+  }
+
+  const requestHost = extractRequestHost(req);
+  const devRobotCheck = isDevRobotModeAllowed({ requestHost });
+
+  if (!devRobotCheck.allowed) {
+    return {
+      status: 403,
+      error: devRobotCheck.reason || 'Forbidden: AI Robot Dev sandbox execution is only allowed in local development or authorized ais-dev-* preview.',
+    };
+  }
+
+  // Authorize either a real App Admin OR a valid server-issued inspection session token
+  const authUser = getAuthenticatedUser(req);
+  if (authUser && (authUser.role === 'admin' || isAuthoritativeAppAdmin(authUser))) {
+    return { user: authUser, environment: devRobotCheck.environment };
+  }
+
+  const inspToken = extractInspectionToken(req);
+  if (inspToken) {
+    const session = inspectionSessionManager.validateInspectionToken(inspToken);
+    if (session) {
+      const inspectionUser: StoredUser = {
+        id: session.userId,
+        name: session.userName,
+        email: session.userEmail,
+        role: session.role,
+        principalType: session.principalType,
+        isAppAdmin: false,
+        isInspectionSession: true,
+        permissions: [...session.permissions],
+        accountStatus: 'ACTIVE',
+        securityMetadata: { failedLoginAttempts: 0 },
+        createdAt: new Date(session.createdAt).toISOString(),
+        updatedAt: new Date(session.lastActivityAt).toISOString(),
+      };
+      return { user: inspectionUser, environment: devRobotCheck.environment };
+    }
+    return {
+      status: 401,
+      error: 'Unauthorized: Inspection session expired or invalid.',
+    };
+  }
+
+  return {
+    status: 401,
+    error: 'Unauthorized: Valid development inspection session (insp_tok_*) or App Administrator authentication required.',
+  };
+}
+
 export function requireAiInspectionCommand(req: express.Request): {
   user: StoredUser;
   isReadOnlyInspector: boolean;
   environment: 'development' | 'staging' | 'production' | 'unknown';
 } | { status: number; error: string } {
-  const envCheck = isInspectionAccessAllowed();
+  if (hasForgedRoleHeader(req)) {
+    return {
+      status: 403,
+      error: 'Forbidden: Client-supplied role override headers are strictly rejected.',
+    };
+  }
+
+  const requestHost = extractRequestHost(req);
+  const envCheck = isInspectionAccessAllowed({ requestHost });
 
   // Fail closed outside verified Development / Staging preview environments
   if (!envCheck.allowed) {
@@ -7118,10 +7444,20 @@ export function requireAiInspectionCommand(req: express.Request): {
   }
 
   // Verified Development / Staging preview:
-  const authHeader = req.headers.authorization;
-  const rawToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7).trim() : '';
-  if (rawToken.startsWith('insp_tok_')) {
-    const session = inspectionSessionManager.validateInspectionToken(rawToken);
+  // 1. Check real App Admin first
+  const authUser = getAuthenticatedUser(req);
+  if (authUser && (authUser.role === 'admin' || isAuthoritativeAppAdmin(authUser))) {
+    return {
+      user: authUser,
+      isReadOnlyInspector: false,
+      environment: envCheck.environment,
+    };
+  }
+
+  // 2. Validate short-lived inspection token (never allow unauthenticated execution)
+  const inspToken = extractInspectionToken(req);
+  if (inspToken) {
+    const session = inspectionSessionManager.validateInspectionToken(inspToken);
     if (session) {
       const inspectionUser: StoredUser = {
         id: session.userId,
@@ -7143,70 +7479,15 @@ export function requireAiInspectionCommand(req: express.Request): {
         environment: envCheck.environment,
       };
     }
-  }
-
-  const authUser = getAuthenticatedUser(req);
-  if (authUser) {
-    const isPlatformAdmin =
-      authUser.role === 'admin' ||
-      authUser.role === 'super_admin' ||
-      authUser.isAppAdmin === true ||
-      authUser.id === 'usr_cricsphere_admin' ||
-      (authUser.email && authUser.email.toLowerCase() === 'admin@cricsphere.com');
-
-    if (isPlatformAdmin) {
-      return {
-        user: authUser,
-        isReadOnlyInspector: false,
-        environment: envCheck.environment,
-      };
-    }
-
-    // Preserve original coach/non-admin role without elevating it; grant read-only inspector capability
-    const nonAdminInspector: StoredUser = {
-      ...authUser,
-      principalType: 'inspection_guest',
-      isInspectionSession: true,
-      permissions: [
-        'READ_ONLY_INSPECTION',
-        'INSPECT_ARCHITECTURE',
-        'INSPECT_AGENTS',
-        'INSPECT_APPROVALS',
-        'INSPECT_HEALTH',
-      ],
-    };
     return {
-      user: nonAdminInspector,
-      isReadOnlyInspector: true,
-      environment: envCheck.environment,
+      status: 401,
+      error: 'Unauthorized: Inspection session expired or invalid.',
     };
   }
-
-  const devPreviewInspector: StoredUser = {
-    id: 'usr_dev_preview_inspector',
-    name: 'Development Preview Inspector',
-    email: 'inspector@cricsphere.internal',
-    role: 'inspection_guest',
-    principalType: 'inspection_guest',
-    isAppAdmin: false,
-    isInspectionSession: true,
-    permissions: [
-      'READ_ONLY_INSPECTION',
-      'INSPECT_ARCHITECTURE',
-      'INSPECT_AGENTS',
-      'INSPECT_APPROVALS',
-      'INSPECT_HEALTH',
-    ],
-    accountStatus: 'ACTIVE',
-    securityMetadata: { failedLoginAttempts: 0 },
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
 
   return {
-    user: devPreviewInspector,
-    isReadOnlyInspector: true,
-    environment: envCheck.environment,
+    status: 401,
+    error: 'Unauthorized: Active server-validated inspection session or App Administrator authentication required.',
   };
 }
 
@@ -7367,7 +7648,7 @@ app.get('/api/ai/agents', (req, res) => {
   res.json({
     success: true,
     architecture: 'ONE_CENTRAL_INTELLIGENCE',
-    primaryEngine: 'Google Gemini 3.8 Flash',
+    primaryEngine: 'Google Gemini 4 Hydrogen',
     agents: [
       { id: 'orchestrator', name: 'CricSphere Master Orchestrator', role: 'Central Controller & Workflow Dispatcher', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
       { id: 'command_agent', name: 'Command & Dispatch Agent', role: 'Multilingual Voice/Text Command Ingestion', online: true, state: 'IDLE', permissionLevel: 'LEVEL_1_AUTO' },
@@ -7883,7 +8164,7 @@ app.post('/api/ai/multi-model/collaborate', async (req, res) => {
       success: true,
       deprecated: true,
       architecture: 'ONE_CENTRAL_INTELLIGENCE',
-      primaryEngine: 'Google Gemini 3.8 Flash',
+      primaryEngine: 'Google Gemini 4 Hydrogen',
       notice: 'Multi-model debate has been retired. Request handled by Central Intelligence with single primary engine.',
       ...result,
     });
@@ -8302,6 +8583,134 @@ app.post('/api/ai/dev/executor/stage-change', async (req, res) => {
   }
 });
 
+// Phase 2 AI Robot Capabilities & Autonomous Sandbox Workflow API (Dev Robot Mode or Admin only)
+app.get('/api/ai/robot/capabilities', async (req, res) => {
+  const authCheck = requireAiDevRobotAccess(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+  try {
+    const summary = await getRobotArchitectureSummary();
+    res.json({
+      success: true,
+      architecture: 'ONE_CENTRAL_INTELLIGENCE',
+      engine: 'SINGLE_CENTRAL_INTELLIGENCE',
+      primaryModel: 'gemini-4-hydrogen',
+      environment: authCheck.environment,
+      architectureSummary: {
+        ...summary,
+        totalModules: summary.totalSourceFiles,
+      },
+      summary,
+      governance: {
+        sandboxOnly: true,
+        autoMergeBlocked: true,
+        productionDeployBlocked: true,
+        historicalRecordsImmutable: true,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to load AI Robot capabilities' });
+  }
+});
+
+app.post('/api/ai/robot/execute', async (req, res) => {
+  const authCheck = requireAiDevRobotAccess(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+
+  try {
+    const {
+      goal,
+      targetFile,
+      targetContent,
+      replacementContent,
+      verificationChecks,
+      runTests,
+      dryRun,
+      stageForApproval,
+      stageApproval,
+    } = req.body || {};
+
+    if (!goal || typeof goal !== 'string' || goal.trim().length < 5) {
+      return res.status(400).json({ error: 'Engineering goal description (at least 5 characters) is required.' });
+    }
+
+    const effectiveChecks = Array.isArray(verificationChecks) && verificationChecks.length > 0
+      ? verificationChecks
+      : Array.isArray(runTests) && runTests.length > 0
+      ? runTests
+      : undefined;
+
+    const shouldStage = stageForApproval !== undefined
+      ? stageForApproval !== false
+      : stageApproval !== false;
+
+    const report = await executeRobotDevWorkflow({
+      goal: goal.trim(),
+      targetFile,
+      targetContent,
+      replacementContent,
+      verificationChecks: effectiveChecks,
+      dryRun: Boolean(dryRun),
+      stageForApproval: shouldStage,
+      initiatedBy: authCheck.user.isInspectionSession
+        ? 'Dev AI Robot (Inspection Session)'
+        : authCheck.user.name,
+      userId: authCheck.user.id,
+      environment: authCheck.environment,
+    });
+
+    const workflow = {
+      workflowId: `ROBOT-WF-${report.robotRunId}`,
+      architectureInsights: {
+        engine: 'SINGLE_CENTRAL_INTELLIGENCE',
+        primaryModel: 'gemini-4-hydrogen',
+        modelConnectivity: report.modelConnectivity,
+        domainSummary: report.researchSummary,
+        totalModules: report.architectureSummary.totalSourceFiles,
+      },
+      inspectedModules: report.inspectedModules,
+      defectsFound: report.discoveredDefects,
+      researchNotes: report.researchSummary,
+      implementationPlan: report.implementationPlan.steps.map(
+        (s) => `${s.title} (${s.persona}): ${s.detail}`
+      ),
+      actualDiff: report.patchResult.actualDiff,
+      diffHash: report.patchResult.diffHash,
+      verificationResults: report.verificationResults.map((v) => ({
+        commandId: v.verificationType || v.command,
+        passed: v.passed,
+        exitCode: v.exitCode,
+        durationMs: v.durationMs,
+        stdoutSnippet: (v.stdout || v.stderr || '').slice(0, 240),
+      })),
+      workspaceCleaned: true,
+      stagedChangeRequest: report.stagedApproval.changeRequest
+        ? {
+            ...report.stagedApproval.changeRequest,
+            approvalStatus: report.stagedApproval.changeRequest.status,
+          }
+        : null,
+    };
+
+    res.json({
+      ...report,
+      workflow,
+    });
+  } catch (err: any) {
+    const isSecurity =
+      err.message?.includes('Security') ||
+      err.message?.includes('allowlist') ||
+      err.message?.includes('Forbidden');
+    res.status(isSecurity ? 403 : 400).json({
+      success: false,
+      error: err.message || 'AI Robot execution failed',
+    });
+  }
+});
+
 // Phase 3: Competitor Research & Feature Parity API
 const COMPETITOR_MATRIX_FILE = path.join(process.cwd(), 'data', 'feature_parity_matrix.json');
 const COMPETITOR_RUNS_FILE = path.join(process.cwd(), 'data', 'competitor_research_runs.json');
@@ -8674,6 +9083,14 @@ app.get('/api/ai/audit-logs', (req, res) => {
 
   if (level) {
     logs = logs.filter((l) => l.level === level);
+  }
+
+  if (authCheck.user.isInspectionSession) {
+    logs = logs.map((l) => ({
+      ...l,
+      userOrAdmin: l.userRole === 'super_admin' || l.userRole === 'admin' ? 'Platform Admin' : 'Operator',
+      userId: undefined,
+    }));
   }
 
   res.json({ success: true, logs });
@@ -10237,16 +10654,18 @@ app.get('/api/admin/architecture/diff/:fromVersionId/:toVersionId', async (req, 
 // TEMPORARY ADMIN INSPECTION ACCESS APIS (PHASE B2.2 PART 2B-2)
 // ============================================================================
 
-// 1. POST /api/admin/inspection/start - Activate temporary inspection session (dev/staging only)
+// 1. POST /api/admin/inspection/start - Activate temporary inspection session (dev/staging only, never ais-pre-* or prod)
 app.post('/api/admin/inspection/start', (req, res) => {
   const ipAddress = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || req.socket.remoteAddress || '127.0.0.1';
   const userAgent = req.headers['user-agent'];
+  const requestHost = extractRequestHost(req);
   const { bootstrapKey } = req.body || {};
 
   const result = inspectionSessionManager.createInspectionSession({
     ipAddress,
     userAgent,
     bootstrapKeyProvided: bootstrapKey,
+    envOverride: { requestHost },
   });
 
   if (result.success === false) {
@@ -10254,9 +10673,14 @@ app.post('/api/admin/inspection/start', (req, res) => {
   }
 
   const { session } = result;
+  const expiresAtIso = new Date(session.expiresAt).toISOString();
+  const remainingMins = Math.max(1, Math.round((session.expiresAt - Date.now()) / (60 * 1000)));
   res.json({
     success: true,
     token: session.token,
+    ttlMinutes: 15,
+    expiresAt: expiresAtIso,
+    remainingMinutes: remainingMins,
     user: {
       id: session.userId,
       name: session.userName,
@@ -10270,8 +10694,9 @@ app.post('/api/admin/inspection/start', (req, res) => {
       sessionId: session.sessionId,
       environment: session.environment,
       createdAt: new Date(session.createdAt).toISOString(),
-      expiresAt: new Date(session.expiresAt).toISOString(),
-      remainingMinutes: Math.round((session.expiresAt - Date.now()) / (60 * 1000)),
+      expiresAt: expiresAtIso,
+      remainingMinutes: remainingMins,
+      ttlMinutes: 15,
       scope: 'READ_ONLY_INSPECTION',
     },
   });
@@ -10279,10 +10704,21 @@ app.post('/api/admin/inspection/start', (req, res) => {
 
 // 2. GET /api/admin/inspection/status - Check inspection session status and remaining time
 app.get('/api/admin/inspection/status', (req, res) => {
-  const authHeader = req.headers.authorization;
-  const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7).trim() : null;
+  const requestHost = extractRequestHost(req);
+  const token = extractInspectionToken(req);
 
-  const envCheck = isInspectionAccessAllowed();
+  const envCheck = isInspectionAccessAllowed({ requestHost });
+
+  if (!envCheck.allowed) {
+    return res.json({
+      active: false,
+      environment: envCheck.environment,
+      inspectionAvailable: false,
+      isCloudRunPreview: Boolean(envCheck.isCloudRunPreview),
+      isSharedPreview: Boolean(envCheck.isSharedPreview),
+      reason: envCheck.reason,
+    });
+  }
 
   if (!token) {
     return res.json({
@@ -10290,7 +10726,8 @@ app.get('/api/admin/inspection/status', (req, res) => {
       environment: envCheck.environment,
       inspectionAvailable: envCheck.allowed,
       isCloudRunPreview: Boolean(envCheck.isCloudRunPreview),
-      reason: envCheck.allowed ? undefined : envCheck.reason,
+      isSharedPreview: false,
+      reason: undefined,
     });
   }
 
@@ -10301,6 +10738,7 @@ app.get('/api/admin/inspection/status', (req, res) => {
       environment: envCheck.environment,
       inspectionAvailable: envCheck.allowed,
       isCloudRunPreview: Boolean(envCheck.isCloudRunPreview),
+      isSharedPreview: false,
       reason: 'No active inspection session for provided token.',
     });
   }
@@ -10314,8 +10752,10 @@ app.get('/api/admin/inspection/status', (req, res) => {
     environment: session.environment,
     inspectionAvailable: true,
     isCloudRunPreview: Boolean(envCheck.isCloudRunPreview),
+    isSharedPreview: false,
     expiresAt: new Date(session.expiresAt).toISOString(),
     remainingMinutes,
+    ttlMinutes: 15,
     scope: 'READ_ONLY_INSPECTION',
     permissions: session.permissions,
   });
@@ -10323,8 +10763,7 @@ app.get('/api/admin/inspection/status', (req, res) => {
 
 // 3. POST /api/admin/inspection/end - Revoke active inspection session
 app.post('/api/admin/inspection/end', (req, res) => {
-  const authHeader = req.headers.authorization;
-  const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7).trim() : null;
+  const token = extractInspectionToken(req);
 
   if (token && token.startsWith('insp_tok_')) {
     inspectionSessionManager.revokeInspectionSession(token);
@@ -10333,70 +10772,11 @@ app.post('/api/admin/inspection/end', (req, res) => {
   res.json({ success: true, message: 'Inspection session ended successfully.' });
 });
 
-// 4. POST /api/admin/dev-preview/login-as-admin - Sign in as full App Administrator (Development/Preview only; fails closed in production)
-app.post('/api/admin/dev-preview/login-as-admin', (req, res) => {
-  const envCheck = isInspectionAccessAllowed();
-  if (!envCheck.allowed) {
-    return res.status(403).json({
-      success: false,
-      error: envCheck.reason || 'Forbidden: Development Preview App Admin quick sign-in is disabled in production.',
-    });
-  }
-
-  const users = loadUsers();
-  const adminUser =
-    users.find((u) => u.id === 'usr_cricsphere_admin') ||
-    users.find((u) => u.email && u.email.toLowerCase() === 'admin@cricsphere.com') ||
-    users.find((u) => u.role === 'super_admin' && u.isAppAdmin);
-
-  if (!adminUser) {
-    return res.status(404).json({ success: false, error: 'App Administrator account not found.' });
-  }
-
-  const nowIso = new Date().toISOString();
-  const stepUpUntilIso = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
-  const token = generateToken();
-  const sessions = loadSessions();
-  sessions[token] = {
-    token,
-    userId: adminUser.id,
-    createdAt: nowIso,
-    lastActivityAt: nowIso,
-    expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
-    deviceInfo: (req.headers['user-agent'] as string) || 'Development Preview Admin Client',
-    ipAddress: req.ip,
-    authMethod: 'password',
-    isPrivileged: true,
-    stepUpVerifiedUntil: stepUpUntilIso,
-  };
-  saveSessions(sessions);
-
-  recordSecurityEvent({
-    eventType: 'LOGIN_SUCCESS',
-    userId: adminUser.id,
-    userEmailOrPhone: adminUser.email || adminUser.normalizedPhone,
-    userRole: adminUser.role,
-    ipAddress: req.ip,
-    userAgent: req.headers['user-agent'] as string,
-    details: `Full App Administrator session activated in verified ${envCheck.environment} preview.`,
-    status: 'SUCCESS',
-    severity: 'INFO',
-  });
-
-  const { passwordHash: _, salt: __, ...userSafe } = adminUser;
-  return res.json({
-    success: true,
-    message: 'Signed in as CricSphere App Administrator with full platform access.',
-    token,
-    environment: envCheck.environment,
-    user: {
-      ...userSafe,
-      isAppAdmin: true,
-      role: 'super_admin',
-      appAdminLevel: adminUser.appAdminLevel || 'SUPER_APP_ADMIN',
-      broadcastPermission: 'APP_ADMIN',
-      stepUpActiveUntil: stepUpUntilIso,
-    },
+// 4. POST /api/admin/dev-preview/login-as-admin - PERMANENTLY DISABLED (Privilege escalation via preview disallowed)
+app.post('/api/admin/dev-preview/login-as-admin', (_req, res) => {
+  return res.status(403).json({
+    success: false,
+    error: 'Forbidden: Unauthenticated App Administrator quick sign-in bypass has been permanently disabled. Use scoped short-lived inspection sessions or standard Administrator authentication.',
   });
 });
 
