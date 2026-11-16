@@ -84,7 +84,7 @@ export const CompetitorParityTab: React.FC<CompetitorParityTabProps> = ({
       setLatestRun(data.latestRun);
 
       const approvalsRes = await fetch('/api/ai/approvals', {
-        headers: authService.getAiAuthHeaders(false),
+        headers: authService.getAuthHeaders(false),
       });
       if (approvalsRes.ok) {
         const approvalsData = await approvalsRes.json();
@@ -317,7 +317,7 @@ export function calculateDlsTarget(input: DlsCalculationInput): DlsCalculationRe
     try {
       const res = await fetch(`/api/ai/approvals/${changeId}/review`, {
         method: 'POST',
-        headers: authService.getAiAuthHeaders(true),
+        headers: authService.getAuthHeaders(true),
         body: JSON.stringify({
           action,
           notes: reviewNotes || `${action} by ${adminName}`,

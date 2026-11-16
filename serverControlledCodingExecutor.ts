@@ -31,7 +31,7 @@ export type AllowlistedFile = string;
 // Files that the AI Robot / Controlled Executor may NEVER modify even in Dev Mode
 export const RESTRICTED_SECURITY_AND_GOVERNANCE_FILES = new Set([
   'server.ts',
-  'serverInspectionAccess.ts',
+  'serverAiBoundary.ts',
   'serverApprovalStore.ts',
   'serverControlledCodingExecutor.ts',
   'serverExecutionVerifier.ts',

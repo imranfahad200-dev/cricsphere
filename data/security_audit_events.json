@@ -1,5 +1,57 @@
 [
   {
+    "id": "sec_evt_1794822294722_ty8i",
+    "timestamp": "2026-11-16T09:44:54.722Z",
+    "eventType": "BLOCKED_ACCESS",
+    "userId": "usr_cricsphere_admin",
+    "userEmailOrPhone": "admin@cricsphere.com",
+    "userRole": "super_admin",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "node",
+    "details": "Blocked passwordless Google continuation for App Administrator account.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1794822294714_iy17",
+    "timestamp": "2026-11-16T09:44:54.714Z",
+    "eventType": "BLOCKED_ACCESS",
+    "userId": "usr_cricsphere_owner",
+    "userEmailOrPhone": "imranfahad200@gmail.com",
+    "userRole": "super_admin",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "node",
+    "details": "Blocked passwordless Google continuation for App Administrator account.",
+    "status": "BLOCKED",
+    "severity": "CRITICAL"
+  },
+  {
+    "id": "sec_evt_1794822294707_t92v",
+    "timestamp": "2026-11-16T09:44:54.707Z",
+    "eventType": "LOGIN_SUCCESS",
+    "userId": "usr_cricsphere_admin",
+    "userEmailOrPhone": "admin@cricsphere.com",
+    "userRole": "super_admin",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "node",
+    "details": "User authenticated successfully via password.",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  },
+  {
+    "id": "sec_evt_1794822294695_ryoc",
+    "timestamp": "2026-11-16T09:44:54.695Z",
+    "eventType": "LOGIN_SUCCESS",
+    "userId": "usr_cricsphere_owner",
+    "userEmailOrPhone": "imranfahad200@gmail.com",
+    "userRole": "super_admin",
+    "ipAddress": "127.0.0.1",
+    "userAgent": "node",
+    "details": "User authenticated successfully via password.",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  },
+  {
     "id": "sec_evt_1794648937124_4oyt",
     "timestamp": "2026-11-14T09:35:37.124Z",
     "eventType": "BLOCKED_ACCESS",

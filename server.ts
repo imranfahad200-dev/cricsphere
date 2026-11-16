@@ -51,48 +51,19 @@ import {
 import { architectureGraphRepository } from './serverArchitectureRepository';
 import { validateSnapshotId } from './serverArchitectureStorage';
 import {
-  inspectionSessionManager,
-  isInspectionAccessAllowed,
-  isDevRobotModeAllowed,
-  evaluateReadOnlyInspectionCommandPolicy,
-  recordAuditLog,
-} from './serverInspectionAccess';
+  extractBoundaryRequestHost,
+  hasForgedRoleHeader,
+  checkAiExecutionBoundary,
+  isAuthorizedWorkspaceRequest,
+  recordAiBoundaryEvent,
+  BoundaryEnvironment,
+} from './serverAiBoundary';
 import {
   getRobotArchitectureSummary,
   executeRobotDevWorkflow,
 } from './serverAiRobotService';
 
 dotenv.config();
-
-// Explicit non-production feature flag activation ONLY for local dev or verified ais-dev-* / ais-staging-* preview.
-// Strictly excluded for Shared Preview (ais-pre-*) and Production.
-(() => {
-  const kSvc = (process.env.K_SERVICE || '').toLowerCase().trim();
-  const kRev = (process.env.K_REVISION || '').toLowerCase().trim();
-  const gcpProj = (process.env.GOOGLE_CLOUD_PROJECT || process.env.GCP_PROJECT || '').toLowerCase().trim();
-  const cEnv = (process.env.CRICSPHERE_ENV || '').toLowerCase().trim();
-  const aEnv = (process.env.APP_ENV || '').toLowerCase().trim();
-  const nEnv = (process.env.NODE_ENV || '').toLowerCase().trim();
-  const isProdFlag =
-    cEnv === 'production' || cEnv === 'prod' ||
-    aEnv === 'production' || aEnv === 'prod' ||
-    process.env.PRODUCTION_MODE === 'true' ||
-    kSvc.includes('prod') || kRev.includes('prod') || gcpProj.includes('prod');
-  const isSharedPreview = kSvc.startsWith('ais-pre-') || kRev.startsWith('ais-pre-');
-  const isAllowedDevTarget =
-    kSvc.startsWith('ais-dev-') ||
-    kSvc.startsWith('ais-staging-') ||
-    (!kSvc && nEnv === 'development');
-
-  if (
-    process.env.ENABLE_DEV_INSPECTION_MODE === undefined &&
-    !isProdFlag &&
-    !isSharedPreview &&
-    isAllowedDevTarget
-  ) {
-    process.env.ENABLE_DEV_INSPECTION_MODE = 'true';
-  }
-})();
 
 const app = express();
 const httpServer = http.createServer(app);
@@ -110,34 +81,6 @@ const PORT = (() => {
 })();
 
 app.use(express.json({ limit: '25mb' }));
-
-// Phase 4 Scope Isolation: insp_tok_* tokens are STRICTLY scoped to Dev Command Center endpoints.
-// They must NEVER authenticate or be accepted on DB, state, sync, user, payment, or app mutation routes.
-app.use('/api', (req, res, next) => {
-  const xInsp = typeof req.headers['x-inspection-token'] === 'string' ? req.headers['x-inspection-token'].trim() : '';
-  const authHdr = typeof req.headers.authorization === 'string' ? req.headers.authorization.trim() : '';
-  const qInsp = typeof req.query?.inspectionToken === 'string' ? req.query.inspectionToken.trim() : '';
-  const hasInspToken =
-    xInsp.startsWith('insp_tok_') ||
-    (authHdr.startsWith('Bearer ') && authHdr.substring(7).trim().startsWith('insp_tok_')) ||
-    qInsp.startsWith('insp_tok_');
-
-  if (hasInspToken) {
-    const allowedPrefixes = [
-      '/health',
-      '/ai/',
-      '/admin/inspection/',
-      '/admin/architecture/',
-    ];
-    const isScopedAllowed = allowedPrefixes.some((p) => req.path === p || req.path.startsWith(p));
-    if (!isScopedAllowed) {
-      return res.status(403).json({
-        error: 'Forbidden: Short-lived inspection tokens are strictly isolated to Development Command Center inspection and cannot access database, sync, user, or payment endpoints.',
-      });
-    }
-  }
-  next();
-});
 
 // Database path for server-side persistence
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -186,9 +129,6 @@ function isAuthoritativeAdminEmail(email?: string | null): boolean {
 
 function isAuthoritativeAppAdmin(user: StoredUser | null | undefined): boolean {
   if (!user) return false;
-  if (user.isInspectionSession || user.role === 'inspection_guest' || (user as any).principalType === 'inspection_guest') {
-    return false;
-  }
   return (
     user.isAppAdmin === true ||
     user.role === 'super_admin' ||
@@ -412,11 +352,15 @@ function getGenAI(): GoogleGenAI | null {
 
 // Health check
 app.get('/api/health', (req, res) => {
+  const boundary = checkAiExecutionBoundary({ requestHost: extractBoundaryRequestHost(req) });
   res.json({
     status: 'ok',
     app: 'CricSphere High-Performance AI Coach',
     timestamp: new Date().toISOString(),
     hasApiKey: !!process.env.GEMINI_API_KEY,
+    runtimeEnvironment: boundary.environment,
+    serviceWorkerAllowed: boundary.isProduction,
+    isSharedPreview: boundary.isSharedPreview,
   });
 });
 
@@ -488,14 +432,11 @@ export interface StoredUser {
     | 'scorer'
     | 'player'
     | 'user'
-    | 'public_viewer'
-    | 'inspection_guest';
-  principalType?: 'inspection_guest' | 'user' | 'admin';
+    | 'public_viewer';
   isAppAdmin?: boolean; // Distinct privileged security class
   appAdminLevel?: 'SUPER_APP_ADMIN' | 'SECURITY_ADMIN' | 'SYSTEM_ADMIN' | 'OPERATIONS_ADMIN' | 'NONE';
   broadcastPermission?: 'NONE' | 'BROADCAST_VIEWER' | 'GRAPHICS_OPERATOR' | 'BROADCAST_OPERATOR' | 'BROADCAST_MANAGER' | 'APP_ADMIN';
   paymentPermissions?: string[];
-  isInspectionSession?: boolean;
   permissions?: string[];
   isPremium?: boolean;
   plan?: string;
@@ -770,13 +711,6 @@ function getAuthenticatedUser(req: express.Request): StoredUser | null {
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.substring(7).trim();
   if (!token) return null;
-
-  // SECURITY INVARIANT: Inspection tokens (insp_tok_*) are strictly isolated to scoped
-  // Dev Command Center inspection endpoints and MUST NEVER authenticate against global app,
-  // database state, sync, user, or payment routes.
-  if (token.startsWith('insp_tok_')) {
-    return null;
-  }
 
   const sessions = loadSessions();
   const session = sessions[token];
@@ -7193,418 +7127,90 @@ export function requireAiAdmin(req: express.Request): { user: StoredUser } | { s
   return { user: authUser };
 }
 
-function extractRequestHost(req: express.Request): string {
-  const forwardedHost = typeof req.headers['x-forwarded-host'] === 'string' ? req.headers['x-forwarded-host'] : '';
-  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
-  const host = typeof req.headers.host === 'string' ? req.headers.host : '';
-  // If ANY header identifies Shared Preview (ais-pre-*), preserve it so env check fails closed immediately
-  for (const candidate of [forwardedHost, origin, host]) {
-    if (candidate.toLowerCase().includes('ais-pre-')) {
-      return candidate;
-    }
-  }
-  return forwardedHost || origin || host || '';
+function buildWorkspaceOperatorPrincipal(): StoredUser {
+  const nowIso = new Date().toISOString();
+  return {
+    id: 'usr_workspace_operator',
+    name: 'Workspace Operator',
+    role: 'admin',
+    isAppAdmin: false,
+    accountStatus: 'ACTIVE',
+    securityMetadata: { failedLoginAttempts: 0 },
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
 }
 
-function hasForgedRoleHeader(req: express.Request): boolean {
-  const suspiciousHeaders = ['x-user-role', 'x-role', 'x-admin-override', 'x-impersonate-role', 'x-app-admin'];
-  return suspiciousHeaders.some((h) => req.headers[h] !== undefined);
-}
-
-function extractInspectionToken(req: express.Request): string | null {
-  const xInsp = req.headers['x-inspection-token'];
-  if (typeof xInsp === 'string' && xInsp.trim().startsWith('insp_tok_')) {
-    return xInsp.trim();
+export function requireAiCommandCenterAccess(
+  req: express.Request,
+  options?: { sandboxOnly?: boolean }
+): {
+  user: StoredUser;
+  environment: BoundaryEnvironment;
+  isAuthenticatedAdmin: boolean;
+} | { status: number; error: string } {
+  if (hasForgedRoleHeader(req)) {
+    return {
+      status: 403,
+      error: 'Forbidden: Client-supplied role override headers are strictly rejected.',
+    };
   }
+
+  const requestHost = extractBoundaryRequestHost(req);
+  const boundary = checkAiExecutionBoundary({ requestHost });
+
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
-    const t = authHeader.substring(7).trim();
-    if (t.startsWith('insp_tok_')) return t;
-  }
-  const qTok = req.query?.inspectionToken;
-  if (typeof qTok === 'string' && qTok.trim().startsWith('insp_tok_')) {
-    return qTok.trim();
-  }
-  return null;
-}
-
-export function requireAiInspectionRead(req: express.Request): { user: StoredUser } | { status: number; error: string } {
-  if (hasForgedRoleHeader(req)) {
-    return {
-      status: 403,
-      error: 'Forbidden: Client-supplied role override headers are strictly rejected.',
-    };
-  }
-
-  const requestHost = extractRequestHost(req);
-  const envCheck = isInspectionAccessAllowed({ requestHost });
-
-  if (envCheck.allowed) {
-    // 1. Real authenticated App Administrator session always retains authoritative access
     const authUser = getAuthenticatedUser(req);
-    if (authUser && (authUser.role === 'admin' || isAuthoritativeAppAdmin(authUser))) {
-      return { user: authUser };
-    }
-
-    // 2. Short-lived server-validated inspection session token (insp_tok_*, 15m TTL)
-    const inspToken = extractInspectionToken(req);
-    if (inspToken) {
-      const session = inspectionSessionManager.validateInspectionToken(inspToken);
-      if (session) {
-        const inspectionUser: StoredUser = {
-          id: session.userId,
-          name: session.userName,
-          email: session.userEmail,
-          role: session.role,
-          principalType: session.principalType,
-          isAppAdmin: false,
-          isInspectionSession: true,
-          permissions: [...session.permissions],
-          accountStatus: 'ACTIVE',
-          securityMetadata: { failedLoginAttempts: 0 },
-          createdAt: new Date(session.createdAt).toISOString(),
-          updatedAt: new Date(session.lastActivityAt).toISOString(),
-        };
-        return { user: inspectionUser };
-      }
+    if (!authUser) {
       return {
         status: 401,
-        error: 'Unauthorized: Inspection session expired or invalid. Refresh inspection session via POST /api/admin/inspection/start.',
+        error: 'Unauthorized: Authentication session not found or expired.',
       };
     }
-
-    // 3. Reject missing token or non-admin token without valid insp_tok_* (no unauthenticated/bypass fallback)
-    return {
-      status: 401,
-      error: 'Unauthorized: Active server-validated inspection session (insp_tok_*) or App Administrator sign-in required.',
-    };
-  }
-
-  // In Shared Preview (ais-pre-*), Production, or when feature flag is off: STRICTLY fail closed
-  const inspToken = extractInspectionToken(req);
-  if (inspToken) {
-    return {
-      status: 403,
-      error: envCheck.reason || 'Forbidden: Development inspection sessions are disabled in Shared Preview and Production.',
-    };
-  }
-
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return {
-      status: 401,
-      error: 'Unauthorized: Authentication required. Please provide a valid Bearer token.',
-    };
-  }
-
-  const authUser = getAuthenticatedUser(req);
-  if (!authUser) {
-    return {
-      status: 401,
-      error: 'Unauthorized: Authentication session not found or expired.',
-    };
-  }
-
-  const isPlatformAdmin =
-    authUser.role === 'admin' ||
-    isAuthoritativeAppAdmin(authUser);
-
-  if (isPlatformAdmin) {
-    return { user: authUser };
-  }
-
-  return {
-    status: 403,
-    error: 'Forbidden: AI Command Center inspection requires platform administrator authorization.',
-  };
-}
-
-export function requireAiAdminMutation(req: express.Request): { user: StoredUser } | { status: number; error: string } {
-  if (hasForgedRoleHeader(req)) {
-    return {
-      status: 403,
-      error: 'Forbidden: Client-supplied role override headers are strictly rejected.',
-    };
-  }
-
-  const inspToken = extractInspectionToken(req);
-  if (inspToken) {
-    return {
-      status: 403,
-      error: 'Forbidden: Temporary inspection sessions cannot modify configuration, approve or reject change requests, merge, or deploy.',
-    };
-  }
-
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return {
-      status: 401,
-      error: 'Unauthorized: Authentication required. Please provide a valid Bearer token.',
-    };
-  }
-
-  const authCheck = requireAiAdmin(req);
-  if ('status' in authCheck) {
-    return authCheck;
-  }
-  if (authCheck.user.isInspectionSession || authCheck.user.role === 'inspection_guest' || (authCheck.user as any).principalType === 'inspection_guest') {
-    return {
-      status: 403,
-      error: 'Forbidden: Temporary admin inspection sessions have strictly read-only permissions and cannot modify configuration, stage code changes, approve or reject change requests, or trigger mutations.',
-    };
-  }
-  return authCheck;
-}
-
-export function requireAiDevRobotAccess(req: express.Request): {
-  user: StoredUser;
-  environment: 'development' | 'staging' | 'production' | 'unknown';
-} | { status: number; error: string } {
-  if (hasForgedRoleHeader(req)) {
-    return {
-      status: 403,
-      error: 'Forbidden: Client-supplied role override headers are strictly rejected.',
-    };
-  }
-
-  const requestHost = extractRequestHost(req);
-  const devRobotCheck = isDevRobotModeAllowed({ requestHost });
-
-  if (!devRobotCheck.allowed) {
-    return {
-      status: 403,
-      error: devRobotCheck.reason || 'Forbidden: AI Robot Dev sandbox execution is only allowed in local development or authorized ais-dev-* preview.',
-    };
-  }
-
-  // Authorize either a real App Admin OR a valid server-issued inspection session token
-  const authUser = getAuthenticatedUser(req);
-  if (authUser && (authUser.role === 'admin' || isAuthoritativeAppAdmin(authUser))) {
-    return { user: authUser, environment: devRobotCheck.environment };
-  }
-
-  const inspToken = extractInspectionToken(req);
-  if (inspToken) {
-    const session = inspectionSessionManager.validateInspectionToken(inspToken);
-    if (session) {
-      const inspectionUser: StoredUser = {
-        id: session.userId,
-        name: session.userName,
-        email: session.userEmail,
-        role: session.role,
-        principalType: session.principalType,
-        isAppAdmin: false,
-        isInspectionSession: true,
-        permissions: [...session.permissions],
-        accountStatus: 'ACTIVE',
-        securityMetadata: { failedLoginAttempts: 0 },
-        createdAt: new Date(session.createdAt).toISOString(),
-        updatedAt: new Date(session.lastActivityAt).toISOString(),
+    const isPlatformAdmin = authUser.role === 'admin' || isAuthoritativeAppAdmin(authUser);
+    if (!isPlatformAdmin) {
+      return {
+        status: 403,
+        error: 'Forbidden: AI Command Center operations require platform administrator authorization.',
       };
-      return { user: inspectionUser, environment: devRobotCheck.environment };
     }
-    return {
-      status: 401,
-      error: 'Unauthorized: Inspection session expired or invalid.',
-    };
-  }
-
-  return {
-    status: 401,
-    error: 'Unauthorized: Valid development inspection session (insp_tok_*) or App Administrator authentication required.',
-  };
-}
-
-export function requireAiInspectionCommand(req: express.Request): {
-  user: StoredUser;
-  isReadOnlyInspector: boolean;
-  environment: 'development' | 'staging' | 'production' | 'unknown';
-} | { status: number; error: string } {
-  if (hasForgedRoleHeader(req)) {
-    return {
-      status: 403,
-      error: 'Forbidden: Client-supplied role override headers are strictly rejected.',
-    };
-  }
-
-  const requestHost = extractRequestHost(req);
-  const envCheck = isInspectionAccessAllowed({ requestHost });
-
-  // Fail closed outside verified Development / Staging preview environments
-  if (!envCheck.allowed) {
-    const adminCheck = requireAiAdminMutation(req);
-    if ('status' in adminCheck) {
-      return adminCheck;
+    if (options?.sandboxOnly && !boundary.allowed) {
+      return {
+        status: 403,
+        error: boundary.reason || 'Forbidden: Sandbox coding workflows are isolated from Production and Shared Preview.',
+      };
     }
-    return {
-      user: adminCheck.user,
-      isReadOnlyInspector: false,
-      environment: envCheck.environment,
-    };
-  }
-
-  // Verified Development / Staging preview:
-  // 1. Check real App Admin first
-  const authUser = getAuthenticatedUser(req);
-  if (authUser && (authUser.role === 'admin' || isAuthoritativeAppAdmin(authUser))) {
     return {
       user: authUser,
-      isReadOnlyInspector: false,
-      environment: envCheck.environment,
+      environment: boundary.environment,
+      isAuthenticatedAdmin: true,
     };
   }
 
-  // 2. Validate short-lived inspection token (never allow unauthenticated execution)
-  const inspToken = extractInspectionToken(req);
-  if (inspToken) {
-    const session = inspectionSessionManager.validateInspectionToken(inspToken);
-    if (session) {
-      const inspectionUser: StoredUser = {
-        id: session.userId,
-        name: session.userName,
-        email: session.userEmail,
-        role: session.role,
-        principalType: session.principalType,
-        isAppAdmin: false,
-        isInspectionSession: true,
-        permissions: [...session.permissions],
-        accountStatus: 'ACTIVE',
-        securityMetadata: { failedLoginAttempts: 0 },
-        createdAt: new Date(session.createdAt).toISOString(),
-        updatedAt: new Date(session.lastActivityAt).toISOString(),
-      };
-      return {
-        user: inspectionUser,
-        isReadOnlyInspector: true,
-        environment: envCheck.environment,
-      };
-    }
+  const workspaceCheck = isAuthorizedWorkspaceRequest(req);
+  if (!workspaceCheck.allowed) {
+    recordAiBoundaryEvent({
+      eventType: 'AI_BOUNDARY_BLOCKED',
+      environment: workspaceCheck.boundary.environment,
+      reason: workspaceCheck.reason || 'Blocked outside unpublished workspace boundary',
+    });
     return {
-      status: 401,
-      error: 'Unauthorized: Inspection session expired or invalid.',
+      status: 403,
+      error: workspaceCheck.reason || 'Forbidden: AI Command Center access outside unpublished development workspace requires authorization.',
     };
   }
 
   return {
-    status: 401,
-    error: 'Unauthorized: Active server-validated inspection session or App Administrator authentication required.',
-  };
-}
-
-async function buildReadOnlyInspectionCommandResponse(
-  trimmedCommand: string,
-  authUser: StoredUser,
-  environment: string,
-  semanticResult: any,
-) {
-  const dbData = loadDatabase();
-  const playersCount = dbData?.players?.length || 0;
-  const matchesCount = dbData?.matches?.length || 0;
-  const approvals = serverApprovalStore.getApprovalsSync();
-  const pendingApprovalsCount = approvals.filter((a: any) => a.status === 'AWAITING_APPROVAL' || a.status === 'PENDING').length;
-  const tasks = readJsonSafe<any[]>(AI_TASKS_FILE, []);
-  const control = getAiControlState();
-  const adminSettings = loadAdminAiSettings();
-  const capabilitiesCount = unifiedCapabilityRegistry.getAll().length;
-
-  let latestSnapshot: any = null;
-  try {
-    latestSnapshot = await architectureGraphRepository.getLatestGraph();
-  } catch {
-    latestSnapshot = null;
-  }
-
-  const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0);
-  const archInfo = latestSnapshot
-    ? `Latest snapshot ${latestSnapshot.versionId} (${latestSnapshot.nodesCount} nodes, ${latestSnapshot.edgesCount} edges)`
-    : 'No committed architecture snapshot yet';
-
-  const summary = [
-    `[Read-Only Inspection Diagnostic | Env: ${environment}]`,
-    `Viewer: ${authUser.email || authUser.name} (role: ${authUser.role}, scope: READ_ONLY_INSPECTION)`,
-    `Command Interpreted: ${semanticResult?.interpretedIntent || trimmedCommand}`,
-    `• AI Status: ${control.isFrozen ? 'FROZEN' : 'ACTIVE'} | Mode: ${control.permissionMode} | Knowledge: ${control.knowledgeVersion}`,
-    `• Architecture: ${archInfo}`,
-    `• Specialist Fleet & Tools: 25 Specialist Agents | ${capabilitiesCount} Registered Capabilities`,
-    `• Approvals Queue (Read-Only): ${approvals.length} total (${pendingApprovalsCount} pending review) — untouched`,
-    `• Database Collections: ${playersCount} players, ${matchesCount} matches | Recorded Tasks: ${tasks.length}`,
-    `• Connectivity & Safety: Primary Engine Google Gemini (${adminSettings.reasoningMode}) | API Key Configured: ${hasGeminiKey} | Mutations Blocked: YES`,
-  ].join('\n');
-
-  const workflow = (semanticResult?.executionPlan && semanticResult.executionPlan.length > 0)
-    ? semanticResult.executionPlan.map((s: any) => `${s.stepNumber}. [READ-ONLY INSPECT] ${s.title}: ${s.description}`)
-    : [
-        '1. [Security Guard] Verified read-only Development Preview inspection policy.',
-        '2. [System Inspector] Collected live server health, agent fleet, approvals count, and architecture snapshot.',
-        '3. [Governance] Confirmed zero state files or approval queues were modified.',
-      ];
-
-  return {
-    success: true,
-    readOnlyInspection: true,
-    taskId: `INSP-CMD-${Date.now()}`,
-    commandId: `insp_cmd_${Date.now()}`,
-    interpretedIntent: semanticResult?.interpretedIntent || `Read-only architectural & diagnostic inspection: ${trimmedCommand}`,
-    dispatchedAgents: (semanticResult?.proposedAgents && semanticResult.proposedAgents.length > 0)
-      ? semanticResult.proposedAgents
-      : ['orchestrator', 'architect_agent', 'security'],
-    workflow,
-    summary,
-    requiresAdminApproval: false,
-    changeRequestCreated: null,
-    researchSession: null,
-    agenticExecution: {
-      diagnosticOnly: true,
-      readOnlyInspection: true,
-      finalAnswer: summary,
-      plan: {
-        steps: workflow.map((w: string, i: number) => ({
-          type: 'INSPECT',
-          title: `Step ${i + 1}`,
-          description: w,
-        })),
-      },
-    },
-    executedToolResult: {
-      success: true,
-      readOnlyInspection: true,
-      snapshot: {
-        environment,
-        aiStatus: control.isFrozen ? 'FROZEN' : 'ACTIVE',
-        permissionMode: control.permissionMode,
-        playersCount,
-        matchesCount,
-        approvalsTotal: approvals.length,
-        approvalsPending: pendingApprovalsCount,
-        tasksCount: tasks.length,
-        capabilitiesCount,
-        geminiConfigured: hasGeminiKey,
-        architectureVersion: latestSnapshot?.versionId || null,
-      },
-    },
-    semanticInterpretation: semanticResult,
-    objectives: semanticResult?.objectives || ['Inspect system health and architecture in read-only mode'],
-    taskClassification: 'READ_ONLY_DIAGNOSTIC',
-    languageDetected: semanticResult?.languageDetected || 'en',
-    intentConfidence: semanticResult?.intentConfidence || 1,
-    capabilityGaps: [],
-    modelConnectivity: {
-      geminiConfigured: hasGeminiKey,
-      mode: 'READ_ONLY_INSPECTION',
-    },
-    executionPlan: semanticResult?.executionPlan || [],
-    riskLevel: 'LOW',
-    approvalRequirements: {
-      required: false,
-      level: 'READ_ONLY_INSPECTION',
-    },
-    clarificationRequired: false,
+    user: buildWorkspaceOperatorPrincipal(),
+    environment: workspaceCheck.boundary.environment,
+    isAuthenticatedAdmin: false,
   };
 }
 
 // 1. AI System Health
 app.get('/api/ai/health', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -7641,7 +7247,7 @@ app.get('/api/ai/health', (req, res) => {
 
 // 2. AI Agents Status: Full 25 Specialist Task Agents Fleet under Central Intelligence
 app.get('/api/ai/agents', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -7684,12 +7290,11 @@ app.post('/api/ai/command', async (req, res) => {
   let currentTaskId: string | null = null;
   const startTimeMs = Date.now();
   try {
-    const authCheck = requireAiInspectionCommand(req);
+    const authCheck = requireAiCommandCenterAccess(req);
     if ('status' in authCheck) {
       return res.status(authCheck.status).json({ error: authCheck.error });
     }
     const authUser = authCheck.user;
-    const isReadOnlyInspector = authCheck.isReadOnlyInspector;
 
     const { command, reasoningMode, researchDepth } = req.body;
     if (!command || typeof command !== 'string') {
@@ -7750,58 +7355,6 @@ app.post('/api/ai/command', async (req, res) => {
         securityViolation: true,
         attemptedPrivilegeEscalation: securityCheck.attemptedPrivilegeEscalation,
       });
-    }
-
-    // 1B. READ-ONLY INSPECTION COMMAND POLICY (strictly enforced for coach / inspection_guest / unauthenticated inspectors)
-    if (isReadOnlyInspector) {
-      const policy = evaluateReadOnlyInspectionCommandPolicy(trimmedCommand);
-      if (!policy.allowed) {
-        recordAuditLog({
-          eventType: 'INSPECTION_MUTATION_BLOCKED',
-          environment: authCheck.environment,
-          userId: authUser.id,
-          reason: `${policy.matchedRule}: ${trimmedCommand.slice(0, 120)}`,
-        });
-        return res.status(403).json({
-          error: policy.reason || 'Forbidden: Read-only Development Preview inspection cannot execute mutating commands.',
-          readOnlyInspection: true,
-          matchedRule: policy.matchedRule,
-        });
-      }
-
-      const semanticResult = await interpretCommandSemantically(trimmedCommand, authUser);
-      const classifications = Array.isArray(semanticResult.taskClassification)
-        ? semanticResult.taskClassification
-        : [];
-      const hasMutatingProposal =
-        classifications.includes('DEVELOPMENT') ||
-        classifications.includes('MAINTENANCE') ||
-        classifications.includes('HYBRID') ||
-        semanticResult.approvalRequirements?.required === true ||
-        semanticResult.approvalRequirements?.level === 'LEVEL_2_ADMIN' ||
-        semanticResult.approvalRequirements?.level === 'LEVEL_3_SUPER_ADMIN';
-
-      if (hasMutatingProposal) {
-        recordAuditLog({
-          eventType: 'INSPECTION_MUTATION_BLOCKED',
-          environment: authCheck.environment,
-          userId: authUser.id,
-          reason: `SEMANTIC_MUTATION_${classifications.join(',')}: ${trimmedCommand.slice(0, 120)}`,
-        });
-        return res.status(403).json({
-          error: 'Forbidden: Read-only Development Preview inspection only allows diagnostic and architecture queries. State-changing, theme, approval, and development commands require a verified Super Admin.',
-          readOnlyInspection: true,
-          taskClassification: classifications,
-        });
-      }
-
-      const diagnosticPayload = await buildReadOnlyInspectionCommandResponse(
-        trimmedCommand,
-        authUser,
-        authCheck.environment,
-        semanticResult,
-      );
-      return res.json(diagnosticPayload);
     }
 
     currentTaskId = `TASK-CMD-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
@@ -7900,14 +7453,10 @@ app.post('/api/ai/command', async (req, res) => {
             note: 'Staged change request generated by intelligent command decision engine.',
           };
 
-          if (!authUser.isInspectionSession) {
-            const existingApprovals = readJsonSafe<any[]>(AI_APPROVALS_FILE, []);
-            existingApprovals.unshift(changeRequestCreated);
-            writeJsonSafe(AI_APPROVALS_FILE, existingApprovals);
-            summary = `Proposal staged for ${cap.name}. Requires Level 2 Admin Approval.`;
-          } else {
-            summary = `Proposal simulated in read-only inspection mode for ${cap.name}. Change requests cannot be persisted during temporary inspection sessions.`;
-          }
+          const existingApprovals = readJsonSafe<any[]>(AI_APPROVALS_FILE, []);
+          existingApprovals.unshift(changeRequestCreated);
+          writeJsonSafe(AI_APPROVALS_FILE, existingApprovals);
+          summary = `Proposal staged for ${cap.name}. Requires Level 2 Admin Approval.`;
         } else {
           // Read-only or Level 1 Auto: execute primary tool directly
           try {
@@ -7948,14 +7497,10 @@ app.post('/api/ai/command', async (req, res) => {
           synthetic: false,
           phase: 'STAGE_2_INTEGRATED_ORCHESTRATION',
         };
-        if (!authUser.isInspectionSession) {
-          const existingApprovals = readJsonSafe<any[]>(AI_APPROVALS_FILE, []);
-          existingApprovals.unshift(changeRequestCreated);
-          writeJsonSafe(AI_APPROVALS_FILE, existingApprovals);
-          summary = '🎨 App theme mutation staged for Level 2 Admin review.';
-        } else {
-          summary = '🎨 App theme mutation simulated in read-only inspection mode. State changes cannot be persisted.';
-        }
+        const existingApprovals = readJsonSafe<any[]>(AI_APPROVALS_FILE, []);
+        existingApprovals.unshift(changeRequestCreated);
+        writeJsonSafe(AI_APPROVALS_FILE, existingApprovals);
+        summary = '🎨 App theme mutation staged for Level 2 Admin review.';
       }
     }
 
@@ -8079,7 +7624,7 @@ app.post('/api/ai/command', async (req, res) => {
 
 // Admin AI Settings Endpoints
 app.get('/api/ai/admin-settings', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8092,7 +7637,7 @@ app.get('/api/ai/admin-settings', (req, res) => {
 });
 
 app.post('/api/ai/admin-settings', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8110,7 +7655,7 @@ app.post('/api/ai/admin-settings', (req, res) => {
 
 // Multi-Model OS State (Registry, Tools, Budget, Routing Strategy)
 app.get('/api/ai/multi-model/state', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8124,7 +7669,7 @@ app.get('/api/ai/multi-model/state', (req, res) => {
 });
 
 app.post('/api/ai/multi-model/state', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8143,7 +7688,7 @@ app.post('/api/ai/multi-model/state', (req, res) => {
 
 // DEPRECATED MULTI-MODEL COLLABORATE ROUTE: Consolidated into Central Intelligence (Google Gemini)
 app.post('/api/ai/multi-model/collaborate', async (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8176,7 +7721,7 @@ app.post('/api/ai/multi-model/collaborate', async (req, res) => {
 
 // Persistent AI Knowledge Base (Points 11 & 28)
 app.get('/api/ai/multi-model/knowledge', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8189,7 +7734,7 @@ app.get('/api/ai/multi-model/knowledge', (req, res) => {
 });
 
 app.post('/api/ai/multi-model/knowledge', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8209,7 +7754,7 @@ app.post('/api/ai/multi-model/knowledge', (req, res) => {
 });
 
 app.post('/api/ai/multi-model/knowledge/:id/decision', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8234,7 +7779,7 @@ app.post('/api/ai/multi-model/knowledge/:id/decision', (req, res) => {
 
 // Automated QA Test Suite Runner (Points 17 & 18)
 app.post('/api/ai/multi-model/qa/run', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8249,7 +7794,7 @@ app.post('/api/ai/multi-model/qa/run', (req, res) => {
 
 // AI Roadmap Engine (Point 29)
 app.get('/api/ai/multi-model/roadmap', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8262,7 +7807,7 @@ app.get('/api/ai/multi-model/roadmap', (req, res) => {
 });
 
 app.post('/api/ai/multi-model/roadmap', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8283,7 +7828,7 @@ app.post('/api/ai/multi-model/roadmap', (req, res) => {
 });
 
 app.post('/api/ai/multi-model/roadmap/:id/status', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8306,7 +7851,7 @@ app.post('/api/ai/multi-model/roadmap/:id/status', (req, res) => {
 
 // 15-Step Daily Auto-Improvement Cycle (Point 30)
 app.get('/api/ai/multi-model/daily-improvement/runs', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8319,7 +7864,7 @@ app.get('/api/ai/multi-model/daily-improvement/runs', (req, res) => {
 });
 
 app.post('/api/ai/multi-model/daily-improvement/execute', async (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8337,7 +7882,7 @@ app.post('/api/ai/multi-model/daily-improvement/execute', async (req, res) => {
 
 // 4. AI Approvals (Level 2 & Level 3)
 app.get('/api/ai/approvals', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8346,7 +7891,7 @@ app.get('/api/ai/approvals', (req, res) => {
 });
 
 app.post('/api/ai/approvals/:id/review', async (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8432,7 +7977,7 @@ app.post('/api/ai/approvals/:id/review', async (req, res) => {
 
 // Phase 2 & 3 Controlled Coding Executor: Stage real code change in isolated worktree
 app.post('/api/ai/dev/executor/stage-change', async (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req, { sandboxOnly: true });
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8583,9 +8128,9 @@ app.post('/api/ai/dev/executor/stage-change', async (req, res) => {
   }
 });
 
-// Phase 2 AI Robot Capabilities & Autonomous Sandbox Workflow API (Dev Robot Mode or Admin only)
+// Phase 2 AI Robot Capabilities & Autonomous Sandbox Workflow API
 app.get('/api/ai/robot/capabilities', async (req, res) => {
-  const authCheck = requireAiDevRobotAccess(req);
+  const authCheck = requireAiCommandCenterAccess(req, { sandboxOnly: true });
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8615,7 +8160,7 @@ app.get('/api/ai/robot/capabilities', async (req, res) => {
 });
 
 app.post('/api/ai/robot/execute', async (req, res) => {
-  const authCheck = requireAiDevRobotAccess(req);
+  const authCheck = requireAiCommandCenterAccess(req, { sandboxOnly: true });
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8655,9 +8200,7 @@ app.post('/api/ai/robot/execute', async (req, res) => {
       verificationChecks: effectiveChecks,
       dryRun: Boolean(dryRun),
       stageForApproval: shouldStage,
-      initiatedBy: authCheck.user.isInspectionSession
-        ? 'Dev AI Robot (Inspection Session)'
-        : authCheck.user.name,
+      initiatedBy: authCheck.user.name,
       userId: authCheck.user.id,
       environment: authCheck.environment,
     });
@@ -8716,7 +8259,7 @@ const COMPETITOR_MATRIX_FILE = path.join(process.cwd(), 'data', 'feature_parity_
 const COMPETITOR_RUNS_FILE = path.join(process.cwd(), 'data', 'competitor_research_runs.json');
 
 app.get('/api/ai/competitors/matrix', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8730,7 +8273,7 @@ app.get('/api/ai/competitors/matrix', (req, res) => {
 });
 
 app.get('/api/ai/competitors/research/runs', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8743,7 +8286,7 @@ app.get('/api/ai/competitors/research/runs', (req, res) => {
 });
 
 app.post('/api/ai/competitors/research/run-now', async (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8807,7 +8350,7 @@ app.post('/api/ai/competitors/research/run-now', async (req, res) => {
 
 // Phase 4: Autonomous Self-Improvement Engine API
 app.post('/api/ai/self-improvement/run-cycle', async (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8825,7 +8368,7 @@ app.post('/api/ai/self-improvement/run-cycle', async (req, res) => {
 });
 
 app.get('/api/ai/self-improvement/status', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8845,7 +8388,7 @@ app.get('/api/ai/self-improvement/status', (req, res) => {
 });
 
 app.get('/api/ai/self-improvement/tasks', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8859,7 +8402,7 @@ app.get('/api/ai/self-improvement/tasks', (req, res) => {
 
 // Phase 7: Multi-Agent Engineering Intelligence & Continuous Improvement API
 app.get('/api/ai/phase7/agents/status', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8872,7 +8415,7 @@ app.get('/api/ai/phase7/agents/status', (req, res) => {
 });
 
 app.post('/api/ai/phase7/plan-task', async (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8893,7 +8436,7 @@ app.post('/api/ai/phase7/plan-task', async (req, res) => {
 });
 
 app.post('/api/ai/phase7/inspect-modules', async (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8906,7 +8449,7 @@ app.post('/api/ai/phase7/inspect-modules', async (req, res) => {
 });
 
 app.post('/api/ai/phase7/competitors/refresh', async (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8919,7 +8462,7 @@ app.post('/api/ai/phase7/competitors/refresh', async (req, res) => {
 });
 
 app.get('/api/ai/phase7/inspection-findings', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8941,7 +8484,7 @@ app.get('/api/ai/phase7/inspection-findings', (req, res) => {
 
 // Phase 8: Autonomous Product Evolution & Production Readiness API
 app.get('/api/ai/phase8/readiness', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8954,7 +8497,7 @@ app.get('/api/ai/phase8/readiness', (req, res) => {
 });
 
 app.post('/api/ai/phase8/bowling-vision', async (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8972,7 +8515,7 @@ app.post('/api/ai/phase8/bowling-vision', async (req, res) => {
 
 // Phase 5: Autonomous Continuous Operations & Scheduler API
 app.get('/api/ai/scheduler/status', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8985,7 +8528,7 @@ app.get('/api/ai/scheduler/status', (req, res) => {
 });
 
 app.post('/api/ai/scheduler/config', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9007,7 +8550,7 @@ app.post('/api/ai/scheduler/config', (req, res) => {
 });
 
 app.post('/api/ai/scheduler/trigger', async (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9026,7 +8569,7 @@ app.post('/api/ai/scheduler/trigger', async (req, res) => {
   }
 });
 
-// App Global Control & Theme API
+// App Global Control & Theme API (Preserved App-Wide Admin Control)
 app.get('/api/app/config', (req, res) => {
   const config = loadAppGlobalSettings();
   res.json({
@@ -9037,7 +8580,10 @@ app.get('/api/app/config', (req, res) => {
 });
 
 app.post('/api/app/config/theme', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  if (hasForgedRoleHeader(req)) {
+    return res.status(403).json({ error: 'Forbidden: Client-supplied role override headers are strictly rejected.' });
+  }
+  const authCheck = requireAiAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9050,7 +8596,10 @@ app.post('/api/app/config/theme', (req, res) => {
 });
 
 app.post('/api/app/config/mutation/apply', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  if (hasForgedRoleHeader(req)) {
+    return res.status(403).json({ error: 'Forbidden: Client-supplied role override headers are strictly rejected.' });
+  }
+  const authCheck = requireAiAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9060,7 +8609,7 @@ app.post('/api/app/config/mutation/apply', (req, res) => {
 
 // 5. AI Audit Logs
 app.get('/api/ai/audit-logs', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9085,7 +8634,7 @@ app.get('/api/ai/audit-logs', (req, res) => {
     logs = logs.filter((l) => l.level === level);
   }
 
-  if (authCheck.user.isInspectionSession) {
+  if (!authCheck.isAuthenticatedAdmin) {
     logs = logs.map((l) => ({
       ...l,
       userOrAdmin: l.userRole === 'super_admin' || l.userRole === 'admin' ? 'Platform Admin' : 'Operator',
@@ -9098,7 +8647,7 @@ app.get('/api/ai/audit-logs', (req, res) => {
 
 // 6. AI Incidents
 app.get('/api/ai/incidents', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9108,7 +8657,7 @@ app.get('/api/ai/incidents', (req, res) => {
 
 // 7. AI Task Queue & Truthful Execution Evidence
 app.get('/api/ai/tasks', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9117,7 +8666,7 @@ app.get('/api/ai/tasks', (req, res) => {
 });
 
 app.get('/api/ai/tasks/:id/evidence', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9165,7 +8714,7 @@ function saveAiControlState(state: any) {
 
 // 8. Command Center Status
 app.get('/api/ai/command-center/status', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9197,7 +8746,7 @@ app.get('/api/ai/command-center/status', (req, res) => {
 
 // 9. Freeze Controls Toggle
 app.post('/api/ai/command-center/freeze', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9258,7 +8807,7 @@ app.post('/api/ai/command-center/freeze', (req, res) => {
 
 // 10. AI Permission Mode
 app.post('/api/ai/command-center/permission-mode', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9286,7 +8835,7 @@ app.post('/api/ai/command-center/permission-mode', (req, res) => {
 
 // 11. AI Self-Learning Toggle
 app.post('/api/ai/command-center/self-learning', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9309,7 +8858,7 @@ app.post('/api/ai/command-center/self-learning', (req, res) => {
 
 // 12. Real Internet Research Engine & Library APIs
 app.get('/api/ai/research/library', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9319,7 +8868,7 @@ app.get('/api/ai/research/library', (req, res) => {
 
 // Start Real Internet Research Session
 app.post('/api/ai/research/start', async (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9349,7 +8898,7 @@ app.post('/api/ai/research/start', async (req, res) => {
 
 // Cancel Active Research Session
 app.post('/api/ai/research/cancel', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9367,7 +8916,7 @@ app.post('/api/ai/research/cancel', (req, res) => {
 
 // Get Current Active Research Session
 app.get('/api/ai/research/active', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9381,7 +8930,7 @@ app.get('/api/ai/research/active', (req, res) => {
 
 // Get All Research Sessions
 app.get('/api/ai/research/sessions', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9395,7 +8944,7 @@ app.get('/api/ai/research/sessions', (req, res) => {
 
 // Get Research Session by ID
 app.get('/api/ai/research/session/:id', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9412,7 +8961,7 @@ app.get('/api/ai/research/session/:id', (req, res) => {
 
 // Server-Sent Events (SSE) Real-Time Research Stream
 app.get('/api/ai/research/stream', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9456,7 +9005,7 @@ app.get('/api/ai/research/stream', (req, res) => {
 
 // Validate URL for SSRF security check
 app.post('/api/ai/research/validate-url', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9470,7 +9019,7 @@ app.post('/api/ai/research/validate-url', (req, res) => {
 
 // Backward-compatible execute endpoint (starts real internet research)
 app.post('/api/ai/research/execute', async (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9496,7 +9045,7 @@ app.post('/api/ai/research/execute', async (req, res) => {
 });
 
 app.post('/api/ai/research/:id/decision', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9527,7 +9076,7 @@ app.post('/api/ai/research/:id/decision', (req, res) => {
 
 // 13. Evolution History & Learning Cycles
 app.get('/api/ai/learning/history', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9536,7 +9085,7 @@ app.get('/api/ai/learning/history', (req, res) => {
 });
 
 app.post('/api/ai/learning/cycle', (req, res) => {
-  const authCheck = requireAiAdminMutation(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -9593,7 +9142,7 @@ app.post('/api/ai/learning/cycle', (req, res) => {
 
 // 14. App Knowledge Graph
 app.get('/api/ai/knowledge-graph', (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -10422,11 +9971,10 @@ app.post('/api/broadcast/:token/config', (req, res) => {
 
 // 1. GET /api/admin/architecture/graph - Latest committed architecture graph
 app.get('/api/admin/architecture/graph', async (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ success: false, error: authCheck.error });
   }
-
   try {
     const snapshot = await architectureGraphRepository.getLatestGraph();
     if (!snapshot) {
@@ -10499,7 +10047,7 @@ app.get('/api/admin/architecture/graph', async (req, res) => {
 
 // 2. GET /api/admin/architecture/history - Version history & change summaries
 app.get('/api/admin/architecture/history', async (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ success: false, error: authCheck.error });
   }
@@ -10523,7 +10071,7 @@ app.get('/api/admin/architecture/history', async (req, res) => {
 
 // 3. GET /api/admin/architecture/health - Storage and repository health
 app.get('/api/admin/architecture/health', async (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ success: false, error: authCheck.error });
   }
@@ -10541,7 +10089,7 @@ app.get('/api/admin/architecture/health', async (req, res) => {
 
 // 4. GET /api/admin/architecture/snapshot/:versionId - Historical snapshot
 app.get('/api/admin/architecture/snapshot/:versionId', async (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ success: false, error: authCheck.error });
   }
@@ -10622,7 +10170,7 @@ app.get('/api/admin/architecture/snapshot/:versionId', async (req, res) => {
 
 // 5. GET /api/admin/architecture/diff/:fromVersionId/:toVersionId - Compare snapshots
 app.get('/api/admin/architecture/diff/:fromVersionId/:toVersionId', async (req, res) => {
-  const authCheck = requireAiInspectionRead(req);
+  const authCheck = requireAiCommandCenterAccess(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ success: false, error: authCheck.error });
   }
@@ -10650,134 +10198,9 @@ app.get('/api/admin/architecture/diff/:fromVersionId/:toVersionId', async (req, 
   }
 });
 
-// ============================================================================
-// TEMPORARY ADMIN INSPECTION ACCESS APIS (PHASE B2.2 PART 2B-2)
-// ============================================================================
-
-// 1. POST /api/admin/inspection/start - Activate temporary inspection session (dev/staging only, never ais-pre-* or prod)
-app.post('/api/admin/inspection/start', (req, res) => {
-  const ipAddress = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || req.socket.remoteAddress || '127.0.0.1';
-  const userAgent = req.headers['user-agent'];
-  const requestHost = extractRequestHost(req);
-  const { bootstrapKey } = req.body || {};
-
-  const result = inspectionSessionManager.createInspectionSession({
-    ipAddress,
-    userAgent,
-    bootstrapKeyProvided: bootstrapKey,
-    envOverride: { requestHost },
-  });
-
-  if (result.success === false) {
-    return res.status(result.status).json({ success: false, error: result.error });
-  }
-
-  const { session } = result;
-  const expiresAtIso = new Date(session.expiresAt).toISOString();
-  const remainingMins = Math.max(1, Math.round((session.expiresAt - Date.now()) / (60 * 1000)));
-  res.json({
-    success: true,
-    token: session.token,
-    ttlMinutes: 15,
-    expiresAt: expiresAtIso,
-    remainingMinutes: remainingMins,
-    user: {
-      id: session.userId,
-      name: session.userName,
-      email: session.userEmail,
-      role: session.role,
-      isAppAdmin: session.isAppAdmin,
-      isInspectionSession: session.isInspectionSession,
-      permissions: session.permissions,
-    },
-    session: {
-      sessionId: session.sessionId,
-      environment: session.environment,
-      createdAt: new Date(session.createdAt).toISOString(),
-      expiresAt: expiresAtIso,
-      remainingMinutes: remainingMins,
-      ttlMinutes: 15,
-      scope: 'READ_ONLY_INSPECTION',
-    },
-  });
-});
-
-// 2. GET /api/admin/inspection/status - Check inspection session status and remaining time
-app.get('/api/admin/inspection/status', (req, res) => {
-  const requestHost = extractRequestHost(req);
-  const token = extractInspectionToken(req);
-
-  const envCheck = isInspectionAccessAllowed({ requestHost });
-
-  if (!envCheck.allowed) {
-    return res.json({
-      active: false,
-      environment: envCheck.environment,
-      inspectionAvailable: false,
-      isCloudRunPreview: Boolean(envCheck.isCloudRunPreview),
-      isSharedPreview: Boolean(envCheck.isSharedPreview),
-      reason: envCheck.reason,
-    });
-  }
-
-  if (!token) {
-    return res.json({
-      active: false,
-      environment: envCheck.environment,
-      inspectionAvailable: envCheck.allowed,
-      isCloudRunPreview: Boolean(envCheck.isCloudRunPreview),
-      isSharedPreview: false,
-      reason: undefined,
-    });
-  }
-
-  const session = inspectionSessionManager.validateInspectionToken(token);
-  if (!session) {
-    return res.json({
-      active: false,
-      environment: envCheck.environment,
-      inspectionAvailable: envCheck.allowed,
-      isCloudRunPreview: Boolean(envCheck.isCloudRunPreview),
-      isSharedPreview: false,
-      reason: 'No active inspection session for provided token.',
-    });
-  }
-
-  const now = Date.now();
-  const remainingMinutes = Math.max(0, Math.round((session.expiresAt - now) / (60 * 1000)));
-
-  res.json({
-    active: true,
-    sessionId: session.sessionId,
-    environment: session.environment,
-    inspectionAvailable: true,
-    isCloudRunPreview: Boolean(envCheck.isCloudRunPreview),
-    isSharedPreview: false,
-    expiresAt: new Date(session.expiresAt).toISOString(),
-    remainingMinutes,
-    ttlMinutes: 15,
-    scope: 'READ_ONLY_INSPECTION',
-    permissions: session.permissions,
-  });
-});
-
-// 3. POST /api/admin/inspection/end - Revoke active inspection session
-app.post('/api/admin/inspection/end', (req, res) => {
-  const token = extractInspectionToken(req);
-
-  if (token && token.startsWith('insp_tok_')) {
-    inspectionSessionManager.revokeInspectionSession(token);
-  }
-
-  res.json({ success: true, message: 'Inspection session ended successfully.' });
-});
-
-// 4. POST /api/admin/dev-preview/login-as-admin - PERMANENTLY DISABLED (Privilege escalation via preview disallowed)
-app.post('/api/admin/dev-preview/login-as-admin', (_req, res) => {
-  return res.status(403).json({
-    success: false,
-    error: 'Forbidden: Unauthenticated App Administrator quick sign-in bypass has been permanently disabled. Use scoped short-lived inspection sessions or standard Administrator authentication.',
-  });
+// Return JSON 404 for unmatched /api/* endpoints instead of falling through to SPA HTML
+app.all('/api/*', (_req, res) => {
+  res.status(404).json({ error: 'API endpoint not found' });
 });
 
 // ======================== VITE & STATIC SERVING ========================

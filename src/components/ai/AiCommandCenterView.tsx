@@ -68,7 +68,6 @@ import {
   Send,
   Sparkles,
   Zap,
-  Lock,
   RotateCcw,
   Activity,
   Layers,
@@ -190,37 +189,6 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   const [lastExecutedCommand, setLastExecutedCommand] = useState<string>('');
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => user || authService.getUser());
 
-  // Inline admin authentication states
-  const [adminLoginEmail, setAdminLoginEmail] = useState('imranfahad200@gmail.com');
-  const [adminLoginPassword, setAdminLoginPassword] = useState('');
-  const [adminLoginLoading, setAdminLoginLoading] = useState(false);
-  const [adminLoginError, setAdminLoginError] = useState<string | null>(null);
-  const [adminMfaTempToken, setAdminMfaTempToken] = useState<string | null>(null);
-  const [adminMfaCode, setAdminMfaCode] = useState('');
-
-  // Temporary Admin Inspection Mode states
-  const [localInspectionActive, setLocalInspectionActive] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const t = authService.getToken();
-    const inspTok = authService.getInspectionToken();
-    const u = authService.getUser();
-    return Boolean(inspTok) || Boolean(u?.isInspectionSession) || Boolean(t?.startsWith('insp_tok_'));
-  });
-  const [inspectionLoading, setInspectionLoading] = useState(false);
-  const [inspectionError, setInspectionError] = useState<string | null>(null);
-  const [inspectionStatusLoaded, setInspectionStatusLoaded] = useState(false);
-  const [inspectionStatusInfo, setInspectionStatusInfo] = useState<{
-    active: boolean;
-    environment: string;
-    inspectionAvailable: boolean;
-    isCloudRunPreview?: boolean;
-    isSharedPreview?: boolean;
-    expiresAt?: string;
-    remainingMinutes?: number;
-    ttlMinutes?: number;
-    reason?: string;
-  } | null>(null);
-
   // AI Robot Dev Workflow Panel states
   const [robotCapabilities, setRobotCapabilities] = useState<any | null>(null);
   const [robotGoal, setRobotGoal] = useState<string>('Inspect scoring & architecture modules, identify improvements, and verify test suites');
@@ -232,92 +200,6 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   const [robotRunning, setRobotRunning] = useState<boolean>(false);
   const [robotError, setRobotError] = useState<string | null>(null);
   const [robotResult, setRobotResult] = useState<any | null>(null);
-
-  const checkIsRealAdmin = () => {
-    const t = authService.getToken();
-    const u = user || authService.getUser();
-    return Boolean(t && !t.startsWith('insp_tok_') && (isAppAdmin(u) || u?.role === 'admin'));
-  };
-
-  const fetchInspectionStatus = async (autoBootstrap = false) => {
-    try {
-      let status = await authService.getInspectionStatus();
-      if (status?.inspectionAvailable && autoBootstrap && !checkIsRealAdmin()) {
-        if (!status.active || !authService.getInspectionToken() || (status.remainingMinutes ?? 0) < 2) {
-          const ens = await authService.ensureInspectionSession();
-          if (ens.active) {
-            status = (await authService.getInspectionStatus()) || {
-              ...status,
-              active: true,
-              expiresAt: ens.expiresAt,
-              remainingMinutes: ens.remainingMinutes,
-            };
-            setLocalInspectionActive(true);
-            fetchHealth();
-            aiAgentService.fetchApprovalsFromServer();
-            aiAgentService.fetchTasksFromServer();
-            aiAgentService.getRobotCapabilities().then((caps) => {
-              if (caps) setRobotCapabilities(caps);
-            });
-          } else if (ens.error) {
-            setInspectionError(ens.error);
-          }
-        } else {
-          setLocalInspectionActive(true);
-        }
-      } else if (status && !status.inspectionAvailable) {
-        setLocalInspectionActive(false);
-      }
-      if (status) {
-        setInspectionStatusInfo(status);
-        if (status.active && authService.getInspectionToken()) {
-          setLocalInspectionActive(true);
-        }
-      }
-    } finally {
-      setInspectionStatusLoaded(true);
-    }
-  };
-
-  useEffect(() => {
-    fetchInspectionStatus(true);
-    const interval = setInterval(() => fetchInspectionStatus(false), 30000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const handleStartInspectionSession = async () => {
-    setInspectionLoading(true);
-    setInspectionError(null);
-    try {
-      const res = await authService.startInspectionSession();
-      if (res.success) {
-        setLocalInspectionActive(true);
-        await fetchInspectionStatus(false);
-        fetchHealth();
-        aiAgentService.fetchApprovalsFromServer();
-        aiAgentService.fetchTasksFromServer();
-        const caps = await aiAgentService.getRobotCapabilities();
-        if (caps) setRobotCapabilities(caps);
-      } else {
-        setInspectionError(res.error || 'Failed to start inspection session.');
-      }
-    } catch (err: any) {
-      setInspectionError(err.message || 'Error activating inspection session.');
-    } finally {
-      setInspectionLoading(false);
-    }
-  };
-
-  const handleEndInspectionSession = async () => {
-    setInspectionLoading(true);
-    try {
-      await authService.endInspectionSession();
-      setLocalInspectionActive(false);
-      await fetchInspectionStatus(false);
-    } finally {
-      setInspectionLoading(false);
-    }
-  };
 
   // Persistent lastCommandResult initialized from localStorage (rehydrated across mount/unmount/refresh)
   const [lastCommandResult, setLastCommandResult] = useState<OrchestratorCommandResponse | null>(() => {
@@ -468,27 +350,9 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   const effectiveUser = currentUser || user || authService.getUser();
   const authToken = authService.getToken();
 
-  // Environment resolution: rely strictly on server-verified /api/admin/inspection/status.
-  // Never infer environment from window.location.hostname alone. Shared Preview (ais-pre-*) fails closed.
-  const isServerVerifiedDevPreview = inspectionStatusInfo?.inspectionAvailable === true;
-  const isExplicitProduction = inspectionStatusLoaded && !isServerVerifiedDevPreview;
-  const isDevPreview = isServerVerifiedDevPreview;
-
-  const isRealSuperAdmin =
-    !!authToken &&
-    !authToken.startsWith('insp_tok_') &&
-    !effectiveUser?.isInspectionSession &&
-    (isAppAdmin(effectiveUser) || effectiveUser?.role === 'admin');
-
-  // In verified Dev Preview, short-lived read-only inspection is active via X-Inspection-Token without elevating user role
-  const isInspectionSession =
-    !isRealSuperAdmin &&
-    isDevPreview &&
-    (localInspectionActive ||
-      inspectionStatusInfo?.active ||
-      Boolean(authService.getInspectionToken()));
-
-  const isSuperAdminOrOwner = isRealSuperAdmin || isInspectionSession;
+  const isRealSuperAdmin = Boolean(
+    authToken && (isAppAdmin(effectiveUser) || effectiveUser?.role === 'admin')
+  );
 
   const fetchHealth = async () => {
     try {
@@ -496,52 +360,6 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       setHealth(h);
     } catch (e) {
       console.error('Failed to fetch system health:', e);
-    }
-  };
-
-  const handleAdminLogin = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (adminMfaTempToken) {
-      if (!adminMfaCode.trim()) {
-        setAdminLoginError('Please enter your 6-digit 2FA or backup code.');
-        return;
-      }
-      setAdminLoginLoading(true);
-      setAdminLoginError(null);
-      try {
-        const u = await authService.verifyMfa(adminMfaTempToken, adminMfaCode);
-        setAdminMfaTempToken(null);
-        setAdminMfaCode('');
-        setCurrentUser(u);
-        fetchHealth();
-      } catch (err: any) {
-        setAdminLoginError(err.message || 'MFA verification failed.');
-      } finally {
-        setAdminLoginLoading(false);
-      }
-      return;
-    }
-
-    if (!adminLoginEmail.trim() || !adminLoginPassword) {
-      setAdminLoginError('Email and password are required.');
-      return;
-    }
-    setAdminLoginLoading(true);
-    setAdminLoginError(null);
-    try {
-      const u = await authService.login(adminLoginEmail.trim(), adminLoginPassword);
-      setCurrentUser(u);
-      setAdminLoginPassword('');
-      fetchHealth();
-    } catch (err: any) {
-      if (err.code === 'MFA_REQUIRED' && err.tempToken) {
-        setAdminMfaTempToken(err.tempToken);
-        setAdminLoginError(null);
-      } else {
-        setAdminLoginError(err.message || 'Authentication failed. Please check credentials.');
-      }
-    } finally {
-      setAdminLoginLoading(false);
     }
   };
 
@@ -649,8 +467,8 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       const res = await aiAgentService.processAdminCommand(
         text,
         {
-          name: effectiveUser?.name || 'Guest Inspector',
-          role: effectiveUser?.role || 'inspection_guest',
+          name: effectiveUser?.name || 'Workspace Operator',
+          role: effectiveUser?.role || 'admin',
         },
         {
           reasoningMode: currentSettings.reasoningMode,
@@ -735,276 +553,9 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     'Find security problems.',
   ];
 
-  // Wait briefly for server environment status before rendering gate/dashboard so neither 403 nor login form flashes
-  if (!isRealSuperAdmin && !inspectionStatusLoaded) {
-    return (
-      <div className="max-w-xl mx-auto px-4 py-16 text-center">
-        <div className="p-8 rounded-3xl bg-slate-900 border border-emerald-900/40 shadow-2xl space-y-3">
-          <Loader2 className="w-8 h-8 text-emerald-400 animate-spin mx-auto" />
-          <h2 className="text-sm font-black text-slate-100 uppercase tracking-wider">
-            Verifying Command Center Environment
-          </h2>
-          <p className="text-xs text-slate-400">
-            Checking server inspection availability and read-only governance policy...
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  // PRODUCTION / SHARED PREVIEW ACCESS RESTRICTION: Fails closed in real production, ais-pre-* Shared Preview, or unverified environments.
-  // In server-verified Local Dev / ais-dev-* Preview, short-lived 15m inspection opens without repeated admin login.
-  if ((isExplicitProduction || (isDevPreview && !isInspectionSession)) && !isRealSuperAdmin) {
-    const isForbiddenRole = !!authToken;
-    const isSharedPre = Boolean(inspectionStatusInfo?.isSharedPreview);
-
-    return (
-      <div className="max-w-xl mx-auto px-4 py-16 text-center">
-        <div className="p-8 rounded-3xl bg-slate-900 border border-red-900/40 shadow-2xl space-y-4">
-          <div className="w-16 h-16 rounded-2xl bg-red-950/60 border border-red-800/60 text-red-400 flex items-center justify-center mx-auto shadow-inner">
-            <Lock className="w-8 h-8" />
-          </div>
-
-          <div>
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-red-400 px-2 py-0.5 rounded bg-red-950/80 border border-red-800">
-              {isDevPreview
-                ? 'INSPECTION SESSION EXPIRED OR ENDED'
-                : isSharedPre
-                ? 'SHARED PREVIEW LOCKED • APP ADMIN REQUIRED'
-                : isForbiddenRole
-                ? 'HTTP 403 Forbidden • Super Admin Required'
-                : 'HTTP 401 Unauthorized • Level 3 Protected'}
-            </span>
-            <h2 className="text-lg font-black text-slate-100 mt-2">
-              CRICSPHERE AI COMMAND CENTER
-            </h2>
-            <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto leading-relaxed">
-              {isDevPreview
-                ? 'Your 15-minute short-lived inspection session was ended or expired. Start a fresh inspection token or sign in as App Administrator.'
-                : isSharedPre
-                ? 'Shared Previews never inherit Development Inspection bypasses. Authenticate with verified App Administrator credentials.'
-                : isForbiddenRole
-                ? `Access Denied: Your current account (${effectiveUser?.email || effectiveUser?.name}, role: ${effectiveUser?.role || 'user'}) lacks administrator privileges. Please sign in with a verified Super Admin account.`
-                : 'Authentication required. This interface is restricted to authorized platform administrators. Please authenticate with elevated credentials.'}
-            </p>
-            {isDevPreview && (
-              <div className="mt-4 flex justify-center">
-                <button
-                  type="button"
-                  disabled={inspectionLoading}
-                  onClick={handleStartInspectionSession}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg transition disabled:opacity-50"
-                >
-                  {inspectionLoading ? 'Starting Session...' : 'Start 15-Minute Dev Inspection Session'}
-                </button>
-              </div>
-            )}
-          </div>
-
-          {adminLoginError && (
-            <div className="p-3 rounded-xl bg-red-950/80 border border-red-800 text-xs text-red-300 text-left">
-              {adminLoginError}
-            </div>
-          )}
-
-          {/* Genuine Admin Authentication Form */}
-          <form onSubmit={handleAdminLogin} className="space-y-3 pt-2 text-left">
-            {adminMfaTempToken ? (
-              <div>
-                <label className="block text-[11px] font-semibold text-amber-300 mb-1">
-                  Two-Factor Verification Code (TOTP / Backup Code)
-                </label>
-                <input
-                  type="text"
-                  value={adminMfaCode}
-                  onChange={(e) => setAdminMfaCode(e.target.value)}
-                  placeholder="Enter 6-digit code"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/50 text-xs text-slate-200 font-mono text-center tracking-widest focus:outline-none focus:border-amber-400"
-                />
-              </div>
-            ) : (
-              <>
-                <div>
-                  <span className="block text-[10px] font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">
-                    Select Administrator Account
-                  </span>
-                  <div className="grid grid-cols-2 gap-2 mb-2">
-                    <button
-                      type="button"
-                      onClick={() => setAdminLoginEmail('imranfahad200@gmail.com')}
-                      className={`px-2.5 py-1.5 rounded-xl border text-left text-[11px] transition ${
-                        adminLoginEmail.toLowerCase() === 'imranfahad200@gmail.com'
-                          ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
-                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-600'
-                      }`}
-                    >
-                      <span className="block text-[9px] font-bold uppercase text-amber-400">App Owner</span>
-                      <span className="block font-mono truncate">imranfahad200@gmail.com</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAdminLoginEmail('admin@cricsphere.com')}
-                      className={`px-2.5 py-1.5 rounded-xl border text-left text-[11px] transition ${
-                        adminLoginEmail.toLowerCase() === 'admin@cricsphere.com'
-                          ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
-                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-600'
-                      }`}
-                    >
-                      <span className="block text-[9px] font-bold uppercase text-emerald-400">Master Admin</span>
-                      <span className="block font-mono truncate">admin@cricsphere.com</span>
-                    </button>
-                  </div>
-
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                    Admin Email / Identifier
-                  </label>
-                  <input
-                    type="text"
-                    value={adminLoginEmail}
-                    onChange={(e) => setAdminLoginEmail(e.target.value)}
-                    placeholder="imranfahad200@gmail.com"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                    Password
-                  </label>
-                  <input
-                    type="password"
-                    value={adminLoginPassword}
-                    onChange={(e) => setAdminLoginPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
-              </>
-            )}
-
-            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
-              <button
-                type="submit"
-                disabled={
-                  adminLoginLoading ||
-                  (adminMfaTempToken ? !adminMfaCode.trim() : !adminLoginEmail.trim() || !adminLoginPassword)
-                }
-                className="w-full sm:w-auto flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition"
-              >
-                <UserCheck className="w-4 h-4" />
-                <span>
-                  {adminLoginLoading
-                    ? 'Verifying Session...'
-                    : adminMfaTempToken
-                    ? 'Verify 2FA Code'
-                    : 'Log In as Administrator'}
-                </span>
-              </button>
-
-              {adminMfaTempToken && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAdminMfaTempToken(null);
-                    setAdminMfaCode('');
-                  }}
-                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition"
-                >
-                  Back
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={onBackToDashboard}
-                className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition"
-              >
-                Return to Workspace
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="max-w-7xl mx-auto px-3.5 py-5 space-y-4">
-      {/* Direct Dev Preview / Inspection Access Banner */}
-      {isInspectionSession && (
-        <div className="bg-gradient-to-r from-emerald-950/95 via-slate-900 to-emerald-950/95 rounded-2xl border border-emerald-500/40 p-4 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 flex items-center justify-center shrink-0">
-              <Terminal className="w-5 h-5 text-emerald-400" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono font-bold text-emerald-300 tracking-wider uppercase text-[11px] bg-emerald-950 px-2.5 py-0.5 rounded border border-emerald-600">
-                  DEVELOPMENT PREVIEW — READ-ONLY INSPECTION
-                </span>
-                <span className="text-[10px] text-slate-300 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
-                  Environment: {(inspectionStatusInfo?.environment || 'development').toUpperCase()}
-                </span>
-                <span className="text-[10px] text-amber-200 bg-slate-800/90 px-2 py-0.5 rounded border border-slate-700 font-mono">
-                  Viewer: {effectiveUser?.email || effectiveUser?.name || 'Guest Inspector'}{effectiveUser?.role ? ` (${effectiveUser.role})` : ''}
-                </span>
-                <span className="text-[10px] text-emerald-300 font-mono bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-800/60 flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                  <span>
-                    Short-Lived Inspection Token Active
-                    {typeof inspectionStatusInfo?.remainingMinutes === 'number'
-                      ? ` (${inspectionStatusInfo.remainingMinutes}m / ${inspectionStatusInfo.ttlMinutes ?? 15}m left)`
-                      : ' (15m TTL)'}
-                  </span>
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400 mt-1">
-                Scoped Read-Only Command Center &amp; Isolated Dev Robot Workbench. Does not grant super_admin; Shared Previews &amp; Production remain locked.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap shrink-0">
-            <button
-              type="button"
-              disabled={inspectionLoading}
-              onClick={handleStartInspectionSession}
-              className="px-3 py-2 rounded-xl bg-emerald-950/80 hover:bg-emerald-900/70 border border-emerald-700/60 text-emerald-200 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${inspectionLoading ? 'animate-spin' : ''}`} />
-              <span>Renew 15m Token</span>
-            </button>
-            {onRequireAuth && (
-              <button
-                type="button"
-                onClick={onRequireAuth}
-                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>App Admin Sign In</span>
-              </button>
-            )}
-            {(localInspectionActive || inspectionStatusInfo?.active) && (
-              <button
-                type="button"
-                disabled={inspectionLoading}
-                onClick={handleEndInspectionSession}
-                className="px-3 py-2 rounded-xl bg-amber-950/70 hover:bg-amber-900/80 border border-amber-700/60 text-amber-200 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
-              >
-                <span>End Inspection</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onBackToDashboard}
-              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
-            >
-              <span>← Return to Workspace</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Top Banner & Super Admin Header */}
+      {/* Top Banner & Command Center Header */}
       <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-emerald-950/40 rounded-3xl border border-emerald-900/40 p-5 shadow-2xl flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <div className="relative flex items-center justify-center w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-950 border border-emerald-500/50 shadow-lg shadow-emerald-950/60">
@@ -1018,15 +569,9 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
               <span className="text-[10px] font-mono font-bold tracking-widest text-emerald-400 uppercase px-2 py-0.5 rounded bg-emerald-950 border border-emerald-800/60">
                 CRICSPHERE AI AGENT SYSTEM
               </span>
-              {isInspectionSession ? (
-                <span className="text-[10px] font-bold text-emerald-300 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-1">
-                  <Eye className="w-3 h-3" /> DEV INSPECTION ACCESS (READ-ONLY)
-                </span>
-              ) : (
-                <span className="text-[10px] font-bold text-amber-400 px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3" /> SUPER ADMIN ACCESS
-                </span>
-              )}
+              <span className="text-[10px] font-bold text-amber-400 px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 flex items-center gap-1">
+                <ShieldCheck className="w-3 h-3" /> {isRealSuperAdmin ? 'SUPER ADMIN ACCESS' : 'AI COMMAND WORKSPACE'}
+              </span>
             </div>
             <h1 className="text-base sm:text-lg font-black text-slate-100 tracking-tight mt-0.5">
               AI COMMAND CENTER & MASTER ORCHESTRATOR
@@ -1106,6 +651,14 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
           >
             <span className="text-[10px] block">Approvals</span>
             <strong className="font-bold">{pendingApprovalsCount} Required</strong>
+          </button>
+
+          <button
+            type="button"
+            onClick={onBackToDashboard}
+            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1 transition cursor-pointer"
+          >
+            <span>← Return to Workspace</span>
           </button>
         </div>
       </div>
@@ -3085,10 +2638,9 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
         <ApprovalCenterTab
           changeRequests={changeRequests}
           onReview={handleReviewApproval}
-          currentUserRole={effectiveUser?.role || 'inspection_guest'}
+          currentUserRole={effectiveUser?.role || 'admin'}
           errorMessage={approvalError}
           onClearError={() => setApprovalError(null)}
-          isReadOnlyInspection={isInspectionSession}
         />
       )}
 
@@ -3219,7 +2771,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       )}
 
       {/* LEVEL 2 HUMAN APPROVAL REQUIRED POPUP MODAL */}
-      {isSuperAdminOrOwner && !isInspectionSession && activePendingApproval && (
+      {activePendingApproval && (
         <ApprovalRequiredModal
           changeRequest={activePendingApproval}
           onReview={handleReviewApproval}

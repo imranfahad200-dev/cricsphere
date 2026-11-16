@@ -33,9 +33,6 @@ const AUTHORITATIVE_ADMIN_EMAILS = ['admin@cricsphere.com', 'imranfahad200@gmail
 
 export function isAppAdmin(user: UserAccount | null): boolean {
   if (!user) return false;
-  if (user.isInspectionSession || user.role === 'inspection_guest' || (user as any).principalType === 'inspection_guest') {
-    return false;
-  }
   if (user.isAppAdmin === true) return true;
   if (user.role === 'super_admin') return true;
   const emailLower = user.email?.trim().toLowerCase() || '';
@@ -54,9 +51,6 @@ export function isAppAdmin(user: UserAccount | null): boolean {
  */
 export function getAppAdminLevel(user: UserAccount | null): AppAdminLevel {
   if (!user) return 'NONE';
-  if (user.isInspectionSession || user.role === 'inspection_guest' || (user as any).principalType === 'inspection_guest') {
-    return 'NONE';
-  }
   const emailLower = user.email?.trim().toLowerCase() || '';
   if (
     user.id === 'usr_cricsphere_admin' ||

@@ -97,7 +97,7 @@ class CompetitorResearchService {
   }> {
     try {
       const res = await fetch('/api/ai/competitors/matrix', {
-        headers: authService.getAiAuthHeaders(false),
+        headers: authService.getAuthHeaders(false),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
@@ -113,7 +113,7 @@ class CompetitorResearchService {
   public async getResearchRuns(): Promise<CompetitorResearchRun[]> {
     try {
       const res = await fetch('/api/ai/competitors/research/runs', {
-        headers: authService.getAiAuthHeaders(false),
+        headers: authService.getAuthHeaders(false),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
@@ -126,7 +126,7 @@ class CompetitorResearchService {
   public async triggerResearchNow(): Promise<CompetitorResearchRun> {
     const res = await fetch('/api/ai/competitors/research/run-now', {
       method: 'POST',
-      headers: authService.getAiAuthHeaders(true),
+      headers: authService.getAuthHeaders(true),
     });
 
     if (!res.ok) {
@@ -141,7 +141,7 @@ class CompetitorResearchService {
   public async runSelfImprovementCycle(): Promise<any> {
     const res = await fetch('/api/ai/self-improvement/run-cycle', {
       method: 'POST',
-      headers: authService.getAiAuthHeaders(true),
+      headers: authService.getAuthHeaders(true),
     });
 
     if (!res.ok) {
@@ -160,7 +160,7 @@ class CompetitorResearchService {
   }> {
     try {
       const res = await fetch('/api/ai/self-improvement/status', {
-        headers: authService.getAiAuthHeaders(false),
+        headers: authService.getAuthHeaders(false),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
@@ -177,7 +177,7 @@ class CompetitorResearchService {
   public async getImprovementTasks(): Promise<any[]> {
     try {
       const res = await fetch('/api/ai/self-improvement/tasks', {
-        headers: authService.getAiAuthHeaders(false),
+        headers: authService.getAuthHeaders(false),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
@@ -193,7 +193,7 @@ class CompetitorResearchService {
   public async getSchedulerStatus(): Promise<any> {
     try {
       const res = await fetch('/api/ai/scheduler/status', {
-        headers: authService.getAiAuthHeaders(false),
+        headers: authService.getAuthHeaders(false),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
@@ -206,7 +206,7 @@ class CompetitorResearchService {
   public async updateSchedulerConfig(updates: any): Promise<any> {
     const res = await fetch('/api/ai/scheduler/config', {
       method: 'POST',
-      headers: authService.getAiAuthHeaders(true),
+      headers: authService.getAuthHeaders(true),
       body: JSON.stringify(updates),
     });
     const data = await res.json();
@@ -217,7 +217,7 @@ class CompetitorResearchService {
   public async triggerSchedulerNow(source: 'ADMIN_MANUAL' | 'EXTERNAL_CRON_TRIGGER' = 'ADMIN_MANUAL'): Promise<any> {
     const res = await fetch('/api/ai/scheduler/trigger', {
       method: 'POST',
-      headers: authService.getAiAuthHeaders(true),
+      headers: authService.getAuthHeaders(true),
       body: JSON.stringify({ source }),
     });
     const data = await res.json();

@@ -91,7 +91,7 @@ export const ProductionReadinessTab: React.FC = () => {
     setError(null);
     try {
       const res = await fetch('/api/ai/phase8/readiness', {
-        headers: authService.getAiAuthHeaders(false),
+        headers: authService.getAuthHeaders(false),
       });
       const data = await res.json();
       if (res.ok && data.success && data.report) {
@@ -111,14 +111,14 @@ export const ProductionReadinessTab: React.FC = () => {
     try {
       const res = await fetch('/api/ai/phase8/bowling-vision', {
         method: 'POST',
-        headers: authService.getAiAuthHeaders(true),
+        headers: authService.getAuthHeaders(true),
         body: JSON.stringify({ deliveries: SAMPLE_DELIVERIES }),
       });
       const data = await res.json();
       if (res.ok && data.success && data.analysis) {
         setBowlingAnalysis(data.analysis);
       } else if (!res.ok) {
-        setError(data.error || `Bowling Vision requires Super Admin authorization (HTTP ${res.status}).`);
+        setError(data.error || `Bowling Vision failed (HTTP ${res.status}).`);
       }
     } catch (err: any) {
       setError(err.message || 'Vision analysis error');
@@ -129,14 +129,7 @@ export const ProductionReadinessTab: React.FC = () => {
 
   useEffect(() => {
     fetchReadiness();
-    const u = authService.getUser();
-    const isAdmin =
-      Boolean(authService.getToken()) &&
-      !u?.isInspectionSession &&
-      (u?.role === 'super_admin' || u?.role === 'admin' || u?.isAppAdmin === true);
-    if (isAdmin) {
-      runSampleVisionAnalysis();
-    }
+    runSampleVisionAnalysis();
   }, []);
 
   return (

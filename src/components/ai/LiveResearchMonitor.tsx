@@ -50,7 +50,7 @@ export const LiveResearchMonitor: React.FC<LiveResearchMonitorProps> = ({
     const fetchActive = async () => {
       try {
         const res = await fetch('/api/ai/research/active', {
-          headers: authService.getAiAuthHeaders(false),
+          headers: authService.getAuthHeaders(false),
         });
         if (res.ok) {
           const data = await res.json();
@@ -65,14 +65,10 @@ export const LiveResearchMonitor: React.FC<LiveResearchMonitorProps> = ({
     };
     fetchActive();
 
-    // Setup SSE connection (pass short-lived inspectionToken query param if present)
+    // Setup SSE connection
     let eventSource: EventSource | null = null;
     try {
-      const inspTok = authService.getInspectionToken();
-      const streamUrl = inspTok
-        ? `/api/ai/research/stream?inspectionToken=${encodeURIComponent(inspTok)}`
-        : '/api/ai/research/stream';
-      eventSource = new EventSource(streamUrl);
+      eventSource = new EventSource('/api/ai/research/stream');
       eventSource.onopen = () => {
         if (isMounted) setIsConnected(true);
       };
@@ -151,12 +147,12 @@ export const LiveResearchMonitor: React.FC<LiveResearchMonitorProps> = ({
     try {
       await fetch('/api/ai/research/cancel', {
         method: 'POST',
-        headers: authService.getAiAuthHeaders(true),
+        headers: authService.getAuthHeaders(true),
         body: JSON.stringify({ sessionId: session.researchSessionId }),
       });
       // reload
       const res = await fetch(`/api/ai/research/session/${session.researchSessionId}`, {
-        headers: authService.getAiAuthHeaders(false),
+        headers: authService.getAuthHeaders(false),
       });
       if (res.ok) {
         const d = await res.json();

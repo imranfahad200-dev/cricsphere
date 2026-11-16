@@ -23,7 +23,6 @@ interface ApprovalCenterTabProps {
   currentUserRole?: string;
   errorMessage?: string | null;
   onClearError?: () => void;
-  isReadOnlyInspection?: boolean;
 }
 
 export const ApprovalCenterTab: React.FC<ApprovalCenterTabProps> = ({
@@ -32,7 +31,6 @@ export const ApprovalCenterTab: React.FC<ApprovalCenterTabProps> = ({
   currentUserRole = 'super_admin',
   errorMessage = null,
   onClearError,
-  isReadOnlyInspection = false,
 }) => {
   const [selectedRequest, setSelectedRequest] = useState<ChangeRequest | null>(null);
   const [reviewNotes, setReviewNotes] = useState('');
@@ -353,39 +351,32 @@ export const ApprovalCenterTab: React.FC<ApprovalCenterTabProps> = ({
               {/* Actions for PENDING and AWAITING_APPROVAL requests */}
               {(cr.status === 'PENDING' || cr.status === 'AWAITING_APPROVAL') && (
                 <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                  {isReadOnlyInspection ? (
-                    <div className="flex items-center gap-2 text-xs text-amber-300 bg-amber-950/60 border border-amber-800/80 px-3 py-1.5 rounded-xl font-medium">
-                      <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                      <span>Inspection Mode: Approvals and rejections are strictly disabled.</span>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => onReview(cr.id, 'APPROVE', undefined, cr.diffHash)}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-emerald-950/40 transition"
-                        title="Authorize change proposal bound to reviewed diff hash (Level 2 approval gate)"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>AUTHORIZE PROPOSAL (Level 2)</span>
-                      </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => onReview(cr.id, 'APPROVE', undefined, cr.diffHash)}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-emerald-950/40 transition"
+                      title="Authorize change proposal bound to reviewed diff hash (Level 2 approval gate)"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>AUTHORIZE PROPOSAL (Level 2)</span>
+                    </button>
 
-                      <button
-                        onClick={() => onReview(cr.id, 'REJECT')}
-                        className="px-3 py-1.5 rounded-xl bg-red-600/20 hover:bg-red-600/30 text-red-300 border border-red-500/40 font-semibold text-xs flex items-center gap-1.5 transition"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                        <span>REJECT</span>
-                      </button>
+                    <button
+                      onClick={() => onReview(cr.id, 'REJECT')}
+                      className="px-3 py-1.5 rounded-xl bg-red-600/20 hover:bg-red-600/30 text-red-300 border border-red-500/40 font-semibold text-xs flex items-center gap-1.5 transition"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>REJECT</span>
+                    </button>
 
-                      <button
-                        onClick={() => onReview(cr.id, 'REQUEST_CHANGES', 'Please refine rollback plan and security boundaries')}
-                        className="px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold text-xs flex items-center gap-1.5 transition"
-                      >
-                        <MessageSquare className="w-3.5 h-3.5" />
-                        <span>REQUEST CHANGES</span>
-                      </button>
-                    </div>
-                  )}
+                    <button
+                      onClick={() => onReview(cr.id, 'REQUEST_CHANGES', 'Please refine rollback plan and security boundaries')}
+                      className="px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold text-xs flex items-center gap-1.5 transition"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>REQUEST CHANGES</span>
+                    </button>
+                  </div>
 
                   <span className="text-[11px] text-slate-400">
                     Requires: {cr.permissionLevelRequired}

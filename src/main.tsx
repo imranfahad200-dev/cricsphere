@@ -44,17 +44,17 @@ if (typeof window !== 'undefined') {
   const syncServiceWorkerForEnvironment = async () => {
     if (!('serviceWorker' in navigator)) return;
     try {
-      const resp = await fetch('/api/admin/inspection/status', { cache: 'no-store' });
+      const resp = await fetch('/api/health', { cache: 'no-store' });
       if (!resp.ok) return;
       const data = await resp.json();
 
-      const isVerifiedProduction = data.inspectionAvailable === false && data.environment === 'production';
+      const isVerifiedProduction = data.serviceWorkerAllowed === true && data.runtimeEnvironment === 'production';
       if (isVerifiedProduction) {
         await navigator.serviceWorker.register('/sw.js', { scope: '/' });
         return;
       }
 
-      if (data.inspectionAvailable === true) {
+      if (data.runtimeEnvironment && data.runtimeEnvironment !== 'production') {
         const hadController = Boolean(navigator.serviceWorker.controller);
         const regs = await navigator.serviceWorker.getRegistrations();
         await Promise.all(regs.map((reg) => reg.unregister()));

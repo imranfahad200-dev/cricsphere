@@ -36,7 +36,7 @@ import {
 import { executionVerifier } from './serverExecutionVerifier';
 import { serverApprovalStore } from './serverApprovalStore';
 import { architectureGraphRepository } from './serverArchitectureRepository';
-import { recordAuditLog } from './serverInspectionAccess';
+import { recordAiBoundaryEvent } from './serverAiBoundary';
 
 export interface RobotArchitectureSummary {
   totalSourceFiles: number;
@@ -369,7 +369,7 @@ export async function executeRobotDevWorkflow(req: RobotExecutionRequest): Promi
 
   const normalizedRequestedTarget = req.targetFile ? req.targetFile.trim().replace(/\\/g, '/') : '';
   if (normalizedRequestedTarget && !isAllowlistedDevFile(normalizedRequestedTarget)) {
-    recordAuditLog({
+    recordAiBoundaryEvent({
       eventType: 'DEV_ROBOT_EXECUTION_BLOCKED',
       environment: req.environment,
       userId: req.userId,
@@ -411,7 +411,7 @@ export async function executeRobotDevWorkflow(req: RobotExecutionRequest): Promi
   let independentNotes = 'Verification pending';
   let stagedApproval: RobotExecutionReport['stagedApproval'] = { submitted: false };
 
-  recordAuditLog({
+  recordAiBoundaryEvent({
     eventType: 'DEV_ROBOT_EXECUTION_STARTED',
     environment: req.environment,
     userId: req.userId,
@@ -542,7 +542,7 @@ export async function executeRobotDevWorkflow(req: RobotExecutionRequest): Promi
       };
     }
 
-    recordAuditLog({
+    recordAiBoundaryEvent({
       eventType: 'DEV_ROBOT_EXECUTION_COMPLETED',
       environment: req.environment,
       userId: req.userId,

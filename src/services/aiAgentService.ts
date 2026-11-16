@@ -1473,7 +1473,7 @@ class AiAgentService {
     const timeoutId = setTimeout(() => controller.abort(), 20000);
 
     try {
-      const headers = authService.getAiAuthHeaders(true);
+      const headers = authService.getAuthHeaders(true);
 
       const serverRes = await fetch('/api/ai/command', {
         method: 'POST',
@@ -1520,19 +1520,17 @@ class AiAgentService {
           this.addChangeRequest(sData.changeRequestCreated);
         }
 
-        // Execute client-side tool action only for full admin sessions (skip during read-only inspection)
+        // Execute client-side tool action when command specifies UI/app dispatch actions
         const results: any = {};
-        if (!sData.readOnlyInspection) {
-          try {
-            const plan = universalToolRegistry.planCommand(command, currentUser);
-            if (plan.steps.length > 0) {
-              const execRes = await universalToolRegistry.executeCommandPlan(plan, currentUser);
-              results.toolPlan = plan;
-              results.toolExecution = execRes.results;
-            }
-          } catch (toolPlanErr) {
-            console.warn('Universal Tool client execution note:', toolPlanErr);
+        try {
+          const plan = universalToolRegistry.planCommand(command, currentUser);
+          if (plan.steps.length > 0) {
+            const execRes = await universalToolRegistry.executeCommandPlan(plan, currentUser);
+            results.toolPlan = plan;
+            results.toolExecution = execRes.results;
           }
+        } catch (toolPlanErr) {
+          console.warn('Universal Tool client execution note:', toolPlanErr);
         }
 
         return {
@@ -2057,7 +2055,7 @@ class AiAgentService {
 
   public async fetchApprovalsFromServer(): Promise<ChangeRequest[]> {
     try {
-      const headers = authService.getAiAuthHeaders(false);
+      const headers = authService.getAuthHeaders(false);
       const res = await fetch('/api/ai/approvals', { headers });
       if (res.ok) {
         const data = await res.json();
@@ -2102,7 +2100,7 @@ class AiAgentService {
     notes?: string,
     expectedDiffHash?: string
   ): Promise<ChangeRequest> {
-    const headers = authService.getAiAuthHeaders(true);
+    const headers = authService.getAuthHeaders(true);
 
     const res = await fetch(`/api/ai/approvals/${encodeURIComponent(id)}/review`, {
       method: 'POST',
@@ -2156,7 +2154,7 @@ class AiAgentService {
     title?: string,
     reason?: string
   ): Promise<{ success: boolean; changeRequest: ChangeRequest; patchResult: any; verificationResults: any[] }> {
-    const headers = authService.getAiAuthHeaders(true);
+    const headers = authService.getAuthHeaders(true);
 
     const res = await fetch('/api/ai/dev/executor/stage-change', {
       method: 'POST',
@@ -2189,7 +2187,7 @@ class AiAgentService {
     restrictedPaths: string[];
   } | null> {
     try {
-      const headers = authService.getAiAuthHeaders(false);
+      const headers = authService.getAuthHeaders(false);
       const res = await fetch('/api/ai/robot/capabilities', { headers });
       if (!res.ok) return null;
       return await res.json();
@@ -2206,7 +2204,7 @@ class AiAgentService {
     runTests?: string[];
     stageApproval?: boolean;
   }): Promise<any> {
-    const headers = authService.getAiAuthHeaders(true);
+    const headers = authService.getAuthHeaders(true);
     const res = await fetch('/api/ai/robot/execute', {
       method: 'POST',
       headers,
@@ -2289,7 +2287,7 @@ class AiAgentService {
 
   public async fetchTasksFromServer(): Promise<AgentTask[]> {
     try {
-      const headers = authService.getAiAuthHeaders(false);
+      const headers = authService.getAuthHeaders(false);
       const res = await fetch('/api/ai/tasks', { headers });
       if (res.ok) {
         const data = await res.json();
