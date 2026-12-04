@@ -24,10 +24,11 @@ import {
   CreditCard,
   Zap,
   Radio,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { UserAccount } from '../../types';
-import { canAccessBroadcast, canAccessAiCommand, canManageThemes, isAppAdmin } from '../../utils/rbac';
-import { authService } from '../../services/authService';
+import { canAccessBroadcast, canAccessAiCommand, isAppAdmin } from '../../utils/rbac';
+import { appFunctionsService } from '../../services/appFunctionsService';
 
 interface MoreDrawerModalProps {
   isOpen: boolean;
@@ -47,6 +48,7 @@ interface MoreDrawerModalProps {
   onNavigateToBoards?: () => void;
   onNavigateToAdvertising?: () => void;
   onNavigateToAdminAdvertising?: () => void;
+  onNavigateToAppFunctions?: () => void;
 }
 
 export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
@@ -67,12 +69,13 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
   onNavigateToBoards,
   onNavigateToAdvertising,
   onNavigateToAdminAdvertising,
+  onNavigateToAppFunctions,
 }) => {
   if (!isOpen) return null;
 
-  const hasBroadcastAccess = canAccessBroadcast(user);
-  const hasAiAccess = canAccessAiCommand(user);
-  const hasThemeAccess = canManageThemes(user);
+  const isTargetActive = (target: string) => appFunctionsService.isTargetEnabled(target).allowed;
+  const hasBroadcastAccess = canAccessBroadcast(user) && isTargetActive('broadcast_center');
+  const hasAiAccess = canAccessAiCommand(user) && isTargetActive('ai_command_center');
   const hasAppAdminAccess = isAppAdmin(user);
 
   return (
@@ -173,33 +176,37 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               Platform Utilities
             </div>
 
-            <button
-              onClick={() => {
-                onClose();
-                onOpenNotifications();
-              }}
-              className="w-full p-2.5 rounded-xl hover:bg-slate-800 flex items-center justify-between text-xs text-slate-200 transition"
-            >
-              <div className="flex items-center gap-2.5">
-                <Bell className="w-4 h-4 text-amber-400" />
-                <span>Notifications &amp; Announcements</span>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-            </button>
+            {isTargetActive('modal:notifications') && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenNotifications();
+                }}
+                className="w-full p-2.5 rounded-xl hover:bg-slate-800 flex items-center justify-between text-xs text-slate-200 transition"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Bell className="w-4 h-4 text-amber-400" />
+                  <span>Notifications &amp; Announcements</span>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+            )}
 
-            <button
-              onClick={() => {
-                onClose();
-                onOpenThemeManager();
-              }}
-              className="w-full p-2.5 rounded-xl hover:bg-slate-800 flex items-center justify-between text-xs text-slate-200 transition"
-            >
-              <div className="flex items-center gap-2.5">
-                <Palette className="w-4 h-4 text-purple-400" />
-                <span>Appearance &amp; Global Themes</span>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-            </button>
+            {isTargetActive('modal:themes') && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenThemeManager();
+                }}
+                className="w-full p-2.5 rounded-xl hover:bg-slate-800 flex items-center justify-between text-xs text-slate-200 transition"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Palette className="w-4 h-4 text-purple-400" />
+                  <span>Appearance &amp; Global Themes</span>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+            )}
 
             <button
               onClick={() => {
@@ -214,6 +221,22 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               </div>
               <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
             </button>
+
+            {onNavigateToAppFunctions && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onNavigateToAppFunctions();
+                }}
+                className="w-full p-2.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/30 flex items-center justify-between text-xs text-emerald-200 transition my-1"
+              >
+                <div className="flex items-center gap-2.5">
+                  <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
+                  <span className="font-bold">App Functions Control Dashboard</span>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+            )}
 
             {onOpenSecurityCenter && (
               <button
@@ -231,7 +254,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               </button>
             )}
 
-            {onOpenPurchases && (
+            {onOpenPurchases && isTargetActive('modal:payments') && (
               <button
                 onClick={() => {
                   onClose();
@@ -247,7 +270,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               </button>
             )}
 
-            {onOpenCheckout && (
+            {onOpenCheckout && isTargetActive('modal:payments') && (
               <button
                 onClick={() => {
                   onClose();
@@ -263,7 +286,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               </button>
             )}
 
-            {onNavigateToBoards && (
+            {onNavigateToBoards && isTargetActive('boards') && (
               <button
                 onClick={() => {
                   onClose();
@@ -279,7 +302,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               </button>
             )}
 
-            {onNavigateToAdvertising && (
+            {onNavigateToAdvertising && isTargetActive('advertising') && (
               <button
                 onClick={() => {
                   onClose();

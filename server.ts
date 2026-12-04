@@ -38,6 +38,16 @@ import {
   applyStagedMutation,
   SERVER_AVAILABLE_THEMES,
 } from './serverAppControlService';
+import {
+  loadAppFunctionsRegistry,
+  computeFunctionsSummary,
+  updateAppFunctionStatus,
+  softDeleteAppFunction,
+  restoreAppFunction,
+  reorderAppFunction,
+  addCustomAppFunction,
+  resetAppFunctionsRegistry,
+} from './serverAppFunctionsService';
 import { serverUniversalToolRegistry } from './serverUniversalToolRegistry';
 import { selfImprovementEngine } from './serverSelfImprovementEngine';
 import { autonomousScheduler } from './serverAutonomousScheduler';
@@ -8605,6 +8615,146 @@ app.post('/api/app/config/mutation/apply', (req, res) => {
   }
   const result = applyStagedMutation(authCheck.user.name);
   res.json(result);
+});
+
+// App Ordered Functions Control Registry API
+app.get('/api/app/functions', (_req, res) => {
+  const registry = loadAppFunctionsRegistry();
+  res.json({
+    success: true,
+    updatedAt: registry.updatedAt,
+    functions: registry.functions,
+    summary: computeFunctionsSummary(registry.functions),
+  });
+});
+
+app.post('/api/app/functions', (req, res) => {
+  const authCheck = requireAiCommandCenterAccess(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+  const { name, nameUrdu, description, descriptionUrdu, category, viewTarget } = req.body || {};
+  const result = addCustomAppFunction({
+    name,
+    nameUrdu,
+    description,
+    descriptionUrdu,
+    category,
+    viewTarget,
+  });
+  if (!result.success) {
+    return res.status(400).json({ error: result.error });
+  }
+  return res.status(201).json({
+    success: true,
+    created: result.created,
+    functions: result.state.functions,
+    summary: computeFunctionsSummary(result.state.functions),
+  });
+});
+
+app.patch('/api/app/functions/:id/status', (req, res) => {
+  const authCheck = requireAiCommandCenterAccess(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+  const id = String(req.params.id || '').trim();
+  const status = req.body?.status;
+  if (status !== 'ACTIVE' && status !== 'DISABLED') {
+    return res.status(400).json({ error: 'status must be either "ACTIVE" or "DISABLED".' });
+  }
+  const result = updateAppFunctionStatus({
+    id,
+    status,
+    actor: authCheck.user.name || 'Administrator',
+    reason: req.body?.reason,
+  });
+  if (!result.success) {
+    return res.status(result.error?.includes('not found') ? 404 : 400).json({ error: result.error });
+  }
+  return res.json({
+    success: true,
+    updated: result.updated,
+    functions: result.state.functions,
+    summary: computeFunctionsSummary(result.state.functions),
+  });
+});
+
+app.post('/api/app/functions/:id/restore', (req, res) => {
+  const authCheck = requireAiCommandCenterAccess(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+  const id = String(req.params.id || '').trim();
+  const result = restoreAppFunction({
+    id,
+    actor: authCheck.user.name || 'Administrator',
+  });
+  if (!result.success) {
+    return res.status(404).json({ error: result.error });
+  }
+  return res.json({
+    success: true,
+    restored: result.restored,
+    functions: result.state.functions,
+    summary: computeFunctionsSummary(result.state.functions),
+  });
+});
+
+app.post('/api/app/functions/reorder', (req, res) => {
+  const authCheck = requireAiCommandCenterAccess(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+  const id = String(req.body?.id || '').trim();
+  const direction = req.body?.direction;
+  if (!id || (direction !== 'UP' && direction !== 'DOWN')) {
+    return res.status(400).json({ error: 'Provide id and direction ("UP" or "DOWN").' });
+  }
+  const result = reorderAppFunction({ id, direction });
+  if (!result.success) {
+    return res.status(404).json({ error: result.error });
+  }
+  return res.json({
+    success: true,
+    functions: result.state.functions,
+    summary: computeFunctionsSummary(result.state.functions),
+  });
+});
+
+app.post('/api/app/functions/reset', (req, res) => {
+  const authCheck = requireAiCommandCenterAccess(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+  const state = resetAppFunctionsRegistry();
+  return res.json({
+    success: true,
+    functions: state.functions,
+    summary: computeFunctionsSummary(state.functions),
+  });
+});
+
+app.delete('/api/app/functions/:id', (req, res) => {
+  const authCheck = requireAiCommandCenterAccess(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+  const id = String(req.params.id || '').trim();
+  const permanent = req.query.permanent === 'true';
+  const result = softDeleteAppFunction({
+    id,
+    actor: authCheck.user.name || 'Administrator',
+    permanent,
+  });
+  if (!result.success) {
+    return res.status(result.error?.includes('not found') ? 404 : 400).json({ error: result.error });
+  }
+  return res.json({
+    success: true,
+    functions: result.state.functions,
+    summary: computeFunctionsSummary(result.state.functions),
+  });
 });
 
 // 5. AI Audit Logs

@@ -32,8 +32,10 @@ import {
   CreditCard,
   Zap,
   ShoppingBag,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { canAccessBroadcast, canAccessAiCommand, canManageThemes, isAppAdmin } from '../utils/rbac';
+import { appFunctionsService } from '../services/appFunctionsService';
 
 interface NavbarProps {
   user: UserAccount | null;
@@ -93,10 +95,17 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isOnline = useOnlineStatus();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [, setFnRevision] = useState(0);
 
-  const hasBroadcastAccess = canAccessBroadcast(user);
-  const hasAiAccess = canAccessAiCommand(user);
-  const hasThemeAccess = canManageThemes(user);
+  useEffect(() => {
+    return appFunctionsService.subscribe(() => setFnRevision((v) => v + 1));
+  }, []);
+
+  const isTargetActive = (target: string) => appFunctionsService.isTargetEnabled(target).allowed;
+
+  const hasBroadcastAccess = canAccessBroadcast(user) && isTargetActive('broadcast_center');
+  const hasAiAccess = canAccessAiCommand(user) && isTargetActive('ai_command_center');
+  const hasThemeAccess = canManageThemes(user) && isTargetActive('modal:themes');
 
   const getRoleBadge = () => {
     const role = user?.role || 'user';
@@ -174,53 +183,61 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span>Home</span>
           </button>
 
-          <button
-            onClick={() => onNavigate('matches')}
-            className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
-              activeNav === 'live_match' || activeNav === 'matches'
-                ? 'bg-red-950/80 text-red-300 border border-red-500/40 font-bold'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800'
-            }`}
-          >
-            <Radio className="w-3.5 h-3.5 text-red-400 animate-pulse" />
-            <span>Matches</span>
-          </button>
+          {isTargetActive('matches') && (
+            <button
+              onClick={() => onNavigate('matches')}
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+                activeNav === 'live_match' || activeNav === 'matches'
+                  ? 'bg-red-950/80 text-red-300 border border-red-500/40 font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Radio className="w-3.5 h-3.5 text-red-400 animate-pulse" />
+              <span>Matches</span>
+            </button>
+          )}
 
-          <button
-            onClick={() => onNavigate('competitions')}
-            className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
-              activeNav === 'tournaments' || activeNav === 'competitions'
-                ? 'bg-amber-950/80 text-amber-300 border border-amber-500/40 font-bold'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800'
-            }`}
-          >
-            <Trophy className="w-3.5 h-3.5 text-amber-400" />
-            <span>Competitions</span>
-          </button>
+          {isTargetActive('tournaments') && (
+            <button
+              onClick={() => onNavigate('competitions')}
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+                activeNav === 'tournaments' || activeNav === 'competitions'
+                  ? 'bg-amber-950/80 text-amber-300 border border-amber-500/40 font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Trophy className="w-3.5 h-3.5 text-amber-400" />
+              <span>Competitions</span>
+            </button>
+          )}
 
-          <button
-            onClick={() => onNavigate('my_cricket')}
-            className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
-              activeNav === 'my_cricket' || activeNav === 'players'
-                ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 font-bold'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5 text-emerald-400" />
-            <span>My Cricket</span>
-          </button>
+          {isTargetActive('players') && (
+            <button
+              onClick={() => onNavigate('my_cricket')}
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+                activeNav === 'my_cricket' || activeNav === 'players'
+                  ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 text-emerald-400" />
+              <span>My Cricket</span>
+            </button>
+          )}
 
-          <button
-            onClick={() => onNavigate('boards')}
-            className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
-              activeNav === 'boards' || activeNav === 'board_dashboard'
-                ? 'bg-purple-950/80 text-purple-300 border border-purple-500/40 font-bold'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800'
-            }`}
-          >
-            <Building className="w-3.5 h-3.5 text-purple-400" />
-            <span>Boards</span>
-          </button>
+          {isTargetActive('boards') && (
+            <button
+              onClick={() => onNavigate('boards')}
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+                activeNav === 'boards' || activeNav === 'board_dashboard'
+                  ? 'bg-purple-950/80 text-purple-300 border border-purple-500/40 font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Building className="w-3.5 h-3.5 text-purple-400" />
+              <span>Boards</span>
+            </button>
+          )}
 
           {/* Broadcast Center: STRICTLY GUARDED. APP ADMIN ONLY BY DEFAULT */}
           {hasBroadcastAccess && (
@@ -323,16 +340,32 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </button>
 
                   {/* Live Ad Marketplace */}
-                  <button
-                    onClick={() => {
-                      setShowMoreMenu(false);
-                      onNavigate('advertising');
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-amber-300 hover:bg-amber-950/40 flex items-center gap-2 transition"
-                  >
-                    <Radio className="w-4 h-4 text-amber-400 animate-pulse" />
-                    <span>Live Ad Marketplace</span>
-                  </button>
+                  {isTargetActive('advertising') && (
+                    <button
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        onNavigate('advertising');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-amber-300 hover:bg-amber-950/40 flex items-center gap-2 transition"
+                    >
+                      <Radio className="w-4 h-4 text-amber-400 animate-pulse" />
+                      <span>Live Ad Marketplace</span>
+                    </button>
+                  )}
+
+                  {/* App Functions Control Dashboard */}
+                  <div className="pt-1.5 border-t border-slate-800 mt-1">
+                    <button
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        onNavigate('app_functions');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:bg-emerald-950/40 flex items-center gap-2 transition"
+                    >
+                      <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
+                      <span>App Functions Control</span>
+                    </button>
+                  </div>
 
                   {/* Admin Advertising Control Center */}
                   {isAppAdmin(user) && onOpenAdminAdvertising && (

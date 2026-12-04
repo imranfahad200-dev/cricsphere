@@ -19,9 +19,11 @@ import {
   Shield,
   Bell,
   Award,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { UserAccount } from '../types';
 import { canAccessBroadcast, canAccessAiCommand, canManageThemes } from '../utils/rbac';
+import { appFunctionsService } from '../services/appFunctionsService';
 
 export type NavTab =
   | 'dashboard'
@@ -43,7 +45,8 @@ export type NavTab =
   | 'plans'
   | 'ai_coach'
   | 'public_scoreboard'
-  | 'advertising';
+  | 'advertising'
+  | 'app_functions';
 
 export type MainTab = NavTab;
 
@@ -71,11 +74,18 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 }) => {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const [, setFnRevision] = useState(0);
   const navRef = useRef<HTMLElement>(null);
 
-  const hasBroadcastAccess = canAccessBroadcast(user);
-  const hasAiAccess = canAccessAiCommand(user);
-  const hasThemeAccess = canManageThemes(user);
+  useEffect(() => {
+    return appFunctionsService.subscribe(() => setFnRevision((v) => v + 1));
+  }, []);
+
+  const isTargetActive = (t: string) => appFunctionsService.isTargetEnabled(t).allowed;
+
+  const hasBroadcastAccess = canAccessBroadcast(user) && isTargetActive('broadcast_center');
+  const hasAiAccess = canAccessAiCommand(user) && isTargetActive('ai_command_center');
+  const hasThemeAccess = canManageThemes(user) && isTargetActive('modal:themes');
 
   // Dynamic Height Measurement & Global Offset System (ResizeObserver + safe-area)
   useEffect(() => {
@@ -295,29 +305,55 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
             <div className="grid grid-cols-2 gap-2 text-xs">
               {/* Cricket Boards */}
-              <button
-                onClick={() => {
-                  setIsMoreOpen(false);
-                  onTabChange('boards');
-                }}
-                className="p-3 rounded-2xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 text-left space-y-1 transition"
-              >
-                <Building className="w-4 h-4 text-emerald-400" />
-                <div className="font-bold text-white">Cricket Boards</div>
-                <div className="text-[10px] text-slate-400">Governance &amp; Affiliations</div>
-              </button>
+              {isTargetActive('boards') && (
+                <button
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    onTabChange('boards');
+                  }}
+                  className="p-3 rounded-2xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 text-left space-y-1 transition"
+                >
+                  <Building className="w-4 h-4 text-emerald-400" />
+                  <div className="font-bold text-white">Cricket Boards</div>
+                  <div className="text-[10px] text-slate-400">Governance &amp; Affiliations</div>
+                </button>
+              )}
 
               {/* Live Advertising Marketplace */}
+              {isTargetActive('advertising') && (
+                <button
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    onTabChange('advertising');
+                  }}
+                  className="p-3 rounded-2xl bg-gradient-to-br from-amber-950/40 via-emerald-950/40 to-slate-900 hover:bg-slate-800 border border-amber-500/30 text-left space-y-1 transition"
+                >
+                  <Radio className="w-4 h-4 text-amber-400 animate-pulse" />
+                  <div className="font-bold text-amber-300">Live Ad Marketplace</div>
+                  <div className="text-[10px] text-slate-400">اپنا کاروبار لائیو دکھائیں</div>
+                </button>
+              )}
+
+              {/* App Functions Control Dashboard */}
               <button
                 onClick={() => {
                   setIsMoreOpen(false);
-                  onTabChange('advertising');
+                  onTabChange('app_functions');
                 }}
-                className="p-3 rounded-2xl bg-gradient-to-br from-amber-950/40 via-emerald-950/40 to-slate-900 hover:bg-slate-800 border border-amber-500/30 text-left space-y-1 transition"
+                className="p-3 rounded-2xl bg-emerald-950/40 hover:bg-emerald-950/60 border border-emerald-500/40 text-left space-y-1 transition col-span-2"
               >
-                <Radio className="w-4 h-4 text-amber-400 animate-pulse" />
-                <div className="font-bold text-amber-300">Live Ad Marketplace</div>
-                <div className="text-[10px] text-slate-400">اپنا کاروبار لائیو دکھائیں</div>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
+                    <span className="font-bold text-emerald-200">App Functions Control</span>
+                  </div>
+                  <span className="text-[10px] text-emerald-300" dir="rtl">
+                    ترتیب · بند · ڈیلیٹ
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  View all ordered app functions, temporarily disable or delete modules
+                </div>
               </button>
 
               {/* Theme Manager */}

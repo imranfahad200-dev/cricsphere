@@ -34,6 +34,8 @@ import { PublicBroadcastOverlay } from './components/broadcast/PublicBroadcastOv
 import { BroadcastCenterView } from './components/broadcast/BroadcastCenterView';
 import { GroundScreenDisplay } from './components/broadcast/GroundScreenDisplay';
 import { LiveAdMarketplaceView } from './components/advertising/LiveAdMarketplaceView';
+import { AppFunctionsDashboardView } from './components/AppFunctionsDashboardView';
+import { appFunctionsService } from './services/appFunctionsService';
 
 // Modals
 import { AuthModal } from './components/AuthModal';
@@ -99,10 +101,13 @@ export default function App() {
   });
 
   const [currentView, setCurrentView] = useState<
-    NavTab | 'player_detail' | 'tournaments' | 'public_scoreboard' | 'workspace' | 'boards' | 'board_dashboard' | 'ai_command_center' | 'broadcast_overlay' | 'broadcast_center'
+    NavTab | 'player_detail' | 'tournaments' | 'public_scoreboard' | 'workspace' | 'boards' | 'board_dashboard' | 'ai_command_center' | 'broadcast_overlay' | 'broadcast_center' | 'app_functions'
   >(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      if (params.get('view') === 'app_functions' || params.get('view') === 'functions_control') {
+        return 'app_functions';
+      }
       if (params.get('view') === 'broadcast_center' || params.get('view') === 'broadcast') {
         return 'broadcast_center';
       }
@@ -136,6 +141,8 @@ export default function App() {
     }
     return 'workspace';
   });
+
+  const [, setAppFunctionsRevision] = useState(0);
 
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [previousView, setPreviousView] = useState<string>('workspace');
@@ -249,9 +256,16 @@ export default function App() {
       setState(newState);
     });
 
+    // Sync App Functions Control Registry
+    appFunctionsService.fetchFunctions().catch(() => {});
+    const unsubFunctions = appFunctionsService.subscribe(() => {
+      setAppFunctionsRevision((rev) => rev + 1);
+    });
+
     return () => {
       unsubAuth();
       unsubDb();
+      unsubFunctions();
     };
   }, [isOnline]);
 
@@ -463,8 +477,57 @@ export default function App() {
 
       {/* Main View Area */}
       <main className={`flex-1 ${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden w-full p-0' : 'overflow-x-hidden min-h-0 has-bottom-nav-offset'}`}>
+        {(() => {
+          const availability = appFunctionsService.isTargetEnabled(currentView);
+          if (!availability.allowed && currentView !== 'app_functions') {
+            const isDeleted = availability.status === 'DELETED';
+            return (
+              <div className="max-w-lg mx-auto my-14 p-6 rounded-2xl bg-slate-900 border border-slate-800 text-center space-y-4">
+                <h2 className="text-lg font-bold text-white">
+                  {isDeleted ? 'Function Removed' : 'Function Temporarily Disabled'}
+                </h2>
+                <p className="text-sm text-slate-300" dir="rtl">
+                  {isDeleted
+                    ? 'یہ فنکشن ایڈمن کی جانب سے حذف کر دیا گیا ہے، آپ اسے ڈیش بورڈ سے بحال کر سکتے ہیں۔'
+                    : 'یہ فنکشن فی الحال عارضی طور پر بند ہے، آپ اسے ڈیش بورڈ سے دوبارہ آن کر سکتے ہیں۔'}
+                </p>
+                {availability.record?.disabledReason && !isDeleted && (
+                  <p className="text-xs text-amber-300">
+                    Reason: {availability.record.disabledReason}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCurrentView('app_functions');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition"
+                  >
+                    Open App Functions Control
+                  </button>
+                  {currentView !== 'workspace' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentView('workspace');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="px-4 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 font-semibold text-xs transition"
+                    >
+                      Return to Home
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          }
+          return null;
+        })()}
+
         {/* VIEW 1: HOME COMMAND CENTER (Good Morning greeting, Live Now, Quick Actions, Upcoming & Recent) */}
-        {(currentView === 'home' || currentView === 'workspace' || currentView === 'dashboard') && (
+        {appFunctionsService.isTargetEnabled(currentView).allowed && (currentView === 'home' || currentView === 'workspace' || currentView === 'dashboard') && (
           <HomeDashboardView
             user={currentUser}
             onOpenCreateMatch={() => {
@@ -534,11 +597,44 @@ export default function App() {
               setCurrentView('ai_command_center');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
+            onNavigateToAppFunctions={() => {
+              setCurrentView('app_functions');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {/* VIEW 0: APP FUNCTIONS ORDERED CONTROL DASHBOARD */}
+        {currentView === 'app_functions' && (
+          <AppFunctionsDashboardView
+            user={currentUser}
+            onBackHome={() => {
+              setCurrentView('workspace');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onRequireAuth={() => handleOpenAuth('admin')}
+            onOpenTarget={(target) => {
+              if (target === 'modal:register_team') {
+                setIsRegisterTeamModalOpen(true);
+              } else if (target === 'modal:payments') {
+                setIsUserPurchasesModalOpen(true);
+              } else if (target === 'modal:notifications') {
+                setIsNotificationsModalOpen(true);
+              } else if (target === 'modal:themes') {
+                setIsThemeModalOpen(true);
+              } else if (target === 'modal:security') {
+                setSecurityCenterTab('overview');
+                setIsSecurityCenterOpen(true);
+              } else {
+                setCurrentView(target as any);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
           />
         )}
 
         {/* VIEW 1B: MATCHES CENTER (Live Now, Upcoming, My Matches, Completed) */}
-        {currentView === 'matches' && (
+        {appFunctionsService.isTargetEnabled('matches').allowed && currentView === 'matches' && (
           <MatchesCenterView
             user={currentUser}
             selectedMatchId={selectedMatchId}
@@ -563,7 +659,7 @@ export default function App() {
         )}
 
         {/* VIEW 1C: MY CRICKET (Personalized Hub: Matches, Tournaments, Leagues, Teams, Player Profile & Academy) */}
-        {currentView === 'my_cricket' && (
+        {appFunctionsService.isTargetEnabled('my_cricket').allowed && currentView === 'my_cricket' && (
           <MyCricketView
             user={currentUser}
             onOpenCreateMatch={() => {
@@ -623,7 +719,7 @@ export default function App() {
         )}
 
         {/* VIEW 2: PUBLIC BROADCAST SCOREBOARD (Clean viewer with zero admin clutter) */}
-        {currentView === 'public_scoreboard' && selectedMatchId && (
+        {appFunctionsService.isTargetEnabled('public_scoreboard').allowed && currentView === 'public_scoreboard' && selectedMatchId && (
           <div className="max-w-5xl mx-auto px-3.5 py-5">
             <PublicScoreboardView
               matchId={selectedMatchId}
@@ -646,7 +742,7 @@ export default function App() {
         )}
 
         {/* VIEW 3: LIVE MATCH SCORING ENGINE (Preserved CricketMatchEngine ball-by-ball console) */}
-        {currentView === 'live_match' && (
+        {appFunctionsService.isTargetEnabled('live_match').allowed && currentView === 'live_match' && (
           <LiveMatchBroadcast
             matchId={selectedMatchId || undefined}
             isPublicView={false}
@@ -677,7 +773,7 @@ export default function App() {
         )}
 
         {/* VIEW 3B: AI COMMAND CENTER (Master Orchestrator & Autonomous Engineering Fleet) */}
-        {currentView === 'ai_command_center' && (
+        {appFunctionsService.isTargetEnabled('ai_command_center').allowed && currentView === 'ai_command_center' && (
           <AiCommandCenterView
             user={currentUser}
             onBackToDashboard={() => {
@@ -719,7 +815,7 @@ export default function App() {
         )}
 
         {/* VIEW 4: TOURNAMENTS & POINTS TABLE */}
-        {currentView === 'tournaments' && (
+        {appFunctionsService.isTargetEnabled('tournaments').allowed && currentView === 'tournaments' && (
           <div className="max-w-6xl mx-auto px-3 py-4">
             <TournamentHubView
               currentRole={currentUser?.role || 'admin'}
@@ -738,7 +834,7 @@ export default function App() {
         )}
 
         {/* VIEW 4B: CRICKET BOARDS LIST */}
-        {currentView === 'boards' && (
+        {appFunctionsService.isTargetEnabled('boards').allowed && currentView === 'boards' && (
           <div className="max-w-6xl mx-auto px-3.5 py-5">
             <CricketBoardsView
               user={currentUser}
@@ -759,7 +855,7 @@ export default function App() {
         )}
 
         {/* VIEW 4C: CRICKET BOARD DASHBOARD */}
-        {currentView === 'board_dashboard' && selectedBoardId && (
+        {appFunctionsService.isTargetEnabled('board_dashboard').allowed && currentView === 'board_dashboard' && selectedBoardId && (
           <div className="max-w-6xl mx-auto px-3.5 py-5">
             <BoardDashboardView
               boardId={selectedBoardId}
@@ -787,7 +883,7 @@ export default function App() {
         )}
 
         {/* VIEW: BROADCAST CENTER */}
-        {currentView === 'broadcast_center' && (
+        {appFunctionsService.isTargetEnabled('broadcast_center').allowed && currentView === 'broadcast_center' && (
           <BroadcastCenterView
             user={currentUser}
             initialMatchId={selectedMatchId || undefined}
@@ -796,7 +892,7 @@ export default function App() {
         )}
 
         {/* VIEW: LIVE ADVERTISING CREATIVE MARKETPLACE */}
-        {currentView === 'advertising' && (
+        {appFunctionsService.isTargetEnabled('advertising').allowed && currentView === 'advertising' && (
           <LiveAdMarketplaceView
             initialMatchId={selectedMatchId || undefined}
             onBack={() => {
@@ -816,7 +912,7 @@ export default function App() {
         )}
 
         {/* VIEW 5: ACADEMY PLAYERS */}
-        {currentView === 'players' && (
+        {appFunctionsService.isTargetEnabled('players').allowed && currentView === 'players' && (
           <PlayerListView
             players={state.players}
             currentRole={currentUser?.role || 'coach'}
@@ -826,7 +922,7 @@ export default function App() {
         )}
 
         {/* VIEW 6: PLAYER DETAIL */}
-        {currentView === 'player_detail' && (
+        {appFunctionsService.isTargetEnabled('player_detail').allowed && currentView === 'player_detail' && (
           selectedPlayer ? (
             <PlayerDetailView
               player={selectedPlayer}
@@ -904,7 +1000,7 @@ export default function App() {
         )}
 
         {/* VIEW 7: TRAINING SESSIONS */}
-        {currentView === 'sessions' && (
+        {appFunctionsService.isTargetEnabled('sessions').allowed && currentView === 'sessions' && (
           <TrainingSessionsView
             sessions={state.sessions}
             players={state.players}
@@ -915,7 +1011,7 @@ export default function App() {
         )}
 
         {/* VIEW 8: TARGETS & BOWLING PLANS */}
-        {currentView === 'plans' && (
+        {appFunctionsService.isTargetEnabled('plans').allowed && currentView === 'plans' && (
           <PlansAndTargetsView
             targets={state.targets}
             bowlingPlans={state.bowlingPlans}
@@ -934,7 +1030,7 @@ export default function App() {
         )}
 
         {/* VIEW 9: AI COACH */}
-        {currentView === 'ai_coach' && (
+        {appFunctionsService.isTargetEnabled('ai_coach').allowed && currentView === 'ai_coach' && (
           <AiCoachView
             players={state.players}
             selectedPlayer={aiCoachTargetPlayer}
@@ -1031,7 +1127,7 @@ export default function App() {
 
       {/* Team Registration Modal */}
       <RegisterTeamModal
-        isOpen={isRegisterTeamModalOpen}
+        isOpen={isRegisterTeamModalOpen && appFunctionsService.isTargetEnabled('modal:register_team').allowed}
         onClose={() => setIsRegisterTeamModalOpen(false)}
         onTeamRegistered={() => {
           setCurrentView('workspace');
@@ -1056,7 +1152,7 @@ export default function App() {
         />
       )}
 
-      {isNotificationsModalOpen && (
+      {isNotificationsModalOpen && appFunctionsService.isTargetEnabled('modal:notifications').allowed && (
         <NotificationsModal
           notifications={state.notifications}
           onClose={() => setIsNotificationsModalOpen(false)}
@@ -1157,7 +1253,7 @@ export default function App() {
       {/* Global Theme Manager Modal */}
       <AdminThemeManagerModal
         user={currentUser}
-        isOpen={isThemeModalOpen}
+        isOpen={isThemeModalOpen && appFunctionsService.isTargetEnabled('modal:themes').allowed}
         onClose={() => setIsThemeModalOpen(false)}
       />
 
@@ -1204,6 +1300,10 @@ export default function App() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onNavigateToAdminAdvertising={() => setIsAdminAdvertisingModalOpen(true)}
+        onNavigateToAppFunctions={() => {
+          setCurrentView('app_functions');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
       />
 
       {/* CricSphere Central Security Center & App Admin Master Modal */}

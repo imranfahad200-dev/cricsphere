@@ -19,6 +19,7 @@ import {
   CheckCircle2,
   Building,
   Target,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 interface HomeDashboardViewProps {
@@ -36,6 +37,7 @@ interface HomeDashboardViewProps {
   onSelectTournament: (tournamentId: string) => void;
   onSelectBoard: (boardId: string) => void;
   onNavigateToAiCommand?: () => void;
+  onNavigateToAppFunctions?: () => void;
 }
 
 export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
@@ -53,6 +55,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   onSelectTournament,
   onSelectBoard,
   onNavigateToAiCommand,
+  onNavigateToAppFunctions,
 }) => {
   const [matches, setMatches] = useState<CricketMatch[]>([]);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
@@ -163,14 +166,26 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onNavigateToAiCommand}
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs tracking-wide shadow-lg shadow-emerald-950/60 transition flex items-center justify-center gap-2 shrink-0 cursor-pointer"
-          >
-            <span>OPEN AI COMMAND CENTER</span>
-            <ArrowRight className="w-3.5 h-3.5 text-emerald-200" />
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onNavigateToAppFunctions && (
+              <button
+                type="button"
+                onClick={onNavigateToAppFunctions}
+                className="px-4 py-2.5 rounded-xl border border-emerald-400/40 bg-slate-900 hover:bg-slate-800 text-emerald-200 font-bold text-xs tracking-wide transition flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
+                <span>App Functions Control</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onNavigateToAiCommand}
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs tracking-wide shadow-lg shadow-emerald-950/60 transition flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+            >
+              <span>OPEN AI COMMAND CENTER</span>
+              <ArrowRight className="w-3.5 h-3.5 text-emerald-200" />
+            </button>
+          </div>
         </div>
       )}
 
