@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Plus, Play, Trophy, Layers, Users, Building, UserPlus, ChevronDown } from 'lucide-react';
 import { UserAccount } from '../../types';
+import { appFunctionsService } from '../../services/appFunctionsService';
+import { canManageBoards } from '../../utils/rbac';
 
 interface QuickCreateMenuProps {
   user: UserAccount | null;
@@ -24,20 +26,25 @@ export const QuickCreateMenu: React.FC<QuickCreateMenuProps> = ({
   className = '',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [, setFnRevision] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    const unsub = appFunctionsService.subscribe(() => setFnRevision((v) => v + 1));
     const handleClickOutside = (event: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    return () => {
+      unsub();
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
   }, []);
 
-  const isBoardAdmin =
-    user?.role === 'board_admin' || user?.role === 'admin' || user?.role === 'super_admin';
+  const isBoardAdmin = canManageBoards(user);
+  const isTargetActive = (t: string) => appFunctionsService.isTargetEnabled(t).allowed;
 
   return (
     <div className={`relative inline-block ${className}`} ref={menuRef}>
@@ -57,71 +64,79 @@ export const QuickCreateMenu: React.FC<QuickCreateMenuProps> = ({
             Quick Actions
           </div>
 
-          <button
-            onClick={() => {
-              setIsOpen(false);
-              onOpenCreateMatch();
-            }}
-            className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center gap-2.5 transition"
-          >
-            <div className="p-1 rounded-lg bg-red-500/20 text-red-400">
-              <Play className="w-3.5 h-3.5 fill-current" />
-            </div>
-            <div>
-              <div className="text-white">Start / Create Match</div>
-              <div className="text-[10px] text-slate-400 font-normal">Live ball-by-ball score</div>
-            </div>
-          </button>
+          {isTargetActive('live_match') && (
+            <button
+              onClick={() => {
+                setIsOpen(false);
+                onOpenCreateMatch();
+              }}
+              className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center gap-2.5 transition"
+            >
+              <div className="p-1 rounded-lg bg-red-500/20 text-red-400">
+                <Play className="w-3.5 h-3.5 fill-current" />
+              </div>
+              <div>
+                <div className="text-white">Start / Create Match</div>
+                <div className="text-[10px] text-slate-400 font-normal">Live ball-by-ball score</div>
+              </div>
+            </button>
+          )}
 
-          <button
-            onClick={() => {
-              setIsOpen(false);
-              onOpenCreateTournament();
-            }}
-            className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center gap-2.5 transition"
-          >
-            <div className="p-1 rounded-lg bg-amber-500/20 text-amber-400">
-              <Trophy className="w-3.5 h-3.5" />
-            </div>
-            <div>
-              <div className="text-white">Create Tournament</div>
-              <div className="text-[10px] text-slate-400 font-normal">Pools &amp; NRR tables</div>
-            </div>
-          </button>
+          {isTargetActive('tournaments') && (
+            <button
+              onClick={() => {
+                setIsOpen(false);
+                onOpenCreateTournament();
+              }}
+              className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center gap-2.5 transition"
+            >
+              <div className="p-1 rounded-lg bg-amber-500/20 text-amber-400">
+                <Trophy className="w-3.5 h-3.5" />
+              </div>
+              <div>
+                <div className="text-white">Create Tournament</div>
+                <div className="text-[10px] text-slate-400 font-normal">Pools &amp; NRR tables</div>
+              </div>
+            </button>
+          )}
 
-          <button
-            onClick={() => {
-              setIsOpen(false);
-              onOpenCreateLeague();
-            }}
-            className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center gap-2.5 transition"
-          >
-            <div className="p-1 rounded-lg bg-blue-500/20 text-blue-400">
-              <Layers className="w-3.5 h-3.5" />
-            </div>
-            <div>
-              <div className="text-white">Create League</div>
-              <div className="text-[10px] text-slate-400 font-normal">Season fixtures</div>
-            </div>
-          </button>
+          {isTargetActive('tournaments') && (
+            <button
+              onClick={() => {
+                setIsOpen(false);
+                onOpenCreateLeague();
+              }}
+              className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center gap-2.5 transition"
+            >
+              <div className="p-1 rounded-lg bg-blue-500/20 text-blue-400">
+                <Layers className="w-3.5 h-3.5" />
+              </div>
+              <div>
+                <div className="text-white">Create League</div>
+                <div className="text-[10px] text-slate-400 font-normal">Season fixtures</div>
+              </div>
+            </button>
+          )}
 
-          <button
-            onClick={() => {
-              setIsOpen(false);
-              onOpenRegisterTeam();
-            }}
-            className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center gap-2.5 transition"
-          >
-            <div className="p-1 rounded-lg bg-emerald-500/20 text-emerald-400">
-              <Users className="w-3.5 h-3.5" />
-            </div>
-            <div>
-              <div className="text-white">Register Team</div>
-              <div className="text-[10px] text-slate-400 font-normal">Squad roster</div>
-            </div>
-          </button>
+          {isTargetActive('modal:register_team') && (
+            <button
+              onClick={() => {
+                setIsOpen(false);
+                onOpenRegisterTeam();
+              }}
+              className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center gap-2.5 transition"
+            >
+              <div className="p-1 rounded-lg bg-emerald-500/20 text-emerald-400">
+                <Users className="w-3.5 h-3.5" />
+              </div>
+              <div>
+                <div className="text-white">Register Team</div>
+                <div className="text-[10px] text-slate-400 font-normal">Squad roster</div>
+              </div>
+            </button>
+          )}
 
-          {isBoardAdmin && onOpenCreateBoard && (
+          {isBoardAdmin && onOpenCreateBoard && isTargetActive('boards') && (
             <button
               onClick={() => {
                 setIsOpen(false);
@@ -139,7 +154,7 @@ export const QuickCreateMenu: React.FC<QuickCreateMenuProps> = ({
             </button>
           )}
 
-          {onOpenNewPlayer && (
+          {onOpenNewPlayer && isTargetActive('players') && (
             <button
               onClick={() => {
                 setIsOpen(false);

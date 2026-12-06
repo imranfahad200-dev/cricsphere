@@ -177,10 +177,10 @@ export function canPerformBroadcastAction(
 
 /**
  * Checks if the user is authorized to access the AI Command Center.
+ * Sensitive system intelligence and fleet controls are strictly restricted to App Administrators.
  */
 export function canAccessAiCommand(user: UserAccount | null): boolean {
-  if (!user) return true; // Guests can see basic conversational prompts
-  return true;
+  return isAppAdmin(user);
 }
 
 /**
@@ -193,11 +193,97 @@ export function canAccessAiOperations(user: UserAccount | null): boolean {
 }
 
 /**
+ * Checks if the user is authorized to access the App Functions Control Dashboard.
+ * Restricted strictly to App Administrators.
+ */
+export function canAccessAppFunctionsControl(user: UserAccount | null): boolean {
+  return isAppAdmin(user);
+}
+
+/**
  * Checks if the user is authorized to manage global application themes.
+ * Global UI theming affects the entire application and is restricted to App Administrators.
  */
 export function canManageThemes(user: UserAccount | null): boolean {
-  if (!user) return false;
-  return isAppAdmin(user) || user.role === 'board_admin';
+  return isAppAdmin(user);
+}
+
+/**
+ * Checks if the user is authorized to access the Security Center modal.
+ * Signed-in users can view their personal security profile; platform-wide RBAC and audit remain App Admin only.
+ */
+export function canAccessSecurityCenter(user: UserAccount | null): boolean {
+  return Boolean(user);
+}
+
+/**
+ * Checks if the user is authorized to manage sponsors, revenue, or advertising admin controls.
+ */
+export function canManageSponsors(user: UserAccount | null): boolean {
+  return isAppAdmin(user);
+}
+
+/**
+ * Unified frontend target access checker for general users vs. App Administrators.
+ */
+export function canAccessFunctionTarget(
+  user: UserAccount | null,
+  target: string,
+): {
+  allowed: boolean;
+  requiresAuth: boolean;
+  requiresAdmin: boolean;
+  reasonEn: string;
+  reasonUr: string;
+} {
+  const normalized = target === 'ai_command' ? 'ai_command_center' : target === 'broadcast' ? 'broadcast_center' : target;
+
+  if (
+    normalized === 'app_functions' ||
+    normalized === 'ai_command_center' ||
+    normalized === 'modal:themes' ||
+    normalized === 'modal:admin_payments' ||
+    normalized === 'modal:admin_ads'
+  ) {
+    if (isAppAdmin(user)) {
+      return { allowed: true, requiresAuth: false, requiresAdmin: false, reasonEn: '', reasonUr: '' };
+    }
+    return {
+      allowed: false,
+      requiresAuth: !user,
+      requiresAdmin: true,
+      reasonEn: 'This sensitive system module is restricted strictly to authorized App Administrators.',
+      reasonUr: 'یہ حساس سسٹم فیچر صرف مستند ایپ ایڈمن کے لیے مخصوص ہے۔ عام صارفین اس تک رسائی حاصل نہیں کر سکتے۔',
+    };
+  }
+
+  if (normalized === 'broadcast_center') {
+    if (canAccessBroadcast(user)) {
+      return { allowed: true, requiresAuth: false, requiresAdmin: false, reasonEn: '', reasonUr: '' };
+    }
+    return {
+      allowed: false,
+      requiresAuth: !user,
+      requiresAdmin: true,
+      reasonEn: 'Broadcast Center requires App Administrator or granted Broadcast Personnel clearance.',
+      reasonUr: 'براڈکاسٹ سینٹر صرف ایپ ایڈمن یا مجاز براڈکاسٹ عملے کے لیے دستیاب ہے۔',
+    };
+  }
+
+  if (normalized === 'modal:security') {
+    if (canAccessSecurityCenter(user)) {
+      return { allowed: true, requiresAuth: false, requiresAdmin: false, reasonEn: '', reasonUr: '' };
+    }
+    return {
+      allowed: false,
+      requiresAuth: true,
+      requiresAdmin: false,
+      reasonEn: 'Please sign in to access Security Center & Account Protection.',
+      reasonUr: 'سیکیورٹی سینٹر اور اکاؤنٹ پروٹیکشن دیکھنے کے لیے پہلے لاگ ان کریں۔',
+    };
+  }
+
+  return { allowed: true, requiresAuth: false, requiresAdmin: false, reasonEn: '', reasonUr: '' };
 }
 
 /**

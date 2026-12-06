@@ -7,6 +7,12 @@ export type AppFunctionCategory =
 
 export type AppFunctionStatus = 'ACTIVE' | 'DISABLED' | 'DELETED';
 
+export type AppFunctionAccessLevel =
+  | 'PUBLIC'
+  | 'AUTHENTICATED'
+  | 'ROLE_RESTRICTED'
+  | 'APP_ADMIN_ONLY';
+
 export interface AppFunctionRecord {
   id: string;
   order: number;
@@ -15,7 +21,10 @@ export interface AppFunctionRecord {
   description: string;
   descriptionUrdu: string;
   category: AppFunctionCategory;
+  accessLevel?: AppFunctionAccessLevel;
+  sensitive?: boolean;
   viewTarget?: string;
+  probeEndpoint?: string;
   status: AppFunctionStatus;
   isProtectedCore?: boolean;
   isCustom?: boolean;
@@ -32,6 +41,22 @@ export interface AppFunctionsSummary {
   active: number;
   disabled: number;
   deleted: number;
+  adminOnly?: number;
+  generalUsers?: number;
+}
+
+export interface AppFunctionVerificationResult {
+  functionId: string;
+  persistedOnDisk: boolean;
+  persistedStatus: AppFunctionStatus;
+  probeEndpoint: string;
+  probeMethod: 'GET' | 'POST';
+  probeHttpStatus: number;
+  backendBlocked: boolean;
+  backendCode?: string;
+  verifiedAt: string;
+  verdictEn: string;
+  verdictUr: string;
 }
 
 export interface AppFunctionsRegistryState {

@@ -34,7 +34,13 @@ import {
   ShoppingBag,
   SlidersHorizontal,
 } from 'lucide-react';
-import { canAccessBroadcast, canAccessAiCommand, canManageThemes, isAppAdmin } from '../utils/rbac';
+import {
+  canAccessAppFunctionsControl,
+  canAccessBroadcast,
+  canAccessAiCommand,
+  canManageThemes,
+  isAppAdmin,
+} from '../utils/rbac';
 import { appFunctionsService } from '../services/appFunctionsService';
 
 interface NavbarProps {
@@ -42,7 +48,7 @@ interface NavbarProps {
   activeNav: string;
   onNavigate: (nav: string) => void;
   unreadNotificationsCount: number;
-  onOpenAuth: (mode?: 'login' | 'signup' | 'admin') => void;
+  onOpenAuth: (mode?: 'login' | 'signup') => void;
   onLogout: () => void;
   onOpenNotifications: () => void;
   onOpenSecurityCenter?: (initialTab?: 'overview' | 'factors' | 'sessions' | 'audit' | 'admin') => void;
@@ -295,49 +301,57 @@ export const Navbar: React.FC<NavbarProps> = ({
                     Academy &amp; Coaching
                   </div>
 
-                  <button
-                    onClick={() => {
-                      setShowMoreMenu(false);
-                      onNavigate('players');
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 flex items-center gap-2 transition"
-                  >
-                    <Users className="w-4 h-4 text-blue-400" />
-                    <span>Academy Players</span>
-                  </button>
+                  {isTargetActive('players') && (
+                    <button
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        onNavigate('players');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 flex items-center gap-2 transition"
+                    >
+                      <Users className="w-4 h-4 text-blue-400" />
+                      <span>Academy Players</span>
+                    </button>
+                  )}
 
-                  <button
-                    onClick={() => {
-                      setShowMoreMenu(false);
-                      onNavigate('sessions');
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 flex items-center gap-2 transition"
-                  >
-                    <CalendarDays className="w-4 h-4 text-emerald-400" />
-                    <span>Training Sessions</span>
-                  </button>
+                  {isTargetActive('sessions') && (
+                    <button
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        onNavigate('sessions');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 flex items-center gap-2 transition"
+                    >
+                      <CalendarDays className="w-4 h-4 text-emerald-400" />
+                      <span>Training Sessions</span>
+                    </button>
+                  )}
 
-                  <button
-                    onClick={() => {
-                      setShowMoreMenu(false);
-                      onNavigate('plans');
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 flex items-center gap-2 transition"
-                  >
-                    <Target className="w-4 h-4 text-amber-400" />
-                    <span>Targets &amp; Bowling Plans</span>
-                  </button>
+                  {isTargetActive('plans') && (
+                    <button
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        onNavigate('plans');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 flex items-center gap-2 transition"
+                    >
+                      <Target className="w-4 h-4 text-amber-400" />
+                      <span>Targets &amp; Bowling Plans</span>
+                    </button>
+                  )}
 
-                  <button
-                    onClick={() => {
-                      setShowMoreMenu(false);
-                      onNavigate('ai_coach');
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 flex items-center gap-2 transition"
-                  >
-                    <Sparkles className="w-4 h-4 text-purple-400" />
-                    <span>AI Biomechanical Coach</span>
-                  </button>
+                  {isTargetActive('ai_coach') && (
+                    <button
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        onNavigate('ai_coach');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 flex items-center gap-2 transition"
+                    >
+                      <Sparkles className="w-4 h-4 text-purple-400" />
+                      <span>AI Biomechanical Coach</span>
+                    </button>
+                  )}
 
                   {/* Live Ad Marketplace */}
                   {isTargetActive('advertising') && (
@@ -353,22 +367,24 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </button>
                   )}
 
-                  {/* App Functions Control Dashboard */}
-                  <div className="pt-1.5 border-t border-slate-800 mt-1">
-                    <button
-                      onClick={() => {
-                        setShowMoreMenu(false);
-                        onNavigate('app_functions');
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:bg-emerald-950/40 flex items-center gap-2 transition"
-                    >
-                      <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
-                      <span>App Functions Control</span>
-                    </button>
-                  </div>
+                  {/* App Functions Control Dashboard (App Admin Only) */}
+                  {canAccessAppFunctionsControl(user) && (
+                    <div className="pt-1.5 border-t border-slate-800 mt-1">
+                      <button
+                        onClick={() => {
+                          setShowMoreMenu(false);
+                          onNavigate('app_functions');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:bg-emerald-950/40 flex items-center gap-2 transition"
+                      >
+                        <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
+                        <span>App Functions Control</span>
+                      </button>
+                    </div>
+                  )}
 
                   {/* Admin Advertising Control Center */}
-                  {isAppAdmin(user) && onOpenAdminAdvertising && (
+                  {isAppAdmin(user) && onOpenAdminAdvertising && isTargetActive('advertising') && (
                     <button
                       onClick={() => {
                         setShowMoreMenu(false);
@@ -450,7 +466,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Upgrade / Pro Button */}
-          {onOpenCheckout && (
+          {onOpenCheckout && isTargetActive('modal:payments') && (
             <button
               onClick={() => onOpenCheckout()}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-emerald-500/20 hover:from-amber-500/30 hover:to-emerald-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition shadow-sm"
@@ -462,18 +478,20 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
 
           {/* Notifications Button */}
-          <button
-            onClick={onOpenNotifications}
-            className="relative p-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 border border-slate-700 transition"
-            title="Notifications"
-          >
-            <Bell className="w-4 h-4" />
-            {unreadNotificationsCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white rounded-full text-[9px] font-bold flex items-center justify-center ring-2 ring-slate-900">
-                {unreadNotificationsCount}
-              </span>
-            )}
-          </button>
+          {isTargetActive('modal:notifications') && (
+            <button
+              onClick={onOpenNotifications}
+              className="relative p-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 border border-slate-700 transition"
+              title="Notifications"
+            >
+              <Bell className="w-4 h-4" />
+              {unreadNotificationsCount > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white rounded-full text-[9px] font-bold flex items-center justify-center ring-2 ring-slate-900">
+                  {unreadNotificationsCount}
+                </span>
+              )}
+            </button>
+          )}
 
           {/* User Profile / Auth State */}
           {user ? (
@@ -535,7 +553,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </button>
                     )}
 
-                    {onOpenPurchases && (
+                    {onOpenPurchases && isTargetActive('modal:payments') && (
                       <button
                         onClick={() => {
                           setShowUserMenu(false);
@@ -561,7 +579,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </button>
                     )}
 
-                    {isAppAdmin(user) && onOpenAdminPayments && (
+                    {isAppAdmin(user) && onOpenAdminPayments && isTargetActive('modal:payments') && (
                       <button
                         onClick={() => {
                           setShowUserMenu(false);
@@ -574,7 +592,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </button>
                     )}
 
-                    {isAppAdmin(user) && onOpenAdminAdvertising && (
+                    {isAppAdmin(user) && onOpenAdminAdvertising && isTargetActive('advertising') && (
                       <button
                         onClick={() => {
                           setShowUserMenu(false);
@@ -600,18 +618,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </button>
                     )}
 
-                    {!isAppAdmin(user) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowUserMenu(false);
-                          onOpenAuth('admin');
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-black text-amber-200 hover:bg-amber-950/40 border border-amber-500/30 flex items-center gap-2 transition my-1"
-                      >
-                        <ShieldCheck className="w-4 h-4 text-amber-400" />
-                        <span>App Administrator Sign In</span>
-                      </button>
+                    {user.mobileBackendLink && (
+                      <div className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-[10px] space-y-0.5 my-1">
+                        <div className="text-slate-400 font-medium">Linked Mobile Endpoint</div>
+                        <div className="font-mono text-cyan-300 truncate">{user.mobileBackendLink}</div>
+                      </div>
                     )}
 
                     <button

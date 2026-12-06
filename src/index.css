@@ -104,10 +104,40 @@
   body {
     background-color: var(--cs-bg);
     color: var(--cs-text);
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     -webkit-tap-highlight-color: transparent;
     transition: background-color 0.3s ease, color 0.3s ease;
   }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+}
+
+@keyframes csSplashProgress {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+@keyframes csFloatEmblem {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.anim-splash-progress {
+  animation: csSplashProgress 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-float-emblem {
+  animation: csFloatEmblem 3.2s ease-in-out infinite;
 }
 
 /* Dynamic app root styling based on active theme CSS variables */

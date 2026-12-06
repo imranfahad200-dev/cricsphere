@@ -97,7 +97,6 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
   const [mobileChangeError, setMobileChangeError] = useState<string | null>(null);
   const [mobileChangeSuccess, setMobileChangeSuccess] = useState<string | null>(null);
   const [mobilePasswordInput, setMobilePasswordInput] = useState('');
-  const [mobileChangeOtpCode, setMobileChangeOtpCode] = useState<string | null>(null);
 
   // Change Password State
   const [currentPassword, setCurrentPassword] = useState('');
@@ -313,10 +312,9 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
     setMobileChangeError(null);
     setMobileChangeSuccess(null);
     try {
-      const res = await securityService.requestChangeMobile(newPhoneInput.trim(), mobilePasswordInput);
+      await securityService.requestChangeMobile(newPhoneInput.trim(), mobilePasswordInput);
       setMobileChangeStep(2);
-      setMobileChangeOtpCode(res.otpCode || null);
-      setMobileChangeSuccess(`Verification code dispatched to ${newPhoneInput}.`);
+      setMobileChangeSuccess(`Verification SMS dispatched to ${newPhoneInput}.`);
     } catch (err: any) {
       setMobileChangeError(err.message || 'Failed to request mobile change');
     } finally {
@@ -333,14 +331,13 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
     setMobileChangeLoading(true);
     setMobileChangeError(null);
     try {
-      const res = await securityService.confirmChangeMobile(newPhoneInput.trim(), mobileChangeOtp.trim());
+      await securityService.confirmChangeMobile(newPhoneInput.trim(), mobileChangeOtp.trim());
       setMobileChangeSuccess('Mobile number updated successfully!');
       setTimeout(() => {
         setMobileChangeStep(1);
         setNewPhoneInput('');
         setMobileChangeOtp('');
         setMobilePasswordInput('');
-        setMobileChangeOtpCode(null);
         loadAllSecurityData();
       }, 1500);
     } catch (err: any) {
@@ -1060,12 +1057,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
                   </form>
                 ) : (
                   <form onSubmit={handleConfirmMobileChange} className="space-y-3 max-w-md p-4 bg-slate-900 rounded-xl border border-slate-700">
-                    <div className="text-xs font-bold text-white">Enter OTP sent to {newPhoneInput}</div>
-                    {mobileChangeOtpCode && (
-                      <div className="text-[11px] text-amber-300 bg-amber-950/50 p-2 rounded-lg border border-amber-800">
-                        Demo OTP Code: <strong className="font-mono">{mobileChangeOtpCode}</strong>
-                      </div>
-                    )}
+                    <div className="text-xs font-bold text-white">Enter 6-digit SMS OTP sent to {newPhoneInput}</div>
                     <div className="flex items-center gap-2">
                       <input
                         type="text"

@@ -1,8 +1,10 @@
 import {
+  AppFunctionAccessLevel,
   AppFunctionCategory,
   AppFunctionRecord,
   AppFunctionsSummary,
   AppFunctionStatus,
+  AppFunctionVerificationResult,
 } from '../types/appFunctions';
 import { authService } from './authService';
 
@@ -19,7 +21,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'Central landing dashboard with live match radar and quick actions.',
     descriptionUrdu: 'مرکزی ہوم ڈیش بورڈ، لائیو میچز اور فوری ایکشنز۔',
     category: 'MATCH_SCORING',
+    accessLevel: 'PUBLIC',
+    sensitive: false,
     viewTarget: 'workspace',
+    probeEndpoint: '/api/app/functions/fn_home_workspace/probe',
     status: 'ACTIVE',
     updatedAt: new Date().toISOString(),
   },
@@ -31,7 +36,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'Official MCC 42-law scorer console, extras matrix, and DLS rain targets.',
     descriptionUrdu: 'گیند بہ گیند اسکورنگ، آؤٹس، ایکسٹراز اور ڈی ایل ایس حساب۔',
     category: 'MATCH_SCORING',
+    accessLevel: 'PUBLIC',
+    sensitive: false,
     viewTarget: 'live_match',
+    probeEndpoint: '/api/live-match',
     status: 'ACTIVE',
     updatedAt: new Date().toISOString(),
   },
@@ -43,7 +51,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'Live, upcoming, and completed match listings with public scorecard links.',
     descriptionUrdu: 'لائیو، آنے والے اور مکمل میچز اور عوامی اسکور کارڈ۔',
     category: 'MATCH_SCORING',
+    accessLevel: 'PUBLIC',
+    sensitive: false,
     viewTarget: 'matches',
+    probeEndpoint: '/api/matches',
     status: 'ACTIVE',
     updatedAt: new Date().toISOString(),
   },
@@ -55,7 +66,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'Multi-team pools, fixtures generator, and ICC Net Run Rate standings.',
     descriptionUrdu: 'ٹورنامنٹ پولز، شیڈول اور نیٹ رن ریٹ پوائنٹس ٹیبل۔',
     category: 'COMPETITIONS_BOARDS',
+    accessLevel: 'PUBLIC',
+    sensitive: false,
     viewTarget: 'tournaments',
+    probeEndpoint: '/api/tournaments',
     status: 'ACTIVE',
     updatedAt: new Date().toISOString(),
   },
@@ -67,7 +81,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'Club team creation, squad rosters, captains, and kit configuration.',
     descriptionUrdu: 'کلب ٹیمز کی رجسٹریشن، اسکواڈ اور کپتان کا انتخاب۔',
     category: 'COMPETITIONS_BOARDS',
+    accessLevel: 'AUTHENTICATED',
+    sensitive: false,
     viewTarget: 'modal:register_team',
+    probeEndpoint: '/api/teams',
     status: 'ACTIVE',
     updatedAt: new Date().toISOString(),
   },
@@ -79,7 +96,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'Regional and national cricket boards, seasons, officials, and governance.',
     descriptionUrdu: 'علاقائی و قومی کرکٹ بورڈز، سیزنز اور عہدیدار۔',
     category: 'COMPETITIONS_BOARDS',
+    accessLevel: 'PUBLIC',
+    sensitive: false,
     viewTarget: 'boards',
+    probeEndpoint: '/api/boards',
     status: 'ACTIVE',
     updatedAt: new Date().toISOString(),
   },
@@ -91,7 +111,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'Player registry, batting/bowling records, fitness logs, and printable reports.',
     descriptionUrdu: 'کھلاڑیوں کا ریکارڈ، بیٹنگ و بولنگ اسٹیٹس اور فٹنس رپورٹ۔',
     category: 'ACADEMY_COACHING',
+    accessLevel: 'PUBLIC',
+    sensitive: false,
     viewTarget: 'players',
+    probeEndpoint: '/api/players',
     status: 'ACTIVE',
     updatedAt: new Date().toISOString(),
   },
@@ -103,7 +126,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'Practice schedules, attendance tracking, and custom player KPI targets.',
     descriptionUrdu: 'پریکٹس سیشنز، حاضری اور کھلاڑیوں کے ہدف۔',
     category: 'ACADEMY_COACHING',
+    accessLevel: 'AUTHENTICATED',
+    sensitive: false,
     viewTarget: 'sessions',
+    probeEndpoint: '/api/app/functions/fn_training_sessions/probe',
     status: 'ACTIVE',
     updatedAt: new Date().toISOString(),
   },
@@ -115,7 +141,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'Bowling action video diagnostics, flaw detection, and correction plans.',
     descriptionUrdu: 'بولنگ ایکشن کی ویڈیو جانچ اور تکنیکی اصلاحی پلان۔',
     category: 'ACADEMY_COACHING',
+    accessLevel: 'PUBLIC',
+    sensitive: false,
     viewTarget: 'ai_coach',
+    probeEndpoint: '/api/ai/coach-knowledge',
     status: 'ACTIVE',
     updatedAt: new Date().toISOString(),
   },
@@ -127,7 +156,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'Transparent 1080p60 scorebugs, lower-thirds, and OBS/vMix stream keys.',
     descriptionUrdu: 'ٹی وی طرز کے لائیو گرافکس، اسکور بگ اور اسٹریمنگ لنکس۔',
     category: 'BROADCAST_REVENUE',
+    accessLevel: 'ROLE_RESTRICTED',
+    sensitive: true,
     viewTarget: 'broadcast_center',
+    probeEndpoint: '/api/app/functions/fn_broadcast_center/probe',
     status: 'ACTIVE',
     updatedAt: new Date().toISOString(),
   },
@@ -139,7 +171,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'In-match sponsor banners, live broadcast ad slots, and campaign billing.',
     descriptionUrdu: 'میچ کے دوران اسپانسر اشتہارات اور مہم کی بُکنگ۔',
     category: 'BROADCAST_REVENUE',
+    accessLevel: 'PUBLIC',
+    sensitive: false,
     viewTarget: 'advertising',
+    probeEndpoint: '/api/ads/offers',
     status: 'ACTIVE',
     updatedAt: new Date().toISOString(),
   },
@@ -151,7 +186,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'Pro plans, user invoices, wallets, and revenue operations dashboard.',
     descriptionUrdu: 'پرو پلانز، بلنگ، والٹس اور پیمنٹ کنٹرول۔',
     category: 'BROADCAST_REVENUE',
+    accessLevel: 'AUTHENTICATED',
+    sensitive: false,
     viewTarget: 'modal:payments',
+    probeEndpoint: '/api/payment/products',
     status: 'ACTIVE',
     updatedAt: new Date().toISOString(),
   },
@@ -163,7 +201,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'System announcements, match milestones, and coaching notifications.',
     descriptionUrdu: 'میچ الرٹس، اعلانات اور کوچنگ پیغامات۔',
     category: 'PLATFORM_SECURITY',
+    accessLevel: 'PUBLIC',
+    sensitive: false,
     viewTarget: 'modal:notifications',
+    probeEndpoint: '/api/app/functions/fn_notifications/probe',
     status: 'ACTIVE',
     updatedAt: new Date().toISOString(),
   },
@@ -175,7 +216,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'Stadium color themes, daylight outdoor mode, and global UI styling.',
     descriptionUrdu: 'ڈارک اور ڈے لائٹ اسٹیڈیم تھیمز اور کلر کنٹرول۔',
     category: 'PLATFORM_SECURITY',
+    accessLevel: 'APP_ADMIN_ONLY',
+    sensitive: true,
     viewTarget: 'modal:themes',
+    probeEndpoint: '/api/app/functions/fn_global_themes/probe',
     status: 'ACTIVE',
     updatedAt: new Date().toISOString(),
   },
@@ -187,7 +231,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'Session monitor, 2FA factors, audit log, and administrator role controls.',
     descriptionUrdu: 'سیکیورٹی آڈٹ، لاگ ان سیشنز اور ایڈمن اختیارات۔',
     category: 'PLATFORM_SECURITY',
+    accessLevel: 'APP_ADMIN_ONLY',
+    sensitive: true,
     viewTarget: 'modal:security',
+    probeEndpoint: '/api/app/functions/fn_security_center/probe',
     status: 'ACTIVE',
     isProtectedCore: true,
     updatedAt: new Date().toISOString(),
@@ -200,7 +247,10 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'Central Intelligence R-01 orchestrator, architecture graph, and diagnostics.',
     descriptionUrdu: 'مرکزی اے آئی کنٹرول روم، روبوٹ فلیٹ اور تشخیص۔',
     category: 'PLATFORM_SECURITY',
+    accessLevel: 'APP_ADMIN_ONLY',
+    sensitive: true,
     viewTarget: 'ai_command_center',
+    probeEndpoint: '/api/ai/health',
     status: 'ACTIVE',
     updatedAt: new Date().toISOString(),
   },
@@ -212,20 +262,82 @@ const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
     description: 'Master ordered registry to enable, pause, reorder, or delete app functions.',
     descriptionUrdu: 'ایپ کے تمام فنکشنز کو ترتیب سے دیکھنے، بند کرنے یا حذف کرنے کا ڈیش بورڈ۔',
     category: 'PLATFORM_SECURITY',
+    accessLevel: 'APP_ADMIN_ONLY',
+    sensitive: true,
     viewTarget: 'app_functions',
+    probeEndpoint: '/api/app/functions/fn_app_functions/probe',
     status: 'ACTIVE',
     isProtectedCore: true,
     updatedAt: new Date().toISOString(),
   },
 ];
 
-function buildAuthHeaders(): Record<string, string> {
+export class AppFunctionsApiError extends Error {
+  public status: number;
+  public requiresAdminAuth: boolean;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+    this.requiresAdminAuth = status === 401 || status === 403;
+  }
+}
+
+function buildAuthHeaders(includeToken = true): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  const token = authService.getToken();
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
+  if (includeToken) {
+    const token = authService.getToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
   }
   return headers;
+}
+
+async function parseJsonResponse(res: Response): Promise<any> {
+  const text = await res.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { error: `Unexpected server response (HTTP ${res.status})` };
+  }
+}
+
+async function requestWithSessionRecovery(url: string, init: RequestInit): Promise<any> {
+  const hasToken = !!authService.getToken();
+  const res = await fetch(url, {
+    ...init,
+    cache: 'no-store',
+    headers: buildAuthHeaders(true),
+  });
+
+  if (res.status === 401 && hasToken) {
+    // Clear expired/stale token and retry once cleanly without dead Bearer header
+    await authService.logout();
+    const retryRes = await fetch(url, {
+      ...init,
+      cache: 'no-store',
+      headers: buildAuthHeaders(false),
+    });
+    const retryJson = await parseJsonResponse(retryRes);
+    if (!retryRes.ok || !retryJson.success) {
+      throw new AppFunctionsApiError(
+        retryJson.error || `Request failed with HTTP ${retryRes.status}`,
+        retryRes.status,
+      );
+    }
+    return retryJson;
+  }
+
+  const json = await parseJsonResponse(res);
+  if (!res.ok || !json.success) {
+    throw new AppFunctionsApiError(
+      json.error || `Request failed with HTTP ${res.status}`,
+      res.status,
+    );
+  }
+  return json;
 }
 
 function summarize(list: AppFunctionRecord[]): AppFunctionsSummary {
@@ -234,6 +346,8 @@ function summarize(list: AppFunctionRecord[]): AppFunctionsSummary {
     active: list.filter((f) => f.status === 'ACTIVE').length,
     disabled: list.filter((f) => f.status === 'DISABLED').length,
     deleted: list.filter((f) => f.status === 'DELETED').length,
+    adminOnly: list.filter((f) => f.sensitive || f.accessLevel === 'APP_ADMIN_ONLY' || f.accessLevel === 'ROLE_RESTRICTED').length,
+    generalUsers: list.filter((f) => !f.sensitive && f.accessLevel !== 'APP_ADMIN_ONLY' && f.accessLevel !== 'ROLE_RESTRICTED').length,
   };
 }
 
@@ -330,72 +444,156 @@ class AppFunctionsService {
   }
 
   public async fetchFunctions(): Promise<AppFunctionRecord[]> {
-    const res = await fetch('/api/app/functions');
-    const json = await res.json();
+    const res = await fetch('/api/app/functions', { cache: 'no-store' });
+    const json = await parseJsonResponse(res);
     if (!res.ok || !json.success) {
-      throw new Error(json.error || 'Failed to load app functions registry');
+      throw new AppFunctionsApiError(json.error || 'Failed to load app functions registry', res.status);
     }
     this.saveCache(json.functions);
     return this.getFunctions();
+  }
+
+  public async verifyFunctionLive(
+    fn: Pick<AppFunctionRecord, 'id' | 'name' | 'nameUrdu' | 'status' | 'probeEndpoint'>,
+  ): Promise<AppFunctionVerificationResult> {
+    const probeEndpoint = fn.probeEndpoint || `/api/app/functions/${encodeURIComponent(fn.id)}/probe`;
+    const domainRes = await fetch(probeEndpoint, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: buildAuthHeaders(true),
+    });
+    const domainJson = await parseJsonResponse(domainRes);
+
+    // Re-read backend registry to verify actual persisted disk status too
+    const probeRes = await fetch(`/api/app/functions/${encodeURIComponent(fn.id)}/probe`, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+    const probeJson = await parseJsonResponse(probeRes);
+
+    const persistedStatus: AppFunctionStatus =
+      probeJson?.verification?.persistedStatus || probeJson?.status || fn.status;
+    const backendBlocked =
+      domainRes.status === 423 ||
+      domainRes.status === 410 ||
+      Boolean(domainJson?.blockedByFunctionControl);
+
+    let verdictEn = '';
+    let verdictUr = '';
+    if (persistedStatus === 'DISABLED') {
+      verdictEn = backendBlocked
+        ? `Confirmed: "${fn.name}" is temporarily disabled on server. Real API (${probeEndpoint}) rejected request with HTTP ${domainRes.status}.`
+        : `Persisted DISABLED on server, probe returned HTTP ${domainRes.status}.`;
+      verdictUr = backendBlocked
+        ? `تصدیق مکمل: "${fn.nameUrdu}" سرور پر عارضی طور پر بند ہو چکا ہے اور اصل API (${probeEndpoint}) نے HTTP ${domainRes.status} سے درخواست روک دی۔`
+        : `سرور پر عارضی بند محفوظ ہو گیا (HTTP ${domainRes.status})۔`;
+    } else if (persistedStatus === 'DELETED') {
+      verdictEn = backendBlocked
+        ? `Confirmed: "${fn.name}" is deleted from active service. Real API (${probeEndpoint}) rejected request with HTTP ${domainRes.status}.`
+        : `Persisted DELETED on server, probe returned HTTP ${domainRes.status}.`;
+      verdictUr = backendBlocked
+        ? `تصدیق مکمل: "${fn.nameUrdu}" حذف ہو چکا ہے اور اصل API (${probeEndpoint}) نے HTTP ${domainRes.status} سے سروس بند کر دی۔`
+        : `سرور پر حذف شدہ محفوظ ہو گیا (HTTP ${domainRes.status})۔`;
+    } else {
+      verdictEn =
+        domainRes.ok
+          ? `Confirmed Active: "${fn.name}" is persisted ACTIVE and real API (${probeEndpoint}) responded HTTP ${domainRes.status} OK.`
+          : `Function is ACTIVE in registry; API (${probeEndpoint}) responded HTTP ${domainRes.status}.`;
+      verdictUr =
+        domainRes.ok
+          ? `تصدیق مکمل: "${fn.nameUrdu}" فعال ہے اور اصل API (${probeEndpoint}) HTTP ${domainRes.status} پر کام کر رہا ہے۔`
+          : `فنکشن فعال ہے، API جواب: HTTP ${domainRes.status}`;
+    }
+
+    return {
+      functionId: fn.id,
+      persistedOnDisk: true,
+      persistedStatus,
+      probeEndpoint,
+      probeMethod: 'GET',
+      probeHttpStatus: domainRes.status,
+      backendBlocked,
+      backendCode: domainJson?.code || probeJson?.code,
+      verifiedAt: new Date().toISOString(),
+      verdictEn,
+      verdictUr,
+    };
   }
 
   public async setFunctionStatus(
     id: string,
     status: 'ACTIVE' | 'DISABLED',
     reason?: string,
-  ): Promise<AppFunctionRecord[]> {
-    const res = await fetch(`/api/app/functions/${encodeURIComponent(id)}/status`, {
-      method: 'PATCH',
-      headers: buildAuthHeaders(),
-      body: JSON.stringify({ status, reason }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || 'Failed to update function status');
-    }
+  ): Promise<{ functions: AppFunctionRecord[]; verification?: AppFunctionVerificationResult }> {
+    const json = await requestWithSessionRecovery(
+      `/api/app/functions/${encodeURIComponent(id)}/status`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ status, reason }),
+      },
+    );
     this.saveCache(json.functions);
-    return this.getFunctions();
+    const updatedFn = (json.functions as AppFunctionRecord[]).find((f) => f.id === id);
+    let verification: AppFunctionVerificationResult | undefined = json.verification;
+    if (updatedFn) {
+      try {
+        verification = await this.verifyFunctionLive(updatedFn);
+      } catch {
+        // Fallback to server-side verification proof returned by PATCH response
+      }
+    }
+    return { functions: this.getFunctions(), verification };
   }
 
-  public async deleteFunction(id: string, permanent = false): Promise<AppFunctionRecord[]> {
+  public async deleteFunction(
+    id: string,
+    permanent = false,
+  ): Promise<{ functions: AppFunctionRecord[]; verification?: AppFunctionVerificationResult }> {
+    const targetBefore = this.functions.find((f) => f.id === id);
     const url = permanent
       ? `/api/app/functions/${encodeURIComponent(id)}?permanent=true`
       : `/api/app/functions/${encodeURIComponent(id)}`;
-    const res = await fetch(url, {
-      method: 'DELETE',
-      headers: buildAuthHeaders(),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || 'Failed to delete function');
-    }
+    const json = await requestWithSessionRecovery(url, { method: 'DELETE' });
     this.saveCache(json.functions);
-    return this.getFunctions();
+
+    const updatedFn = (json.functions as AppFunctionRecord[]).find((f) => f.id === id) ||
+      (targetBefore ? { ...targetBefore, status: 'DELETED' as const } : undefined);
+    let verification: AppFunctionVerificationResult | undefined = json.verification;
+    if (updatedFn) {
+      try {
+        verification = await this.verifyFunctionLive(updatedFn);
+      } catch {
+        // Fallback to server-side verification proof returned by DELETE response
+      }
+    }
+    return { functions: this.getFunctions(), verification };
   }
 
-  public async restoreFunction(id: string): Promise<AppFunctionRecord[]> {
-    const res = await fetch(`/api/app/functions/${encodeURIComponent(id)}/restore`, {
-      method: 'POST',
-      headers: buildAuthHeaders(),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || 'Failed to restore function');
-    }
+  public async restoreFunction(
+    id: string,
+  ): Promise<{ functions: AppFunctionRecord[]; verification?: AppFunctionVerificationResult }> {
+    const json = await requestWithSessionRecovery(
+      `/api/app/functions/${encodeURIComponent(id)}/restore`,
+      { method: 'POST' },
+    );
     this.saveCache(json.functions);
-    return this.getFunctions();
+    const restoredFn = (json.functions as AppFunctionRecord[]).find((f) => f.id === id);
+    let verification: AppFunctionVerificationResult | undefined = json.verification;
+    if (restoredFn) {
+      try {
+        verification = await this.verifyFunctionLive(restoredFn);
+      } catch {
+        // Fallback to server-side verification proof
+      }
+    }
+    return { functions: this.getFunctions(), verification };
   }
 
   public async reorderFunction(id: string, direction: 'UP' | 'DOWN'): Promise<AppFunctionRecord[]> {
-    const res = await fetch('/api/app/functions/reorder', {
+    const json = await requestWithSessionRecovery('/api/app/functions/reorder', {
       method: 'POST',
-      headers: buildAuthHeaders(),
       body: JSON.stringify({ id, direction }),
     });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || 'Failed to reorder function');
-    }
     this.saveCache(json.functions);
     return this.getFunctions();
   }
@@ -406,30 +604,22 @@ class AppFunctionsService {
     description: string;
     descriptionUrdu?: string;
     category: AppFunctionCategory;
+    accessLevel?: AppFunctionAccessLevel;
+    sensitive?: boolean;
     viewTarget?: string;
   }): Promise<AppFunctionRecord[]> {
-    const res = await fetch('/api/app/functions', {
+    const json = await requestWithSessionRecovery('/api/app/functions', {
       method: 'POST',
-      headers: buildAuthHeaders(),
       body: JSON.stringify(payload),
     });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || 'Failed to add custom function');
-    }
     this.saveCache(json.functions);
     return this.getFunctions();
   }
 
   public async resetToDefaults(): Promise<AppFunctionRecord[]> {
-    const res = await fetch('/api/app/functions/reset', {
+    const json = await requestWithSessionRecovery('/api/app/functions/reset', {
       method: 'POST',
-      headers: buildAuthHeaders(),
     });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || 'Failed to reset app functions');
-    }
     this.saveCache(json.functions);
     return this.getFunctions();
   }

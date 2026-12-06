@@ -1,7 +1,6 @@
-import { UserAccount, UserRole, UserSessionRecord } from '../types';
+import { UserAccount, UserSessionRecord } from '../types';
 
-const TOKEN_STORAGE_KEY = 'criccoach_auth_token';
-const USER_STORAGE_KEY = 'criccoach_current_user';
+const LEGACY_TOKEN_KEYS = ['cricsphere_auth_token_v1', 'cricsphere_auth_user_v1'];
 
 export function normalizePhone(rawPhone: string): string {
   if (!rawPhone) return '';
@@ -29,448 +28,57 @@ export function normalizePhone(rawPhone: string): string {
   return cleaned.startsWith('+') ? cleaned : `+${cleaned}`;
 }
 
-type AuthListener = (user: UserAccount | null) => void;
+export interface SmsGatewayReadiness {
+  configured: boolean;
+  provider: string;
+  senderLabel?: string | null;
+}
+
+export interface MobileBackendLinkInfo {
+  userId: string;
+  name: string;
+  phone: string | null;
+  normalizedPhone: string | null;
+  localMobile: string | null;
+  mobileBackendLink: string | null;
+  phoneVerified: boolean;
+  workspaceSummary: {
+    matchesCount: number;
+    tournamentsCount: number;
+    boardsCount: number;
+  };
+}
 
 class AuthService {
   private currentUser: UserAccount | null = null;
-  private token: string | null = null;
-  private listeners: AuthListener[] = [];
-  private isInitialized = false;
+  private authToken: string | null = null;
+  private authInitialized = false;
+  private listeners: Set<(user: UserAccount | null) => void> = new Set();
 
   constructor() {
-    this.loadFromStorage();
-    if (typeof window !== 'undefined') {
-      // Validate session with server asynchronously
-      this.validateSession();
-    }
+    this.purgeLegacyStorageTokens();
   }
 
-  private loadFromStorage() {
-    if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  private purgeLegacyStorageTokens() {
+    if (typeof window === 'undefined') return;
     try {
-      const savedTok = localStorage.getItem(TOKEN_STORAGE_KEY);
-      this.token = savedTok;
-      const userStr = localStorage.getItem(USER_STORAGE_KEY);
-      if (userStr) {
-        this.currentUser = JSON.parse(userStr);
+      for (const key of LEGACY_TOKEN_KEYS) {
+        localStorage.removeItem(key);
+        sessionStorage.removeItem(key);
       }
-    } catch (e) {
-      console.warn('Failed to load auth from localStorage', e);
-    }
-  }
-
-  private saveToStorage(token: string | null, user: UserAccount | null) {
-    this.token = token;
-    this.currentUser = user;
-    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-      try {
-        if (token) {
-          localStorage.setItem(TOKEN_STORAGE_KEY, token);
-        } else {
-          localStorage.removeItem(TOKEN_STORAGE_KEY);
-        }
-        if (user) {
-          localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
-        } else {
-          localStorage.removeItem(USER_STORAGE_KEY);
-        }
-      } catch (e) {
-        console.warn('Failed to save auth to localStorage', e);
-      }
-    }
-    this.notify();
-  }
-
-  public async validateSession(): Promise<UserAccount | null> {
-    if (!this.token) {
-      this.isInitialized = true;
-      return null;
-    }
-    try {
-      const res = await fetch('/api/auth/me', {
-        headers: {
-          Authorization: `Bearer ${this.token}`,
-        },
-      });
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.user) {
-          this.currentUser = json.user;
-          if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(json.user));
-          }
-          this.notify();
-          this.isInitialized = true;
-          return this.currentUser;
-        }
-      } else if (res.status === 401) {
-        // Only invalidate if online and server explicitly rejected the token
-        if (typeof navigator !== 'undefined' && navigator.onLine) {
-          console.warn('[CricSphere Auth] Server session expired or revoked.');
-          await this.logout();
-        } else {
-          console.warn('[CricSphere Auth] Network offline; maintaining cached credentials.');
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('criccoach_otp_')) {
+          localStorage.removeItem(k);
         }
       }
-    } catch (e) {
-      // Network error / offline - NEVER log user out on network failure!
-      console.warn('[CricSphere Auth] Network unreachable. Maintaining offline persistent session for', this.currentUser?.name);
-    }
-    this.isInitialized = true;
-    return this.currentUser;
-  }
-
-  public async refreshSession(): Promise<UserAccount | null> {
-    if (!this.token) return null;
-    try {
-      const res = await fetch('/api/auth/refresh', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.token}`,
-        },
-      });
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.user) {
-          this.currentUser = json.user;
-          this.notify();
-          return this.currentUser;
-        }
-      }
-    } catch (e) {
-      // Keep existing session
-    }
-    return this.currentUser;
-  }
-
-  public hasSessionInitialized(): boolean {
-    return this.isInitialized;
-  }
-
-  public async fetchCurrentUser(): Promise<UserAccount | null> {
-    return this.validateSession();
-  }
-
-  public async sendOtp(
-    phone: string,
-    reason: 'login' | 'signup' | 'recovery' = 'login'
-  ): Promise<{ success: boolean; message: string; otpCode?: string; cooldownSeconds?: number; normalizedPhone?: string }> {
-    const cleanPhone = phone.trim();
-    if (!cleanPhone) throw new Error('Mobile phone number is required');
-
-    try {
-      const res = await fetch('/api/auth/send-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: cleanPhone, reason }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        const err: any = new Error(data.error || 'Failed to send verification code');
-        err.code = data.code;
-        err.status = res.status;
-        err.retryAfterSeconds = data.retryAfterSeconds;
-        throw err;
-      }
-      return data;
-    } catch (err: any) {
-      if (err.code || err.status) throw err;
-      // Offline fallback: generate mock OTP for instant testing when network is absent
-      console.warn('Backend sendOtp unavailable or network offline, using fallback OTP generator', err);
-      const fallbackOtp = Math.floor(100000 + Math.random() * 900000).toString();
-      const norm = normalizePhone(cleanPhone);
-      localStorage.setItem(`criccoach_otp_${norm}`, JSON.stringify({
-        code: fallbackOtp,
-        expiresAt: Date.now() + 5 * 60 * 1000,
-        reason,
-      }));
-      return {
-        success: true,
-        message: `OTP sent successfully to ${cleanPhone}`,
-        otpCode: fallbackOtp,
-        normalizedPhone: norm,
-        cooldownSeconds: 60,
-      };
+    } catch {
+      // Ignore storage access errors in restricted environments
     }
   }
 
-  public async verifyOtp(params: {
-    phone: string;
-    otp: string;
-    reason?: 'login' | 'signup' | 'recovery';
-    name?: string;
-    role?: UserRole;
-  }): Promise<{ user?: UserAccount; token?: string; verified?: boolean; message?: string }> {
-    const cleanPhone = params.phone.trim();
-    const cleanOtp = params.otp.trim();
-    if (!cleanPhone) throw new Error('Mobile number is required');
-    if (!cleanOtp) throw new Error('One-time password (OTP) is required');
-
-    try {
-      const res = await fetch('/api/auth/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: cleanPhone,
-          otp: cleanOtp,
-          reason: params.reason || 'login',
-          name: params.name?.trim(),
-          role: params.role || 'coach',
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        const err: any = new Error(data.error || 'Invalid or expired OTP');
-        err.code = data.code;
-        err.remainingAttempts = data.remainingAttempts;
-        throw err;
-      }
-      if (data.token && data.user) {
-        this.saveToStorage(data.token, data.user);
-      }
-      return data;
-    } catch (err: any) {
-      if (err.code || err.remainingAttempts !== undefined) throw err;
-      // Check offline fallback OTP
-      const norm = normalizePhone(cleanPhone);
-      const stored = localStorage.getItem(`criccoach_otp_${norm}`);
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored);
-          if (parsed.code === cleanOtp && parsed.expiresAt > Date.now()) {
-            localStorage.removeItem(`criccoach_otp_${norm}`);
-            if (params.reason === 'signup') {
-              return { verified: true, message: 'Verified successfully' };
-            }
-            const offlineUser: UserAccount = {
-              id: `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-              name: params.name?.trim() || `Player ${cleanPhone.slice(-4)}`,
-              email: `${norm.replace(/\+/g, '')}@cricsphere.phone`,
-              role: params.role || 'coach',
-              phone: cleanPhone,
-              normalizedPhone: norm,
-              phoneVerified: true,
-              authProvider: 'phone_otp',
-              organization: 'CricSphere Club Member',
-              createdAt: new Date().toISOString(),
-            };
-            const mockToken = `token_offline_${Date.now()}`;
-            this.saveToStorage(mockToken, offlineUser);
-            return { user: offlineUser, token: mockToken, verified: true };
-          }
-        } catch (e) {}
-      }
-      throw new Error(err.message || 'Verification failed. Please check the OTP and retry.');
-    }
-  }
-
-  public async signup(params: {
-    name: string;
-    phone: string;
-    password?: string;
-    email?: string;
-    role?: UserRole;
-    organization?: string;
-    bio?: string;
-  }): Promise<UserAccount> {
-    const res = await fetch('/api/auth/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      const err: any = new Error(data.error || 'Failed to create account');
-      err.code = data.code;
-      throw err;
-    }
-    this.saveToStorage(data.token, data.user);
-    return data.user;
-  }
-
-  public async login(identifier: string, password?: string): Promise<UserAccount> {
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier, password }),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      const err: any = new Error(data.error || 'Invalid mobile number/email or password');
-      err.code = data.code;
-      err.lockedUntil = data.lockedUntil;
-      err.remainingAttempts = data.remainingAttempts;
-      throw err;
-    }
-    if (data.mfaRequired && data.tempToken) {
-      const err: any = new Error(data.message || 'Two-Factor Authentication required.');
-      err.code = 'MFA_REQUIRED';
-      err.tempToken = data.tempToken;
-      throw err;
-    }
-    this.saveToStorage(data.token, data.user);
-    return data.user;
-  }
-
-  public async verifyMfa(tempToken: string, code: string): Promise<UserAccount> {
-    const trimmed = code.trim();
-    const isTotp = /^\d{6}$/.test(trimmed);
-    const res = await fetch('/api/auth/mfa/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(
-        isTotp ? { tempToken, totpCode: trimmed } : { tempToken, backupCode: trimmed }
-      ),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success || !data.token || !data.user) {
-      const err: any = new Error(data.error || 'Invalid MFA verification code');
-      err.code = data.code;
-      throw err;
-    }
-    this.saveToStorage(data.token, data.user);
-    return data.user;
-  }
-
-  public async recoverPassword(params: {
-    phone: string;
-    otp: string;
-    newPassword: string;
-  }): Promise<{ user: UserAccount; token: string; message: string }> {
-    const res = await fetch('/api/auth/recover-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      const err: any = new Error(data.error || 'Failed to reset password');
-      err.code = data.code;
-      throw err;
-    }
-    this.saveToStorage(data.token, data.user);
-    return data;
-  }
-
-  public async logout(): Promise<void> {
-    if (this.token) {
-      try {
-        await fetch('/api/auth/logout', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${this.token}` },
-        });
-      } catch (e) {
-        // Ignore network errors on logout
-      }
-    }
-    this.saveToStorage(null, null);
-  }
-
-  public async logoutAll(): Promise<void> {
-    if (this.token) {
-      try {
-        await fetch('/api/auth/logout-all', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${this.token}` },
-        });
-      } catch (e) {
-        // Ignore network errors
-      }
-    }
-    this.saveToStorage(null, null);
-  }
-
-  public async getSessions(): Promise<UserSessionRecord[]> {
-    if (!this.token) return [];
-    try {
-      const res = await fetch('/api/auth/sessions', {
-        headers: { Authorization: `Bearer ${this.token}` },
-      });
-      const data = await res.json();
-      return data.sessions || [];
-    } catch (e) {
-      return [];
-    }
-  }
-
-  public async revokeSession(sessionToken: string): Promise<boolean> {
-    if (!this.token) return false;
-    try {
-      const res = await fetch(`/api/auth/sessions/${sessionToken}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${this.token}` },
-      });
-      return res.ok;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  public async loginWithGoogle(params: {
-    email: string;
-    name: string;
-    avatar?: string;
-    googleId?: string;
-    role?: UserRole;
-  }): Promise<UserAccount> {
-    const cleanEmail = params.email.trim().toLowerCase();
-    if (!cleanEmail) throw new Error('Google email is required');
-
-    try {
-      const res = await fetch('/api/auth/google', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...params,
-          email: cleanEmail,
-          role: params.role || 'coach',
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        const err: any = new Error(data.error || 'Google login failed');
-        err.status = res.status;
-        err.code = data.code;
-        throw err;
-      }
-      this.saveToStorage(data.token, data.user);
-      return data.user;
-    } catch (err: any) {
-      if (err?.status || err?.code) {
-        throw err;
-      }
-      // Local fallback ONLY when backend is unreachable
-      const googleUser: UserAccount = {
-        id: `usr_goog_${cleanEmail.replace(/[^a-zA-Z0-9]/g, '_')}`,
-        name: params.name || cleanEmail.split('@')[0],
-        email: cleanEmail,
-        role: params.role === 'admin' || params.role === 'super_admin' ? 'coach' : (params.role || 'coach'),
-        avatar: params.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(params.name || cleanEmail)}`,
-        authProvider: 'google',
-        createdAt: new Date().toISOString(),
-      };
-      const token = `token_goog_${Date.now()}`;
-      this.saveToStorage(token, googleUser);
-      return googleUser;
-    }
-  }
-
-  public async updateProfile(params: Partial<UserAccount>): Promise<UserAccount> {
-    if (!this.token) throw new Error('Not authenticated');
-    const res = await fetch('/api/auth/profile', {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.token}`,
-      },
-      body: JSON.stringify(params),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      throw new Error(data.error || 'Failed to update profile');
-    }
-    this.saveToStorage(this.token, data.user);
-    return data.user;
+  public isAuthInitialized(): boolean {
+    return this.authInitialized;
   }
 
   public getUser(): UserAccount | null {
@@ -478,34 +86,450 @@ class AuthService {
   }
 
   public getToken(): string | null {
-    return this.token;
+    return this.authToken;
   }
 
-  public isAuthenticated(): boolean {
-    return !!this.currentUser && !!this.token;
-  }
-
-  public subscribe(listener: AuthListener): () => void {
-    this.listeners.push(listener);
-    listener(this.currentUser);
-    return () => {
-      this.listeners = this.listeners.filter((l) => l !== listener);
-    };
-  }
-
-  public getAuthHeaders(withJson = false): Record<string, string> {
+  public getAuthHeaders(includeJsonContentType = true): Record<string, string> {
     const headers: Record<string, string> = {};
-    if (withJson) {
+    if (includeJsonContentType) {
       headers['Content-Type'] = 'application/json';
     }
-    if (this.token) {
-      headers['Authorization'] = `Bearer ${this.token}`;
+    if (this.authToken) {
+      headers.Authorization = `Bearer ${this.authToken}`;
     }
     return headers;
   }
 
+  public isAuthenticated(): boolean {
+    return !!this.currentUser;
+  }
+
+  public hasPermission(permission: string): boolean {
+    if (!this.currentUser) return false;
+    if (
+      this.currentUser.isAppAdmin === true ||
+      this.currentUser.role === 'super_admin' ||
+      this.currentUser.role === 'admin' ||
+      this.currentUser.email?.toLowerCase() === 'imranfahad200@gmail.com'
+    ) {
+      return true;
+    }
+    return this.currentUser.permissions?.includes(permission) ?? false;
+  }
+
+  public subscribe(listener: (user: UserAccount | null) => void): () => void {
+    this.listeners.add(listener);
+    listener(this.currentUser);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
   private notify() {
     this.listeners.forEach((l) => l(this.currentUser));
+  }
+
+  private saveAuthSession(user: UserAccount, token?: string | null) {
+    this.currentUser = user;
+    if (token) {
+      this.authToken = token;
+    }
+    this.authInitialized = true;
+    this.notify();
+  }
+
+  private clearAuthSession() {
+    this.currentUser = null;
+    this.authToken = null;
+    this.authInitialized = true;
+    this.purgeLegacyStorageTokens();
+    this.notify();
+  }
+
+  /**
+   * Checks whether a real server-side SMS OTP provider is configured.
+   */
+  public async fetchSmsStatus(): Promise<SmsGatewayReadiness> {
+    const res = await fetch('/api/auth/sms-status', { credentials: 'same-origin' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { configured: false, provider: 'unconfigured', senderLabel: null };
+    }
+    return {
+      configured: !!data.configured,
+      provider: data.provider || 'unconfigured',
+      senderLabel: data.senderLabel || null,
+    };
+  }
+
+  /**
+   * Formats local or E.164 phone numbers nicely for display.
+   */
+  public normalizePhoneDisplay(raw: string): string {
+    if (!raw) return '';
+    const cleaned = raw.trim().replace(/[^\d+]/g, '');
+    if (cleaned.startsWith('03') && cleaned.length === 11) {
+      return `+92 ${cleaned.slice(1, 4)} ${cleaned.slice(4)}`;
+    }
+    if (cleaned.startsWith('+923') && cleaned.length === 13) {
+      return `+92 ${cleaned.slice(3, 6)} ${cleaned.slice(6)}`;
+    }
+    return raw.trim();
+  }
+
+  /**
+   * Requests a real SMS OTP via the server SMS gateway.
+   * Never creates or exposes offline/client-side fallback OTPs.
+   */
+  public async sendOtp(
+    phone: string,
+    reason: 'signup' | 'login' | 'recovery' = 'login'
+  ): Promise<{
+    success: boolean;
+    message: string;
+    cooldownSeconds?: number;
+    expiresInSeconds?: number;
+    normalizedPhone?: string;
+    localMobile?: string;
+    mobileBackendLink?: string;
+    provider?: string;
+  }> {
+    const res = await fetch('/api/auth/send-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ phone, reason }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'Failed to dispatch SMS verification code.');
+      err.code = data.code;
+      err.retryAfterSeconds = data.retryAfterSeconds;
+      err.smsConfigured = data.smsConfigured;
+      throw err;
+    }
+    return data;
+  }
+
+  /**
+   * Verifies the 6-digit SMS OTP code against the server.
+   * For signup/recovery, returns a single-use server `verificationToken`.
+   */
+  public async verifyOtp(payload: {
+    phone: string;
+    otp: string;
+    reason?: 'signup' | 'login' | 'recovery';
+  }): Promise<{
+    success: boolean;
+    user?: UserAccount;
+    token?: string;
+    verified?: boolean;
+    recoveryVerified?: boolean;
+    normalizedPhone?: string;
+    localMobile?: string;
+    mobileBackendLink?: string;
+    verificationToken?: string;
+    expiresInSeconds?: number;
+    message?: string;
+  }> {
+    const res = await fetch('/api/auth/verify-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'Invalid or expired SMS verification code.');
+      err.code = data.code;
+      err.remainingAttempts = data.remainingAttempts;
+      throw err;
+    }
+
+    if (data.user && data.token) {
+      this.saveAuthSession(data.user, data.token);
+    }
+
+    return data;
+  }
+
+  /**
+   * Registers a new user strictly bound to a verified local mobile number & single-use verificationToken.
+   */
+  public async register(payload: {
+    name: string;
+    phone: string;
+    verificationToken: string;
+    password?: string;
+    role?: string;
+    organization?: string;
+    email?: string;
+    bio?: string;
+  }): Promise<{ user: UserAccount; token: string }> {
+    const res = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'Registration failed.');
+      err.code = data.code;
+      throw err;
+    }
+
+    this.saveAuthSession(data.user, data.token);
+    return { user: data.user, token: data.token };
+  }
+
+  /**
+   * Effortless 1-step passwordless sign-up & returning login using ONLY a local mobile number.
+   * Privileged/MFA accounts are strictly required by the backend to enter their password.
+   */
+  public async quickMobileAuth(
+    phone: string,
+    name?: string
+  ): Promise<{ success: boolean; isNewUser: boolean; user: UserAccount; token: string; message?: string }> {
+    const res = await fetch('/api/auth/mobile-quick', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ phone, name: name?.trim() || undefined }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'Mobile sign-in failed.');
+      err.code = data.code;
+      err.requiresPassword = !!data.requiresPassword;
+      throw err;
+    }
+
+    this.saveAuthSession(data.user, data.token);
+    return {
+      success: true,
+      isNewUser: !!data.isNewUser,
+      user: data.user,
+      token: data.token,
+      message: data.message,
+    };
+  }
+
+  /**
+   * Resets password via verified mobile OTP proof and logs user in.
+   */
+  public async recoverPassword(payload: {
+    phone: string;
+    otp?: string;
+    verificationToken?: string;
+    newPassword: string;
+  }): Promise<{ user: UserAccount; token: string; message?: string }> {
+    const res = await fetch('/api/auth/recover-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'Password recovery failed.');
+      err.code = data.code;
+      throw err;
+    }
+
+    if (data.user && data.token) {
+      this.saveAuthSession(data.user, data.token);
+    }
+    return data;
+  }
+
+  /**
+   * Authoritative Password Sign In via Mobile Number OR Email.
+   */
+  public async login(payload: {
+    email?: string;
+    phone?: string;
+    identifier?: string;
+    password: string;
+  }): Promise<{ user?: UserAccount; token?: string; mfaRequired?: boolean; tempToken?: string; message?: string }> {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'Login failed.');
+      err.code = data.code;
+      err.remainingAttempts = data.remainingAttempts;
+      throw err;
+    }
+
+    if (data.mfaRequired && data.tempToken) {
+      return {
+        mfaRequired: true,
+        tempToken: data.tempToken,
+        message: data.message,
+      };
+    }
+
+    this.saveAuthSession(data.user, data.token);
+    return { user: data.user, token: data.token };
+  }
+
+  /**
+   * Completes Second-Factor Authentication (TOTP or Backup Recovery Code).
+   */
+  public async verifyMfaChallenge(
+    tempToken: string,
+    code: string,
+    isTotp: boolean = true
+  ): Promise<{ user: UserAccount; token: string }> {
+    const res = await fetch('/api/auth/mfa/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(isTotp ? { tempToken, totpCode: code } : { tempToken, backupCode: code }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'MFA verification failed.');
+      err.code = data.code;
+      throw err;
+    }
+
+    this.saveAuthSession(data.user, data.token);
+    return { user: data.user, token: data.token };
+  }
+
+  /**
+   * Restores & validates the active server session via HttpOnly session cookie or in-memory token.
+   */
+  public async validateSession(): Promise<UserAccount | null> {
+    try {
+      const headers: Record<string, string> = {};
+      if (this.authToken) {
+        headers.Authorization = `Bearer ${this.authToken}`;
+      }
+      const res = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin',
+      });
+      if (!res.ok) {
+        this.clearAuthSession();
+        return null;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (data.success && data.user) {
+        this.saveAuthSession(data.user, data.token || this.authToken);
+        return data.user;
+      }
+      this.clearAuthSession();
+      return null;
+    } catch {
+      this.authInitialized = true;
+      this.notify();
+      return this.currentUser;
+    }
+  }
+
+  public async fetchCurrentUser(): Promise<UserAccount | null> {
+    return this.validateSession();
+  }
+
+  /**
+   * Fetches the authenticated user's mobile-linked backend endpoint metadata & workspace counts.
+   */
+  public async fetchMobileLink(): Promise<MobileBackendLinkInfo> {
+    const headers: Record<string, string> = {};
+    if (this.authToken) {
+      headers.Authorization = `Bearer ${this.authToken}`;
+    }
+    const res = await fetch('/api/auth/mobile-link', {
+      headers,
+      credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Failed to load user mobile backend link.');
+    }
+    return data;
+  }
+
+  public async getSessions(): Promise<UserSessionRecord[]> {
+    const res = await fetch('/api/auth/sessions', {
+      headers: this.getAuthHeaders(),
+      credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Failed to load active sessions.');
+    }
+    return data.sessions || [];
+  }
+
+  public async revokeSession(token: string): Promise<void> {
+    const res = await fetch(`/api/auth/sessions/${encodeURIComponent(token)}`, {
+      method: 'DELETE',
+      headers: this.getAuthHeaders(),
+      credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Failed to revoke session.');
+    }
+  }
+
+  public async logoutAll(): Promise<void> {
+    try {
+      await fetch('/api/auth/logout-all', {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        credentials: 'same-origin',
+      });
+    } catch {
+      // Clear local state regardless of network failure
+    }
+    this.clearAuthSession();
+  }
+
+  public async logout(): Promise<void> {
+    try {
+      const headers: Record<string, string> = {};
+      if (this.authToken) {
+        headers.Authorization = `Bearer ${this.authToken}`;
+      }
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin',
+      });
+    } catch {
+      // Clear local session regardless of network state
+    }
+    this.clearAuthSession();
+  }
+
+  public async loginWithGoogle(googlePayload: {
+    email: string;
+    name: string;
+    avatar?: string;
+    role?: string;
+  }): Promise<{ user: UserAccount; token: string }> {
+    const res = await fetch('/api/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(googlePayload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Google authentication failed.');
+    }
+    this.saveAuthSession(data.user, data.token);
+    return { user: data.user, token: data.token };
   }
 }
 

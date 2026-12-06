@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   CheckCircle2,
@@ -11,17 +13,20 @@ import {
   Power,
   RotateCcw,
   Search,
+  ShieldCheck,
   Trash2,
   X,
-  AlertTriangle,
 } from 'lucide-react';
 import type { UserAccount } from '../types';
 import type {
+  AppFunctionAccessLevel,
   AppFunctionCategory,
   AppFunctionRecord,
   AppFunctionsSummary,
+  AppFunctionVerificationResult,
 } from '../types/appFunctions';
-import { appFunctionsService } from '../services/appFunctionsService';
+import { AppFunctionsApiError, appFunctionsService } from '../services/appFunctionsService';
+import { isAppAdmin } from '../utils/rbac';
 
 interface AppFunctionsDashboardViewProps {
   user: UserAccount | null;
@@ -55,11 +60,15 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
   );
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<{ message: string; requiresAdminAuth?: boolean } | null>(null);
+  const [modalError, setModalError] = useState<{ message: string; requiresAdminAuth?: boolean } | null>(null);
+  const [lastVerification, setLastVerification] = useState<AppFunctionVerificationResult | null>(null);
+  const [rowVerifications, setRowVerifications] = useState<Record<string, AppFunctionVerificationResult>>({});
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
 
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('ALL');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL_NON_DELETED');
+  const [accessFilter, setAccessFilter] = useState<'ALL' | 'GENERAL' | 'ADMIN_ONLY'>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Modal states
@@ -78,12 +87,20 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
   const [newDesc, setNewDesc] = useState('');
   const [newDescUrdu, setNewDescUrdu] = useState('');
   const [newCategory, setNewCategory] = useState<AppFunctionCategory>('MATCH_SCORING');
+  const [newAccessLevel, setNewAccessLevel] = useState<AppFunctionAccessLevel>('PUBLIC');
+
+  const hasAppAdminAccess = isAppAdmin(user);
 
   useEffect(() => {
     const unsub = appFunctionsService.subscribe((nextList, nextSummary) => {
       setFunctions(nextList);
       setSummary(nextSummary);
     });
+
+    if (!hasAppAdminAccess) {
+      setIsLoading(false);
+      return unsub;
+    }
 
     appFunctionsService
       .fetchFunctions()
@@ -92,26 +109,54 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
         setSummary(appFunctionsService.getSummary());
       })
       .catch((err) => {
-        setErrorBanner(err?.message || 'Could not sync latest functions from server.');
+        setErrorBanner({
+          message: err?.message || 'Could not sync latest functions from server.',
+        });
       })
       .finally(() => {
         setIsLoading(false);
       });
 
     return unsub;
-  }, []);
+  }, [hasAppAdminAccess]);
+
+  const recordVerification = (verification?: AppFunctionVerificationResult) => {
+    if (!verification) return;
+    setLastVerification(verification);
+    setRowVerifications((prev) => ({
+      ...prev,
+      [verification.functionId]: verification,
+    }));
+  };
+
+  const formatApiError = (err: unknown, fallbackMsg: string) => {
+    const message = err instanceof Error ? err.message : fallbackMsg;
+    const requiresAdminAuth =
+      err instanceof AppFunctionsApiError
+        ? err.requiresAdminAuth
+        : message.toLowerCase().includes('admin') ||
+          message.toLowerCase().includes('unauthorized') ||
+          message.toLowerCase().includes('forbidden') ||
+          message.toLowerCase().includes('shared preview');
+    return { message, requiresAdminAuth };
+  };
 
   const showFeedback = (msg: string) => {
     setErrorBanner(null);
     setFeedbackBanner(msg);
     setTimeout(() => {
       setFeedbackBanner((cur) => (cur === msg ? null : cur));
-    }, 4000);
+    }, 6000);
   };
 
   const filteredFunctions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return functions.filter((fn) => {
+      const isRestrictedTier =
+        fn.sensitive === true ||
+        fn.accessLevel === 'APP_ADMIN_ONLY' ||
+        fn.accessLevel === 'ROLE_RESTRICTED';
+
       if (categoryFilter === 'DELETED_ARCHIVE') {
         if (fn.status !== 'DELETED') return false;
       } else {
@@ -130,6 +175,12 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
         if (statusFilter === 'DELETED' && fn.status !== 'DELETED') {
           return false;
         }
+        if (accessFilter === 'ADMIN_ONLY' && !isRestrictedTier) {
+          return false;
+        }
+        if (accessFilter === 'GENERAL' && isRestrictedTier) {
+          return false;
+        }
       }
 
       if (!q) return true;
@@ -141,16 +192,17 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
         String(fn.order).padStart(2, '0').includes(q)
       );
     });
-  }, [functions, categoryFilter, statusFilter, searchQuery]);
+  }, [functions, categoryFilter, statusFilter, accessFilter, searchQuery]);
 
   const handleEnableFunction = async (fn: AppFunctionRecord) => {
     setBusyId(fn.id);
     setErrorBanner(null);
     try {
-      await appFunctionsService.setFunctionStatus(fn.id, 'ACTIVE');
-      showFeedback(`"${fn.name}" enabled and active.`);
-    } catch (err: any) {
-      setErrorBanner(err?.message || 'Failed to enable function.');
+      const { verification } = await appFunctionsService.setFunctionStatus(fn.id, 'ACTIVE');
+      recordVerification(verification);
+      showFeedback(`"${fn.name}" enabled and verified active on backend.`);
+    } catch (err) {
+      setErrorBanner(formatApiError(err, 'Failed to enable function.'));
     } finally {
       setBusyId(null);
     }
@@ -161,17 +213,25 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
     if (!pendingDisableFn) return;
     setBusyId(pendingDisableFn.id);
     setErrorBanner(null);
+    setModalError(null);
     try {
-      await appFunctionsService.setFunctionStatus(
+      const { verification } = await appFunctionsService.setFunctionStatus(
         pendingDisableFn.id,
         'DISABLED',
         disableReasonInput.trim() || undefined,
       );
-      showFeedback(`"${pendingDisableFn.name}" temporarily disabled.`);
+      recordVerification(verification);
+      showFeedback(
+        verification?.backendBlocked
+          ? `"${pendingDisableFn.name}" disabled & verified blocked (HTTP ${verification.probeHttpStatus}).`
+          : `"${pendingDisableFn.name}" temporarily disabled on server.`,
+      );
       setPendingDisableFn(null);
       setDisableReasonInput('');
-    } catch (err: any) {
-      setErrorBanner(err?.message || 'Failed to disable function.');
+    } catch (err) {
+      const parsed = formatApiError(err, 'Failed to disable function.');
+      setModalError(parsed);
+      setErrorBanner(parsed);
     } finally {
       setBusyId(null);
     }
@@ -182,16 +242,20 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
     const { fn, permanent } = pendingDeleteFn;
     setBusyId(fn.id);
     setErrorBanner(null);
+    setModalError(null);
     try {
-      await appFunctionsService.deleteFunction(fn.id, permanent);
+      const { verification } = await appFunctionsService.deleteFunction(fn.id, permanent);
+      recordVerification(verification);
       showFeedback(
         permanent
-          ? `"${fn.name}" permanently removed from registry.`
-          : `"${fn.name}" moved to Deleted Archive.`,
+          ? `"${fn.name}" permanently deleted & verified blocked (HTTP ${verification?.probeHttpStatus ?? 410}).`
+          : `"${fn.name}" moved to Deleted Archive & verified blocked (HTTP ${verification?.probeHttpStatus ?? 410}).`,
       );
       setPendingDeleteFn(null);
-    } catch (err: any) {
-      setErrorBanner(err?.message || 'Failed to delete function.');
+    } catch (err) {
+      const parsed = formatApiError(err, 'Failed to delete function.');
+      setModalError(parsed);
+      setErrorBanner(parsed);
     } finally {
       setBusyId(null);
     }
@@ -201,10 +265,25 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
     setBusyId(fn.id);
     setErrorBanner(null);
     try {
-      await appFunctionsService.restoreFunction(fn.id);
-      showFeedback(`"${fn.name}" restored as active.`);
-    } catch (err: any) {
-      setErrorBanner(err?.message || 'Failed to restore function.');
+      const { verification } = await appFunctionsService.restoreFunction(fn.id);
+      recordVerification(verification);
+      showFeedback(`"${fn.name}" restored and active (HTTP ${verification?.probeHttpStatus ?? 200}).`);
+    } catch (err) {
+      setErrorBanner(formatApiError(err, 'Failed to restore function.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleLiveVerifyRow = async (fn: AppFunctionRecord) => {
+    setBusyId(fn.id);
+    setErrorBanner(null);
+    try {
+      const verification = await appFunctionsService.verifyFunctionLive(fn);
+      recordVerification(verification);
+      showFeedback(verification.verdictEn);
+    } catch (err) {
+      setErrorBanner(formatApiError(err, 'Live verification request failed.'));
     } finally {
       setBusyId(null);
     }
@@ -215,8 +294,8 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
     setErrorBanner(null);
     try {
       await appFunctionsService.reorderFunction(fn.id, direction);
-    } catch (err: any) {
-      setErrorBanner(err?.message || 'Failed to reorder function.');
+    } catch (err) {
+      setErrorBanner(formatApiError(err, 'Failed to reorder function.'));
     } finally {
       setBusyId(null);
     }
@@ -226,6 +305,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
     e.preventDefault();
     setBusyId('NEW_FUNCTION');
     setErrorBanner(null);
+    setModalError(null);
     try {
       await appFunctionsService.addCustomFunction({
         name: newName,
@@ -233,6 +313,8 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
         description: newDesc,
         descriptionUrdu: newDescUrdu || undefined,
         category: newCategory,
+        accessLevel: newAccessLevel,
+        sensitive: newAccessLevel === 'APP_ADMIN_ONLY' || newAccessLevel === 'ROLE_RESTRICTED',
       });
       showFeedback(`Added "${newName.trim()}" to the ordered registry.`);
       setIsAddModalOpen(false);
@@ -241,8 +323,11 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
       setNewDesc('');
       setNewDescUrdu('');
       setNewCategory('MATCH_SCORING');
-    } catch (err: any) {
-      setErrorBanner(err?.message || 'Failed to add custom function.');
+      setNewAccessLevel('PUBLIC');
+    } catch (err) {
+      const parsed = formatApiError(err, 'Failed to add custom function.');
+      setModalError(parsed);
+      setErrorBanner(parsed);
     } finally {
       setBusyId(null);
     }
@@ -251,18 +336,66 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
   const handleResetAll = async () => {
     setBusyId('RESET_ALL');
     setErrorBanner(null);
+    setModalError(null);
     try {
       await appFunctionsService.resetToDefaults();
       setIsResetConfirmOpen(false);
       setCategoryFilter('ALL');
       setStatusFilter('ALL_NON_DELETED');
-      showFeedback('All default app functions restored to sequential order.');
-    } catch (err: any) {
-      setErrorBanner(err?.message || 'Failed to reset functions.');
+      setLastVerification(null);
+      setRowVerifications({});
+      showFeedback('All default app functions restored to sequential order (01–17 Active).');
+    } catch (err) {
+      const parsed = formatApiError(err, 'Failed to reset functions.');
+      setModalError(parsed);
+      setErrorBanner(parsed);
     } finally {
       setBusyId(null);
     }
   };
+
+  if (!hasAppAdminAccess) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-14">
+        <div className="rounded-2xl bg-slate-900 border border-amber-500/35 p-7 text-center space-y-4 shadow-2xl">
+          <div className="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div className="space-y-1">
+            <h1 className="text-xl font-bold text-white">
+              App Administrator Access Only
+            </h1>
+            <p className="text-sm text-amber-200" dir="rtl">
+              ایپ فنکشنز کنٹرول ڈیش بورڈ صرف ایپ ایڈمن کے لیے مخصوص ہے۔ عام صارفین اس حساس سسٹم کنٹرول تک رسائی حاصل نہیں کر سکتے۔
+            </p>
+            <p className="text-xs text-slate-400 pt-1">
+              {user
+                ? `Currently signed in as ${user.name} (${user.role}). Sign in with an authorized App Administrator account to manage modules.`
+                : 'Sign in with an authorized App Administrator account to view and manage system modules.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            {onRequireAuth && (
+              <button
+                type="button"
+                onClick={onRequireAuth}
+                className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
+              >
+                Sign In with Authorized Account · لاگ اِن کریں
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="px-4 py-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-200 font-semibold text-xs transition"
+            >
+              Return to Home
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
@@ -289,14 +422,17 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
             App Functions Control Dashboard
           </h1>
           <p className="text-sm text-slate-300" dir="rtl">
-            ایپ کے تمام فنکشنز کو ترتیب سے دیکھیں، عارضی طور پر بند یا آن کریں، یا حذف کریں
+            ایپ کے تمام فنکشنز کو ترتیب سے دیکھیں، عام صارف اور ایپ ایڈمن رسائی الگ الگ چیک کریں اور بیک اینڈ سمیت کنٹرول کریں
           </p>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
-            onClick={() => setIsResetConfirmOpen(true)}
+            onClick={() => {
+              setModalError(null);
+              setIsResetConfirmOpen(true);
+            }}
             className="px-4 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -305,7 +441,10 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
 
           <button
             type="button"
-            onClick={() => setIsAddModalOpen(true)}
+            onClick={() => {
+              setModalError(null);
+              setIsAddModalOpen(true);
+            }}
             className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -314,18 +453,25 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
         </div>
       </header>
 
-      {/* Feedback / Error Messages */}
+      {/* Error Message Banner */}
       {errorBanner && (
         <div
           role="alert"
-          className="p-4 rounded-xl border border-rose-500/40 bg-rose-950/30 text-rose-200 text-xs sm:text-sm flex items-center justify-between gap-4"
+          className="p-4 rounded-xl border border-rose-500/40 bg-rose-950/40 text-rose-200 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
-          <div className="flex items-center gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-            <span>{errorBanner}</span>
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div>{errorBanner.message}</div>
+              {errorBanner.requiresAdminAuth && (
+                <div className="text-xs text-rose-300" dir="rtl">
+                  تبدیلی محفوظ نہیں ہوئی — براہ کرم ایڈمن اکاؤنٹ سے سائن ان کر کے دوبارہ کوشش کریں۔
+                </div>
+              )}
+            </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {errorBanner.toLowerCase().includes('admin') && onRequireAuth && (
+            {errorBanner.requiresAdminAuth && onRequireAuth && (
               <button
                 type="button"
                 onClick={onRequireAuth}
@@ -346,7 +492,45 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
         </div>
       )}
 
-      {feedbackBanner && (
+      {/* Real Backend Execution & Verification Result Banner */}
+      {lastVerification && (
+        <div
+          role="status"
+          className={`p-4 rounded-xl border text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            lastVerification.persistedStatus === 'ACTIVE'
+              ? 'border-emerald-500/40 bg-emerald-950/35 text-emerald-100'
+              : lastVerification.persistedStatus === 'DISABLED'
+              ? 'border-amber-500/40 bg-amber-950/35 text-amber-100'
+              : 'border-rose-500/40 bg-rose-950/35 text-rose-100'
+          }`}
+        >
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-2 font-semibold">
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>{lastVerification.verdictEn}</span>
+            </div>
+            <div className="text-xs opacity-95" dir="rtl">
+              {lastVerification.verdictUr}
+            </div>
+            <div className="text-xs font-mono opacity-80 flex flex-wrap items-center gap-3 pt-0.5">
+              <span>Endpoint: {lastVerification.probeMethod} {lastVerification.probeEndpoint}</span>
+              <span>HTTP Status: {lastVerification.probeHttpStatus}</span>
+              <span>State: {lastVerification.persistedStatus}</span>
+              {lastVerification.backendCode && <span>Code: {lastVerification.backendCode}</span>}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLastVerification(null)}
+            aria-label="Close verification notice"
+            className="p-1 opacity-75 hover:opacity-100 self-start sm:self-center shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {feedbackBanner && !lastVerification && (
         <div
           role="status"
           className="p-3.5 rounded-xl border border-emerald-500/40 bg-emerald-950/30 text-emerald-200 text-xs sm:text-sm flex items-center justify-between gap-4"
@@ -399,7 +583,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
 
       {/* Main Workspace Split: Left Category Sidebar + Main Ordered Grid */}
       <div className="flex flex-col lg:flex-row gap-6 items-start">
-        {/* Category Sidebar (240px–260px on Desktop) */}
+        {/* Category Sidebar */}
         <aside className="w-full lg:w-64 shrink-0 rounded-xl bg-slate-900 border border-slate-800 p-3 space-y-1">
           <div className="px-3 py-2 text-xs font-semibold text-slate-400">
             Categories
@@ -489,27 +673,52 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
             </div>
 
             {categoryFilter !== 'DELETED_ARCHIVE' && (
-              <div className="flex items-center gap-1 p-1 bg-slate-950 border border-slate-800 rounded-lg shrink-0">
-                {(
-                  [
-                    { id: 'ALL_NON_DELETED', label: 'All' },
-                    { id: 'ACTIVE', label: 'Active' },
-                    { id: 'DISABLED', label: 'Disabled' },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setStatusFilter(tab.id)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                      statusFilter === tab.id
-                        ? 'bg-slate-800 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1 p-1 bg-slate-950 border border-slate-800 rounded-lg">
+                  {(
+                    [
+                      { id: 'ALL', label: 'All Tiers' },
+                      { id: 'GENERAL', label: 'General Users' },
+                      { id: 'ADMIN_ONLY', label: 'Admin & Sensitive' },
+                    ] as const
+                  ).map((tier) => (
+                    <button
+                      key={tier.id}
+                      type="button"
+                      onClick={() => setAccessFilter(tier.id)}
+                      className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                        accessFilter === tier.id
+                          ? 'bg-emerald-700 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {tier.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1 p-1 bg-slate-950 border border-slate-800 rounded-lg">
+                  {(
+                    [
+                      { id: 'ALL_NON_DELETED', label: 'All' },
+                      { id: 'ACTIVE', label: 'Active' },
+                      { id: 'DISABLED', label: 'Disabled' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setStatusFilter(tab.id)}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                        statusFilter === tab.id
+                          ? 'bg-slate-800 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -558,12 +767,13 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                 const globalIndex = functions.findIndex((x) => x.id === fn.id);
                 const canMoveUp = globalIndex > 0 && !isDeleted;
                 const canMoveDown = globalIndex >= 0 && globalIndex < functions.length - 1 && !isDeleted;
+                const rowProof = rowVerifications[fn.id];
 
                 return (
                   <div
                     key={fn.id}
                     className={`p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4 transition-colors hover:bg-slate-800/35 ${
-                      isDisabled ? 'opacity-85' : ''
+                      isDisabled ? 'opacity-90' : ''
                     }`}
                   >
                     {/* Left: Order Number + Reorder + Title + Description */}
@@ -616,6 +826,29 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                           <span>{CATEGORY_LABELS[fn.category]?.en || fn.category}</span>
                           <span aria-hidden="true">·</span>
                           <span dir="rtl">{CATEGORY_LABELS[fn.category]?.ur}</span>
+                          <span aria-hidden="true">·</span>
+                          {fn.accessLevel === 'APP_ADMIN_ONLY' || fn.sensitive ? (
+                            <span className="px-2 py-0.5 rounded bg-amber-950/60 border border-amber-500/40 text-amber-300 font-medium inline-flex items-center gap-1">
+                              <Lock className="w-3 h-3" />
+                              {fn.accessLevel === 'ROLE_RESTRICTED'
+                                ? 'Restricted Role · صرف مجاز رول'
+                                : 'App Admin Only · صرف ایپ ایڈمن'}
+                            </span>
+                          ) : fn.accessLevel === 'AUTHENTICATED' ? (
+                            <span className="px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300 font-medium">
+                              Signed-In Users · سائن اِن صارفین
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 font-medium">
+                              General Users · عام صارف
+                            </span>
+                          )}
+                          {fn.probeEndpoint && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono text-slate-400">{fn.probeEndpoint}</span>
+                            </>
+                          )}
                           {fn.isProtectedCore && (
                             <>
                               <span aria-hidden="true">·</span>
@@ -634,13 +867,23 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                             </>
                           )}
                         </div>
+
+                        {rowProof && (
+                          <div
+                            className={`text-xs pt-1 font-mono ${
+                              rowProof.backendBlocked ? 'text-amber-300' : 'text-emerald-300'
+                            }`}
+                          >
+                            Live Server Proof: {rowProof.probeEndpoint} -&gt; HTTP {rowProof.probeHttpStatus} ({rowProof.backendBlocked ? rowProof.backendCode : 'ACTIVE'})
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     {/* Right: Semantic Status Label + Controls */}
                     <div className="flex flex-wrap items-center gap-3 shrink-0 justify-between xl:justify-end">
-                      {/* Semantic State (Color + Explicit Text + Icon, zero pill borders) */}
-                      <div className="text-xs font-medium flex items-center gap-1.5 min-w-[140px]">
+                      {/* Semantic State (Color + Explicit Text + Icon) */}
+                      <div className="text-xs font-medium flex items-center gap-1.5 min-w-[136px]">
                         {fn.status === 'ACTIVE' && (
                           <>
                             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -662,7 +905,18 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                       </div>
 
                       {/* Functional Controls */}
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleLiveVerifyRow(fn)}
+                          title="Send a live request to verify backend enforcement right now"
+                          className="px-3 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 disabled:opacity-50 text-slate-200 text-xs font-medium transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
+                        >
+                          <Activity className="w-3.5 h-3.5 text-cyan-400" />
+                          <span>{isBusy ? 'Testing...' : 'Test · ٹیسٹ'}</span>
+                        </button>
+
                         {fn.status === 'ACTIVE' && fn.viewTarget && fn.viewTarget !== 'app_functions' && onOpenTarget && (
                           <button
                             type="button"
@@ -692,6 +946,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => {
+                                    setModalError(null);
                                     setDisableReasonInput('');
                                     setPendingDisableFn(fn);
                                   }}
@@ -707,7 +962,10 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() => setPendingDeleteFn({ fn, permanent: false })}
+                                onClick={() => {
+                                  setModalError(null);
+                                  setPendingDeleteFn({ fn, permanent: false });
+                                }}
                                 className="px-3.5 py-2 rounded-lg border border-rose-500/40 bg-rose-950/30 hover:bg-rose-900/50 disabled:opacity-50 text-rose-200 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -731,7 +989,10 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() => setPendingDeleteFn({ fn, permanent: true })}
+                                onClick={() => {
+                                  setModalError(null);
+                                  setPendingDeleteFn({ fn, permanent: true });
+                                }}
                                 className="px-3.5 py-2 rounded-lg border border-rose-500/40 bg-rose-950/40 hover:bg-rose-900/60 disabled:opacity-50 text-rose-200 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -763,17 +1024,41 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                   Temporarily Disable Function
                 </h2>
                 <p className="text-xs text-slate-400 mt-1">
-                  "{pendingDisableFn.name}" ({pendingDisableFn.nameUrdu}) will be hidden from active menus and paused until re-enabled.
+                  &quot;{pendingDisableFn.name}&quot; ({pendingDisableFn.nameUrdu}) will be blocked on both the UI and backend APIs until re-enabled.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setPendingDisableFn(null)}
+                onClick={() => {
+                  setModalError(null);
+                  setPendingDisableFn(null);
+                }}
                 className="p-1 text-slate-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {modalError && (
+              <div className="p-3 rounded-lg border border-rose-500/40 bg-rose-950/50 text-rose-200 text-xs space-y-2">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>{modalError.message}</span>
+                </div>
+                {modalError.requiresAdminAuth && onRequireAuth && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingDisableFn(null);
+                      onRequireAuth();
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
+                  >
+                    Admin Sign In · ایڈمن سائن ان کریں
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <label htmlFor="disable-reason" className="block text-xs font-medium text-slate-300">
@@ -792,7 +1077,10 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => setPendingDisableFn(null)}
+                onClick={() => {
+                  setModalError(null);
+                  setPendingDisableFn(null);
+                }}
                 className="px-4 py-2 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 text-xs font-semibold whitespace-nowrap"
               >
                 Cancel
@@ -802,7 +1090,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                 disabled={busyId === pendingDisableFn.id}
                 className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap"
               >
-                Confirm Disable
+                {busyId === pendingDisableFn.id ? 'Disabling & Verifying...' : 'Confirm Disable'}
               </button>
             </div>
           </form>
@@ -820,23 +1108,50 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                 </h2>
                 <p className="text-xs text-slate-400 mt-1">
                   {pendingDeleteFn.permanent
-                    ? `This will permanently remove "${pendingDeleteFn.fn.name}" from the registry. This cannot be undone.`
-                    : `"${pendingDeleteFn.fn.name}" (${pendingDeleteFn.fn.nameUrdu}) will be deleted from the active app and moved to the Deleted Archive.`}
+                    ? `This will permanently remove "${pendingDeleteFn.fn.name}" from the registry and keep its API blocked. This cannot be undone.`
+                    : `"${pendingDeleteFn.fn.name}" (${pendingDeleteFn.fn.nameUrdu}) will be blocked on the backend, hidden from the active app, and moved to the Deleted Archive.`}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setPendingDeleteFn(null)}
+                onClick={() => {
+                  setModalError(null);
+                  setPendingDeleteFn(null);
+                }}
                 className="p-1 text-slate-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
+            {modalError && (
+              <div className="p-3 rounded-lg border border-rose-500/40 bg-rose-950/50 text-rose-200 text-xs space-y-2">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>{modalError.message}</span>
+                </div>
+                {modalError.requiresAdminAuth && onRequireAuth && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingDeleteFn(null);
+                      onRequireAuth();
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
+                  >
+                    Admin Sign In · ایڈمن سائن ان کریں
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => setPendingDeleteFn(null)}
+                onClick={() => {
+                  setModalError(null);
+                  setPendingDeleteFn(null);
+                }}
                 className="px-4 py-2 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 text-xs font-semibold whitespace-nowrap"
               >
                 Cancel
@@ -847,7 +1162,11 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                 onClick={handleConfirmDelete}
                 className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap"
               >
-                {pendingDeleteFn.permanent ? 'Delete Forever' : 'Move to Deleted'}
+                {busyId === pendingDeleteFn.fn.id
+                  ? 'Deleting & Verifying...'
+                  : pendingDeleteFn.permanent
+                  ? 'Delete Forever'
+                  : 'Move to Deleted'}
               </button>
             </div>
           </div>
@@ -864,22 +1183,49 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                   Reset Default Function Order
                 </h2>
                 <p className="text-xs text-slate-400 mt-1">
-                  This restores all 17 built-in CricSphere functions to their original sequential order (`01–17`) with every function set to Active.
+                  This restores all 17 built-in CricSphere functions to their original sequential order (01–17) with every function set to Active.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setIsResetConfirmOpen(false)}
+                onClick={() => {
+                  setModalError(null);
+                  setIsResetConfirmOpen(false);
+                }}
                 className="p-1 text-slate-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
+            {modalError && (
+              <div className="p-3 rounded-lg border border-rose-500/40 bg-rose-950/50 text-rose-200 text-xs space-y-2">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>{modalError.message}</span>
+                </div>
+                {modalError.requiresAdminAuth && onRequireAuth && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsResetConfirmOpen(false);
+                      onRequireAuth();
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
+                  >
+                    Admin Sign In · ایڈمن سائن ان کریں
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => setIsResetConfirmOpen(false)}
+                onClick={() => {
+                  setModalError(null);
+                  setIsResetConfirmOpen(false);
+                }}
                 className="px-4 py-2 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 text-xs font-semibold whitespace-nowrap"
               >
                 Cancel
@@ -890,7 +1236,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                 onClick={handleResetAll}
                 className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap"
               >
-                Confirm Reset
+                {busyId === 'RESET_ALL' ? 'Resetting...' : 'Confirm Reset'}
               </button>
             </div>
           </div>
@@ -913,12 +1259,36 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
               </div>
               <button
                 type="button"
-                onClick={() => setIsAddModalOpen(false)}
+                onClick={() => {
+                  setModalError(null);
+                  setIsAddModalOpen(false);
+                }}
                 className="p-1 text-slate-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {modalError && (
+              <div className="p-3 rounded-lg border border-rose-500/40 bg-rose-950/50 text-rose-200 text-xs space-y-2">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>{modalError.message}</span>
+                </div>
+                {modalError.requiresAdminAuth && onRequireAuth && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAddModalOpen(false);
+                      onRequireAuth();
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
+                  >
+                    Admin Sign In · ایڈمن سائن ان کریں
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
@@ -950,22 +1320,40 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
               </div>
             </div>
 
-            <div className="space-y-1">
-              <label htmlFor="fn-category" className="block text-xs font-medium text-slate-300">
-                Category
-              </label>
-              <select
-                id="fn-category"
-                value={newCategory}
-                onChange={(e) => setNewCategory(e.target.value as AppFunctionCategory)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-              >
-                {(Object.keys(CATEGORY_LABELS) as AppFunctionCategory[]).map((cat) => (
-                  <option key={cat} value={cat}>
-                    {CATEGORY_LABELS[cat].en} — {CATEGORY_LABELS[cat].ur}
-                  </option>
-                ))}
-              </select>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label htmlFor="fn-category" className="block text-xs font-medium text-slate-300">
+                  Category
+                </label>
+                <select
+                  id="fn-category"
+                  value={newCategory}
+                  onChange={(e) => setNewCategory(e.target.value as AppFunctionCategory)}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                >
+                  {(Object.keys(CATEGORY_LABELS) as AppFunctionCategory[]).map((cat) => (
+                    <option key={cat} value={cat}>
+                      {CATEGORY_LABELS[cat].en} — {CATEGORY_LABELS[cat].ur}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="fn-access-level" className="block text-xs font-medium text-slate-300">
+                  Access Tier (رسائی کی سطح)
+                </label>
+                <select
+                  id="fn-access-level"
+                  value={newAccessLevel}
+                  onChange={(e) => setNewAccessLevel(e.target.value as AppFunctionAccessLevel)}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                >
+                  <option value="PUBLIC">General Users (عام صارفین)</option>
+                  <option value="AUTHENTICATED">Signed-In Users (لاگ اِن صارفین)</option>
+                  <option value="ROLE_RESTRICTED">Role Restricted (مخصوص رول)</option>
+                  <option value="APP_ADMIN_ONLY">App Admin Only (صرف ایپ ایڈمن)</option>
+                </select>
+              </div>
             </div>
 
             <div className="space-y-1">
@@ -1000,7 +1388,10 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => setIsAddModalOpen(false)}
+                onClick={() => {
+                  setModalError(null);
+                  setIsAddModalOpen(false);
+                }}
                 className="px-4 py-2 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 text-xs font-semibold whitespace-nowrap"
               >
                 Cancel
@@ -1010,7 +1401,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                 disabled={busyId === 'NEW_FUNCTION'}
                 className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap"
               >
-                Save Function
+                {busyId === 'NEW_FUNCTION' ? 'Saving...' : 'Save Function'}
               </button>
             </div>
           </form>

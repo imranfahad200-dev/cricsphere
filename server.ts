@@ -47,6 +47,9 @@ import {
   reorderAppFunction,
   addCustomAppFunction,
   resetAppFunctionsRegistry,
+  resolveFunctionIdForApiRequest,
+  checkAppFunctionRuntimeAccess,
+  buildFunctionVerificationProof,
 } from './serverAppFunctionsService';
 import { serverUniversalToolRegistry } from './serverUniversalToolRegistry';
 import { selfImprovementEngine } from './serverSelfImprovementEngine';
@@ -64,7 +67,6 @@ import {
   extractBoundaryRequestHost,
   hasForgedRoleHeader,
   checkAiExecutionBoundary,
-  isAuthorizedWorkspaceRequest,
   recordAiBoundaryEvent,
   BoundaryEnvironment,
 } from './serverAiBoundary';
@@ -72,6 +74,7 @@ import {
   getRobotArchitectureSummary,
   executeRobotDevWorkflow,
 } from './serverAiRobotService';
+import { getSmsGatewayStatus, sendSmsOtp } from './serverSmsGateway';
 
 dotenv.config();
 
@@ -110,6 +113,7 @@ const SPONSOR_REQUESTS_FILE = path.join(DATA_DIR, 'sponsorship_requests.json');
 const BOARDS_FILE = path.join(DATA_DIR, 'cricket_boards.json');
 const PLAYERS_FILE = path.join(DATA_DIR, 'cricket_players.json');
 const OTPS_FILE = path.join(DATA_DIR, 'auth_otps.json');
+const VERIFICATION_TOKENS_FILE = path.join(DATA_DIR, 'auth_verification_tokens.json');
 const PLAYER_ANALYSES_FILE = path.join(DATA_DIR, 'player_analyses.json');
 const BOWLING_VISION_SESSIONS_FILE = path.join(DATA_DIR, 'bowling_vision_sessions.json');
 const SECURITY_AUDIT_FILE = path.join(DATA_DIR, 'security_audit_events.json');
@@ -374,6 +378,30 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// Live App Functions Enforcement Middleware (blocks disabled/deleted module APIs in real time)
+app.use('/api', (req, res, next) => {
+  const fullPath = req.originalUrl || `/api${req.path}`;
+  const functionId = resolveFunctionIdForApiRequest(req.method, fullPath);
+  if (!functionId) {
+    return next();
+  }
+  const access = checkAppFunctionRuntimeAccess(functionId);
+  if (!access.allowed) {
+    return res.status(access.httpStatus).json({
+      success: false,
+      blockedByFunctionControl: true,
+      functionId,
+      functionName: access.record?.name,
+      functionNameUrdu: access.record?.nameUrdu,
+      status: access.status,
+      code: access.code,
+      error: access.error,
+      errorUrdu: access.errorUrdu,
+    });
+  }
+  return next();
+});
+
 // Live Match API (Public view & real-time updates)
 app.get('/api/live-match', (req, res) => {
   const match = loadLiveMatch();
@@ -421,12 +449,29 @@ export function normalizePhone(rawPhone: string): string {
   return cleaned.startsWith('+') ? cleaned : `+${cleaned}`;
 }
 
+export function deriveLocalMobileKey(normalizedPhone: string): string {
+  if (!normalizedPhone) return '';
+  const digitsOnly = normalizedPhone.replace(/[^\d]/g, '');
+  if (!digitsOnly) return '';
+  if (digitsOnly.startsWith('923') && digitsOnly.length === 12) {
+    return `0${digitsOnly.slice(2)}`;
+  }
+  return digitsOnly;
+}
+
+export function buildMobileBackendLink(normalizedPhone: string): string {
+  const key = deriveLocalMobileKey(normalizedPhone);
+  return key ? `/api/users/mobile/${key}` : '';
+}
+
 export interface StoredUser {
   id: string; // Permanent internal random UUID
   name: string;
   email?: string;
   phone?: string;
   normalizedPhone?: string; // Canonical +92... format, strictly UNIQUE
+  localMobile?: string; // Local user mobile number (e.g., 03001234567)
+  mobileBackendLink?: string; // Unique per-user backend link (/api/users/mobile/03001234567)
   phoneVerified?: boolean;
   emailVerified?: boolean;
   passwordHash?: string;
@@ -493,6 +538,35 @@ function generateToken(): string {
   return crypto.randomBytes(32).toString('hex');
 }
 
+export function sanitizeUserForClient(user: StoredUser, extra?: Record<string, any>) {
+  const { passwordHash: _ph, salt: _s, securityMetadata, ...rest } = user;
+  const normPhone = user.normalizedPhone || (user.phone ? normalizePhone(user.phone) : '');
+  const localMobile = user.localMobile || (normPhone ? deriveLocalMobileKey(normPhone) : '');
+  const mobileBackendLink =
+    user.mobileBackendLink || (normPhone ? buildMobileBackendLink(normPhone) : '');
+
+  const safeMeta = securityMetadata
+    ? {
+        failedLoginAttempts: securityMetadata.failedLoginAttempts ?? 0,
+        lockedUntil: securityMetadata.lockedUntil ?? null,
+        passwordChangedAt: securityMetadata.passwordChangedAt,
+        mfaEnabled: !!securityMetadata.mfaEnabled,
+        lastLoginAt: securityMetadata.lastLoginAt,
+        lastLoginIp: securityMetadata.lastLoginIp,
+        stepUpUntil: securityMetadata.stepUpUntil,
+      }
+    : undefined;
+
+  return {
+    ...rest,
+    ...(normPhone ? { normalizedPhone: normPhone } : {}),
+    ...(localMobile ? { localMobile } : {}),
+    ...(mobileBackendLink ? { mobileBackendLink } : {}),
+    ...(safeMeta ? { securityMetadata: safeMeta } : {}),
+    ...(extra || {}),
+  };
+}
+
 function ensureOwnerAccountRecord(users: StoredUser[]): boolean {
   const now = new Date().toISOString();
   let updated = false;
@@ -502,6 +576,18 @@ function ensureOwnerAccountRecord(users: StoredUser[]): boolean {
     if (!u.normalizedPhone && u.phone) {
       u.normalizedPhone = normalizePhone(u.phone);
       updated = true;
+    }
+    if (u.normalizedPhone) {
+      const expectedLocal = deriveLocalMobileKey(u.normalizedPhone);
+      const expectedLink = buildMobileBackendLink(u.normalizedPhone);
+      if (u.localMobile !== expectedLocal) {
+        u.localMobile = expectedLocal;
+        updated = true;
+      }
+      if (u.mobileBackendLink !== expectedLink) {
+        u.mobileBackendLink = expectedLink;
+        updated = true;
+      }
     }
     if (!u.accountStatus) {
       u.accountStatus = 'ACTIVE';
@@ -716,10 +802,59 @@ function saveSessions(sessions: Record<string, StoredSession>) {
   fs.writeFileSync(SESSIONS_FILE, JSON.stringify(sessions, null, 2), 'utf-8');
 }
 
-function getAuthenticatedUser(req: express.Request): StoredUser | null {
+const SESSION_COOKIE_NAME = 'cricsphere_session';
+
+function parseCookieHeader(cookieHeader?: string): Record<string, string> {
+  if (!cookieHeader) return {};
+  const result: Record<string, string> = {};
+  for (const pair of cookieHeader.split(';')) {
+    const idx = pair.indexOf('=');
+    if (idx <= 0) continue;
+    const key = pair.slice(0, idx).trim();
+    const val = pair.slice(idx + 1).trim();
+    if (key) {
+      try {
+        result[key] = decodeURIComponent(val);
+      } catch {
+        result[key] = val;
+      }
+    }
+  }
+  return result;
+}
+
+function extractSessionToken(req: express.Request): string | null {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.substring(7).trim();
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.substring(7).trim();
+    if (bearer) return bearer;
+  }
+  const cookies = parseCookieHeader(req.headers.cookie);
+  const cookieToken = cookies[SESSION_COOKIE_NAME];
+  return cookieToken && cookieToken.trim() ? cookieToken.trim() : null;
+}
+
+function setSessionCookie(req: express.Request, res: express.Response, token: string) {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const sameSite = isHttps ? 'None; Secure' : 'Lax';
+  const maxAge = 30 * 24 * 60 * 60;
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=${maxAge}; SameSite=${sameSite}`
+  );
+}
+
+function clearSessionCookie(req: express.Request, res: express.Response) {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const sameSite = isHttps ? 'None; Secure' : 'Lax';
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; SameSite=${sameSite}`
+  );
+}
+
+function getAuthenticatedUser(req: express.Request): StoredUser | null {
+  const token = extractSessionToken(req);
   if (!token) return null;
 
   const sessions = loadSessions();
@@ -1016,6 +1151,7 @@ interface StoredOtpRecord {
   normalizedPhone: string;
   codeHash: string;
   salt: string;
+  hashAlgo?: 'scrypt-v1';
   expiresAt: number;
   requestedAt: number;
   attemptsCount: number;
@@ -1023,12 +1159,133 @@ interface StoredOtpRecord {
   cooldownUntil: number;
 }
 
+interface StoredVerificationTokenRecord {
+  tokenHash: string;
+  normalizedPhone: string;
+  purpose: 'signup' | 'recovery';
+  expiresAt: number;
+  createdAt: string;
+}
+
 const OTP_EXPIRY_SECONDS = 300; // 5 minutes
-const OTP_ATTEMPT_LIMIT = 5; // 5 failed attempts locks OTP
+const OTP_ATTEMPT_LIMIT = 5; // 5 failed attempts locks and invalidates OTP
 const OTP_RESEND_COOLDOWN = 60; // 60 seconds between OTP requests
-const OTP_REQUEST_RATE_LIMIT = 5; // Max 5 requests per 15-minute window
+const OTP_REQUEST_RATE_LIMIT = 5; // Max 5 requests per 15-minute window per phone
+const OTP_IP_RATE_LIMIT = 10; // Max 10 requests per 15-minute window per IP
+const VERIFICATION_TOKEN_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 const otpRequestWindows: Record<string, number[]> = {};
+const otpIpWindows: Record<string, number[]> = {};
+
+export function hashOtpCode(code: string, salt: string): string {
+  return crypto.scryptSync(code, salt, 32).toString('hex');
+}
+
+export function verifyOtpCodeHash(code: string, salt: string, expectedHash: string): boolean {
+  const computedHex = hashOtpCode(code, salt);
+  if (computedHex.length !== expectedHash.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(computedHex, 'hex'), Buffer.from(expectedHash, 'hex'));
+}
+
+function hashVerificationToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken, 'utf-8').digest('hex');
+}
+
+function loadVerificationTokens(): Record<string, StoredVerificationTokenRecord> {
+  ensureDataDir();
+  if (fs.existsSync(VERIFICATION_TOKENS_FILE)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(VERIFICATION_TOKENS_FILE, 'utf-8'));
+      const now = Date.now();
+      let pruned = false;
+      for (const key of Object.keys(parsed)) {
+        if (!parsed[key] || parsed[key].expiresAt < now) {
+          delete parsed[key];
+          pruned = true;
+        }
+      }
+      if (pruned) {
+        fs.writeFileSync(VERIFICATION_TOKENS_FILE, JSON.stringify(parsed, null, 2), 'utf-8');
+      }
+      return parsed;
+    } catch (e) {
+      console.error('Error reading VERIFICATION_TOKENS_FILE', e);
+    }
+  }
+  return {};
+}
+
+function saveVerificationTokens(tokens: Record<string, StoredVerificationTokenRecord>) {
+  ensureDataDir();
+  fs.writeFileSync(VERIFICATION_TOKENS_FILE, JSON.stringify(tokens, null, 2), 'utf-8');
+}
+
+export function issuePhoneVerificationToken(normalizedPhone: string, purpose: 'signup' | 'recovery'): string {
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashVerificationToken(rawToken);
+  const tokens = loadVerificationTokens();
+  tokens[tokenHash] = {
+    tokenHash,
+    normalizedPhone,
+    purpose,
+    expiresAt: Date.now() + VERIFICATION_TOKEN_TTL_MS,
+    createdAt: new Date().toISOString(),
+  };
+  saveVerificationTokens(tokens);
+  return rawToken;
+}
+
+export function consumePhoneVerificationToken(
+  rawToken: string | undefined | null,
+  normalizedPhone: string,
+  purpose: 'signup' | 'recovery'
+): boolean {
+  if (!rawToken || typeof rawToken !== 'string' || rawToken.trim().length < 32) {
+    return false;
+  }
+  const tokenHash = hashVerificationToken(rawToken.trim());
+  const tokens = loadVerificationTokens();
+  const record = tokens[tokenHash];
+  if (!record) return false;
+
+  if (record.expiresAt < Date.now() || record.normalizedPhone !== normalizedPhone || record.purpose !== purpose) {
+    if (record.expiresAt < Date.now()) {
+      delete tokens[tokenHash];
+      saveVerificationTokens(tokens);
+    }
+    return false;
+  }
+
+  delete tokens[tokenHash];
+  saveVerificationTokens(tokens);
+  return true;
+}
+
+function checkOtpIpRateLimit(ipAddress: string): { allowed: boolean; retryAfterSeconds?: number; reason?: string } {
+  const key = ipAddress || 'unknown';
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const timestamps = (otpIpWindows[key] || []).filter((t) => now - t < windowMs);
+
+  if (timestamps.length >= OTP_IP_RATE_LIMIT) {
+    const retryAfter = Math.ceil((windowMs - (now - timestamps[0])) / 1000);
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, retryAfter),
+      reason: `Too many verification requests from this network. Please wait ${Math.ceil(retryAfter / 60)} minute(s).`,
+    };
+  }
+  return { allowed: true };
+}
+
+function recordOtpIpRequest(ipAddress: string) {
+  const key = ipAddress || 'unknown';
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const timestamps = (otpIpWindows[key] || []).filter((t) => now - t < windowMs);
+  timestamps.push(now);
+  otpIpWindows[key] = timestamps;
+}
 
 function checkOtpRateLimit(normalizedPhone: string): { allowed: boolean; retryAfterSeconds?: number; reason?: string } {
   const now = Date.now();
@@ -1055,6 +1312,17 @@ function checkOtpRateLimit(normalizedPhone: string): { allowed: boolean; retryAf
         reason: `Please wait ${Math.ceil(OTP_RESEND_COOLDOWN - diff)} seconds before requesting another code.`,
       };
     }
+  }
+
+  const otps = loadOtps();
+  const existingRecord = otps[normalizedPhone];
+  if (existingRecord && existingRecord.cooldownUntil > now) {
+    const waitSeconds = Math.ceil((existingRecord.cooldownUntil - now) / 1000);
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, waitSeconds),
+      reason: `Please wait ${waitSeconds} seconds before requesting another verification SMS.`,
+    };
   }
 
   return { allowed: true };
@@ -1085,23 +1353,57 @@ function saveOtps(otps: Record<string, StoredOtpRecord>) {
   fs.writeFileSync(OTPS_FILE, JSON.stringify(otps, null, 2), 'utf-8');
 }
 
+function verifyStoredOtpMatches(cleanOtp: string, record: StoredOtpRecord): boolean {
+  if (record.hashAlgo === 'scrypt-v1') {
+    return verifyOtpCodeHash(cleanOtp, record.salt, record.codeHash);
+  }
+  // Legacy record fallback check with constant-time compare
+  const testHash = hashPassword(cleanOtp, record.salt);
+  return (
+    testHash.length === record.codeHash.length &&
+    crypto.timingSafeEqual(Buffer.from(testHash, 'utf8'), Buffer.from(record.codeHash, 'utf8'))
+  );
+}
+
 // ======================== AUTHENTICATION & IDENTITY APIS ========================
 
-// POST /api/auth/send-otp (Mobile OTP Generation & Dispatch)
-app.post('/api/auth/send-otp', (req, res) => {
+// GET /api/auth/sms-status (Readiness check for Live SMS OTP Gateway — no secrets returned)
+app.get('/api/auth/sms-status', (req, res) => {
+  const status = getSmsGatewayStatus();
+  res.json({
+    success: true,
+    configured: status.configured,
+    provider: status.provider,
+    senderLabel: status.senderLabel || null,
+  });
+});
+
+// POST /api/auth/send-otp (Real SMS OTP Generation & Gateway Dispatch)
+app.post('/api/auth/send-otp', async (req, res) => {
   try {
-    const { phone, reason = 'login' } = req.body;
-    if (!phone || !phone.trim()) {
+    const { phone, reason = 'login' } = req.body || {};
+    if (!phone || typeof phone !== 'string' || !phone.trim()) {
       return res.status(400).json({ error: 'Mobile phone number is required.' });
     }
     const cleanPhone = phone.trim();
     const normalizedPhone = normalizePhone(cleanPhone);
 
-    if (!normalizedPhone || normalizedPhone.length < 10) {
-      return res.status(400).json({ error: 'Please enter a valid mobile number (e.g., 0300 1234567 or +92 300 1234567).' });
+    if (!normalizedPhone || normalizedPhone.length < 10 || normalizedPhone.length > 16) {
+      return res.status(400).json({
+        error: 'Please enter a valid local or international mobile number (e.g., 0300 1234567 or +92 300 1234567).',
+      });
     }
 
-    // Rate Limiting & Cooldown Protection
+    const allowedReasons = new Set(['signup', 'login', 'recovery']);
+    const effectiveReason = allowedReasons.has(reason) ? (reason as 'signup' | 'login' | 'recovery') : 'login';
+
+    // 1. Per-IP and Per-Phone Rate Limiting & Cooldown Protection
+    const clientIp = req.ip || req.socket?.remoteAddress || 'unknown';
+    const ipCheck = checkOtpIpRateLimit(clientIp);
+    if (!ipCheck.allowed) {
+      return res.status(429).json({ error: ipCheck.reason, retryAfterSeconds: ipCheck.retryAfterSeconds });
+    }
+
     const rateCheck = checkOtpRateLimit(normalizedPhone);
     if (!rateCheck.allowed) {
       return res.status(429).json({ error: rateCheck.reason, retryAfterSeconds: rateCheck.retryAfterSeconds });
@@ -1110,8 +1412,8 @@ app.post('/api/auth/send-otp', (req, res) => {
     const users = loadUsers();
     const existingUser = users.find((u) => u.normalizedPhone === normalizedPhone);
 
-    // Business Identity Rule Checks
-    if (reason === 'signup' && existingUser) {
+    // 2. Business Identity Rule Checks
+    if (effectiveReason === 'signup' && existingUser) {
       return res.status(409).json({
         error: 'An account already exists with this mobile number. Please log in or recover your account.',
         code: 'ACCOUNT_EXISTS',
@@ -1119,56 +1421,113 @@ app.post('/api/auth/send-otp', (req, res) => {
       });
     }
 
-    if (reason === 'recovery' && !existingUser) {
+    if (effectiveReason === 'recovery' && !existingUser) {
       return res.status(404).json({
-        error: 'No account found with this mobile number. Please check the number or create an account.',
+        error: 'No account found with this mobile number. Please check the number or register a new account.',
         code: 'ACCOUNT_NOT_FOUND',
       });
     }
 
-    // Cryptographically secure 6-digit OTP
+    if (effectiveReason === 'login' && !existingUser) {
+      return res.status(404).json({
+        error: 'No account is registered with this mobile number. Please create an account first.',
+        code: 'ACCOUNT_NOT_FOUND',
+      });
+    }
+
+    if (
+      effectiveReason === 'recovery' &&
+      existingUser &&
+      (existingUser.isAppAdmin || existingUser.role === 'super_admin' || existingUser.id === 'usr_cricsphere_admin')
+    ) {
+      return res.status(403).json({
+        error: 'App Administrator accounts cannot be reset via standard SMS OTP recovery.',
+        code: 'ADMIN_RECOVERY_BLOCKED',
+      });
+    }
+
+    // 3. Cryptographically secure 6-digit OTP & scrypt hash
     const rawOtp = crypto.randomInt(100000, 1000000).toString();
     const salt = crypto.randomBytes(16).toString('hex');
-    const codeHash = hashPassword(rawOtp, salt);
+    const codeHash = hashOtpCode(rawOtp, salt);
+    const localMobile = deriveLocalMobileKey(normalizedPhone);
+    const originHost = (req.headers.host || process.env.APP_URL || '').toString();
 
+    // 4. Dispatch via real server-side SMS Gateway (fail closed if unconfigured — never return plaintext OTP)
+    const smsResult = await sendSmsOtp({
+      toE164: normalizedPhone,
+      localPhone: localMobile || cleanPhone,
+      otp: rawOtp,
+      reason: effectiveReason,
+      originHost,
+    });
+
+    if (!smsResult.configured) {
+      return res.status(503).json({
+        success: false,
+        smsConfigured: false,
+        code: 'SMS_GATEWAY_NOT_CONFIGURED',
+        error:
+          'SMS OTP gateway is not configured on the server. Configure TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/TWILIO_FROM_NUMBER or SMS_GATEWAY_URL in server secrets.',
+      });
+    }
+
+    if (!smsResult.sent) {
+      return res.status(502).json({
+        success: false,
+        smsConfigured: true,
+        code: smsResult.errorCode || 'SMS_DELIVERY_FAILED',
+        error: smsResult.error || 'Failed to deliver SMS verification code to carrier.',
+      });
+    }
+
+    // 5. Persist hashed OTP strictly after SMS dispatch succeeds
     const otps = loadOtps();
     otps[normalizedPhone] = {
       phone: cleanPhone,
       normalizedPhone,
       codeHash,
       salt,
+      hashAlgo: 'scrypt-v1',
       expiresAt: Date.now() + OTP_EXPIRY_SECONDS * 1000,
       requestedAt: Date.now(),
       attemptsCount: 0,
-      reason: reason as any,
+      reason: effectiveReason,
       cooldownUntil: Date.now() + OTP_RESEND_COOLDOWN * 1000,
     };
     saveOtps(otps);
     recordOtpRequest(normalizedPhone);
-
-    console.log(`[CricSphere OTP Security] Code generated for ${normalizedPhone} (${reason}): ${rawOtp}`);
+    recordOtpIpRequest(clientIp);
 
     res.json({
       success: true,
-      message: `One-Time Password (OTP) sent to ${cleanPhone}.`,
+      smsConfigured: true,
+      provider: smsResult.provider,
+      message: `One-Time Password sent via SMS to ${cleanPhone}.`,
       normalizedPhone,
+      localMobile,
+      mobileBackendLink: buildMobileBackendLink(normalizedPhone),
       cooldownSeconds: OTP_RESEND_COOLDOWN,
-      otpCode: rawOtp, // Provided for developer testing and frictionless preview experience
+      expiresInSeconds: OTP_EXPIRY_SECONDS,
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to dispatch OTP.' });
   }
 });
 
-// POST /api/auth/verify-otp (Verify OTP & Sign In / Complete Verification)
+// POST /api/auth/verify-otp (Verify SMS OTP & Issue Proof Token or Authenticated Session)
 app.post('/api/auth/verify-otp', (req, res) => {
   try {
-    const { phone, otp, reason = 'login', name, role = 'coach' } = req.body;
+    const { phone, otp, reason = 'login' } = req.body || {};
     if (!phone || !otp) {
-      return res.status(400).json({ error: 'Mobile number and OTP code are required.' });
+      return res.status(400).json({ error: 'Mobile number and 6-digit OTP code are required.' });
     }
-    const normalizedPhone = normalizePhone(phone.trim());
-    const cleanOtp = otp.trim();
+    const normalizedPhone = normalizePhone(String(phone).trim());
+    const cleanOtp = String(otp).replace(/\D/g, '').trim();
+
+    if (cleanOtp.length !== 6) {
+      return res.status(400).json({ error: 'Please enter the full 6-digit verification code.', code: 'INVALID_OTP_FORMAT' });
+    }
 
     const otps = loadOtps();
     const record = otps[normalizedPhone];
@@ -1198,11 +1557,19 @@ app.post('/api/auth/verify-otp', (req, res) => {
       });
     }
 
-    // Verify cryptographic code hash
-    const testHash = hashPassword(cleanOtp, record.salt);
-    if (testHash !== record.codeHash) {
+    // Constant-time scrypt OTP verification
+    if (!verifyStoredOtpMatches(cleanOtp, record)) {
       record.attemptsCount += 1;
       const remaining = OTP_ATTEMPT_LIMIT - record.attemptsCount;
+      if (remaining <= 0) {
+        delete otps[normalizedPhone];
+        saveOtps(otps);
+        return res.status(429).json({
+          error: 'Maximum verification attempts exceeded. Code invalidated — please request a new SMS code.',
+          remainingAttempts: 0,
+          code: 'TOO_MANY_ATTEMPTS',
+        });
+      }
       saveOtps(otps);
       return res.status(400).json({
         error: `Incorrect verification code. ${remaining} attempt(s) remaining.`,
@@ -1211,11 +1578,11 @@ app.post('/api/auth/verify-otp', (req, res) => {
       });
     }
 
-    // Code is valid: delete consumed OTP
+    // Code is valid: delete consumed OTP atomically (single-use enforcement)
     delete otps[normalizedPhone];
     saveOtps(otps);
 
-    const effectiveReason = reason || record.reason;
+    const effectiveReason = record.reason || reason;
 
     if (effectiveReason === 'signup') {
       const users = loadUsers();
@@ -1227,11 +1594,16 @@ app.post('/api/auth/verify-otp', (req, res) => {
           normalizedPhone,
         });
       }
+      const verificationToken = issuePhoneVerificationToken(normalizedPhone, 'signup');
       return res.json({
         success: true,
         verified: true,
         normalizedPhone,
-        message: 'Mobile number verified successfully. You may now complete your registration.',
+        localMobile: deriveLocalMobileKey(normalizedPhone),
+        mobileBackendLink: buildMobileBackendLink(normalizedPhone),
+        verificationToken,
+        expiresInSeconds: Math.floor(VERIFICATION_TOKEN_TTL_MS / 1000),
+        message: 'Mobile number verified successfully. Complete your profile to activate your backend link.',
       });
     }
 
@@ -1244,33 +1616,39 @@ app.post('/api/auth/verify-otp', (req, res) => {
           code: 'ACCOUNT_NOT_FOUND',
         });
       }
+      const verificationToken = issuePhoneVerificationToken(normalizedPhone, 'recovery');
       return res.json({
         success: true,
         recoveryVerified: true,
         normalizedPhone,
+        localMobile: deriveLocalMobileKey(normalizedPhone),
+        verificationToken,
+        expiresInSeconds: Math.floor(VERIFICATION_TOKEN_TTL_MS / 1000),
         message: 'Mobile verified. Please set your new password.',
       });
     }
 
     // Login flow
     const users = loadUsers();
-    let user = users.find((u) => u.normalizedPhone === normalizedPhone);
+    const user = users.find((u) => u.normalizedPhone === normalizedPhone);
 
     if (!user) {
       return res.status(404).json({
-        error: 'No account found with this mobile number. Please select Register Account to sign up.',
+        error: 'No account found with this mobile number. Please create an account first.',
         code: 'ACCOUNT_NOT_FOUND',
       });
     }
 
     if (user.accountStatus === 'LOCKED' || user.accountStatus === 'SUSPENDED') {
       return res.status(403).json({
-        error: 'Your account is currently locked or suspended. Please contact CricSphere administration.',
+        error: 'Your account is currently locked or suspended. Please contact administration.',
         code: 'ACCOUNT_LOCKED',
       });
     }
 
     user.phoneVerified = true;
+    user.localMobile = deriveLocalMobileKey(normalizedPhone);
+    user.mobileBackendLink = buildMobileBackendLink(normalizedPhone);
     user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
     user.securityMetadata.failedLoginAttempts = 0;
     user.securityMetadata.lockedUntil = null;
@@ -1280,6 +1658,7 @@ app.post('/api/auth/verify-otp', (req, res) => {
 
     const token = generateToken();
     const sessions = loadSessions();
+    const isAdminAccount = isAuthoritativeAppAdmin(user);
     sessions[token] = {
       token,
       userId: user.id,
@@ -1289,14 +1668,15 @@ app.post('/api/auth/verify-otp', (req, res) => {
       deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
       ipAddress: req.ip,
       authMethod: 'phone_otp',
+      ...(isAdminAccount ? { isPrivileged: false } : {}),
     };
     saveSessions(sessions);
+    setSessionCookie(req, res, token);
 
-    const { passwordHash: _, salt: __, ...userSafe } = user;
     res.json({
       success: true,
       message: 'Mobile number verified successfully! Welcome back.',
-      user: { ...userSafe, phoneVerified: true, authProvider: 'phone_otp' },
+      user: sanitizeUserForClient(user, { phoneVerified: true, authProvider: 'phone_otp' }),
       token,
     });
   } catch (err: any) {
@@ -1304,18 +1684,18 @@ app.post('/api/auth/verify-otp', (req, res) => {
   }
 });
 
-// POST /api/auth/register (or /api/auth/signup) - Authoritative Signup
+// POST /api/auth/register (or /api/auth/signup) - Strictly requires verified SMS OTP verificationToken
 app.post(['/api/auth/register', '/api/auth/signup'], (req, res) => {
   try {
-    const { name, phone, password, role = 'coach', organization, email, bio } = req.body;
-    if (!name || !name.trim()) {
+    const { name, phone, password, role = 'coach', organization, email, bio, verificationToken } = req.body || {};
+    if (!name || !String(name).trim()) {
       return res.status(400).json({ error: 'Full name is required.' });
     }
-    if (!phone || !phone.trim()) {
+    if (!phone || !String(phone).trim()) {
       return res.status(400).json({ error: 'Mobile number is required.' });
     }
 
-    const normalizedPhone = normalizePhone(phone.trim());
+    const normalizedPhone = normalizePhone(String(phone).trim());
     if (!normalizedPhone || normalizedPhone.length < 10) {
       return res.status(400).json({ error: 'Please provide a valid mobile number.' });
     }
@@ -1332,36 +1712,88 @@ app.post(['/api/auth/register', '/api/auth/signup'], (req, res) => {
       });
     }
 
-    const cleanEmail = email ? email.trim().toLowerCase() : '';
+    // CRITICAL SECURITY RULE: Must present a valid single-use server verificationToken issued by verify-otp
+    if (!consumePhoneVerificationToken(verificationToken, normalizedPhone, 'signup')) {
+      recordSecurityEvent({
+        eventType: 'BLOCKED_ACCESS',
+        userEmailOrPhone: normalizedPhone,
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] as string,
+        details: 'Blocked account registration without valid SMS OTP verification token.',
+        status: 'BLOCKED',
+        severity: 'WARN',
+      });
+      return res.status(403).json({
+        error: 'Verified mobile OTP confirmation is required before creating an account.',
+        code: 'PHONE_VERIFICATION_REQUIRED',
+      });
+    }
+
+    const cleanEmail = email ? String(email).trim().toLowerCase() : '';
     if (cleanEmail && users.some((u) => u.email && u.email.toLowerCase() === cleanEmail)) {
       return res.status(400).json({ error: 'An account with this email address already exists.' });
     }
 
     let salt = '';
     let passwordHash = '';
-    if (password && password.trim()) {
-      if (password.length < 6) {
-        return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    if (password && String(password).trim()) {
+      if (String(password).length < 8) {
+        return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
       }
       salt = crypto.randomBytes(16).toString('hex');
-      passwordHash = hashPassword(password, salt);
+      passwordHash = hashPassword(String(password), salt);
     }
 
-    // Every user has permanent internal random UUID
+    // Security: Prevent public self-registration from claiming administrator privileges
+    const ALLOWED_SIGNUP_ROLES = new Set([
+      'coach',
+      'player',
+      'team_manager',
+      'organizer',
+      'club_admin',
+      'board_admin',
+      'scorer',
+      'user',
+      'parent',
+    ]);
+    const requestedRole = typeof role === 'string' ? role.trim().toLowerCase() : 'coach';
+    if (
+      requestedRole === 'admin' ||
+      requestedRole === 'super_admin' ||
+      requestedRole === 'app_admin' ||
+      requestedRole === 'system_admin' ||
+      requestedRole === 'security_admin' ||
+      requestedRole === 'operations_admin'
+    ) {
+      return res.status(403).json({
+        error: 'Forbidden: Privileged roles cannot be assigned through public registration.',
+        code: 'ADMIN_ROLE_RESTRICTED',
+      });
+    }
+    const safeRole = ALLOWED_SIGNUP_ROLES.has(requestedRole) ? requestedRole : 'coach';
+
+    // Every user gets a permanent internal UUID AND unique per-user mobile backend link
     const userId = `usr_${crypto.randomUUID()}`;
     const now = new Date().toISOString();
+    const localMobile = deriveLocalMobileKey(normalizedPhone);
+    const mobileBackendLink = buildMobileBackendLink(normalizedPhone);
 
     const newUser: StoredUser = {
       id: userId,
-      name: name.trim(),
+      name: String(name).trim(),
       email: cleanEmail || `${normalizedPhone.replace(/\+/g, '')}@cricsphere.phone`,
-      phone: phone.trim(),
+      phone: String(phone).trim(),
       normalizedPhone,
+      localMobile,
+      mobileBackendLink,
       phoneVerified: true,
       emailVerified: !!cleanEmail,
       passwordHash,
       salt,
-      role: role as any,
+      role: safeRole as any,
+      isAppAdmin: false,
+      appAdminLevel: 'NONE',
+      broadcastPermission: safeRole === 'board_admin' ? 'BROADCAST_OPERATOR' : 'NONE',
       organization: organization?.trim() || 'CricSphere Club Member',
       bio: bio?.trim() || '',
       accountStatus: 'ACTIVE',
@@ -1394,12 +1826,12 @@ app.post(['/api/auth/register', '/api/auth/signup'], (req, res) => {
       authMethod: password ? 'password' : 'phone_otp',
     };
     saveSessions(sessions);
+    setSessionCookie(req, res, token);
 
-    const { passwordHash: _, salt: __, ...userSafe } = newUser;
     res.status(201).json({
       success: true,
-      message: 'Account created successfully!',
-      user: userSafe,
+      message: 'Account created and linked to your mobile backend profile.',
+      user: sanitizeUserForClient(newUser),
       token,
     });
   } catch (err: any) {
@@ -1549,23 +1981,23 @@ app.post('/api/auth/login', (req, res) => {
       ...(isAdminAccount ? { isPrivileged: true, stepUpVerifiedUntil: stepUpUntilIso } : {}),
     };
     saveSessions(sessions);
+    setSessionCookie(req, res, token);
 
-    const { passwordHash: _, salt: __, ...userSafe } = user;
     res.json({
       success: true,
       message: 'Logged in successfully',
-      user: {
-        ...userSafe,
-        ...(isAdminAccount
+      user: sanitizeUserForClient(
+        user,
+        isAdminAccount
           ? {
               isAppAdmin: true,
-              role: user.role === 'super_admin' ? 'super_admin' : 'super_admin',
+              role: 'super_admin',
               appAdminLevel: user.appAdminLevel || 'SUPER_APP_ADMIN',
               broadcastPermission: 'APP_ADMIN',
               stepUpActiveUntil: stepUpUntilIso,
             }
-          : {}),
-      },
+          : undefined
+      ),
       token,
     });
   } catch (err: any) {
@@ -1573,18 +2005,203 @@ app.post('/api/auth/login', (req, res) => {
   }
 });
 
-// POST /api/auth/recover-password (Reset Password with Verified OTP)
-app.post(['/api/auth/recover-password', '/api/auth/reset-password'], (req, res) => {
+// POST /api/auth/mobile-quick (Passwordless 1-Step Mobile Signup & Returning Login for Standard Users)
+app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
   try {
-    const { phone, otp, newPassword } = req.body;
-    if (!phone || !otp || !newPassword) {
-      return res.status(400).json({ error: 'Mobile number, OTP code, and new password are required.' });
-    }
-    if (newPassword.length < 6) {
-      return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+    const { phone, name } = req.body || {};
+    const rawPhone = String(phone || '').trim();
+    if (!rawPhone) {
+      return res.status(400).json({ error: 'Mobile number is required.', code: 'MOBILE_REQUIRED' });
     }
 
-    const normalizedPhone = normalizePhone(phone.trim());
+    const normalizedPhone = normalizePhone(rawPhone);
+    const digitsOnly = normalizedPhone.replace(/\D/g, '');
+    if (!normalizedPhone || digitsOnly.length < 10 || digitsOnly.length > 15) {
+      return res.status(400).json({
+        error: 'Please enter a valid mobile number (e.g., 0300 1234567).',
+        code: 'INVALID_MOBILE_NUMBER',
+      });
+    }
+
+    const localMobile = deriveLocalMobileKey(normalizedPhone);
+    const mobileBackendLink = buildMobileBackendLink(normalizedPhone);
+    const users = loadUsers();
+
+    let user = users.find(
+      (u) =>
+        (u.normalizedPhone && u.normalizedPhone === normalizedPhone) ||
+        (u.localMobile && u.localMobile === localMobile) ||
+        (u.normalizedPhone && deriveLocalMobileKey(u.normalizedPhone) === localMobile)
+    );
+
+    const now = new Date().toISOString();
+    let isNewUser = false;
+
+    if (user) {
+      // Account status enforcement
+      if (user.accountStatus === 'SUSPENDED' || user.accountStatus === 'DEACTIVATED') {
+        return res.status(403).json({
+          error: 'This account is suspended or deactivated.',
+          code: 'ACCOUNT_SUSPENDED',
+        });
+      }
+
+      if (user.securityMetadata?.lockedUntil) {
+        const lockExpiry = new Date(user.securityMetadata.lockedUntil).getTime();
+        if (lockExpiry > Date.now()) {
+          return res.status(423).json({
+            error: 'Account is temporarily locked due to security checks. Please sign in with your password.',
+            code: 'ACCOUNT_LOCKED',
+          });
+        }
+      }
+
+      // CRITICAL SECURITY GUARD: App Admin / privileged / MFA-enabled accounts MUST authenticate with password + MFA
+      const privilegedOrMfa =
+        isAuthoritativeAppAdmin(user) ||
+        (user.role as string) === 'super_admin' ||
+        (user.role as string) === 'admin' ||
+        !!user.securityMetadata?.mfaEnabled;
+
+      if (privilegedOrMfa) {
+        recordSecurityEvent({
+          eventType: 'BLOCKED_ACCESS',
+          userId: user.id,
+          userEmailOrPhone: normalizedPhone,
+          userRole: user.role,
+          ipAddress: req.ip,
+          userAgent: req.headers['user-agent'] as string,
+          details: 'Blocked passwordless mobile sign-in attempt on privileged/MFA-protected account.',
+          status: 'BLOCKED',
+          severity: 'WARN',
+        });
+        return res.status(403).json({
+          error: 'This protected account requires password authentication.',
+          code: 'PASSWORD_LOGIN_REQUIRED',
+          requiresPassword: true,
+        });
+      }
+
+      // Returning standard user: sync local mobile link & record login without requiring password
+      user.normalizedPhone = normalizedPhone;
+      user.localMobile = localMobile;
+      user.mobileBackendLink = mobileBackendLink;
+      if (!user.phone) user.phone = rawPhone;
+      user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
+      user.securityMetadata.failedLoginAttempts = 0;
+      user.securityMetadata.lockedUntil = null;
+      user.securityMetadata.lastLoginAt = now;
+      user.securityMetadata.lastLoginIp = req.ip;
+      user.updatedAt = now;
+      saveUsers(users);
+
+      recordSecurityEvent({
+        eventType: 'LOGIN_SUCCESS',
+        userId: user.id,
+        userEmailOrPhone: normalizedPhone,
+        userRole: user.role,
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] as string,
+        details: `Returning member signed in with mobile number (${localMobile}).`,
+        status: 'SUCCESS',
+        severity: 'INFO',
+      });
+    } else {
+      // New standard user: automatically create mobile-linked account with no password required
+      isNewUser = true;
+      const cleanName = typeof name === 'string' ? name.trim().slice(0, 80) : '';
+      const fallbackTag = localMobile.slice(-4) || digitsOnly.slice(-4);
+      const userId = `usr_${crypto.randomUUID()}`;
+
+      const createdUser: StoredUser = {
+        id: userId,
+        name: cleanName || `Player ${fallbackTag}`,
+        email: `${normalizedPhone.replace(/\+/g, '')}@cricsphere.phone`,
+        phone: rawPhone,
+        normalizedPhone,
+        localMobile,
+        mobileBackendLink,
+        phoneVerified: false,
+        emailVerified: false,
+        passwordHash: '',
+        salt: '',
+        role: 'user',
+        isAppAdmin: false,
+        appAdminLevel: 'NONE',
+        broadcastPermission: 'NONE',
+        organization: 'CricSphere Member',
+        bio: '',
+        accountStatus: 'ACTIVE',
+        securityMetadata: {
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          lastLoginAt: now,
+          lastLoginIp: req.ip,
+          mfaEnabled: false,
+        },
+        authProvider: 'phone_otp',
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      users.push(createdUser);
+      saveUsers(users);
+      user = createdUser;
+
+      recordSecurityEvent({
+        eventType: 'SIGNUP_SUCCESS',
+        userId: user.id,
+        userEmailOrPhone: normalizedPhone,
+        userRole: user.role,
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] as string,
+        details: `Auto-created standard member account linked to mobile ${localMobile}.`,
+        status: 'SUCCESS',
+        severity: 'INFO',
+      });
+    }
+
+    const token = generateToken();
+    const sessions = loadSessions();
+    sessions[token] = {
+      token,
+      userId: user.id,
+      createdAt: now,
+      lastActivityAt: now,
+      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+      ipAddress: req.ip,
+      authMethod: 'phone_otp',
+    };
+    saveSessions(sessions);
+    setSessionCookie(req, res, token);
+
+    return res.status(isNewUser ? 201 : 200).json({
+      success: true,
+      isNewUser,
+      message: isNewUser
+        ? 'Account created and signed in with your mobile number.'
+        : 'Welcome back! Signed in with your mobile number.',
+      user: sanitizeUserForClient(user),
+      token,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Mobile sign-in failed.' });
+  }
+});
+
+// POST /api/auth/recover-password (Reset Password with Verified SMS OTP or Recovery Verification Token)
+app.post(['/api/auth/recover-password', '/api/auth/reset-password'], (req, res) => {
+  try {
+    const { phone, otp, verificationToken, newPassword } = req.body || {};
+    if (!phone || !newPassword || (!otp && !verificationToken)) {
+      return res.status(400).json({ error: 'Mobile number, verified OTP proof, and new password are required.' });
+    }
+    if (String(newPassword).length < 8) {
+      return res.status(400).json({ error: 'New password must be at least 8 characters.' });
+    }
+
+    const normalizedPhone = normalizePhone(String(phone).trim());
     const users = loadUsers();
     const user = users.find((u) => u.normalizedPhone === normalizedPhone);
 
@@ -1606,32 +2223,64 @@ app.post(['/api/auth/recover-password', '/api/auth/reset-password'], (req, res) 
         severity: 'CRITICAL',
       });
       return res.status(403).json({
-        error: 'App Admin accounts cannot be reset via ordinary SMS OTP. Master Security Key or Passkey authentication required.',
+        error: 'App Admin accounts cannot be reset via ordinary SMS OTP.',
         code: 'ADMIN_RECOVERY_BLOCKED',
       });
     }
 
-    const otps = loadOtps();
-    const record = otps[normalizedPhone];
-
-    if (!record || record.expiresAt < Date.now()) {
-      return res.status(400).json({ error: 'OTP has expired or was not requested. Please request a new recovery code.' });
-    }
-
-    const testHash = hashPassword(otp.trim(), record.salt);
-    if (testHash !== record.codeHash) {
-      record.attemptsCount += 1;
+    let proofValid = false;
+    if (verificationToken) {
+      proofValid = consumePhoneVerificationToken(verificationToken, normalizedPhone, 'recovery');
+      if (!proofValid) {
+        return res.status(403).json({
+          error: 'Recovery verification token is invalid or expired. Please request a new SMS code.',
+          code: 'RECOVERY_VERIFICATION_REQUIRED',
+        });
+      }
+    } else if (otp) {
+      const otps = loadOtps();
+      const record = otps[normalizedPhone];
+      if (!record || record.expiresAt < Date.now()) {
+        if (record) {
+          delete otps[normalizedPhone];
+          saveOtps(otps);
+        }
+        return res.status(400).json({ error: 'OTP has expired or was not requested. Please request a new recovery code.' });
+      }
+      if (record.attemptsCount >= OTP_ATTEMPT_LIMIT) {
+        delete otps[normalizedPhone];
+        saveOtps(otps);
+        return res.status(429).json({
+          error: 'Too many incorrect attempts. Code invalidated — please request a new code.',
+          code: 'TOO_MANY_ATTEMPTS',
+        });
+      }
+      if (!verifyStoredOtpMatches(String(otp).trim(), record)) {
+        record.attemptsCount += 1;
+        const remaining = OTP_ATTEMPT_LIMIT - record.attemptsCount;
+        if (remaining <= 0) {
+          delete otps[normalizedPhone];
+          saveOtps(otps);
+          return res.status(429).json({
+            error: 'Maximum attempts exceeded. Code invalidated — please request a new recovery code.',
+            code: 'TOO_MANY_ATTEMPTS',
+          });
+        }
+        saveOtps(otps);
+        return res.status(400).json({ error: `Invalid verification code. ${remaining} attempt(s) remaining.` });
+      }
+      delete otps[normalizedPhone];
       saveOtps(otps);
-      return res.status(400).json({ error: 'Invalid verification code.' });
+      proofValid = true;
     }
 
-    // Invalidate OTP
-    delete otps[normalizedPhone];
-    saveOtps(otps);
+    if (!proofValid) {
+      return res.status(403).json({ error: 'Verified mobile OTP confirmation is required.' });
+    }
 
     // Update password
     const salt = crypto.randomBytes(16).toString('hex');
-    const passwordHash = hashPassword(newPassword, salt);
+    const passwordHash = hashPassword(String(newPassword), salt);
     user.salt = salt;
     user.passwordHash = passwordHash;
     user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
@@ -1656,12 +2305,12 @@ app.post(['/api/auth/recover-password', '/api/auth/reset-password'], (req, res) 
       authMethod: 'password',
     };
     saveSessions(sessions);
+    setSessionCookie(req, res, token);
 
-    const { passwordHash: _, salt: __, ...userSafe } = user;
     res.json({
       success: true,
       message: 'Password reset successfully. You are now logged in.',
-      user: userSafe,
+      user: sanitizeUserForClient(user),
       token,
     });
   } catch (err: any) {
@@ -1696,7 +2345,7 @@ app.post('/api/auth/google', (req, res) => {
         severity: 'CRITICAL',
       });
       return res.status(403).json({
-        error: 'App Administrator accounts require password authentication via App Admin Sign In.',
+        error: 'App Administrator accounts require password authentication via credentialed sign in.',
         code: 'ADMIN_PASSWORD_REQUIRED',
       });
     }
@@ -1750,11 +2399,11 @@ app.post('/api/auth/google', (req, res) => {
       authMethod: 'google',
     };
     saveSessions(sessions);
+    setSessionCookie(req, res, token);
 
-    const { passwordHash: _, salt: __, ...userSafe } = user;
     res.json({
       success: true,
-      user: { ...userSafe, authProvider: 'google' },
+      user: sanitizeUserForClient(user, { authProvider: 'google' }),
       token,
     });
   } catch (err: any) {
@@ -1764,15 +2413,15 @@ app.post('/api/auth/google', (req, res) => {
 
 // POST /api/auth/logout (Single Session Invalidation)
 app.post('/api/auth/logout', (req, res) => {
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.substring(7).trim();
+  const token = extractSessionToken(req);
+  if (token) {
     const sessions = loadSessions();
     if (sessions[token]) {
       delete sessions[token];
       saveSessions(sessions);
     }
   }
+  clearSessionCookie(req, res);
   res.json({ success: true, message: 'Logged out successfully.' });
 });
 
@@ -1791,6 +2440,7 @@ app.post('/api/auth/logout-all', (req, res) => {
     }
   }
   saveSessions(sessions);
+  clearSessionCookie(req, res);
   res.json({ success: true, message: `Terminated ${count} active session(s).` });
 });
 
@@ -1800,8 +2450,7 @@ app.get('/api/auth/sessions', (req, res) => {
   if (!user) {
     return res.status(401).json({ error: 'Not authenticated.' });
   }
-  const authHeader = req.headers.authorization;
-  const currentToken = authHeader?.substring(7).trim();
+  const currentToken = extractSessionToken(req);
   const sessions = loadSessions();
   const userSessions = Object.values(sessions)
     .filter((s) => s.userId === user.id)
@@ -1839,8 +2488,7 @@ app.post('/api/auth/refresh', (req, res) => {
   if (!user) {
     return res.status(401).json({ error: 'Session expired or invalid.' });
   }
-  const authHeader = req.headers.authorization;
-  const token = authHeader?.substring(7).trim();
+  const token = extractSessionToken(req);
   const isAdminAccount = isAuthoritativeAppAdmin(user);
   let stepUpActiveUntil: string | undefined = undefined;
   if (token) {
@@ -1861,13 +2509,13 @@ app.post('/api/auth/refresh', (req, res) => {
         stepUpActiveUntil = sessions[token].stepUpVerifiedUntil;
       }
       saveSessions(sessions);
+      setSessionCookie(req, res, token);
     }
   }
-  const { passwordHash: _, salt: __, ...userSafe } = user;
   res.json({
     success: true,
-    user: {
-      ...userSafe,
+    token: token || undefined,
+    user: sanitizeUserForClient(user, {
       ...(isAdminAccount
         ? {
             isAppAdmin: true,
@@ -1877,7 +2525,7 @@ app.post('/api/auth/refresh', (req, res) => {
           }
         : {}),
       ...(stepUpActiveUntil ? { stepUpActiveUntil } : {}),
-    },
+    }),
   });
 });
 
@@ -1887,8 +2535,7 @@ app.get('/api/auth/me', (req, res) => {
   if (!user) {
     return res.status(401).json({ error: 'Not authenticated.' });
   }
-  const authHeader = req.headers.authorization;
-  const token = authHeader?.substring(7).trim();
+  const token = extractSessionToken(req);
   const isAdminAccount = isAuthoritativeAppAdmin(user);
   let stepUpActiveUntil: string | undefined = undefined;
   if (token) {
@@ -1908,11 +2555,9 @@ app.get('/api/auth/me', (req, res) => {
       }
     }
   }
-  const { passwordHash: _, salt: __, ...userSafe } = user;
   res.json({
     success: true,
-    user: {
-      ...userSafe,
+    user: sanitizeUserForClient(user, {
       ...(isAdminAccount
         ? {
             isAppAdmin: true,
@@ -1922,6 +2567,111 @@ app.get('/api/auth/me', (req, res) => {
           }
         : {}),
       ...(stepUpActiveUntil ? { stepUpActiveUntil } : {}),
+    }),
+  });
+});
+
+// GET /api/auth/mobile-link (Current user's unique local mobile backend link)
+app.get('/api/auth/mobile-link', (req, res) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+  const safe = sanitizeUserForClient(user);
+  const matches = loadCricketMatches().filter((m: any) => m.ownerId === user.id || m.createdBy === user.id);
+  const tournaments = loadCricketTournaments().filter((t: any) => t.ownerId === user.id || t.createdBy === user.id);
+  const boards = loadCricketBoards().filter((b: any) => b.ownerId === user.id || b.createdBy === user.id);
+
+  res.json({
+    success: true,
+    userId: safe.id,
+    name: safe.name,
+    phone: safe.phone || null,
+    normalizedPhone: safe.normalizedPhone || null,
+    localMobile: safe.localMobile || null,
+    mobileBackendLink: safe.mobileBackendLink || null,
+    phoneVerified: !!safe.phoneVerified,
+    workspaceSummary: {
+      matchesCount: matches.length,
+      tournamentsCount: tournaments.length,
+      boardsCount: boards.length,
+    },
+  });
+});
+
+function resolveTargetUserByMobileParam(rawMobileKey: string): StoredUser | null {
+  const cleanKey = String(rawMobileKey || '').trim();
+  if (!cleanKey) return null;
+  const normalizedTarget = normalizePhone(cleanKey);
+  const localTarget = deriveLocalMobileKey(normalizedTarget);
+  const users = loadUsers();
+  return (
+    users.find(
+      (u) =>
+        (u.normalizedPhone && u.normalizedPhone === normalizedTarget) ||
+        (u.localMobile && u.localMobile === cleanKey) ||
+        (u.normalizedPhone && deriveLocalMobileKey(u.normalizedPhone) === localTarget)
+    ) || null
+  );
+}
+
+// GET /api/users/mobile/:mobileKey (Per-user mobile-linked backend profile)
+app.get('/api/users/mobile/:mobileKey', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  const targetUser = resolveTargetUserByMobileParam(req.params.mobileKey);
+  if (!targetUser) {
+    return res.status(404).json({ error: 'No user account linked to this mobile number.' });
+  }
+  if (targetUser.id !== authUser.id && !isAuthoritativeAppAdmin(authUser)) {
+    return res.status(403).json({
+      error: 'Forbidden: You may only access the backend link belonging to your own verified mobile number.',
+      code: 'MOBILE_LINK_FORBIDDEN',
+    });
+  }
+  const safe = sanitizeUserForClient(targetUser);
+  res.json({
+    success: true,
+    profile: safe,
+    mobileBackendLink: safe.mobileBackendLink,
+    localMobile: safe.localMobile,
+    normalizedPhone: safe.normalizedPhone,
+  });
+});
+
+// GET /api/users/mobile/:mobileKey/workspace (Per-user mobile-linked workspace data)
+app.get('/api/users/mobile/:mobileKey/workspace', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  const targetUser = resolveTargetUserByMobileParam(req.params.mobileKey);
+  if (!targetUser) {
+    return res.status(404).json({ error: 'No user account linked to this mobile number.' });
+  }
+  if (targetUser.id !== authUser.id && !isAuthoritativeAppAdmin(authUser)) {
+    return res.status(403).json({
+      error: 'Forbidden: You may only access workspace data linked to your own verified mobile number.',
+      code: 'MOBILE_LINK_FORBIDDEN',
+    });
+  }
+
+  const matches = loadCricketMatches().filter((m: any) => m.ownerId === targetUser.id || m.createdBy === targetUser.id);
+  const tournaments = loadCricketTournaments().filter((t: any) => t.ownerId === targetUser.id || t.createdBy === targetUser.id);
+  const leagues = loadCricketLeagues().filter((l: any) => l.ownerId === targetUser.id || l.createdBy === targetUser.id);
+  const boards = loadCricketBoards().filter((b: any) => b.ownerId === targetUser.id || b.createdBy === targetUser.id);
+
+  res.json({
+    success: true,
+    owner: sanitizeUserForClient(targetUser),
+    mobileBackendLink: targetUser.mobileBackendLink || buildMobileBackendLink(targetUser.normalizedPhone || ''),
+    workspace: {
+      matches,
+      tournaments,
+      leagues,
+      boards,
     },
   });
 });
@@ -2553,13 +3303,14 @@ app.post('/api/auth/mfa/verify', (req, res) => {
       severity: 'INFO',
     });
 
-    const { passwordHash: _, salt: __, ...userSafe } = user;
+    setSessionCookie(req, res, token);
+
     res.json({
       success: true,
       message: 'MFA verified successfully. Welcome to CricSphere!',
-      user: {
-        ...userSafe,
-        ...(isAdminAccount
+      user: sanitizeUserForClient(
+        user,
+        isAdminAccount
           ? {
               isAppAdmin: true,
               role: 'super_admin',
@@ -2567,8 +3318,8 @@ app.post('/api/auth/mfa/verify', (req, res) => {
               broadcastPermission: 'APP_ADMIN',
               stepUpActiveUntil: stepUpUntilIso,
             }
-          : {}),
-      },
+          : undefined
+      ),
       token,
     });
   } catch (err: any) {
@@ -2576,16 +3327,16 @@ app.post('/api/auth/mfa/verify', (req, res) => {
   }
 });
 
-// POST /api/security/change-mobile/request (Step 1: Request Mobile Number Change)
-app.post('/api/security/change-mobile/request', (req, res) => {
+// POST /api/security/change-mobile/request (Step 1: Request Mobile Number Change via Real SMS OTP)
+app.post('/api/security/change-mobile/request', async (req, res) => {
   const user = getAuthenticatedUser(req);
   if (!user) {
     return res.status(401).json({ error: 'Not authenticated.' });
   }
 
   try {
-    const { newPhone, currentPassword } = req.body;
-    if (!newPhone || !newPhone.trim()) {
+    const { newPhone, currentPassword } = req.body || {};
+    if (!newPhone || !String(newPhone).trim()) {
       return res.status(400).json({ error: 'New mobile phone number is required.' });
     }
 
@@ -2600,13 +3351,24 @@ app.post('/api/security/change-mobile/request', (req, res) => {
       }
     }
 
-    const normalizedNew = normalizePhone(newPhone.trim());
+    const normalizedNew = normalizePhone(String(newPhone).trim());
     if (!normalizedNew || normalizedNew.length < 10) {
       return res.status(400).json({ error: 'Please enter a valid mobile number.' });
     }
 
     if (normalizedNew === user.normalizedPhone) {
       return res.status(400).json({ error: 'New mobile number must be different from current number.' });
+    }
+
+    const clientIp = req.ip || req.socket?.remoteAddress || 'unknown';
+    const ipCheck = checkOtpIpRateLimit(clientIp);
+    if (!ipCheck.allowed) {
+      return res.status(429).json({ error: ipCheck.reason, retryAfterSeconds: ipCheck.retryAfterSeconds });
+    }
+
+    const rateCheck = checkOtpRateLimit(normalizedNew);
+    if (!rateCheck.allowed) {
+      return res.status(429).json({ error: rateCheck.reason, retryAfterSeconds: rateCheck.retryAfterSeconds });
     }
 
     const users = loadUsers();
@@ -2618,17 +3380,44 @@ app.post('/api/security/change-mobile/request', (req, res) => {
       });
     }
 
-    // Generate OTP for new mobile number
+    // Generate cryptographically random OTP & dispatch via real SMS gateway
     const rawOtp = crypto.randomInt(100000, 1000000).toString();
     const salt = crypto.randomBytes(16).toString('hex');
-    const codeHash = hashPassword(rawOtp, salt);
+    const codeHash = hashOtpCode(rawOtp, salt);
+    const localMobile = deriveLocalMobileKey(normalizedNew);
+
+    const smsResult = await sendSmsOtp({
+      toE164: normalizedNew,
+      localPhone: localMobile || String(newPhone).trim(),
+      otp: rawOtp,
+      reason: 'login',
+      originHost: (req.headers.host || process.env.APP_URL || '').toString(),
+    });
+
+    if (!smsResult.configured) {
+      return res.status(503).json({
+        success: false,
+        code: 'SMS_GATEWAY_NOT_CONFIGURED',
+        error:
+          'SMS OTP gateway is not configured on the server. Configure Twilio or HTTPS SMS gateway secrets first.',
+      });
+    }
+
+    if (!smsResult.sent) {
+      return res.status(502).json({
+        success: false,
+        code: smsResult.errorCode || 'SMS_DELIVERY_FAILED',
+        error: smsResult.error || 'Failed to send verification SMS.',
+      });
+    }
 
     const otps = loadOtps();
     otps[normalizedNew] = {
-      phone: newPhone.trim(),
+      phone: String(newPhone).trim(),
       normalizedPhone: normalizedNew,
       codeHash,
       salt,
+      hashAlgo: 'scrypt-v1',
       expiresAt: Date.now() + OTP_EXPIRY_SECONDS * 1000,
       requestedAt: Date.now(),
       attemptsCount: 0,
@@ -2637,14 +3426,13 @@ app.post('/api/security/change-mobile/request', (req, res) => {
     };
     saveOtps(otps);
     recordOtpRequest(normalizedNew);
-
-    console.log(`[CricSphere Security] Mobile change OTP for ${normalizedNew}: ${rawOtp}`);
+    recordOtpIpRequest(clientIp);
 
     res.json({
       success: true,
-      message: `Verification code sent to new mobile number: ${newPhone}.`,
+      message: `Verification code sent via SMS to ${newPhone}.`,
       normalizedPhone: normalizedNew,
-      otpCode: rawOtp,
+      localMobile,
       cooldownSeconds: OTP_RESEND_COOLDOWN,
     });
   } catch (err: any) {
@@ -2652,7 +3440,7 @@ app.post('/api/security/change-mobile/request', (req, res) => {
   }
 });
 
-// POST /api/security/change-mobile/confirm (Step 2: Confirm OTP & Commit Phone Update)
+// POST /api/security/change-mobile/confirm (Step 2: Confirm OTP & Commit Phone + Backend Link Update)
 app.post('/api/security/change-mobile/confirm', (req, res) => {
   const user = getAuthenticatedUser(req);
   if (!user) {
@@ -2660,27 +3448,45 @@ app.post('/api/security/change-mobile/confirm', (req, res) => {
   }
 
   try {
-    const { newPhone, otp } = req.body;
+    const { newPhone, otp } = req.body || {};
     if (!newPhone || !otp) {
       return res.status(400).json({ error: 'New mobile phone number and OTP code are required.' });
     }
 
-    const normalizedNew = normalizePhone(newPhone.trim());
+    const normalizedNew = normalizePhone(String(newPhone).trim());
     const otps = loadOtps();
     const record = otps[normalizedNew];
 
     if (!record || record.expiresAt < Date.now()) {
+      if (record) {
+        delete otps[normalizedNew];
+        saveOtps(otps);
+      }
       return res.status(400).json({ error: 'Verification code has expired. Please request a new code.' });
     }
 
-    const testHash = hashPassword(otp.trim(), record.salt);
-    if (testHash !== record.codeHash) {
-      record.attemptsCount += 1;
+    if (record.attemptsCount >= OTP_ATTEMPT_LIMIT) {
+      delete otps[normalizedNew];
       saveOtps(otps);
-      return res.status(400).json({ error: 'Invalid verification code.' });
+      return res.status(429).json({
+        error: 'Too many incorrect attempts. Verification code invalidated.',
+        code: 'TOO_MANY_ATTEMPTS',
+      });
     }
 
-    // Invalidate OTP
+    if (!verifyStoredOtpMatches(String(otp).trim(), record)) {
+      record.attemptsCount += 1;
+      const remaining = OTP_ATTEMPT_LIMIT - record.attemptsCount;
+      if (remaining <= 0) {
+        delete otps[normalizedNew];
+        saveOtps(otps);
+        return res.status(429).json({ error: 'Maximum attempts exceeded. Code invalidated.', code: 'TOO_MANY_ATTEMPTS' });
+      }
+      saveOtps(otps);
+      return res.status(400).json({ error: `Invalid verification code. ${remaining} attempt(s) remaining.` });
+    }
+
+    // Invalidate OTP atomically
     delete otps[normalizedNew];
     saveOtps(otps);
 
@@ -2694,10 +3500,14 @@ app.post('/api/security/change-mobile/confirm', (req, res) => {
     }
 
     const oldPhone = user.normalizedPhone || user.phone;
+    const localMobile = deriveLocalMobileKey(normalizedNew);
+    const mobileBackendLink = buildMobileBackendLink(normalizedNew);
     const idx = users.findIndex((u) => u.id === user.id);
     if (idx >= 0) {
-      users[idx].phone = newPhone.trim();
+      users[idx].phone = String(newPhone).trim();
       users[idx].normalizedPhone = normalizedNew;
+      users[idx].localMobile = localMobile;
+      users[idx].mobileBackendLink = mobileBackendLink;
       users[idx].phoneVerified = true;
       users[idx].updatedAt = new Date().toISOString();
       saveUsers(users);
@@ -2717,8 +3527,10 @@ app.post('/api/security/change-mobile/confirm', (req, res) => {
 
     res.json({
       success: true,
-      message: 'Mobile phone number successfully updated.',
+      message: 'Mobile phone number and backend link updated successfully.',
       normalizedPhone: normalizedNew,
+      localMobile,
+      mobileBackendLink,
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to update mobile number.' });
@@ -5242,12 +6054,22 @@ app.put('/api/matches/:id', (req, res) => {
 // DELETE /api/matches/:id
 app.delete('/api/matches/:id', (req, res) => {
   try {
+    const authUser = getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required to delete a match.' });
+    }
     const matches = loadCricketMatches();
+    const target = matches.find((m: any) => m.id === req.params.id);
+    if (!target) {
+      return res.status(404).json({ error: 'Match not found' });
+    }
+    checkApiOwnerAuthorization(target, authUser, 'Match');
     const remaining = matches.filter((m: any) => m.id !== req.params.id);
     saveCricketMatches(remaining);
     res.json({ success: true, message: 'Match deleted' });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to delete match' });
+    const status = err.message?.includes('Unauthorized') ? 403 : err.message?.includes('Authentication') ? 401 : 500;
+    res.status(status).json({ error: err.message || 'Failed to delete match' });
   }
 });
 
@@ -5784,6 +6606,14 @@ app.get('/api/boards/:id', (req, res) => {
 app.post('/api/boards', (req, res) => {
   try {
     const authUser = getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required to create a cricket board.' });
+    }
+    if (!isAuthoritativeAppAdmin(authUser) && authUser.role !== 'board_admin' && authUser.role !== 'organizer') {
+      return res.status(403).json({
+        error: 'Forbidden: Only Board Administrators, Organizers, or App Administrators can create official Cricket Boards.',
+      });
+    }
     const board = req.body;
     if (!board || !board.name || !board.name.trim()) {
       return res.status(400).json({ error: 'Board name is required' });
@@ -6060,15 +6890,22 @@ app.get('/api/sponsors', (req, res) => {
 });
 
 // GET /api/sponsors/:id
-app.get('/api/sponsors/:id', (req, res) => {
+app.get('/api/sponsors/:id', (req, res, next) => {
+  if (['packages', 'payments', 'requests', 'revenue'].includes(req.params.id)) {
+    return next();
+  }
   const sponsors = loadSponsors();
   const sponsor = sponsors.find((s: any) => s.id === req.params.id);
   if (!sponsor) return res.status(404).json({ error: 'Sponsor not found' });
   res.json({ success: true, data: sponsor });
 });
 
-// POST /api/sponsors (Create Sponsor)
+// POST /api/sponsors (Create Sponsor - App Admin Only)
 app.post('/api/sponsors', (req, res) => {
+  const adminCheck = requireStrictAppAdmin(req);
+  if ('status' in adminCheck) {
+    return res.status(adminCheck.status).json({ error: adminCheck.error });
+  }
   try {
     const sponsor = req.body;
     if (!sponsor || !sponsor.id || !sponsor.businessName) {
@@ -6087,8 +6924,12 @@ app.post('/api/sponsors', (req, res) => {
   }
 });
 
-// PUT /api/sponsors/:id (Update Sponsor)
+// PUT /api/sponsors/:id (Update Sponsor - App Admin Only)
 app.put('/api/sponsors/:id', (req, res) => {
+  const adminCheck = requireStrictAppAdmin(req);
+  if ('status' in adminCheck) {
+    return res.status(adminCheck.status).json({ error: adminCheck.error });
+  }
   try {
     const updated = req.body;
     const sponsors = loadSponsors();
@@ -6105,8 +6946,12 @@ app.put('/api/sponsors/:id', (req, res) => {
   }
 });
 
-// DELETE /api/sponsors/:id
+// DELETE /api/sponsors/:id (Delete Sponsor - App Admin Only)
 app.delete('/api/sponsors/:id', (req, res) => {
+  const adminCheck = requireStrictAppAdmin(req);
+  if ('status' in adminCheck) {
+    return res.status(adminCheck.status).json({ error: adminCheck.error });
+  }
   try {
     let sponsors = loadSponsors();
     const initialLen = sponsors.length;
@@ -6157,8 +7002,12 @@ app.get('/api/sponsors/packages', (req, res) => {
   res.json({ success: true, data: packages });
 });
 
-// POST /api/sponsors/packages
+// POST /api/sponsors/packages (App Admin Only)
 app.post('/api/sponsors/packages', (req, res) => {
+  const adminCheck = requireStrictAppAdmin(req);
+  if ('status' in adminCheck) {
+    return res.status(adminCheck.status).json({ error: adminCheck.error });
+  }
   try {
     const pkg = req.body;
     if (!pkg || !pkg.id || !pkg.name) {
@@ -6173,8 +7022,12 @@ app.post('/api/sponsors/packages', (req, res) => {
   }
 });
 
-// PUT /api/sponsors/packages/:id
+// PUT /api/sponsors/packages/:id (App Admin Only)
 app.put('/api/sponsors/packages/:id', (req, res) => {
+  const adminCheck = requireStrictAppAdmin(req);
+  if ('status' in adminCheck) {
+    return res.status(adminCheck.status).json({ error: adminCheck.error });
+  }
   try {
     const updated = req.body;
     const packages = loadSponsorPackages();
@@ -6190,14 +7043,22 @@ app.put('/api/sponsors/packages/:id', (req, res) => {
   }
 });
 
-// GET /api/sponsors/payments
+// GET /api/sponsors/payments (App Admin Only)
 app.get('/api/sponsors/payments', (req, res) => {
+  const adminCheck = requireStrictAppAdmin(req);
+  if ('status' in adminCheck) {
+    return res.status(adminCheck.status).json({ error: adminCheck.error });
+  }
   const payments = loadSponsorPayments();
   res.json({ success: true, data: payments });
 });
 
-// POST /api/sponsors/payments (Record Manual Payment)
+// POST /api/sponsors/payments (Record Manual Payment - App Admin Only)
 app.post('/api/sponsors/payments', (req, res) => {
+  const adminCheck = requireStrictAppAdmin(req);
+  if ('status' in adminCheck) {
+    return res.status(adminCheck.status).json({ error: adminCheck.error });
+  }
   try {
     const payment = req.body;
     if (!payment || !payment.id || !payment.sponsorId) {
@@ -6225,8 +7086,12 @@ app.post('/api/sponsors/payments', (req, res) => {
   }
 });
 
-// PUT /api/sponsors/payments/:id (Verify Payment)
+// PUT /api/sponsors/payments/:id (Verify Payment - App Admin Only)
 app.put('/api/sponsors/payments/:id', (req, res) => {
+  const adminCheck = requireStrictAppAdmin(req);
+  if ('status' in adminCheck) {
+    return res.status(adminCheck.status).json({ error: adminCheck.error });
+  }
   try {
     const updated = req.body;
     const payments = loadSponsorPayments();
@@ -6256,8 +7121,12 @@ app.put('/api/sponsors/payments/:id', (req, res) => {
   }
 });
 
-// GET /api/sponsors/requests
+// GET /api/sponsors/requests (App Admin Only)
 app.get('/api/sponsors/requests', (req, res) => {
+  const adminCheck = requireStrictAppAdmin(req);
+  if ('status' in adminCheck) {
+    return res.status(adminCheck.status).json({ error: adminCheck.error });
+  }
   const requests = loadSponsorRequests();
   res.json({ success: true, data: requests });
 });
@@ -6280,8 +7149,12 @@ app.post('/api/sponsors/requests', (req, res) => {
   }
 });
 
-// PUT /api/sponsors/requests/:id (Approve / Reject Request)
+// PUT /api/sponsors/requests/:id (Approve / Reject Request - App Admin Only)
 app.put('/api/sponsors/requests/:id', (req, res) => {
+  const adminCheck = requireStrictAppAdmin(req);
+  if ('status' in adminCheck) {
+    return res.status(adminCheck.status).json({ error: adminCheck.error });
+  }
   try {
     const { status, adminNotes } = req.body;
     const requests = loadSponsorRequests();
@@ -6341,8 +7214,12 @@ app.put('/api/sponsors/requests/:id', (req, res) => {
   }
 });
 
-// GET /api/sponsors/revenue (Financial & Performance Analytics Dashboard)
+// GET /api/sponsors/revenue (Financial & Performance Analytics Dashboard - App Admin Only)
 app.get('/api/sponsors/revenue', (req, res) => {
+  const adminCheck = requireStrictAppAdmin(req);
+  if ('status' in adminCheck) {
+    return res.status(adminCheck.status).json({ error: adminCheck.error });
+  }
   try {
     const sponsors = loadSponsors();
     const payments = loadSponsorPayments();
@@ -6434,8 +7311,12 @@ app.get('/api/state', (req, res) => {
   res.json({ success: true, data: db });
 });
 
-// Update state / sync
+// Update state / sync (App Admin Only direct overwrite)
 app.post('/api/state', (req, res) => {
+  const adminCheck = requireStrictAppAdmin(req);
+  if ('status' in adminCheck) {
+    return res.status(adminCheck.status).json({ error: adminCheck.error });
+  }
   try {
     const newState = req.body;
     if (!newState || typeof newState !== 'object') {
@@ -7114,41 +7995,38 @@ function writeJsonSafe(filePath: string, data: any) {
   }
 }
 
-export function requireAiAdmin(req: express.Request): { user: StoredUser } | { status: number; error: string } {
+export function requireStrictAppAdmin(req: express.Request): {
+  user: StoredUser;
+  isAuthenticatedAdmin: true;
+} | { status: number; error: string } {
+  if (hasForgedRoleHeader(req)) {
+    return {
+      status: 403,
+      error: 'Forbidden: Client-supplied role override headers are strictly rejected.',
+    };
+  }
   const authUser = getAuthenticatedUser(req);
   if (!authUser) {
     return {
       status: 401,
-      error: 'Unauthorized: Authentication required. Please provide a valid Bearer token.',
+      error: 'Unauthorized: Authentication required. Please sign in as App Administrator.',
     };
   }
-
-  const isAuthorized =
-    authUser.role === 'admin' ||
-    isAuthoritativeAppAdmin(authUser);
-
-  if (!isAuthorized) {
+  if (!isAuthoritativeAppAdmin(authUser)) {
     return {
       status: 403,
-      error: 'Forbidden: AI Command Center and Approval operations require platform administrator authorization.',
+      error: 'Forbidden: This sensitive operation is strictly restricted to App Administrators.',
     };
   }
-
-  return { user: authUser };
+  return { user: authUser, isAuthenticatedAdmin: true };
 }
 
-function buildWorkspaceOperatorPrincipal(): StoredUser {
-  const nowIso = new Date().toISOString();
-  return {
-    id: 'usr_workspace_operator',
-    name: 'Workspace Operator',
-    role: 'admin',
-    isAppAdmin: false,
-    accountStatus: 'ACTIVE',
-    securityMetadata: { failedLoginAttempts: 0 },
-    createdAt: nowIso,
-    updatedAt: nowIso,
-  };
+export function requireAiAdmin(req: express.Request): { user: StoredUser } | { status: number; error: string } {
+  const strictCheck = requireStrictAppAdmin(req);
+  if ('status' in strictCheck) {
+    return { status: strictCheck.status, error: strictCheck.error };
+  }
+  return { user: strictCheck.user };
 }
 
 export function requireAiCommandCenterAccess(
@@ -7159,62 +8037,30 @@ export function requireAiCommandCenterAccess(
   environment: BoundaryEnvironment;
   isAuthenticatedAdmin: boolean;
 } | { status: number; error: string } {
-  if (hasForgedRoleHeader(req)) {
-    return {
-      status: 403,
-      error: 'Forbidden: Client-supplied role override headers are strictly rejected.',
-    };
+  const strictCheck = requireStrictAppAdmin(req);
+  if ('status' in strictCheck) {
+    return strictCheck;
   }
 
   const requestHost = extractBoundaryRequestHost(req);
   const boundary = checkAiExecutionBoundary({ requestHost });
 
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    const authUser = getAuthenticatedUser(req);
-    if (!authUser) {
-      return {
-        status: 401,
-        error: 'Unauthorized: Authentication session not found or expired.',
-      };
-    }
-    const isPlatformAdmin = authUser.role === 'admin' || isAuthoritativeAppAdmin(authUser);
-    if (!isPlatformAdmin) {
-      return {
-        status: 403,
-        error: 'Forbidden: AI Command Center operations require platform administrator authorization.',
-      };
-    }
-    if (options?.sandboxOnly && !boundary.allowed) {
-      return {
-        status: 403,
-        error: boundary.reason || 'Forbidden: Sandbox coding workflows are isolated from Production and Shared Preview.',
-      };
-    }
-    return {
-      user: authUser,
-      environment: boundary.environment,
-      isAuthenticatedAdmin: true,
-    };
-  }
-
-  const workspaceCheck = isAuthorizedWorkspaceRequest(req);
-  if (!workspaceCheck.allowed) {
+  if (options?.sandboxOnly && !boundary.allowed) {
     recordAiBoundaryEvent({
       eventType: 'AI_BOUNDARY_BLOCKED',
-      environment: workspaceCheck.boundary.environment,
-      reason: workspaceCheck.reason || 'Blocked outside unpublished workspace boundary',
+      environment: boundary.environment,
+      reason: boundary.reason || 'Blocked outside sandbox workspace boundary',
     });
     return {
       status: 403,
-      error: workspaceCheck.reason || 'Forbidden: AI Command Center access outside unpublished development workspace requires authorization.',
+      error: boundary.reason || 'Forbidden: Sandbox coding workflows are isolated from Production and Shared Preview.',
     };
   }
 
   return {
-    user: buildWorkspaceOperatorPrincipal(),
-    environment: workspaceCheck.boundary.environment,
-    isAuthenticatedAdmin: false,
+    user: strictCheck.user,
+    environment: boundary.environment,
+    isAuthenticatedAdmin: true,
   };
 }
 
@@ -8629,17 +9475,19 @@ app.get('/api/app/functions', (_req, res) => {
 });
 
 app.post('/api/app/functions', (req, res) => {
-  const authCheck = requireAiCommandCenterAccess(req);
+  const authCheck = requireStrictAppAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
-  const { name, nameUrdu, description, descriptionUrdu, category, viewTarget } = req.body || {};
+  const { name, nameUrdu, description, descriptionUrdu, category, accessLevel, sensitive, viewTarget } = req.body || {};
   const result = addCustomAppFunction({
     name,
     nameUrdu,
     description,
     descriptionUrdu,
     category,
+    accessLevel,
+    sensitive,
     viewTarget,
   });
   if (!result.success) {
@@ -8653,8 +9501,33 @@ app.post('/api/app/functions', (req, res) => {
   });
 });
 
+app.get('/api/app/functions/:id/probe', (req, res) => {
+  const id = String(req.params.id || '').trim();
+  const access = checkAppFunctionRuntimeAccess(id);
+  const verification = buildFunctionVerificationProof(id);
+  if (!access.allowed) {
+    return res.status(access.httpStatus).json({
+      success: false,
+      blockedByFunctionControl: true,
+      functionId: id,
+      status: access.status,
+      code: access.code,
+      error: access.error,
+      errorUrdu: access.errorUrdu,
+      verification,
+    });
+  }
+  return res.json({
+    success: true,
+    blockedByFunctionControl: false,
+    functionId: id,
+    status: access.status,
+    verification,
+  });
+});
+
 app.patch('/api/app/functions/:id/status', (req, res) => {
-  const authCheck = requireAiCommandCenterAccess(req);
+  const authCheck = requireStrictAppAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8675,13 +9548,14 @@ app.patch('/api/app/functions/:id/status', (req, res) => {
   return res.json({
     success: true,
     updated: result.updated,
+    verification: result.verification,
     functions: result.state.functions,
     summary: computeFunctionsSummary(result.state.functions),
   });
 });
 
 app.post('/api/app/functions/:id/restore', (req, res) => {
-  const authCheck = requireAiCommandCenterAccess(req);
+  const authCheck = requireStrictAppAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8691,18 +9565,19 @@ app.post('/api/app/functions/:id/restore', (req, res) => {
     actor: authCheck.user.name || 'Administrator',
   });
   if (!result.success) {
-    return res.status(404).json({ error: result.error });
+    return res.status(result.error?.includes('not found') ? 404 : 400).json({ error: result.error });
   }
   return res.json({
     success: true,
     restored: result.restored,
+    verification: result.verification,
     functions: result.state.functions,
     summary: computeFunctionsSummary(result.state.functions),
   });
 });
 
 app.post('/api/app/functions/reorder', (req, res) => {
-  const authCheck = requireAiCommandCenterAccess(req);
+  const authCheck = requireStrictAppAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8713,7 +9588,7 @@ app.post('/api/app/functions/reorder', (req, res) => {
   }
   const result = reorderAppFunction({ id, direction });
   if (!result.success) {
-    return res.status(404).json({ error: result.error });
+    return res.status(result.error?.includes('not found') ? 404 : 400).json({ error: result.error });
   }
   return res.json({
     success: true,
@@ -8723,7 +9598,7 @@ app.post('/api/app/functions/reorder', (req, res) => {
 });
 
 app.post('/api/app/functions/reset', (req, res) => {
-  const authCheck = requireAiCommandCenterAccess(req);
+  const authCheck = requireStrictAppAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8736,7 +9611,7 @@ app.post('/api/app/functions/reset', (req, res) => {
 });
 
 app.delete('/api/app/functions/:id', (req, res) => {
-  const authCheck = requireAiCommandCenterAccess(req);
+  const authCheck = requireStrictAppAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -8752,6 +9627,7 @@ app.delete('/api/app/functions/:id', (req, res) => {
   }
   return res.json({
     success: true,
+    verification: result.verification,
     functions: result.state.functions,
     summary: computeFunctionsSummary(result.state.functions),
   });

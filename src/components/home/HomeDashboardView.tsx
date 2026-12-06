@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { UserAccount, CricketMatch, Tournament, League, TournamentTeam } from '../../types';
 import { cricketEngine } from '../../services/cricketEngine';
 import { boardService } from '../../services/boardService';
+import { appFunctionsService } from '../../services/appFunctionsService';
+import { isAppAdmin } from '../../utils/rbac';
 import {
   Radio,
   Play,
@@ -62,6 +64,9 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   const [leagues, setLeagues] = useState<League[]>([]);
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
   const [copiedMatchId, setCopiedMatchId] = useState<string | null>(null);
+  const [, setFnRevision] = useState(0);
+
+  const isTargetActive = (target: string) => appFunctionsService.isTargetEnabled(target).allowed;
 
   const refreshData = () => {
     setMatches(cricketEngine.getMatches());
@@ -73,7 +78,11 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   useEffect(() => {
     refreshData();
     const unsub = cricketEngine.subscribe(refreshData);
-    return () => unsub();
+    const unsubFn = appFunctionsService.subscribe(() => setFnRevision((v) => v + 1));
+    return () => {
+      unsub();
+      unsubFn();
+    };
   }, []);
 
   const getGreeting = () => {
@@ -134,19 +143,21 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
             <span className="px-3 py-1 rounded-xl text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700">
               {user?.role ? user.role.toUpperCase() : 'PUBLIC GUEST'}
             </span>
-            <button
-              onClick={onNavigateToMyCricket}
-              className="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition shadow flex items-center gap-1.5"
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>My Cricket Hub</span>
-            </button>
+            {isTargetActive('players') && (
+              <button
+                onClick={onNavigateToMyCricket}
+                className="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition shadow flex items-center gap-1.5"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>My Cricket Hub</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {/* 1B. Quick Access Banner to AI Command Center (Inspection Mode) */}
-      {onNavigateToAiCommand && (
+      {/* 1B. Quick Access Banner to AI Command Center & App Functions Control (App Admin Only) */}
+      {isAppAdmin(user) && (onNavigateToAiCommand || onNavigateToAppFunctions) && (
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-950/90 via-slate-900 to-teal-950/90 border border-emerald-500/40 p-4 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shrink-0">
@@ -177,71 +188,81 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                 <span>App Functions Control</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={onNavigateToAiCommand}
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs tracking-wide shadow-lg shadow-emerald-950/60 transition flex items-center justify-center gap-2 shrink-0 cursor-pointer"
-            >
-              <span>OPEN AI COMMAND CENTER</span>
-              <ArrowRight className="w-3.5 h-3.5 text-emerald-200" />
-            </button>
+            {onNavigateToAiCommand && isTargetActive('ai_command_center') && (
+              <button
+                type="button"
+                onClick={onNavigateToAiCommand}
+                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs tracking-wide shadow-lg shadow-emerald-950/60 transition flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+              >
+                <span>OPEN AI COMMAND CENTER</span>
+                <ArrowRight className="w-3.5 h-3.5 text-emerald-200" />
+              </button>
+            )}
           </div>
         </div>
       )}
 
       {/* 2. Primary Quick Actions Bar (Section 4) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-        <button
-          onClick={onOpenCreateMatch}
-          className="group p-3.5 rounded-2xl bg-gradient-to-br from-red-950/60 to-slate-900 border border-red-500/30 hover:border-red-400/60 transition flex items-center gap-3 text-left shadow-lg"
-        >
-          <div className="w-10 h-10 rounded-xl bg-red-500/20 text-red-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
-            <Play className="w-5 h-5 fill-current" />
-          </div>
-          <div>
-            <div className="font-bold text-xs sm:text-sm text-white leading-tight">Start / Create Match</div>
-            <div className="text-[10px] text-slate-400 mt-0.5">Live ball-by-ball scoring</div>
-          </div>
-        </button>
+        {isTargetActive('live_match') && (
+          <button
+            onClick={onOpenCreateMatch}
+            className="group p-3.5 rounded-2xl bg-gradient-to-br from-red-950/60 to-slate-900 border border-red-500/30 hover:border-red-400/60 transition flex items-center gap-3 text-left shadow-lg"
+          >
+            <div className="w-10 h-10 rounded-xl bg-red-500/20 text-red-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
+              <Play className="w-5 h-5 fill-current" />
+            </div>
+            <div>
+              <div className="font-bold text-xs sm:text-sm text-white leading-tight">Start / Create Match</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">Live ball-by-ball scoring</div>
+            </div>
+          </button>
+        )}
 
-        <button
-          onClick={onOpenCreateTournament}
-          className="group p-3.5 rounded-2xl bg-gradient-to-br from-amber-950/60 to-slate-900 border border-amber-500/30 hover:border-amber-400/60 transition flex items-center gap-3 text-left shadow-lg"
-        >
-          <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
-            <Trophy className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="font-bold text-xs sm:text-sm text-white leading-tight">Create Tournament</div>
-            <div className="text-[10px] text-slate-400 mt-0.5">Pools, fixtures & NRR</div>
-          </div>
-        </button>
+        {isTargetActive('tournaments') && (
+          <button
+            onClick={onOpenCreateTournament}
+            className="group p-3.5 rounded-2xl bg-gradient-to-br from-amber-950/60 to-slate-900 border border-amber-500/30 hover:border-amber-400/60 transition flex items-center gap-3 text-left shadow-lg"
+          >
+            <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
+              <Trophy className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="font-bold text-xs sm:text-sm text-white leading-tight">Create Tournament</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">Pools, fixtures & NRR</div>
+            </div>
+          </button>
+        )}
 
-        <button
-          onClick={onOpenCreateLeague}
-          className="group p-3.5 rounded-2xl bg-gradient-to-br from-blue-950/60 to-slate-900 border border-blue-500/30 hover:border-blue-400/60 transition flex items-center gap-3 text-left shadow-lg"
-        >
-          <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
-            <Layers className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="font-bold text-xs sm:text-sm text-white leading-tight">Create League</div>
-            <div className="text-[10px] text-slate-400 mt-0.5">Multi-tier standings</div>
-          </div>
-        </button>
+        {isTargetActive('tournaments') && (
+          <button
+            onClick={onOpenCreateLeague}
+            className="group p-3.5 rounded-2xl bg-gradient-to-br from-blue-950/60 to-slate-900 border border-blue-500/30 hover:border-blue-400/60 transition flex items-center gap-3 text-left shadow-lg"
+          >
+            <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
+              <Layers className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="font-bold text-xs sm:text-sm text-white leading-tight">Create League</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">Multi-tier standings</div>
+            </div>
+          </button>
+        )}
 
-        <button
-          onClick={onOpenRegisterTeam}
-          className="group p-3.5 rounded-2xl bg-gradient-to-br from-emerald-950/60 to-slate-900 border border-emerald-500/30 hover:border-emerald-400/60 transition flex items-center gap-3 text-left shadow-lg"
-        >
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
-            <Users className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="font-bold text-xs sm:text-sm text-white leading-tight">Create Team</div>
-            <div className="text-[10px] text-slate-400 mt-0.5">Roster & playing squad</div>
-          </div>
-        </button>
+        {isTargetActive('modal:register_team') && (
+          <button
+            onClick={onOpenRegisterTeam}
+            className="group p-3.5 rounded-2xl bg-gradient-to-br from-emerald-950/60 to-slate-900 border border-emerald-500/30 hover:border-emerald-400/60 transition flex items-center gap-3 text-left shadow-lg"
+          >
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="font-bold text-xs sm:text-sm text-white leading-tight">Create Team</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">Roster & playing squad</div>
+            </div>
+          </button>
+        )}
       </div>
 
       {/* 3. LIVE NOW (Prominent match cards if any match is in progress) */}

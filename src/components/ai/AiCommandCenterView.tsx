@@ -350,9 +350,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   const effectiveUser = currentUser || user || authService.getUser();
   const authToken = authService.getToken();
 
-  const isRealSuperAdmin = Boolean(
-    authToken && (isAppAdmin(effectiveUser) || effectiveUser?.role === 'admin')
-  );
+  const isRealSuperAdmin = Boolean(authToken && isAppAdmin(effectiveUser));
 
   const fetchHealth = async () => {
     try {
@@ -399,6 +397,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
   }, [user]);
 
   useEffect(() => {
+    if (!isRealSuperAdmin) return;
     fetchHealth();
     aiAgentService.fetchApprovalsFromServer();
     aiAgentService.fetchTasksFromServer();
@@ -424,7 +423,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
       unsub();
       clearInterval(pollInterval);
     };
-  }, []);
+  }, [isRealSuperAdmin]);
 
   // Rehydrate last command result from server tasks if not present in local state
   useEffect(() => {
@@ -552,6 +551,49 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     'Audit the scoring engine.',
     'Find security problems.',
   ];
+
+  if (!isRealSuperAdmin) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-14">
+        <div className="rounded-2xl bg-slate-900 border border-amber-500/35 p-7 text-center space-y-4 shadow-2xl">
+          <div className="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <div className="space-y-1">
+            <h1 className="text-xl font-bold text-white">
+              App Administrator Authorization Required
+            </h1>
+            <p className="text-sm text-amber-200" dir="rtl">
+              AI کمانڈ سینٹر اور سسٹم کنٹرول صرف ایپ ایڈمن کی رسائی کے لیے مخصوص ہیں۔ عام صارفین اس حصے تک رسائی حاصل نہیں کر سکتے۔
+            </p>
+            <p className="text-xs text-slate-400 pt-1">
+              {effectiveUser
+                ? `Signed in as ${effectiveUser.name} (${effectiveUser.role}). Only an authorized App Administrator can open this console.`
+                : 'Sign in with an authorized App Administrator account to open AI Command Center.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            {onRequireAuth && (
+              <button
+                type="button"
+                onClick={onRequireAuth}
+                className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
+              >
+                Sign In with Authorized Account · لاگ اِن کریں
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onBackToDashboard}
+              className="px-4 py-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-200 font-semibold text-xs transition"
+            >
+              Return to Workspace
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-3.5 py-5 space-y-4">

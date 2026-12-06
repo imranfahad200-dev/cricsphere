@@ -110,10 +110,11 @@ class SecurityService {
   public async requestChangeMobile(
     newPhone: string,
     currentPassword?: string
-  ): Promise<{ success: boolean; message: string; otpCode?: string; cooldownSeconds?: number }> {
+  ): Promise<{ success: boolean; message: string; cooldownSeconds?: number }> {
     const res = await fetch('/api/security/change-mobile/request', {
       method: 'POST',
       headers: this.getAuthHeaders(),
+      credentials: 'same-origin',
       body: JSON.stringify({ newPhone, currentPassword }),
     });
     const data = await res.json();

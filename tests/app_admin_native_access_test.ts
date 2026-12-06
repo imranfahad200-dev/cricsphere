@@ -66,12 +66,15 @@ async function main() {
   });
 
   // 2. Client Security & Wiring Invariants
-  check('Client #1: Zero hardcoded admin passwords in App Admin UI components', () => {
+  check('Client #1: Zero hardcoded admin passwords and dedicated App Administrator Sign In removed from UI', () => {
     const authModalSrc = fs.readFileSync(path.join(ROOT, 'src/components/AuthModal.tsx'), 'utf-8');
+    const authPortalSrc = fs.readFileSync(path.join(ROOT, 'src/components/auth/AuthPortal.tsx'), 'utf-8');
     const cmdCenterSrc = fs.readFileSync(path.join(ROOT, 'src/components/ai/AiCommandCenterView.tsx'), 'utf-8');
     assert.doesNotMatch(authModalSrc, /login\(['"](imranfahad200@gmail\.com|admin@cricsphere\.com)['"]/);
+    assert.doesNotMatch(authPortalSrc, /login\(['"](imranfahad200@gmail\.com|admin@cricsphere\.com)['"]/);
     assert.doesNotMatch(cmdCenterSrc, /criccoach123/);
-    assert.match(authModalSrc, /App Administrator Sign In/);
+    assert.doesNotMatch(authModalSrc, /App Administrator Sign In/);
+    assert.doesNotMatch(authPortalSrc, /App Administrator Sign In/);
     assert.match(cmdCenterSrc, /FULL APP ADMINISTRATOR CONTROL/);
   });
 

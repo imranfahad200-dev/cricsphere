@@ -25,16 +25,26 @@ import {
   Zap,
   Radio,
   SlidersHorizontal,
+  Link2,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { UserAccount } from '../../types';
-import { canAccessBroadcast, canAccessAiCommand, isAppAdmin } from '../../utils/rbac';
+import {
+  canAccessAppFunctionsControl,
+  canAccessBroadcast,
+  canAccessAiCommand,
+  canAccessSecurityCenter,
+  canManageThemes,
+  isAppAdmin,
+} from '../../utils/rbac';
 import { appFunctionsService } from '../../services/appFunctionsService';
 
 interface MoreDrawerModalProps {
   isOpen: boolean;
   onClose: () => void;
   user: UserAccount | null;
-  onOpenAuth: (mode?: 'login' | 'signup' | 'admin') => void;
+  onOpenAuth: (mode?: 'login' | 'signup') => void;
   onLogout: () => void;
   onOpenNotifications: () => void;
   onOpenSecurityCenter?: (initialTab?: 'overview' | 'factors' | 'sessions' | 'audit' | 'admin') => void;
@@ -71,12 +81,25 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
   onNavigateToAdminAdvertising,
   onNavigateToAppFunctions,
 }) => {
+  const [copiedLink, setCopiedLink] = useState(false);
   if (!isOpen) return null;
 
   const isTargetActive = (target: string) => appFunctionsService.isTargetEnabled(target).allowed;
   const hasBroadcastAccess = canAccessBroadcast(user) && isTargetActive('broadcast_center');
   const hasAiAccess = canAccessAiCommand(user) && isTargetActive('ai_command_center');
   const hasAppAdminAccess = isAppAdmin(user);
+
+  const handleCopyMobileLink = () => {
+    if (!user?.mobileBackendLink) return;
+    const fullUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${user.mobileBackendLink}`
+        : user.mobileBackendLink;
+    navigator.clipboard?.writeText(fullUrl).then(() => {
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 1800);
+    }).catch(() => {});
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
@@ -121,28 +144,36 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
                   {user ? user.name : 'Guest User'}
                 </div>
                 <div className="text-[11px] text-slate-400 truncate">
-                  {user?.email || 'Sign in to sync matches across devices'}
+                  {user?.localMobile || user?.phone || user?.email || 'Sign in to sync matches across devices'}
                 </div>
                 <div className="mt-1">
                   <span className="px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-slate-800 text-slate-300 border border-slate-700">
-                    {user?.role ? user.role.toUpperCase() : 'PUBLIC GUEST'}
+                    {user?.role ? user.role.toUpperCase() : 'MEMBER'}
                   </span>
                 </div>
               </div>
             </div>
 
-            {!hasAppAdminAccess && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenAuth('admin');
-                }}
-                className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-amber-500/20 to-emerald-500/20 hover:from-amber-500/30 hover:to-emerald-500/30 border border-amber-500/40 text-amber-200 font-bold text-xs transition flex items-center justify-center gap-2"
-              >
-                <ShieldCheck className="w-4 h-4 text-amber-400" />
-                <span>App Administrator Sign In (Full Access)</span>
-              </button>
+            {user?.mobileBackendLink && (
+              <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-semibold text-emerald-400 flex items-center gap-1">
+                    <Link2 className="w-3 h-3 shrink-0" />
+                    <span>Personal Mobile Backend Link</span>
+                  </div>
+                  <div className="text-[11px] font-mono text-cyan-300 truncate mt-0.5">
+                    {user.mobileBackendLink}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyMobileLink}
+                  title="Copy backend link"
+                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition shrink-0"
+                >
+                  {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
             )}
 
             {user ? (
@@ -192,7 +223,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               </button>
             )}
 
-            {isTargetActive('modal:themes') && (
+            {canManageThemes(user) && isTargetActive('modal:themes') && (
               <button
                 onClick={() => {
                   onClose();
@@ -222,7 +253,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
             </button>
 
-            {onNavigateToAppFunctions && (
+            {canAccessAppFunctionsControl(user) && onNavigateToAppFunctions && (
               <button
                 onClick={() => {
                   onClose();
@@ -238,7 +269,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               </button>
             )}
 
-            {onOpenSecurityCenter && (
+            {canAccessSecurityCenter(user) && onOpenSecurityCenter && (
               <button
                 onClick={() => {
                   onClose();

@@ -3,14 +3,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   addCustomAppFunction,
+  buildFunctionVerificationProof,
+  checkAppFunctionRuntimeAccess,
   computeFunctionsSummary,
   loadAppFunctionsRegistry,
   reorderAppFunction,
   resetAppFunctionsRegistry,
+  resolveFunctionIdForApiRequest,
   restoreAppFunction,
   softDeleteAppFunction,
   updateAppFunctionStatus,
 } from '../serverAppFunctionsService';
+import {
+  canAccessAiCommand,
+  canAccessAppFunctionsControl,
+  canAccessBroadcast,
+  canAccessFunctionTarget,
+  canAccessSecurityCenter,
+  canManageThemes,
+} from '../src/utils/rbac';
+import type { UserAccount } from '../src/types';
 
 const REGISTRY_PATH = path.join(process.cwd(), 'data', 'app_functions_registry.json');
 
@@ -42,9 +54,17 @@ try {
     state.functions.forEach((fn, index) => {
       assert.equal(fn.order, index + 1, `Expected order ${index + 1} for ${fn.id}`);
       assert.equal(fn.status, 'ACTIVE');
+      assert.ok(fn.probeEndpoint, `Expected probeEndpoint for ${fn.id}`);
     });
     const summary = computeFunctionsSummary(state.functions);
-    assert.deepEqual(summary, { total: 17, active: 17, disabled: 0, deleted: 0 });
+    assert.deepEqual(summary, {
+      total: 17,
+      active: 17,
+      disabled: 0,
+      deleted: 0,
+      adminOnly: 5,
+      generalUsers: 12,
+    });
   });
 
   runTest('Case 2: Temporarily disables a function with reason and re-enables cleanly', () => {
@@ -57,6 +77,9 @@ try {
     assert.equal(res1.success, true);
     assert.equal(res1.updated?.status, 'DISABLED');
     assert.equal(res1.updated?.disabledReason, 'Scheduled ad inventory refresh');
+    assert.equal(res1.verification?.persistedStatus, 'DISABLED');
+    assert.equal(res1.verification?.probeHttpStatus, 423);
+    assert.equal(res1.verification?.backendBlocked, true);
 
     const summaryPaused = computeFunctionsSummary(res1.state.functions);
     assert.equal(summaryPaused.disabled, 1);
@@ -70,6 +93,9 @@ try {
     assert.equal(res2.success, true);
     assert.equal(res2.updated?.status, 'ACTIVE');
     assert.equal(res2.updated?.disabledReason, undefined);
+    assert.equal(res2.verification?.persistedStatus, 'ACTIVE');
+    assert.equal(res2.verification?.probeHttpStatus, 200);
+    assert.equal(res2.verification?.backendBlocked, false);
   });
 
   runTest('Case 3: Prevents App Functions Dashboard from disabling itself', () => {
@@ -89,6 +115,9 @@ try {
       permanent: false,
     });
     assert.equal(delRes.success, true);
+    assert.equal(delRes.verification?.persistedStatus, 'DELETED');
+    assert.equal(delRes.verification?.probeHttpStatus, 410);
+    assert.equal(delRes.verification?.backendBlocked, true);
 
     const deletedSummary = computeFunctionsSummary(delRes.state.functions);
     assert.equal(deletedSummary.deleted, 1);
@@ -108,6 +137,7 @@ try {
     });
     assert.equal(restoreRes.success, true);
     assert.equal(restoreRes.restored?.status, 'ACTIVE');
+    assert.equal(restoreRes.verification?.probeHttpStatus, 200);
   });
 
   runTest('Case 5: Blocks soft delete and permanent delete for protected core modules', () => {
@@ -172,7 +202,134 @@ try {
     const resetState = resetAppFunctionsRegistry();
     assert.equal(resetState.functions.length, 17);
     const summary = computeFunctionsSummary(resetState.functions);
-    assert.deepEqual(summary, { total: 17, active: 17, disabled: 0, deleted: 0 });
+    assert.deepEqual(summary, {
+      total: 17,
+      active: 17,
+      disabled: 0,
+      deleted: 0,
+      adminOnly: 5,
+      generalUsers: 12,
+    });
+  });
+
+  runTest('Case 9: Resolves API routes accurately while exempting core health, auth, and control routes', () => {
+    assert.equal(resolveFunctionIdForApiRequest('GET', '/api/tournaments'), 'fn_tournaments');
+    assert.equal(resolveFunctionIdForApiRequest('POST', '/api/matches/m_1/deliveries'), 'fn_live_match');
+    assert.equal(resolveFunctionIdForApiRequest('GET', '/api/matches'), 'fn_matches_center');
+    assert.equal(resolveFunctionIdForApiRequest('GET', '/api/boards'), 'fn_cricket_boards');
+    assert.equal(resolveFunctionIdForApiRequest('POST', '/api/ai/coach-assist'), 'fn_ai_coach');
+    assert.equal(resolveFunctionIdForApiRequest('GET', '/api/ai/robots'), 'fn_ai_command_center');
+    assert.equal(resolveFunctionIdForApiRequest('GET', '/api/ads/inventory'), 'fn_live_advertising');
+    assert.equal(resolveFunctionIdForApiRequest('GET', '/api/payment/plans'), 'fn_payments_billing');
+    assert.equal(resolveFunctionIdForApiRequest('GET', '/api/health'), null);
+    assert.equal(resolveFunctionIdForApiRequest('POST', '/api/auth/login'), null);
+    assert.equal(resolveFunctionIdForApiRequest('PATCH', '/api/app/functions/fn_tournaments/status'), null);
+  });
+
+  runTest('Case 10: Enforces HTTP 423 Disabled and HTTP 410 Deleted runtime access blocks', () => {
+    resetAppFunctionsRegistry();
+    assert.equal(checkAppFunctionRuntimeAccess('fn_tournaments').allowed, true);
+    assert.equal(checkAppFunctionRuntimeAccess('fn_tournaments').httpStatus, 200);
+
+    updateAppFunctionStatus({
+      id: 'fn_tournaments',
+      status: 'DISABLED',
+      actor: 'Test Admin',
+      reason: 'Maintenance freeze',
+    });
+    const disabledCheck = checkAppFunctionRuntimeAccess('fn_tournaments');
+    assert.equal(disabledCheck.allowed, false);
+    assert.equal(disabledCheck.httpStatus, 423);
+    assert.equal(disabledCheck.code, 'FUNCTION_DISABLED');
+
+    softDeleteAppFunction({
+      id: 'fn_tournaments',
+      actor: 'Test Admin',
+      permanent: false,
+    });
+    const deletedCheck = checkAppFunctionRuntimeAccess('fn_tournaments');
+    assert.equal(deletedCheck.allowed, false);
+    assert.equal(deletedCheck.httpStatus, 410);
+    assert.equal(deletedCheck.code, 'FUNCTION_DELETED');
+
+    restoreAppFunction({ id: 'fn_tournaments', actor: 'Test Admin' });
+    const restoredProof = buildFunctionVerificationProof('fn_tournaments');
+    assert.equal(restoredProof.persistedStatus, 'ACTIVE');
+    assert.equal(restoredProof.probeHttpStatus, 200);
+    assert.equal(restoredProof.backendBlocked, false);
+  });
+
+  runTest('Case 11: Rejects malformed function IDs safely', () => {
+    const badStatus = updateAppFunctionStatus({
+      id: '../etc/passwd',
+      status: 'DISABLED',
+      actor: 'Test Admin',
+    });
+    assert.equal(badStatus.success, false);
+    assert.ok(badStatus.error && badStatus.error.includes('Invalid function ID'));
+  });
+
+  runTest('Case 12: Enforces General User vs App Admin role separation across views & capabilities', () => {
+    const coachUser: UserAccount = {
+      id: 'usr_coach_test',
+      name: 'Coach Test',
+      email: 'coach@cricsphere.test',
+      role: 'coach',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    };
+    const boardAdminUser: UserAccount = {
+      id: 'usr_board_test',
+      name: 'Board Admin',
+      email: 'board@cricsphere.test',
+      role: 'board_admin',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    };
+    const appAdminUser: UserAccount = {
+      id: 'usr_cricsphere_owner',
+      name: 'CricSphere Owner',
+      email: 'imranfahad200@gmail.com',
+      role: 'super_admin',
+      isAppAdmin: true,
+      appAdminLevel: 'SUPER_APP_ADMIN',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    };
+
+    // Public Guest (null) & General Coach: allowed public cricket modules, blocked from sensitive admin controls
+    for (const actor of [null, coachUser]) {
+      assert.equal(canAccessFunctionTarget(actor, 'workspace').allowed, true);
+      assert.equal(canAccessFunctionTarget(actor, 'live_match').allowed, true);
+      assert.equal(canAccessFunctionTarget(actor, 'tournaments').allowed, true);
+      assert.equal(canAccessFunctionTarget(actor, 'advertising').allowed, true);
+
+      assert.equal(canAccessAiCommand(actor), false);
+      assert.equal(canAccessAppFunctionsControl(actor), false);
+      assert.equal(canManageThemes(actor), false);
+      assert.equal(canAccessBroadcast(actor), false);
+      assert.equal(canAccessFunctionTarget(actor, 'app_functions').allowed, false);
+      assert.equal(canAccessFunctionTarget(actor, 'ai_command_center').allowed, false);
+      assert.equal(canAccessFunctionTarget(actor, 'modal:themes').allowed, false);
+      assert.equal(canAccessFunctionTarget(actor, 'broadcast_center').allowed, false);
+    }
+
+    // Security Center requires authentication, not open to public guests
+    assert.equal(canAccessSecurityCenter(null), false);
+    assert.equal(canAccessSecurityCenter(coachUser), true);
+
+    // Board admin cannot open App Admin systems (AI Command, Themes, App Functions Control)
+    assert.equal(canManageThemes(boardAdminUser), false);
+    assert.equal(canAccessAiCommand(boardAdminUser), false);
+    assert.equal(canAccessAppFunctionsControl(boardAdminUser), false);
+
+    // Authoritative App Admin has access to all sensitive functions
+    assert.equal(canAccessAiCommand(appAdminUser), true);
+    assert.equal(canAccessAppFunctionsControl(appAdminUser), true);
+    assert.equal(canManageThemes(appAdminUser), true);
+    assert.equal(canAccessBroadcast(appAdminUser), true);
+    assert.equal(canAccessSecurityCenter(appAdminUser), true);
+    assert.equal(canAccessFunctionTarget(appAdminUser, 'app_functions').allowed, true);
+    assert.equal(canAccessFunctionTarget(appAdminUser, 'ai_command_center').allowed, true);
+    assert.equal(canAccessFunctionTarget(appAdminUser, 'modal:themes').allowed, true);
+    assert.equal(canAccessFunctionTarget(appAdminUser, 'broadcast_center').allowed, true);
   });
 } finally {
   if (hadPreviousFile && previousContent !== null) {

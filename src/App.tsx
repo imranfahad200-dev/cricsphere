@@ -36,9 +36,17 @@ import { GroundScreenDisplay } from './components/broadcast/GroundScreenDisplay'
 import { LiveAdMarketplaceView } from './components/advertising/LiveAdMarketplaceView';
 import { AppFunctionsDashboardView } from './components/AppFunctionsDashboardView';
 import { appFunctionsService } from './services/appFunctionsService';
+import {
+  canAccessFunctionTarget,
+  canAccessSecurityCenter,
+  canManageThemes,
+  isAppAdmin,
+} from './utils/rbac';
 
 // Modals
 import { AuthModal } from './components/AuthModal';
+import { AuthPortal } from './components/auth/AuthPortal';
+import { CrickslabStartupSplash } from './components/auth/CrickslabStartupSplash';
 import { CreateMatchModal } from './components/CreateMatchModal';
 import { CreateTournamentModal } from './components/CreateTournamentModal';
 import { CreateLeagueModal } from './components/CreateLeagueModal';
@@ -152,8 +160,18 @@ export default function App() {
   const { isInstallable, promptInstall } = usePWAInstall();
 
   // Auth & Creation Modals
+  const [authChecked, setAuthChecked] = useState(false);
+  const [minSplashDone, setMinSplashDone] = useState(false);
+  const [showStartupSplash, setShowStartupSplash] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'ground_screen' || params.get('ground_screen') === 'true') {
+      return false;
+    }
+    return true;
+  });
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<'login' | 'signup' | 'admin'>('login');
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
   const [isCreateMatchModalOpen, setIsCreateMatchModalOpen] = useState(false);
   const [isCreateTournamentModalOpen, setIsCreateTournamentModalOpen] = useState(false);
   const [isCreateLeagueModalOpen, setIsCreateLeagueModalOpen] = useState(false);
@@ -233,43 +251,64 @@ export default function App() {
   const [aiCoachProblem, setAiCoachProblem] = useState('');
   const [aiCoachTargetPlayer, setAiCoachTargetPlayer] = useState<Player | undefined>(undefined);
 
-  // Background Cloud Sync & Persistent Auth initialization
+  // Persistent Auth Initialization
   useEffect(() => {
-    // Process offline queue
-    setSyncStatus('SYNCING');
-    syncService.processQueue().then(() => {
-      setSyncStatus('SYNCED');
-    }).catch(() => {
-      setSyncStatus('OFFLINE');
-    });
-
-    // Reactive subscription to persistent auth state
     const unsubAuth = authService.subscribe((u) => {
       setCurrentUser(u);
     });
 
-    // Verify session in background without flashing login
-    authService.fetchCurrentUser().catch(() => {});
+    const splashTimer = setTimeout(() => {
+      setMinSplashDone(true);
+    }, 950);
 
-    // Subscribe to reactive database changes
+    authService
+      .fetchCurrentUser()
+      .catch(() => {})
+      .finally(() => {
+        setAuthChecked(true);
+      });
+
     const unsubDb = db.subscribe((newState) => {
       setState(newState);
     });
 
-    // Sync App Functions Control Registry
-    appFunctionsService.fetchFunctions().catch(() => {});
     const unsubFunctions = appFunctionsService.subscribe(() => {
       setAppFunctionsRevision((rev) => rev + 1);
     });
 
     return () => {
+      clearTimeout(splashTimer);
       unsubAuth();
       unsubDb();
       unsubFunctions();
     };
-  }, [isOnline]);
+  }, []);
 
-  const handleOpenAuth = (mode: 'login' | 'signup' | 'admin' = 'login') => {
+  // Cloud Sync & Module Registry sync strictly after user is authenticated
+  useEffect(() => {
+    if (!currentUser) return;
+
+    setSyncStatus('SYNCING');
+    syncService
+      .processQueue()
+      .then(() => {
+        setSyncStatus('SYNCED');
+      })
+      .catch(() => {
+        setSyncStatus('OFFLINE');
+      });
+
+    appFunctionsService.fetchFunctions().catch(() => {});
+    const onWindowFocus = () => {
+      appFunctionsService.fetchFunctions().catch(() => {});
+    };
+    window.addEventListener('focus', onWindowFocus);
+    return () => {
+      window.removeEventListener('focus', onWindowFocus);
+    };
+  }, [currentUser?.id, isOnline]);
+
+  const handleOpenAuth = (mode: 'login' | 'signup' = 'login') => {
     setAuthModalMode(mode);
     setIsAuthModalOpen(true);
   };
@@ -340,9 +379,33 @@ export default function App() {
   // Dynamic bottom nav badge counts
   const activeFlawsCount = (state.bowlingPlans || []).filter((p) => p.status !== 'Completed').length;
 
-  // Public Read-Only Broadcast Overlay (OBS / vMix Source)
+  // Public Read-Only Broadcast Overlay (OBS / vMix Token Source Only)
   if (broadcastToken !== null) {
     return <PublicBroadcastOverlay token={broadcastToken} />;
+  }
+
+  // Colorful Crickslab-style startup splash on initial launch while checking session
+  if (!authChecked || (showStartupSplash && !minSplashDone)) {
+    return (
+      <CrickslabStartupSplash
+        onSkip={() => {
+          setMinSplashDone(true);
+          setShowStartupSplash(false);
+        }}
+      />
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <AuthPortal
+        isGate
+        initialMode={authModalMode}
+        onSuccess={(user) => {
+          setCurrentUser(user);
+        }}
+      />
+    );
   }
 
   // Standalone Stadium Ground Screen Display
@@ -368,8 +431,8 @@ export default function App() {
 
   return (
     <div className={`${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden' : 'min-h-screen min-h-[100dvh]'} bg-slate-950 text-slate-100 flex flex-col font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-emerald-turf'}`}>
-      {/* Staged App Mutation Banner (Admin conditional authorization gate) */}
-      {!isImmersiveScoringMode && settings?.stagedMutation && (
+      {/* Staged App Mutation Banner (App Admin Only) */}
+      {!isImmersiveScoringMode && isAppAdmin(currentUser) && settings?.stagedMutation && (
         <div className="bg-gradient-to-r from-amber-950/95 via-slate-900 to-amber-950/95 border-b border-amber-500/50 px-4 py-2 text-xs flex items-center justify-between gap-3 text-amber-200 z-40 shadow-lg">
           <div className="flex items-center gap-2.5 truncate">
             <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0" />
@@ -479,6 +542,8 @@ export default function App() {
       <main className={`flex-1 ${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden w-full p-0' : 'overflow-x-hidden min-h-0 has-bottom-nav-offset'}`}>
         {(() => {
           const availability = appFunctionsService.isTargetEnabled(currentView);
+          const roleAccess = canAccessFunctionTarget(currentUser, currentView);
+
           if (!availability.allowed && currentView !== 'app_functions') {
             const isDeleted = availability.status === 'DELETED';
             return (
@@ -488,8 +553,8 @@ export default function App() {
                 </h2>
                 <p className="text-sm text-slate-300" dir="rtl">
                   {isDeleted
-                    ? 'یہ فنکشن ایڈمن کی جانب سے حذف کر دیا گیا ہے، آپ اسے ڈیش بورڈ سے بحال کر سکتے ہیں۔'
-                    : 'یہ فنکشن فی الحال عارضی طور پر بند ہے، آپ اسے ڈیش بورڈ سے دوبارہ آن کر سکتے ہیں۔'}
+                    ? 'یہ فنکشن ایپ ایڈمن کی جانب سے حذف کر دیا گیا ہے اور فی الحال دستیاب نہیں ہے۔'
+                    : 'یہ فنکشن فی الحال ایپ ایڈمن کی جانب سے عارضی طور پر بند ہے، براہ کرم بعد میں دوبارہ کوشش کریں۔'}
                 </p>
                 {availability.record?.disabledReason && !isDeleted && (
                   <p className="text-xs text-amber-300">
@@ -497,15 +562,54 @@ export default function App() {
                   </p>
                 )}
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  {isAppAdmin(currentUser) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentView('app_functions');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition"
+                    >
+                      Open App Functions Control
+                    </button>
+                  )}
+                  {currentView !== 'workspace' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentView('workspace');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="px-4 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 font-semibold text-xs transition"
+                    >
+                      Return to Home
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          }
+
+          if (!roleAccess.allowed) {
+            return (
+              <div className="max-w-lg mx-auto my-14 p-6 rounded-2xl bg-slate-900 border border-amber-500/35 text-center space-y-4 shadow-xl">
+                <h2 className="text-lg font-bold text-white">
+                  {roleAccess.requiresAdmin
+                    ? 'App Administrator Access Only'
+                    : 'Authorized Sign In Required'}
+                </h2>
+                <p className="text-xs text-slate-300">{roleAccess.reasonEn}</p>
+                <p className="text-sm text-amber-200" dir="rtl">
+                  {roleAccess.reasonUr}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      setCurrentView('app_functions');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition"
+                    onClick={() => handleOpenAuth('login')}
+                    className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
                   >
-                    Open App Functions Control
+                    Sign In · لاگ اِن کریں
                   </button>
                   {currentView !== 'workspace' && (
                     <button
@@ -523,6 +627,7 @@ export default function App() {
               </div>
             );
           }
+
           return null;
         })()}
 
@@ -604,15 +709,15 @@ export default function App() {
           />
         )}
 
-        {/* VIEW 0: APP FUNCTIONS ORDERED CONTROL DASHBOARD */}
-        {currentView === 'app_functions' && (
+        {/* VIEW 0: APP FUNCTIONS ORDERED CONTROL DASHBOARD (App Admin Only) */}
+        {currentView === 'app_functions' && canAccessFunctionTarget(currentUser, 'app_functions').allowed && (
           <AppFunctionsDashboardView
             user={currentUser}
             onBackHome={() => {
               setCurrentView('workspace');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            onRequireAuth={() => handleOpenAuth('admin')}
+            onRequireAuth={() => handleOpenAuth('login')}
             onOpenTarget={(target) => {
               if (target === 'modal:register_team') {
                 setIsRegisterTeamModalOpen(true);
@@ -746,7 +851,7 @@ export default function App() {
           <LiveMatchBroadcast
             matchId={selectedMatchId || undefined}
             isPublicView={false}
-            currentRole={currentUser?.role || 'admin'}
+            currentRole={currentUser?.role || 'user'}
             onScoringModeChange={setIsLiveScoringActive}
             onOpenAdvertising={(mId) => {
               if (mId) setSelectedMatchId(mId);
@@ -772,8 +877,10 @@ export default function App() {
           />
         )}
 
-        {/* VIEW 3B: AI COMMAND CENTER (Master Orchestrator & Autonomous Engineering Fleet) */}
-        {appFunctionsService.isTargetEnabled('ai_command_center').allowed && currentView === 'ai_command_center' && (
+        {/* VIEW 3B: AI COMMAND CENTER (App Admin Only) */}
+        {appFunctionsService.isTargetEnabled('ai_command_center').allowed &&
+          canAccessFunctionTarget(currentUser, 'ai_command_center').allowed &&
+          currentView === 'ai_command_center' && (
           <AiCommandCenterView
             user={currentUser}
             onBackToDashboard={() => {
@@ -803,7 +910,7 @@ export default function App() {
               }
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            onRequireAuth={() => handleOpenAuth('admin')}
+            onRequireAuth={() => handleOpenAuth('login')}
             onOpenSecurityCenter={(tab) => {
               setSecurityCenterTab(tab || 'admin');
               setIsSecurityCenterOpen(true);
@@ -818,7 +925,7 @@ export default function App() {
         {appFunctionsService.isTargetEnabled('tournaments').allowed && currentView === 'tournaments' && (
           <div className="max-w-6xl mx-auto px-3 py-4">
             <TournamentHubView
-              currentRole={currentUser?.role || 'admin'}
+              currentRole={currentUser?.role || 'user'}
               onOpenLiveScoring={(mId) => {
                 setSelectedMatchId(mId);
                 setCurrentView('live_match');
@@ -882,8 +989,10 @@ export default function App() {
           </div>
         )}
 
-        {/* VIEW: BROADCAST CENTER */}
-        {appFunctionsService.isTargetEnabled('broadcast_center').allowed && currentView === 'broadcast_center' && (
+        {/* VIEW: BROADCAST CENTER (Role Restricted) */}
+        {appFunctionsService.isTargetEnabled('broadcast_center').allowed &&
+          canAccessFunctionTarget(currentUser, 'broadcast_center').allowed &&
+          currentView === 'broadcast_center' && (
           <BroadcastCenterView
             user={currentUser}
             initialMatchId={selectedMatchId || undefined}
@@ -1099,7 +1208,7 @@ export default function App() {
 
       {/* Match Creation Modal */}
       <CreateMatchModal
-        isOpen={isCreateMatchModalOpen}
+        isOpen={isCreateMatchModalOpen && appFunctionsService.isTargetEnabled('live_match').allowed}
         onClose={() => setIsCreateMatchModalOpen(false)}
         onMatchCreated={(match) => {
           setSelectedMatchId(match.id);
@@ -1109,7 +1218,7 @@ export default function App() {
 
       {/* Tournament Creation Modal */}
       <CreateTournamentModal
-        isOpen={isCreateTournamentModalOpen}
+        isOpen={isCreateTournamentModalOpen && appFunctionsService.isTargetEnabled('tournaments').allowed}
         onClose={() => setIsCreateTournamentModalOpen(false)}
         onTournamentCreated={() => {
           setCurrentView('tournaments');
@@ -1118,7 +1227,7 @@ export default function App() {
 
       {/* League Creation Modal */}
       <CreateLeagueModal
-        isOpen={isCreateLeagueModalOpen}
+        isOpen={isCreateLeagueModalOpen && appFunctionsService.isTargetEnabled('tournaments').allowed}
         onClose={() => setIsCreateLeagueModalOpen(false)}
         onLeagueCreated={() => {
           setCurrentView('workspace');
@@ -1135,7 +1244,7 @@ export default function App() {
       />
 
       {/* Existing Training & Assessment Modals */}
-      {isNewPlayerModalOpen && (
+      {isNewPlayerModalOpen && appFunctionsService.isTargetEnabled('players').allowed && (
         <NewPlayerModal
           onClose={() => setIsNewPlayerModalOpen(false)}
           onPlayerCreated={(p) => {
@@ -1145,7 +1254,7 @@ export default function App() {
         />
       )}
 
-      {isCreateSessionModalOpen && (
+      {isCreateSessionModalOpen && appFunctionsService.isTargetEnabled('sessions').allowed && (
         <CreateSessionModal
           players={state.players}
           onClose={() => setIsCreateSessionModalOpen(false)}
@@ -1237,7 +1346,7 @@ export default function App() {
         />
       )}
 
-      {isCreateBoardModalOpen && (
+      {isCreateBoardModalOpen && appFunctionsService.isTargetEnabled('boards').allowed && (
         <CreateBoardModal
           isOpen={isCreateBoardModalOpen}
           onClose={() => setIsCreateBoardModalOpen(false)}
@@ -1250,10 +1359,14 @@ export default function App() {
         />
       )}
 
-      {/* Global Theme Manager Modal */}
+      {/* Global Theme Manager Modal (App Admin Only) */}
       <AdminThemeManagerModal
         user={currentUser}
-        isOpen={isThemeModalOpen && appFunctionsService.isTargetEnabled('modal:themes').allowed}
+        isOpen={
+          isThemeModalOpen &&
+          canManageThemes(currentUser) &&
+          appFunctionsService.isTargetEnabled('modal:themes').allowed
+        }
         onClose={() => setIsThemeModalOpen(false)}
       />
 
@@ -1308,7 +1421,7 @@ export default function App() {
 
       {/* CricSphere Central Security Center & App Admin Master Modal */}
       <SecurityCenterModal
-        isOpen={isSecurityCenterOpen}
+        isOpen={isSecurityCenterOpen && canAccessSecurityCenter(currentUser)}
         onClose={() => setIsSecurityCenterOpen(false)}
         currentUser={currentUser}
         initialTab={securityCenterTab}
@@ -1316,7 +1429,7 @@ export default function App() {
 
       {/* CricSphere Direct Checkout Modal (Part 3) */}
       <CheckoutModal
-        isOpen={isCheckoutModalOpen}
+        isOpen={isCheckoutModalOpen && appFunctionsService.isTargetEnabled('modal:payments').allowed}
         onClose={() => setIsCheckoutModalOpen(false)}
         currentUser={currentUser}
         preSelectedProductId={checkoutProductId}
@@ -1329,7 +1442,7 @@ export default function App() {
 
       {/* User Purchases, Subscriptions & Invoices Modal */}
       <UserPurchasesModal
-        isOpen={isUserPurchasesModalOpen}
+        isOpen={isUserPurchasesModalOpen && appFunctionsService.isTargetEnabled('modal:payments').allowed}
         onClose={() => setIsUserPurchasesModalOpen(false)}
         currentUser={currentUser}
         onOpenCheckout={() => {
@@ -1340,14 +1453,22 @@ export default function App() {
 
       {/* App Admin Payment Operations & Revenue Dashboard */}
       <AdminPaymentDashboardModal
-        isOpen={isAdminPaymentModalOpen}
+        isOpen={
+          isAdminPaymentModalOpen &&
+          isAppAdmin(currentUser) &&
+          appFunctionsService.isTargetEnabled('modal:payments').allowed
+        }
         onClose={() => setIsAdminPaymentModalOpen(false)}
         currentUser={currentUser}
       />
 
       {/* App Admin Advertising Control Center Modal */}
       <AdminAdvertisingControlCenterModal
-        isOpen={isAdminAdvertisingModalOpen}
+        isOpen={
+          isAdminAdvertisingModalOpen &&
+          isAppAdmin(currentUser) &&
+          appFunctionsService.isTargetEnabled('advertising').allowed
+        }
         onClose={() => setIsAdminAdvertisingModalOpen(false)}
         currentUser={currentUser}
       />

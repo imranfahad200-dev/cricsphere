@@ -22,7 +22,12 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { UserAccount } from '../types';
-import { canAccessBroadcast, canAccessAiCommand, canManageThemes } from '../utils/rbac';
+import {
+  canAccessAppFunctionsControl,
+  canAccessBroadcast,
+  canAccessAiCommand,
+  canManageThemes,
+} from '../utils/rbac';
 import { appFunctionsService } from '../services/appFunctionsService';
 
 export type NavTab =
@@ -208,59 +213,69 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           <button
             onClick={() => onTabChange('home')}
             className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-all ${
-              isHomeActive
+              !isTargetActive('home')
+                ? 'opacity-40 text-slate-600'
+                : isHomeActive
                 ? 'text-cyan-400 font-bold bg-cyan-950/40'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <LayoutDashboard className={`w-4 h-4 transition-transform ${isHomeActive ? 'scale-110 text-cyan-400' : ''}`} />
-            <span className="text-[10px] mt-0.5 tracking-tight">Home</span>
-            {isHomeActive && <div className="w-3 h-0.5 bg-cyan-400 rounded-full mt-0.5" />}
+            <LayoutDashboard className={`w-4 h-4 transition-transform ${isHomeActive && isTargetActive('home') ? 'scale-110 text-cyan-400' : ''}`} />
+            <span className={`text-[10px] mt-0.5 tracking-tight ${!isTargetActive('home') ? 'line-through' : ''}`}>Home</span>
+            {isHomeActive && isTargetActive('home') && <div className="w-3 h-0.5 bg-cyan-400 rounded-full mt-0.5" />}
           </button>
 
           {/* 2. Matches */}
           <button
             onClick={() => onTabChange('matches')}
             className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl transition-all ${
-              isMatchesActive
+              !isTargetActive('matches')
+                ? 'opacity-40 text-slate-600'
+                : isMatchesActive
                 ? 'text-red-400 font-bold bg-red-950/40'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             <div className="relative">
-              <Radio className={`w-4 h-4 transition-transform ${isMatchesActive ? 'scale-110 text-red-400' : ''}`} />
-              <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-red-500 rounded-full animate-ping" />
+              <Radio className={`w-4 h-4 transition-transform ${isMatchesActive && isTargetActive('matches') ? 'scale-110 text-red-400' : ''}`} />
+              {isTargetActive('matches') && (
+                <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-red-500 rounded-full animate-ping" />
+              )}
             </div>
-            <span className="text-[10px] mt-0.5 tracking-tight">Matches</span>
-            {isMatchesActive && <div className="w-3 h-0.5 bg-red-400 rounded-full mt-0.5" />}
+            <span className={`text-[10px] mt-0.5 tracking-tight ${!isTargetActive('matches') ? 'line-through' : ''}`}>Matches</span>
+            {isMatchesActive && isTargetActive('matches') && <div className="w-3 h-0.5 bg-red-400 rounded-full mt-0.5" />}
           </button>
 
           {/* 3. Competitions */}
           <button
             onClick={() => onTabChange('competitions')}
             className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-all ${
-              isCompetitionsActive
+              !isTargetActive('tournaments')
+                ? 'opacity-40 text-slate-600'
+                : isCompetitionsActive
                 ? 'text-amber-400 font-bold bg-amber-950/40'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Trophy className={`w-4 h-4 transition-transform ${isCompetitionsActive ? 'scale-110 text-amber-400' : ''}`} />
-            <span className="text-[10px] mt-0.5 tracking-tight">Leagues</span>
-            {isCompetitionsActive && <div className="w-3 h-0.5 bg-amber-400 rounded-full mt-0.5" />}
+            <Trophy className={`w-4 h-4 transition-transform ${isCompetitionsActive && isTargetActive('tournaments') ? 'scale-110 text-amber-400' : ''}`} />
+            <span className={`text-[10px] mt-0.5 tracking-tight ${!isTargetActive('tournaments') ? 'line-through' : ''}`}>Leagues</span>
+            {isCompetitionsActive && isTargetActive('tournaments') && <div className="w-3 h-0.5 bg-amber-400 rounded-full mt-0.5" />}
           </button>
 
           {/* 4. My Cricket (Personalized Hub) */}
           <button
             onClick={() => onTabChange('my_cricket')}
             className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-all ${
-              isMyCricketActive
+              !isTargetActive('players')
+                ? 'opacity-40 text-slate-600'
+                : isMyCricketActive
                 ? 'text-emerald-400 font-bold bg-emerald-950/40'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Users className={`w-4 h-4 transition-transform ${isMyCricketActive ? 'scale-110 text-emerald-400' : ''}`} />
-            <span className="text-[10px] mt-0.5 tracking-tight">My Cricket</span>
-            {isMyCricketActive && <div className="w-3 h-0.5 bg-emerald-400 rounded-full mt-0.5" />}
+            <Users className={`w-4 h-4 transition-transform ${isMyCricketActive && isTargetActive('players') ? 'scale-110 text-emerald-400' : ''}`} />
+            <span className={`text-[10px] mt-0.5 tracking-tight ${!isTargetActive('players') ? 'line-through' : ''}`}>My Cricket</span>
+            {isMyCricketActive && isTargetActive('players') && <div className="w-3 h-0.5 bg-emerald-400 rounded-full mt-0.5" />}
           </button>
 
           {/* 5. More (Drawer) */}
@@ -334,27 +349,29 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 </button>
               )}
 
-              {/* App Functions Control Dashboard */}
-              <button
-                onClick={() => {
-                  setIsMoreOpen(false);
-                  onTabChange('app_functions');
-                }}
-                className="p-3 rounded-2xl bg-emerald-950/40 hover:bg-emerald-950/60 border border-emerald-500/40 text-left space-y-1 transition col-span-2"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
-                    <span className="font-bold text-emerald-200">App Functions Control</span>
+              {/* App Functions Control Dashboard (App Admin Only) */}
+              {canAccessAppFunctionsControl(user) && (
+                <button
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    onTabChange('app_functions');
+                  }}
+                  className="p-3 rounded-2xl bg-emerald-950/40 hover:bg-emerald-950/60 border border-emerald-500/40 text-left space-y-1 transition col-span-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
+                      <span className="font-bold text-emerald-200">App Functions Control</span>
+                    </div>
+                    <span className="text-[10px] text-emerald-300" dir="rtl">
+                      ترتیب · بند · ڈیلیٹ
+                    </span>
                   </div>
-                  <span className="text-[10px] text-emerald-300" dir="rtl">
-                    ترتیب · بند · ڈیلیٹ
-                  </span>
-                </div>
-                <div className="text-[10px] text-slate-400">
-                  View all ordered app functions, temporarily disable or delete modules
-                </div>
-              </button>
+                  <div className="text-[10px] text-slate-400">
+                    View all ordered app functions, temporarily disable or delete modules
+                  </div>
+                </button>
+              )}
 
               {/* Theme Manager */}
               {hasThemeAccess && onOpenThemeManager && (

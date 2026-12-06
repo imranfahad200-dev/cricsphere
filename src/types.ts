@@ -280,6 +280,8 @@ export interface UserAccount {
   bio?: string;
   phone?: string;
   normalizedPhone?: string;
+  localMobile?: string;
+  mobileBackendLink?: string;
   phoneVerified?: boolean;
   emailVerified?: boolean;
   accountStatus?: AccountStatus;
