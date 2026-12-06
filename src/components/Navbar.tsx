@@ -68,6 +68,7 @@ interface NavbarProps {
   onOpenRegisterTeam?: () => void;
   onOpenCreateBoard?: () => void;
   onOpenMoreDrawer?: () => void;
+  onOpenAdminAccess?: () => void;
   syncStatus?: 'SYNCED' | 'SYNCING' | 'OFFLINE';
 }
 
@@ -96,6 +97,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenRegisterTeam,
   onOpenCreateBoard,
   onOpenMoreDrawer,
+  onOpenAdminAccess,
   syncStatus = 'SYNCED',
 }) => {
   const isOnline = useOnlineStatus();
@@ -175,11 +177,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
         </div>
 
-        {/* Desktop Primary Navigation Links */}
+        {/* Desktop Primary Navigation Links (Crickslab Order) */}
         <nav className="hidden lg:flex items-center gap-1 text-xs font-semibold">
           <button
             onClick={() => onNavigate('workspace')}
-            className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeNav === 'workspace' || activeNav === 'home' || activeNav === 'dashboard'
                 ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 font-bold'
                 : 'text-slate-300 hover:text-white hover:bg-slate-800'
@@ -192,13 +194,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           {isTargetActive('matches') && (
             <button
               onClick={() => onNavigate('matches')}
-              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeNav === 'live_match' || activeNav === 'matches'
-                  ? 'bg-red-950/80 text-red-300 border border-red-500/40 font-bold'
+                  ? 'bg-rose-950/80 text-rose-300 border border-rose-500/40 font-bold'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800'
               }`}
             >
-              <Radio className="w-3.5 h-3.5 text-red-400 animate-pulse" />
+              <Radio className="w-3.5 h-3.5 text-rose-400" />
               <span>Matches</span>
             </button>
           )}
@@ -206,21 +208,21 @@ export const Navbar: React.FC<NavbarProps> = ({
           {isTargetActive('tournaments') && (
             <button
               onClick={() => onNavigate('competitions')}
-              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeNav === 'tournaments' || activeNav === 'competitions'
                   ? 'bg-amber-950/80 text-amber-300 border border-amber-500/40 font-bold'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800'
               }`}
             >
               <Trophy className="w-3.5 h-3.5 text-amber-400" />
-              <span>Competitions</span>
+              <span>Leagues</span>
             </button>
           )}
 
           {isTargetActive('players') && (
             <button
               onClick={() => onNavigate('my_cricket')}
-              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeNav === 'my_cricket' || activeNav === 'players'
                   ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 font-bold'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800'
@@ -234,14 +236,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           {isTargetActive('boards') && (
             <button
               onClick={() => onNavigate('boards')}
-              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeNav === 'boards' || activeNav === 'board_dashboard'
-                  ? 'bg-purple-950/80 text-purple-300 border border-purple-500/40 font-bold'
+                  ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 font-bold'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800'
               }`}
             >
-              <Building className="w-3.5 h-3.5 text-purple-400" />
-              <span>Boards</span>
+              <Building className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Clubs &amp; Boards</span>
             </button>
           )}
 
@@ -249,14 +251,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           {hasBroadcastAccess && (
             <button
               onClick={() => onNavigate('broadcast_center')}
-              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeNav === 'broadcast_center' || activeNav === 'broadcast'
                   ? 'bg-rose-950/80 text-rose-300 border border-rose-500/40 font-bold'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800'
               }`}
               title="Broadcast Center & Live Overlay OBS Sources"
             >
-              <Tv className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
+              <Tv className="w-3.5 h-3.5 text-rose-400" />
               <span>Broadcast</span>
             </button>
           )}
@@ -265,7 +267,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {hasAiAccess && (
             <button
               onClick={() => onNavigate('ai_command_center')}
-              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeNav === 'ai_command_center' || activeNav === 'ai_command'
                   ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 font-bold'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800'
@@ -348,8 +350,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                       }}
                       className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-slate-800 flex items-center gap-2 transition"
                     >
-                      <Sparkles className="w-4 h-4 text-purple-400" />
-                      <span>AI Biomechanical Coach</span>
+                      <Sparkles className="w-4 h-4 text-cyan-400" />
+                      <span>Coach Lab &amp; Analysis</span>
                     </button>
                   )}
 
@@ -362,7 +364,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       }}
                       className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-amber-300 hover:bg-amber-950/40 flex items-center gap-2 transition"
                     >
-                      <Radio className="w-4 h-4 text-amber-400 animate-pulse" />
+                      <Radio className="w-4 h-4 text-amber-400" />
                       <span>Live Ad Marketplace</span>
                     </button>
                   )}
@@ -405,9 +407,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                           setShowMoreMenu(false);
                           onOpenThemeManager();
                         }}
-                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-purple-300 hover:bg-purple-950/40 flex items-center gap-2 transition"
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:bg-emerald-950/40 flex items-center gap-2 transition"
                       >
-                        <Palette className="w-4 h-4 text-purple-400" />
+                        <Palette className="w-4 h-4 text-emerald-400" />
                         <span>Admin Theme Manager</span>
                       </button>
                     </div>
@@ -576,6 +578,23 @@ export const Navbar: React.FC<NavbarProps> = ({
                       >
                         <ShieldAlert className="w-4 h-4 text-amber-400" />
                         <span>App Admin Master RBAC</span>
+                      </button>
+                    )}
+
+                    {onOpenAdminAccess && (
+                      <button
+                        onClick={() => {
+                          setShowUserMenu(false);
+                          onOpenAdminAccess();
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition my-1 ${
+                          isAppAdmin(user)
+                            ? 'text-emerald-300 hover:bg-emerald-950/40 border border-emerald-500/30'
+                            : 'text-amber-300 hover:bg-amber-950/40 border border-amber-500/35'
+                        }`}
+                      >
+                        <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
+                        <span>{isAppAdmin(user) ? 'Add App Admin by Mobile' : 'Admin Access & Setup'}</span>
                       </button>
                     )}
 

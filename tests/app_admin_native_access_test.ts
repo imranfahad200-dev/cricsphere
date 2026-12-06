@@ -84,6 +84,17 @@ async function main() {
     assert.match(adsModalSrc, /Authorization:\s*`Bearer \$\{token\}`/);
   });
 
+  check('Client #3: AdminAccessModal & AuthPortal expose easy Admin Access without hardcoded credentials or banned labels', () => {
+    const adminAccessModalSrc = fs.readFileSync(path.join(ROOT, 'src/components/auth/AdminAccessModal.tsx'), 'utf-8');
+    const authPortalSrc = fs.readFileSync(path.join(ROOT, 'src/components/auth/AuthPortal.tsx'), 'utf-8');
+    const homeDashboardSrc = fs.readFileSync(path.join(ROOT, 'src/components/home/HomeDashboardView.tsx'), 'utf-8');
+    assert.doesNotMatch(adminAccessModalSrc, /criccoach123/);
+    assert.doesNotMatch(adminAccessModalSrc, /App Administrator Sign In/);
+    assert.doesNotMatch(adminAccessModalSrc, /login\(['"](imranfahad200@gmail\.com|admin@cricsphere\.com)['"]/);
+    assert.match(authPortalSrc, /claimAdminSetup/);
+    assert.match(homeDashboardSrc, /Admin Access &amp; Setup/);
+  });
+
   // 3. Live Server Checks
   const baseUrl = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
   const ping = await fetch(`${baseUrl}/api/health`);
@@ -192,6 +203,163 @@ async function main() {
     const afterHash = sha256File('data/ai_approvals.json');
     assert.equal(afterHash, beforeHash);
   });
+
+  const readBackup = (rel: string) => {
+    const full = path.join(ROOT, rel);
+    return fs.existsSync(full) ? fs.readFileSync(full, 'utf-8') : null;
+  };
+  const restoreBackup = (rel: string, content: string | null) => {
+    const full = path.join(ROOT, rel);
+    if (content === null) {
+      if (fs.existsSync(full)) fs.unlinkSync(full);
+    } else {
+      fs.writeFileSync(full, content, 'utf-8');
+    }
+  };
+
+  const usersBackup = readBackup('data/users.json');
+  const sessionsBackup = readBackup('data/sessions.json');
+  const auditBackup = readBackup('data/security_audit_events.json');
+  const adminSetupBackup = readBackup('data/admin_setup.json');
+
+  try {
+    await checkAsync('Server #6: Mobile App Admin creation/claim unlocks admin functions cleanly & locks second claim fail-closed', async () => {
+      // Simulate fresh unclaimed setup state
+      if (fs.existsSync(path.join(ROOT, 'data/admin_setup.json'))) {
+        fs.unlinkSync(path.join(ROOT, 'data/admin_setup.json'));
+      }
+
+      const statusRes = await fetch(`${baseUrl}/api/auth/admin/setup-status`);
+      assert.equal(statusRes.status, 200);
+      const statusData = await statusRes.json();
+      assert.equal(statusData.success, true);
+      assert.equal(statusData.claimed, false);
+      assert.equal(statusData.canClaimOpenSetup, true);
+
+      // Reject short password (<8 chars)
+      const weakRes = await fetch(`${baseUrl}/api/auth/admin/setup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: '0321 5550011', password: 'short' }),
+      });
+      assert.equal(weakRes.status, 400);
+
+      // Valid first-run mobile admin setup creates SUPER_APP_ADMIN and locks setup
+      const setupRes = await fetch(`${baseUrl}/api/auth/admin/setup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: '0321 5550011',
+          name: 'Mobile Club Owner',
+          password: 'AdminPass999!',
+        }),
+      });
+      assert.equal(setupRes.status, 201);
+      const setupData = await setupRes.json();
+      assert.equal(setupData.user.isAppAdmin, true);
+      assert.equal(setupData.user.role, 'super_admin');
+      assert.equal(setupData.user.localMobile, '03215550011');
+      assert.ok(setupData.user.stepUpActiveUntil);
+      assert.ok(setupData.token);
+
+      // Passwordless mobile-quick must now block the promoted mobile App Admin
+      const quickBlockedRes = await fetch(`${baseUrl}/api/auth/mobile-quick`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: '03215550011' }),
+      });
+      assert.equal(quickBlockedRes.status, 403);
+      const quickBlockedData = await quickBlockedRes.json();
+      assert.equal(quickBlockedData.code, 'PASSWORD_LOGIN_REQUIRED');
+
+      // Second unauthenticated claim must fail closed (403 ADMIN_SETUP_LOCKED)
+      const secondClaimRes = await fetch(`${baseUrl}/api/auth/admin/setup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: '0321 5550022',
+          password: 'AnotherPass999!',
+        }),
+      });
+      assert.equal(secondClaimRes.status, 403);
+      const secondClaimData = await secondClaimRes.json();
+      assert.equal(secondClaimData.code, 'ADMIN_SETUP_LOCKED');
+
+      // Existing App Admin promotes a second mobile number cleanly via /api/admin/users/promote-mobile
+      const promoteRes = await fetch(`${baseUrl}/api/admin/users/promote-mobile`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${setupData.token}`,
+        },
+        body: JSON.stringify({
+          phone: '0321 5550033',
+          name: 'Second Admin',
+          password: 'SecondAdminPass9!',
+        }),
+      });
+      assert.equal(promoteRes.status, 201);
+      const promoteData = await promoteRes.json();
+      assert.equal(promoteData.user.isAppAdmin, true);
+      assert.equal(promoteData.user.localMobile, '03215550033');
+
+      // Reject non-admin calling promote-mobile
+      const nonAdminQuick = await fetch(`${baseUrl}/api/auth/mobile-quick`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: '0321 5550044' }),
+      });
+      const nonAdminData = await nonAdminQuick.json();
+      const nonAdminPromote = await fetch(`${baseUrl}/api/admin/users/promote-mobile`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${nonAdminData.token}`,
+        },
+        body: JSON.stringify({ phone: '0321 5550055', password: 'SneakyPass99!' }),
+      });
+      assert.equal(nonAdminPromote.status, 403);
+
+      // Cleanup temporary admin claim test state before next assertion
+      if (fs.existsSync(path.join(ROOT, 'data/admin_setup.json'))) {
+        fs.unlinkSync(path.join(ROOT, 'data/admin_setup.json'));
+      }
+      restoreBackup('data/users.json', usersBackup);
+      restoreBackup('data/sessions.json', sessionsBackup);
+
+      // Authenticated standard mobile user can upgrade their own account during unclaimed open setup
+      const selfUserQuick = await fetch(`${baseUrl}/api/auth/mobile-quick`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: '0322 4445566', name: 'Regular Creator' }),
+      });
+      assert.equal(selfUserQuick.status, 201);
+      const selfUserData = await selfUserQuick.json();
+      assert.equal(selfUserData.user.isAppAdmin, false);
+
+      const selfUpgradeRes = await fetch(`${baseUrl}/api/auth/admin/setup`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${selfUserData.token}`,
+        },
+        body: JSON.stringify({
+          phone: '0322 4445566',
+          password: 'UpgradedAdminPass9!',
+        }),
+      });
+      assert.equal(selfUpgradeRes.status, 201);
+      const selfUpgradeData = await selfUpgradeRes.json();
+      assert.equal(selfUpgradeData.user.id, selfUserData.user.id);
+      assert.equal(selfUpgradeData.user.isAppAdmin, true);
+      assert.equal(selfUpgradeData.user.role, 'super_admin');
+    });
+  } finally {
+    restoreBackup('data/users.json', usersBackup);
+    restoreBackup('data/sessions.json', sessionsBackup);
+    restoreBackup('data/security_audit_events.json', auditBackup);
+    restoreBackup('data/admin_setup.json', adminSetupBackup);
+  }
 
   // Logout test tokens cleanly
   for (const tok of [ownerToken, adminToken]) {

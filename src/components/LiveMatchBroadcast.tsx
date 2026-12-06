@@ -6,6 +6,7 @@ import {
   WicketType,
 } from '../types';
 import { cricketEngine } from '../services/cricketEngine';
+import { authService } from '../services/authService';
 import { db } from '../services/db';
 import { boardService } from '../services/boardService';
 import { ScorecardView } from './ScorecardView';
@@ -50,6 +51,7 @@ import {
 
 interface LiveMatchBroadcastProps {
   matchId?: string;
+  scorerToken?: string;
   isPublicView?: boolean;
   currentRole?: UserRole;
   onExitPublicView?: () => void;
@@ -62,6 +64,7 @@ interface LiveMatchBroadcastProps {
 
 export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
   matchId,
+  scorerToken,
   isPublicView = false,
   currentRole = 'coach',
   onExitPublicView,
@@ -75,8 +78,14 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
     if (!id) return '';
     const p = boardService.getPlayerById(id) || db.getPlayer(id);
     if (p?.name) return p.name;
+    const resolved = cricketEngine.getPlayerName(id, match);
+    if (resolved && resolved !== id) return resolved;
     return id.replace(/^(ply|rwp|lqe|ijs)-/, 'Player ');
   };
+
+  if (matchId && scorerToken) {
+    cricketEngine.setMatchScorerToken(matchId, scorerToken);
+  }
 
   const [match, setMatch] = useState<CricketMatch | undefined>(() => {
     if (matchId) return cricketEngine.getMatch(matchId);
@@ -98,6 +107,9 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isBroadcastOverlayModalOpen, setIsBroadcastOverlayModalOpen] = useState(false);
   const [isScorerOpen, setIsScorerOpen] = useState(!isPublicView);
+  const [activeScorersCount, setActiveScorersCount] = useState<number>(1);
+  const [isCoScorerMode, setIsCoScorerMode] = useState<boolean>(Boolean(scorerToken));
+  const [isHydratingMatch, setIsHydratingMatch] = useState<boolean>(Boolean(matchId && scorerToken));
   const [isWorkflowModalOpen, setIsWorkflowModalOpen] = useState(() => {
     if (isPublicView) return false;
     const targetMatch = matchId ? cricketEngine.getMatch(matchId) : (cricketEngine.getLiveMatches()[0] || cricketEngine.getMatches()[0]);
@@ -144,21 +156,33 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
   const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Non-blocking background server sync - UI updates immediately without waiting
-  const syncMatchInBackground = useCallback((targetMatchId: string) => {
+  const lastAppliedSyncSeqRef = React.useRef<number>(Number(match?.syncSeq || 0));
+
+  // Non-blocking immediate server sync with Second Scorer conflict reconciliation
+  const syncMatchInBackground = useCallback((targetMatchId: string, options?: { isUndo?: boolean }) => {
     setTimeout(async () => {
       try {
-        const m = cricketEngine.getMatch(targetMatchId);
-        if (!m) return;
-        await fetch(`/api/matches/${targetMatchId}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(m),
-        });
+        const res = await cricketEngine.syncMatchNow(targetMatchId, options);
+        if (res.conflict && res.match) {
+          lastAppliedSyncSeqRef.current = Number(res.match.syncSeq || 0);
+          setMatch({ ...res.match });
+          setAlertMsg({
+            type: 'success',
+            text: 'Co-scorer synced latest delivery. Resumed from last input!',
+          });
+          setTimeout(() => setAlertMsg(null), 3000);
+        } else if (res.revoked) {
+          setAlertMsg({
+            type: 'error',
+            text: res.error || 'Second Scorer link revoked by match creator.',
+          });
+        } else if (res.ok && res.match) {
+          lastAppliedSyncSeqRef.current = Number(res.match.syncSeq || 0);
+        }
       } catch {
         // Offline changes retained safely in cricketEngine / localStorage
       }
-    }, 40);
+    }, 30);
   }, []);
 
   // Manual Refresh Handler - pulls latest match state immediately without navigating away
@@ -166,26 +190,13 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
     if (!match?.id || isRefreshing) return;
     setIsRefreshing(true);
     try {
-      // 1. Immediately re-fetch and apply local engine match state
-      const localUpdated = cricketEngine.getMatch(match.id);
-      if (localUpdated) {
-        setMatch({ ...localUpdated });
-      }
-
-      // 2. Query server for latest match state (handles multi-device scoring)
-      const res = await fetch(`/api/matches/${match.id}`);
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.data) {
-          const serverMatch = cricketEngine.sanitizeMatch(json.data);
-          const current = cricketEngine.getMatch(match.id);
-          const serverTime = new Date(serverMatch.lastUpdated).getTime();
-          const localTime = current?.lastUpdated ? new Date(current.lastUpdated).getTime() : 0;
-          if (serverTime >= localTime) {
-            cricketEngine.updateMatchState(serverMatch, { persistImmediately: true, syncToServer: false });
-            setMatch({ ...serverMatch });
-          }
-        }
+      const latest = await cricketEngine.fetchMatchLatestState(
+        match.id,
+        scorerToken || cricketEngine.getMatchScorerToken(match.id)
+      );
+      if (latest) {
+        lastAppliedSyncSeqRef.current = Number(latest.syncSeq || 0);
+        setMatch({ ...latest });
       }
       setAlertMsg({ type: 'success', text: 'Live match state refreshed successfully.' });
       setTimeout(() => setAlertMsg(null), 2500);
@@ -196,20 +207,70 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
         setIsRefreshing(false);
       }, 400);
     }
-  }, [match?.id, isRefreshing]);
+  }, [match?.id, isRefreshing, scorerToken]);
 
-  // Sync match when matchId prop changes
+  // Initial hydration + Second Scorer Join when matchId / scorerToken arrives
   useEffect(() => {
-    if (matchId) {
-      const found = cricketEngine.getMatch(matchId);
-      if (found) {
-        setMatch(found);
-        if (!isPublicView && isSetupNeeded(found)) {
-          setIsWorkflowModalOpen(true);
-        }
+    if (!matchId) return;
+    let cancelled = false;
+
+    const effectiveToken = scorerToken || cricketEngine.getMatchScorerToken(matchId);
+    const localFound = cricketEngine.getMatch(matchId);
+    if (localFound) {
+      setMatch(localFound);
+      lastAppliedSyncSeqRef.current = Number(localFound.syncSeq || 0);
+      if (!isPublicView && isSetupNeeded(localFound)) {
+        setIsWorkflowModalOpen(true);
+      } else {
+        setIsWorkflowModalOpen(false);
       }
     }
-  }, [matchId, isPublicView]);
+
+    const hydrateFromServer = async () => {
+      if (effectiveToken) {
+        setIsHydratingMatch(true);
+        try {
+          const joined = await cricketEngine.joinMatchAsCoScorer(matchId, effectiveToken);
+          if (cancelled) return;
+          setIsCoScorerMode(joined.role === 'co_scorer');
+          setMatch({ ...joined.match });
+          lastAppliedSyncSeqRef.current = Number(joined.match.syncSeq || 0);
+          setIsWorkflowModalOpen(!isPublicView && isSetupNeeded(joined.match));
+          const currInn =
+            joined.match.currentInningsNumber === 1
+              ? joined.match.innings1
+              : joined.match.innings2 || joined.match.innings1;
+          setAlertMsg({
+            type: 'success',
+            text: `Second Scorer Connected • Resumed at ${currInn?.totalRuns || 0}/${currInn?.wickets || 0} (${currInn?.oversBowled || '0.0'} ov)`,
+          });
+          setTimeout(() => setAlertMsg(null), 4500);
+          setIsHydratingMatch(false);
+          return;
+        } catch (err: any) {
+          if (cancelled) return;
+          setAlertMsg({
+            type: 'error',
+            text: err?.message || 'Second Scorer link expired or invalid.',
+          });
+          setIsHydratingMatch(false);
+        }
+      }
+
+      const remote = await cricketEngine.fetchMatchLatestState(matchId);
+      if (!cancelled && remote) {
+        setMatch({ ...remote });
+        lastAppliedSyncSeqRef.current = Number(remote.syncSeq || 0);
+        setIsWorkflowModalOpen(!isPublicView && isSetupNeeded(remote));
+      }
+      if (!cancelled) setIsHydratingMatch(false);
+    };
+
+    hydrateFromServer();
+    return () => {
+      cancelled = true;
+    };
+  }, [matchId, scorerToken, isPublicView]);
 
   // Subscribe to engine
   useEffect(() => {
@@ -222,44 +283,151 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
     return () => unsub();
   }, [match?.id]);
 
-  // Multi-user Live Sync: Keeps match state fresh from server if another device/scorer scores
+  // Real-Time Co-Scorer WebSocket Sync + Polling Resilience Fallback
   useEffect(() => {
-    if (!match?.id) return;
-    const interval = setInterval(() => {
-      fetch(`/api/matches/${match.id}`)
-        .then((r) => r.json())
-        .then((data) => {
-          if (data.success && data.data) {
-            const serverMatch = cricketEngine.sanitizeMatch(data.data);
-            setMatch((prev) => {
-              if (!prev) return serverMatch;
-              const prevInnings = prev.currentInningsNumber === 1 ? prev.innings1 : prev.innings2;
-              const serverInnings = serverMatch.currentInningsNumber === 1 ? serverMatch.innings1 : serverMatch.innings2;
-              const prevBalls = prevInnings?.balls?.length || 0;
-              const serverBalls = serverInnings?.balls?.length || 0;
-              const serverTime = new Date(serverMatch.lastUpdated).getTime();
-              const prevTime = prev?.lastUpdated ? new Date(prev.lastUpdated).getTime() : 0;
+    if (!match?.id || typeof window === 'undefined') return;
+    const activeMatchId = match.id;
+    const activeToken = scorerToken || cricketEngine.getMatchScorerToken(activeMatchId) || '';
+    const authTok = authService.getToken() || '';
 
-              if (serverTime > prevTime || serverBalls > prevBalls) {
-                cricketEngine.updateMatchState(serverMatch, { persistImmediately: true, syncToServer: false });
-                return serverMatch;
-              }
-              return prev;
+    let ws: WebSocket | null = null;
+    let reconnectTimer: any = null;
+    let isUnmounted = false;
+    let reconnectDelay = 1200;
+
+    const applyIncomingServerMatch = (rawMatch: any, event?: any) => {
+      if (!rawMatch) return;
+      const serverMatch = cricketEngine.sanitizeMatch(rawMatch);
+      const incomingSeq = Number(serverMatch.syncSeq || 0);
+      const isUndo = Boolean(event?.isUndo);
+
+      setMatch((prev) => {
+        if (!prev) {
+          lastAppliedSyncSeqRef.current = incomingSeq;
+          cricketEngine.updateMatchState(serverMatch, { persistImmediately: true, syncToServer: false });
+          return serverMatch;
+        }
+        const prevSeq = Number(prev.syncSeq || 0);
+        const prevInnings = prev.currentInningsNumber === 1 ? prev.innings1 : prev.innings2;
+        const serverInnings = serverMatch.currentInningsNumber === 1 ? serverMatch.innings1 : serverMatch.innings2;
+        const prevBalls = (prev.innings1?.balls?.length || 0) + (prev.innings2?.balls?.length || 0);
+        const serverBalls = (serverMatch.innings1?.balls?.length || 0) + (serverMatch.innings2?.balls?.length || 0);
+        const serverTime = new Date(serverMatch.lastUpdated).getTime();
+        const prevTime = prev?.lastUpdated ? new Date(prev.lastUpdated).getTime() : 0;
+
+        const shouldAdopt =
+          isUndo ||
+          incomingSeq > Math.max(prevSeq, lastAppliedSyncSeqRef.current) ||
+          serverBalls > prevBalls ||
+          (incomingSeq === prevSeq && serverTime > prevTime);
+
+        if (shouldAdopt) {
+          lastAppliedSyncSeqRef.current = Math.max(incomingSeq, lastAppliedSyncSeqRef.current);
+          cricketEngine.updateMatchState(serverMatch, { persistImmediately: true, syncToServer: false });
+          if (serverBalls !== prevBalls && event?.scoredBy?.name && !isPublicView) {
+            setAlertMsg({
+              type: 'success',
+              text: `${event.scoredBy.name}: ${serverInnings?.totalRuns || 0}/${serverInnings?.wickets || 0} (${serverInnings?.oversBowled || '0.0'} ov)`,
             });
+            setTimeout(() => setAlertMsg(null), 2200);
           }
-        })
-        .catch(() => {});
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [match?.id]);
+          if (!isSetupNeeded(serverMatch)) {
+            setIsWorkflowModalOpen(false);
+          }
+          return serverMatch;
+        }
+        return prev;
+      });
+    };
+
+    const connectWs = () => {
+      if (isUnmounted) return;
+      try {
+        const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const qs = new URLSearchParams({ matchId: activeMatchId });
+        if (activeToken) qs.set('scorerToken', activeToken);
+        if (authTok) qs.set('authToken', authTok);
+
+        ws = new WebSocket(`${wsProto}//${window.location.host}/api/matches/ws?${qs.toString()}`);
+        ws.onopen = () => {
+          reconnectDelay = 1200;
+        };
+        ws.onmessage = (evt) => {
+          try {
+            const msg = JSON.parse(evt.data);
+            if (typeof msg.activeScorersCount === 'number') {
+              setActiveScorersCount(Math.max(1, msg.activeScorersCount));
+            }
+            if (msg.type === 'SCORER_LINK_REVOKED') {
+              if (activeToken) {
+                cricketEngine.clearMatchScorerToken(activeMatchId);
+                setAlertMsg({
+                  type: 'error',
+                  text: 'Second Scorer access link was revoked by the match creator.',
+                });
+              }
+              return;
+            }
+            if (msg.type === 'MATCH_SYNC_STATE' || msg.type === 'MATCH_STATE_UPDATED') {
+              if (msg.match) {
+                applyIncomingServerMatch(msg.match, msg.event);
+              }
+            }
+          } catch {
+            // Ignore malformed WS frame
+          }
+        };
+        ws.onclose = () => {
+          if (isUnmounted) return;
+          reconnectTimer = setTimeout(connectWs, reconnectDelay);
+          reconnectDelay = Math.min(reconnectDelay * 1.8, 8000);
+        };
+        ws.onerror = () => {
+          ws?.close();
+        };
+      } catch {
+        // Fallback polling remains active below
+      }
+    };
+
+    connectWs();
+
+    const interval = setInterval(() => {
+      if (ws && ws.readyState === WebSocket.OPEN) return;
+      cricketEngine.fetchMatchLatestState(activeMatchId, activeToken || undefined).then((remote) => {
+        if (remote) {
+          applyIncomingServerMatch(remote);
+        }
+      });
+    }, 3500);
+
+    return () => {
+      isUnmounted = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      clearInterval(interval);
+      if (ws) {
+        try {
+          ws.close();
+        } catch {
+          // Ignore close error
+        }
+      }
+    };
+  }, [match?.id, scorerToken, isPublicView]);
 
   if (!match) {
     return (
       <div className="p-12 text-center bg-slate-900 border border-slate-800 rounded-2xl text-white">
         <Radio className="w-12 h-12 text-slate-600 mx-auto mb-3" />
-        <h3 className="text-lg font-bold">No Active Match Found</h3>
-        <p className="text-xs text-slate-400 mt-1">Please return to the Match Hub to select or schedule a fixture.</p>
-        {onBackToDashboard && (
+        <h3 className="text-lg font-bold">
+          {isHydratingMatch ? 'Connecting Second Scorer Session...' : 'No Active Match Found'}
+        </h3>
+        <p className="text-xs text-slate-400 mt-1">
+          {isHydratingMatch
+            ? 'Loading latest balls, batters, and bowler from first scorer...'
+            : 'Please return to the Match Hub to select or schedule a fixture.'}
+        </p>
+        {!isHydratingMatch && onBackToDashboard && (
           <button
             onClick={onBackToDashboard}
             className="mt-4 px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs"
@@ -464,7 +632,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
     if (ok) {
       const fresh = cricketEngine.getMatch(match.id);
       if (fresh) setMatch({ ...fresh });
-      syncMatchInBackground(match.id);
+      syncMatchInBackground(match.id, { isUndo: true });
       setAlertMsg({ type: 'success', text: 'Last delivery undone successfully. Strike & figures restored.' });
       setTimeout(() => setAlertMsg(null), 3000);
     } else {
@@ -585,6 +753,8 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
           onBackToDashboard={onBackToDashboard}
           onMinimizeScoring={() => setIsScoringMinimized(true)}
           onShareMatch={() => setIsShareModalOpen(true)}
+          activeScorersCount={activeScorersCount}
+          isCoScorerMode={isCoScorerMode}
           alertMsg={alertMsg}
           onDismissAlert={() => setAlertMsg(null)}
           strikeSwapNotice={strikeSwapNotice}
@@ -2361,6 +2531,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
         match={match as any}
         isOpen={isShareModalOpen}
         onClose={() => setIsShareModalOpen(false)}
+        onMatchUpdated={(updated) => setMatch({ ...updated })}
       />
 
       {/* LIVE BROADCAST OVERLAY MODAL */}

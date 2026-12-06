@@ -12,6 +12,7 @@ import {
   Link2,
   Lock,
   Phone,
+  ShieldCheck,
   Sparkles,
   Trophy,
   User,
@@ -19,18 +20,20 @@ import {
   Zap,
 } from 'lucide-react';
 import { UserAccount } from '../../types';
-import { authService } from '../../services/authService';
+import { AdminSetupStatus, authService } from '../../services/authService';
 import { SegmentedOtpInput } from './SegmentedOtpInput';
 import heroStadiumImg from '../../assets/images/crickslab_hero_stadium_1796539309678.jpg';
 import scoringArtworkImg from '../../assets/images/crickslab_scoring_artwork_1796539310111.jpg';
-import trophyEmblemImg from '../../assets/images/crickslab_trophy_emblem_1796539309122.jpg';
+import appLogoImg from '../../assets/images/crickslab_style_app_logo_1796546344961.jpg';
+import { CricSphereLogo } from '../CricSphereLogo';
 
 export type AuthPortalMode = 'login' | 'signup' | 'recovery';
-type EntryView = 'mobile' | 'password' | 'recovery';
+type EntryView = 'mobile' | 'password' | 'recovery' | 'admin_setup';
 
 interface AuthPortalProps {
   initialMode?: 'login' | 'signup';
   isGate?: boolean;
+  coScorerInviteMatchId?: string;
   onClose?: () => void;
   onSuccess: (user: UserAccount) => void;
 }
@@ -52,6 +55,7 @@ function previewLocalMobileKey(rawPhone: string): string {
 
 export const AuthPortal: React.FC<AuthPortalProps> = ({
   isGate = true,
+  coScorerInviteMatchId,
   onClose,
   onSuccess,
 }) => {
@@ -78,6 +82,15 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
   const [recoveryNewPassword, setRecoveryNewPassword] = useState('');
   const [recoveryConfirmPassword, setRecoveryConfirmPassword] = useState('');
   const [showRecoveryPassword, setShowRecoveryPassword] = useState(false);
+
+  // Easy App Admin Setup / Access state
+  const [adminSubTab, setAdminSubTab] = useState<'claim' | 'login'>('claim');
+  const [adminSetupStatus, setAdminSetupStatus] = useState<AdminSetupStatus | null>(null);
+  const [adminPhone, setAdminPhone] = useState('');
+  const [adminName, setAdminName] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminSetupCode, setAdminSetupCode] = useState('');
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
 
   // Visual asset fallback guards
   const [heroImgError, setHeroImgError] = useState(false);
@@ -106,6 +119,19 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
     if (next === 'recovery') {
       setRecoveryStep(1);
       setVerificationToken('');
+    }
+    if (next === 'admin_setup') {
+      authService
+        .fetchAdminSetupStatus()
+        .then((status) => {
+          setAdminSetupStatus(status);
+          if (status.claimed && !status.setupCodeRequired) {
+            setAdminSubTab('login');
+          } else {
+            setAdminSubTab('claim');
+          }
+        })
+        .catch(() => {});
     }
   };
 
@@ -248,6 +274,35 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
     }
   };
 
+  // ---------------- EASY APP ADMIN SETUP ----------------
+  const handleAdminClaimSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    resetFeedback();
+    if (!adminPhone.trim()) {
+      setError('Enter a mobile number for your App Admin account.');
+      return;
+    }
+    if (adminPassword.length < 8) {
+      setError('Choose a password of at least 8 characters to protect App Admin controls.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await authService.claimAdminSetup({
+        phone: adminPhone.trim(),
+        name: adminName.trim() || undefined,
+        password: adminPassword,
+        setupCode: adminSetupCode.trim() || undefined,
+      });
+      onSuccess(res.user);
+    } catch (err: any) {
+      setError(err.message || 'Could not activate App Admin account.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const portalContent = (
     <div className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 rounded-3xl border border-cyan-500/25 bg-[#071128]/95 shadow-2xl overflow-hidden backdrop-blur-xl">
       {/* ==================== COLORFUL CRICKSLAB VISUAL SHOWCASE ==================== */}
@@ -275,29 +330,29 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
         {/* Top Brand Header inside Visual Canvas */}
         <div className="relative z-10 flex items-center justify-between gap-3 p-5 sm:p-7">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl p-0.5 bg-gradient-to-br from-emerald-400 via-cyan-400 to-amber-400 shadow-lg shrink-0">
-              <div className="w-full h-full rounded-[14px] overflow-hidden bg-[#04091A] flex items-center justify-center">
+            <div className="w-12 h-12 rounded-2xl p-0.5 bg-gradient-to-br from-emerald-400 via-lime-400 to-cyan-400 shadow-lg shrink-0">
+              <div className="w-full h-full rounded-[14px] overflow-hidden bg-[#031418] flex items-center justify-center">
                 {!emblemImgError ? (
                   <img
-                    src={trophyEmblemImg}
-                    alt="CricSphere Emblem"
+                    src={appLogoImg}
+                    alt="CricSphere App Logo"
                     referrerPolicy="no-referrer"
                     onError={() => setEmblemImgError(true)}
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <Trophy className="w-5 h-5 text-amber-400" />
+                  <CricSphereLogo variant="icon" size={38} />
                 )}
               </div>
             </div>
             <div>
               <span className="font-display text-xl font-black tracking-tight text-white">
                 Cric
-                <span className="bg-gradient-to-r from-emerald-400 via-cyan-300 to-amber-300 bg-clip-text text-transparent">
+                <span className="bg-gradient-to-r from-emerald-400 via-lime-300 to-cyan-300 bg-clip-text text-transparent">
                   Sphere
                 </span>
               </span>
-              <p className="text-[11px] font-medium text-cyan-200/90">Live Scoring · Leagues · Broadcast</p>
+              <p className="text-[11px] font-medium text-emerald-200/90">Live Scoring · Leagues · Broadcast</p>
             </div>
           </div>
 
@@ -373,6 +428,8 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
               {entryView === 'mobile'
                 ? 'Quick Mobile Access'
+                : entryView === 'admin_setup'
+                ? 'App Admin Access & Setup'
                 : entryView === 'recovery'
                 ? 'Reset Account Password'
                 : mfaRequired
@@ -382,6 +439,8 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
             <p className="text-xs sm:text-sm text-slate-300 mt-1">
               {entryView === 'mobile'
                 ? 'New account or returning login — one mobile number does both.'
+                : entryView === 'admin_setup'
+                ? 'Create an App Admin by mobile number or sign in to unlock all admin controls.'
                 : entryView === 'recovery'
                 ? 'Restore password access with your linked mobile number.'
                 : 'For protected or password-enabled member accounts.'}
@@ -415,6 +474,18 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
           <div className="mb-5 p-3.5 rounded-2xl bg-emerald-950/60 border border-emerald-400/40 text-xs sm:text-sm text-emerald-100 flex items-start gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <span>{infoMessage}</span>
+          </div>
+        )}
+
+        {coScorerInviteMatchId && (
+          <div className="mb-4 p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/15 via-emerald-500/15 to-cyan-500/15 border border-emerald-400/40 text-xs text-emerald-100 space-y-1">
+            <div className="font-black text-emerald-300 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-amber-300" />
+              <span>Second Scorer Link Ready · سیکنڈ سکورر لنک فعال ہے</span>
+            </div>
+            <p className="text-slate-200 leading-relaxed" dir="rtl">
+              اپنا موبائل نمبر درج کریں — سائن ان ہوتے ہی یہ میچ پہلے سکورر کی لاسٹ ان پٹ سے لائیو سکورنگ موڈ میں کھل جائے گا۔
+            </p>
           </div>
         )}
 
@@ -494,14 +565,28 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
               <ArrowRight className="w-5 h-5 shrink-0" />
             </button>
 
-            <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-              <span>No password required for players &amp; members</span>
+            <div className="pt-4 border-t border-white/10 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                <span>No password required for players &amp; members</span>
+                <button
+                  type="button"
+                  onClick={() => switchView('password')}
+                  className="font-semibold text-cyan-300 hover:text-cyan-200 transition py-1 whitespace-nowrap"
+                >
+                  Use password login →
+                </button>
+              </div>
+
               <button
                 type="button"
-                onClick={() => switchView('password')}
-                className="font-semibold text-cyan-300 hover:text-cyan-200 transition py-1 whitespace-nowrap"
+                onClick={() => switchView('admin_setup')}
+                className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-amber-500/12 hover:bg-amber-500/20 border border-amber-400/35 text-amber-200 text-xs font-bold transition flex items-center justify-between gap-2"
               >
-                Use password login →
+                <span className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Admin Access &amp; Setup · ایپ ایڈمن بنائیں یا کھولیں</span>
+                </span>
+                <ArrowRight className="w-4 h-4 text-amber-300 shrink-0" />
               </button>
             </div>
           </form>
@@ -735,6 +820,215 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                   className="w-full min-h-[50px] py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-sm font-bold transition"
                 >
                   {loading ? 'Updating Password...' : 'Reset Password & Sign In'}
+                </button>
+              </form>
+            )}
+
+            <div className="pt-3 border-t border-white/10">
+              <button
+                type="button"
+                onClick={() => switchView('mobile')}
+                className="text-xs font-semibold text-emerald-300 hover:text-emerald-200 flex items-center gap-1.5"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to instant mobile entry</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== VIEW 4: ADMIN ACCESS & SETUP ==================== */}
+        {entryView === 'admin_setup' && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#04091A] border border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminSubTab('claim');
+                  resetFeedback();
+                }}
+                className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap ${
+                  adminSubTab === 'claim'
+                    ? 'bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 shadow'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Create App Admin
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminSubTab('login');
+                  resetFeedback();
+                }}
+                className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap ${
+                  adminSubTab === 'login'
+                    ? 'bg-cyan-500 text-slate-950 shadow'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Existing Admin Login
+              </button>
+            </div>
+
+            {adminSubTab === 'claim' ? (
+              <form onSubmit={handleAdminClaimSubmit} className="space-y-4">
+                {adminSetupStatus?.canClaimOpenSetup && (
+                  <div className="p-3.5 rounded-2xl bg-emerald-500/12 border border-emerald-400/30 text-xs text-emerald-200 leading-relaxed" dir="rtl">
+                    اپنا موبائل نمبر اور کم از کم 8 حروف کا پاسورڈ ڈالیں — فوراً ایپ ایڈمن اکاؤنٹ بن جائے گا اور تمام ایڈمن فنکشنز کُھل جائیں گے۔
+                  </div>
+                )}
+
+                {adminSetupStatus?.claimed && !adminSetupStatus?.setupCodeRequired && (
+                  <div className="p-3.5 rounded-2xl bg-amber-950/50 border border-amber-500/40 text-xs text-amber-200 leading-relaxed">
+                    First-run App Admin has already been claimed. Use <strong>Existing Admin Login</strong> or ask an active App Admin to promote your mobile number.
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="auth-admin-phone" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Mobile Number · موبائل نمبر
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-emerald-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="auth-admin-phone"
+                      type="tel"
+                      value={adminPhone}
+                      onChange={(e) => setAdminPhone(e.target.value)}
+                      placeholder="0300 1234567"
+                      className="w-full min-h-[48px] pl-10 pr-4 py-2.5 rounded-xl bg-[#04091A] border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="auth-admin-name" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Admin Name (Optional)
+                  </label>
+                  <input
+                    id="auth-admin-name"
+                    type="text"
+                    value={adminName}
+                    onChange={(e) => setAdminName(e.target.value)}
+                    placeholder="e.g., Imran Admin"
+                    className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-[#04091A] border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="auth-admin-password" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Admin Password (Min 8 characters)
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-amber-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="auth-admin-password"
+                      type={showAdminPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      placeholder="Minimum 8 characters"
+                      className="w-full min-h-[48px] pl-10 pr-12 py-2.5 rounded-xl bg-[#04091A] border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminPassword((v) => !v)}
+                      aria-label={showAdminPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-400 hover:text-white"
+                    >
+                      {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {adminSetupStatus?.setupCodeRequired && (
+                  <div>
+                    <label htmlFor="auth-admin-code" className="block text-xs font-semibold text-amber-300 mb-1.5">
+                      Server Admin Setup Code
+                    </label>
+                    <input
+                      id="auth-admin-code"
+                      type="password"
+                      value={adminSetupCode}
+                      onChange={(e) => setAdminSetupCode(e.target.value)}
+                      placeholder="Enter setup code"
+                      className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-[#04091A] border border-amber-500/40 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading || Boolean(adminSetupStatus?.claimed && !adminSetupStatus?.setupCodeRequired)}
+                  className="w-full min-h-[50px] py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 via-emerald-500 to-cyan-500 hover:from-amber-400 hover:to-cyan-400 disabled:opacity-50 text-slate-950 text-sm font-extrabold transition shadow-lg"
+                >
+                  {loading ? 'Creating App Admin...' : 'Create App Admin & Enter'}
+                </button>
+              </form>
+            ) : !mfaRequired ? (
+              <form onSubmit={handlePasswordLogin} className="space-y-4">
+                <div>
+                  <label htmlFor="auth-admin-login-id" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Admin Mobile Number or Email
+                  </label>
+                  <input
+                    id="auth-admin-login-id"
+                    type="text"
+                    autoComplete="username"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder="0300 1234567 or email@example.com"
+                    className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-[#04091A] border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="auth-admin-login-pwd" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="auth-admin-login-pwd"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter admin password"
+                      className="w-full min-h-[48px] pl-4 pr-12 py-2.5 rounded-xl bg-[#04091A] border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-400 hover:text-white"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full min-h-[50px] py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 disabled:opacity-50 text-slate-950 text-sm font-extrabold transition"
+                >
+                  {loading ? 'Signing In...' : 'Sign In as App Admin'}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleMfaSubmit} className="space-y-4">
+                <input
+                  type="text"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value)}
+                  placeholder="Enter 6-digit MFA code"
+                  className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-[#04091A] border border-slate-700 text-sm font-mono text-white"
+                />
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full min-h-[50px] py-3 px-4 rounded-xl bg-emerald-500 text-slate-950 text-sm font-bold"
+                >
+                  {loading ? 'Verifying...' : 'Complete Admin Sign In'}
                 </button>
               </form>
             )}

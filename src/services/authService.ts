@@ -34,6 +34,14 @@ export interface SmsGatewayReadiness {
   senderLabel?: string | null;
 }
 
+export interface AdminSetupStatus {
+  setupCodeRequired: boolean;
+  claimed: boolean;
+  claimedAt?: string | null;
+  canClaimOpenSetup: boolean;
+  callerIsAdmin?: boolean;
+}
+
 export interface MobileBackendLinkInfo {
   userId: string;
   name: string;
@@ -316,6 +324,92 @@ class AuthService {
   }
 
   /**
+   * Fetches safe server status on whether App Admin setup is open for first-run claim or requires a setup code.
+   */
+  public async fetchAdminSetupStatus(): Promise<AdminSetupStatus> {
+    const res = await fetch('/api/auth/admin/setup-status', {
+      headers: this.authToken ? { Authorization: `Bearer ${this.authToken}` } : undefined,
+      credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        setupCodeRequired: false,
+        claimed: false,
+        canClaimOpenSetup: false,
+        callerIsAdmin: false,
+      };
+    }
+    return {
+      setupCodeRequired: !!data.setupCodeRequired,
+      claimed: !!data.claimed,
+      claimedAt: data.claimedAt || null,
+      canClaimOpenSetup: !!data.canClaimOpenSetup,
+      callerIsAdmin: !!data.callerIsAdmin,
+    };
+  }
+
+  /**
+   * Creates or elevates an App Admin account using a mobile number + password (+ setup code if configured).
+   */
+  public async claimAdminSetup(payload: {
+    phone?: string;
+    name?: string;
+    password: string;
+    setupCode?: string;
+  }): Promise<{ success: boolean; user: UserAccount; token?: string; message?: string }> {
+    const res = await fetch('/api/auth/admin/setup', {
+      method: 'POST',
+      headers: this.getAuthHeaders(),
+      credentials: 'same-origin',
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'Could not activate App Admin access.');
+      err.code = data.code;
+      throw err;
+    }
+
+    if (data.user && data.token && !data.promotedOtherAccount) {
+      this.saveAuthSession(data.user, data.token);
+    }
+    return {
+      success: true,
+      user: data.user,
+      token: data.token,
+      message: data.message,
+    };
+  }
+
+  /**
+   * Existing App Admin grants App Admin privileges to any mobile number in 1 step.
+   */
+  public async promoteMobileToAdmin(payload: {
+    phone: string;
+    name?: string;
+    password?: string;
+  }): Promise<{ success: boolean; user: UserAccount; message?: string }> {
+    const res = await fetch('/api/admin/users/promote-mobile', {
+      method: 'POST',
+      headers: this.getAuthHeaders(),
+      credentials: 'same-origin',
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'Failed to grant App Admin role.');
+      err.code = data.code;
+      throw err;
+    }
+    return {
+      success: true,
+      user: data.user,
+      message: data.message,
+    };
+  }
+
+  /**
    * Resets password via verified mobile OTP proof and logs user in.
    */
   public async recoverPassword(payload: {
@@ -418,16 +512,26 @@ class AuthService {
         credentials: 'same-origin',
       });
       if (!res.ok) {
-        this.clearAuthSession();
-        return null;
+        if (res.status === 401 || res.status === 403 || !this.currentUser) {
+          this.clearAuthSession();
+          return null;
+        }
+        this.authInitialized = true;
+        this.notify();
+        return this.currentUser;
       }
       const data = await res.json().catch(() => ({}));
       if (data.success && data.user) {
         this.saveAuthSession(data.user, data.token || this.authToken);
         return data.user;
       }
-      this.clearAuthSession();
-      return null;
+      if (!this.currentUser) {
+        this.clearAuthSession();
+        return null;
+      }
+      this.authInitialized = true;
+      this.notify();
+      return this.currentUser;
     } catch {
       this.authInitialized = true;
       this.notify();

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { ArrowRight, Sparkles, Trophy, Zap } from 'lucide-react';
 import heroStadiumImg from '../../assets/images/crickslab_hero_stadium_1796539309678.jpg';
-import trophyEmblemImg from '../../assets/images/crickslab_trophy_emblem_1796539309122.jpg';
+import appLogoImg from '../../assets/images/crickslab_style_app_logo_1796546344961.jpg';
+import { CricSphereLogo } from '../CricSphereLogo';
 
 interface CrickslabStartupSplashProps {
   onSkip?: () => void;
@@ -91,27 +92,27 @@ export const CrickslabStartupSplash: React.FC<CrickslabStartupSplashProps> = ({ 
       {/* Center Colorful Stadium Crest & Wordmark */}
       <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 text-center max-w-2xl mx-auto">
         <div className="anim-float-emblem relative mb-6">
-          <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-3xl p-1 bg-gradient-to-br from-emerald-400 via-cyan-400 to-amber-400 shadow-2xl">
-            <div className="w-full h-full rounded-[20px] overflow-hidden bg-[#071128] flex items-center justify-center">
+          <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-3xl p-1 bg-gradient-to-br from-emerald-400 via-lime-400 to-cyan-400 shadow-2xl">
+            <div className="w-full h-full rounded-[20px] overflow-hidden bg-[#031418] flex items-center justify-center">
               {!emblemLoadedError ? (
                 <img
-                  src={trophyEmblemImg}
-                  alt="CricSphere Championship Emblem"
+                  src={appLogoImg}
+                  alt="CricSphere App Logo"
                   referrerPolicy="no-referrer"
                   onError={() => setEmblemLoadedError(true)}
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <Trophy className="w-14 h-14 text-amber-400" />
+                <CricSphereLogo variant="icon" size={88} />
               )}
             </div>
           </div>
-          <div className="mt-3 mx-auto h-1.5 w-20 rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400" />
+          <div className="mt-3 mx-auto h-1.5 w-20 rounded-full bg-gradient-to-r from-emerald-400 via-lime-400 to-cyan-400" />
         </div>
 
         <h1 className="font-display text-4xl sm:text-6xl font-black tracking-tight text-white">
           Cric
-          <span className="bg-gradient-to-r from-emerald-400 via-cyan-300 to-amber-300 bg-clip-text text-transparent">
+          <span className="bg-gradient-to-r from-emerald-400 via-lime-300 to-cyan-300 bg-clip-text text-transparent">
             Sphere
           </span>
         </h1>

@@ -1076,6 +1076,7 @@ export interface TournamentTeam {
   squadPlayerIds: string[];
   createdBy?: string;
   ownerId?: string;
+  ownerMobile?: string;
   isArchived?: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -1266,6 +1267,7 @@ export interface Tournament {
   createdBy?: string;
   ownerId?: string;
   ownerName?: string;
+  ownerMobile?: string;
   createdAt?: string;
   isDemo?: boolean;
   isArchived?: boolean;
@@ -1309,6 +1311,7 @@ export interface League {
   createdBy: string;
   ownerId: string;
   ownerName?: string;
+  ownerMobile?: string;
   createdAt: string;
   isDemo?: boolean;
   isArchived?: boolean;
@@ -1548,6 +1551,26 @@ export interface MatchResult {
   confirmedByAdmin: boolean;
 }
 
+export interface CoScorerParticipant {
+  id: string;
+  name?: string;
+  mobile?: string;
+  deviceLabel?: string;
+  joinedAt: string;
+  lastActiveAt: string;
+}
+
+export interface CoScorerAccess {
+  enabled: boolean;
+  token?: string;
+  hasActiveToken?: boolean;
+  createdAt?: string;
+  revokedAt?: string;
+  createdBy?: string;
+  createdByName?: string;
+  joinedScorers?: CoScorerParticipant[];
+}
+
 export interface CricketMatch {
   id: string;
   boardId?: string;
@@ -1565,6 +1588,7 @@ export interface CricketMatch {
   createdBy?: string;
   ownerId?: string;
   ownerName?: string;
+  ownerMobile?: string;
   matchNumber: number;
   matchTitle: string;
   venue: string;
@@ -1592,6 +1616,14 @@ export interface CricketMatch {
   result?: MatchResult;
   lastSyncStatus: 'SYNCED' | 'SYNCING' | 'OFFLINE' | 'SYNC PENDING';
   lastUpdated: string;
+  syncSeq?: number;
+  lastScoredBy?: {
+    id?: string;
+    name?: string;
+    role?: string;
+    at?: string;
+  };
+  coScorerAccess?: CoScorerAccess;
   broadcastOverlay?: BroadcastOverlayConfig;
   activeGraphic?: BroadcastActiveGraphic | null;
   isOverComplete?: boolean;

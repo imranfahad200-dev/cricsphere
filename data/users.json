@@ -46,7 +46,7 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "passwordChangedAt": "2026-10-03T07:13:43.638Z",
-      "lastLoginAt": "2026-12-06T06:45:32.055Z",
+      "lastLoginAt": "2026-12-06T08:32:18.529Z",
       "lastLoginIp": "127.0.0.1"
     },
     "authProvider": "password",
@@ -126,7 +126,7 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "passwordChangedAt": "2026-11-14T09:33:15.108Z",
-      "lastLoginAt": "2026-12-06T06:45:32.047Z",
+      "lastLoginAt": "2026-12-06T08:32:18.520Z",
       "lastLoginIp": "127.0.0.1"
     },
     "authProvider": "password",

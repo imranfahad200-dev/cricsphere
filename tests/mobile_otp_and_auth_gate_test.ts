@@ -208,6 +208,8 @@ async function main() {
   const otpsBackup = readJsonOrNull('data/auth_otps.json');
   const verificationBackup = readJsonOrNull('data/auth_verification_tokens.json');
   const auditBackup = readJsonOrNull('data/security_audit_events.json');
+  const matchesBackup = readJsonOrNull('data/cricket_matches.json');
+  const tournamentsBackup = readJsonOrNull('data/cricket_tournaments.json');
 
   try {
     await checkAsync('Server #1: GET /api/auth/sms-status reports gateway readiness without leaking secrets', async () => {
@@ -458,12 +460,106 @@ async function main() {
       assert.equal(adminBlockData.code, 'PASSWORD_LOGIN_REQUIRED');
       assert.equal(adminBlockData.requiresPassword, true);
     });
+    await checkAsync('Server #6: Partitioned HTTPS session cookie persists across refresh and created matches/tournaments stay bound to mobile account', async () => {
+      const mobilePhone = '0333 7788990';
+      const loginRes = await fetch(`${BASE_URL}/api/auth/mobile-quick`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-Proto': 'https',
+        },
+        body: JSON.stringify({ phone: mobilePhone, name: 'Persistent Scorer' }),
+      });
+      assert.equal(loginRes.status, 201);
+      const loginData = await loginRes.json();
+      const httpsCookie = loginRes.headers.get('set-cookie') || '';
+      assert.match(httpsCookie, /cricsphere_session=/);
+      assert.match(httpsCookie, /SameSite=None/i);
+      assert.match(httpsCookie, /Secure/i);
+      assert.match(httpsCookie, /Partitioned/i);
+      const cookiePair = httpsCookie.split(';')[0];
+
+      // Session refresh succeeds using only the Partitioned HttpOnly cookie
+      const refreshRes = await fetch(`${BASE_URL}/api/auth/refresh`, {
+        method: 'POST',
+        headers: {
+          Cookie: cookiePair,
+          'X-Forwarded-Proto': 'https',
+        },
+      });
+      assert.equal(refreshRes.status, 200);
+      const refreshData = await refreshRes.json();
+      assert.equal(refreshData.user.localMobile, '03337788990');
+
+      // Create match & tournament while authenticated via cookie
+      const testMatchId = `match_persist_${Date.now()}`;
+      const matchCreateRes = await fetch(`${BASE_URL}/api/matches`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: cookiePair,
+        },
+        body: JSON.stringify({
+          id: testMatchId,
+          matchTitle: 'Lahore vs Islamabad Quick Match',
+          totalOvers: 10,
+          status: 'Live',
+          workflowStep: 'innings1_live',
+        }),
+      });
+      assert.equal(matchCreateRes.status, 201);
+      const createdMatch = await matchCreateRes.json();
+      assert.equal(createdMatch.data.ownerId, loginData.user.id);
+      assert.equal(createdMatch.data.ownerMobile, '03337788990');
+
+      const testTournId = `tourn_persist_${Date.now()}`;
+      const tournCreateRes = await fetch(`${BASE_URL}/api/tournaments`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: cookiePair,
+        },
+        body: JSON.stringify({
+          id: testTournId,
+          name: `Persistent Cup ${Date.now()}`,
+          formulaId: 'FORMULA_3_SF',
+        }),
+      });
+      assert.equal(tournCreateRes.status, 201);
+      const createdTourn = await tournCreateRes.json();
+      assert.equal(createdTourn.data.ownerId, loginData.user.id);
+      assert.equal(createdTourn.data.ownerMobile, '03337788990');
+
+      // Simulate logout, then returning sign-in with same mobile number -> workspace must still hold both records
+      await fetch(`${BASE_URL}/api/auth/logout`, {
+        method: 'POST',
+        headers: { Cookie: cookiePair },
+      });
+
+      const reloginRes = await fetch(`${BASE_URL}/api/auth/mobile-quick`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: '+923337788990' }),
+      });
+      assert.equal(reloginRes.status, 200);
+      const reloginCookie = (reloginRes.headers.get('set-cookie') || '').split(';')[0];
+
+      const wsRes = await fetch(`${BASE_URL}/api/users/mobile/03337788990/workspace`, {
+        headers: { Cookie: reloginCookie },
+      });
+      assert.equal(wsRes.status, 200);
+      const wsData = await wsRes.json();
+      assert.ok(wsData.workspace.matches.some((m: any) => m.id === testMatchId), 'Expected user match to persist in workspace');
+      assert.ok(wsData.workspace.tournaments.some((t: any) => t.id === testTournId), 'Expected user tournament to persist in workspace');
+    });
   } finally {
     restoreJsonOrRemove('data/users.json', usersBackup);
     restoreJsonOrRemove('data/sessions.json', sessionsBackup);
     restoreJsonOrRemove('data/auth_otps.json', otpsBackup);
     restoreJsonOrRemove('data/auth_verification_tokens.json', verificationBackup);
     restoreJsonOrRemove('data/security_audit_events.json', auditBackup);
+    restoreJsonOrRemove('data/cricket_matches.json', matchesBackup);
+    restoreJsonOrRemove('data/cricket_tournaments.json', tournamentsBackup);
   }
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed.`);

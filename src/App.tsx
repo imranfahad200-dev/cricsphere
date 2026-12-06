@@ -46,6 +46,7 @@ import {
 // Modals
 import { AuthModal } from './components/AuthModal';
 import { AuthPortal } from './components/auth/AuthPortal';
+import { AdminAccessModal } from './components/auth/AdminAccessModal';
 import { CrickslabStartupSplash } from './components/auth/CrickslabStartupSplash';
 import { CreateMatchModal } from './components/CreateMatchModal';
 import { CreateTournamentModal } from './components/CreateTournamentModal';
@@ -108,6 +109,19 @@ export default function App() {
     return null;
   });
 
+  const [sharedScorerToken, setSharedScorerToken] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const tok = params.get('scorerToken');
+      const mId = params.get('matchId');
+      if (tok && mId) {
+        cricketEngine.setMatchScorerToken(mId, tok);
+      }
+      return tok || null;
+    }
+    return null;
+  });
+
   const [currentView, setCurrentView] = useState<
     NavTab | 'player_detail' | 'tournaments' | 'public_scoreboard' | 'workspace' | 'boards' | 'board_dashboard' | 'ai_command_center' | 'broadcast_overlay' | 'broadcast_center' | 'app_functions'
   >(() => {
@@ -121,6 +135,9 @@ export default function App() {
       }
       if (params.get('view') === 'broadcast_overlay' || params.get('overlay') === 'true') {
         return 'broadcast_overlay';
+      }
+      if (params.get('scorerToken') && params.get('matchId')) {
+        return 'live_match';
       }
       if (params.get('public') === 'true') {
         return 'public_scoreboard';
@@ -172,6 +189,7 @@ export default function App() {
   });
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
+  const [isAdminAccessModalOpen, setIsAdminAccessModalOpen] = useState(false);
   const [isCreateMatchModalOpen, setIsCreateMatchModalOpen] = useState(false);
   const [isCreateTournamentModalOpen, setIsCreateTournamentModalOpen] = useState(false);
   const [isCreateLeagueModalOpen, setIsCreateLeagueModalOpen] = useState(false);
@@ -284,13 +302,14 @@ export default function App() {
     };
   }, []);
 
-  // Cloud Sync & Module Registry sync strictly after user is authenticated
+  // Cloud Sync, User Account Workspace Hydration & Module Registry sync strictly after user is authenticated
   useEffect(() => {
     if (!currentUser) return;
 
     setSyncStatus('SYNCING');
-    syncService
-      .processQueue()
+    cricketEngine
+      .syncForAuthenticatedUser(currentUser)
+      .then(() => syncService.processQueue())
       .then(() => {
         setSyncStatus('SYNCED');
       })
@@ -306,7 +325,7 @@ export default function App() {
     return () => {
       window.removeEventListener('focus', onWindowFocus);
     };
-  }, [currentUser?.id, isOnline]);
+  }, [currentUser?.id, currentUser?.localMobile, isOnline]);
 
   const handleOpenAuth = (mode: 'login' | 'signup' = 'login') => {
     setAuthModalMode(mode);
@@ -314,6 +333,7 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    cricketEngine.resetWorkspaceOnLogout();
     await authService.logout();
     setCurrentUser(null);
   };
@@ -401,6 +421,7 @@ export default function App() {
       <AuthPortal
         isGate
         initialMode={authModalMode}
+        coScorerInviteMatchId={sharedScorerToken && selectedMatchId ? selectedMatchId : undefined}
         onSuccess={(user) => {
           setCurrentUser(user);
         }}
@@ -435,7 +456,6 @@ export default function App() {
       {!isImmersiveScoringMode && isAppAdmin(currentUser) && settings?.stagedMutation && (
         <div className="bg-gradient-to-r from-amber-950/95 via-slate-900 to-amber-950/95 border-b border-amber-500/50 px-4 py-2 text-xs flex items-center justify-between gap-3 text-amber-200 z-40 shadow-lg">
           <div className="flex items-center gap-2.5 truncate">
-            <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0" />
             <span className="truncate">
               <strong>AI Mutation Staged:</strong> {settings.stagedMutation.title} (Level 2 Approval Required)
             </span>
@@ -534,6 +554,7 @@ export default function App() {
             }
           }}
           onOpenMoreDrawer={() => setIsMoreDrawerOpen(true)}
+          onOpenAdminAccess={() => setIsAdminAccessModalOpen(true)}
           syncStatus={!isOnline ? 'OFFLINE' : syncStatus}
         />
       )}
@@ -606,10 +627,10 @@ export default function App() {
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => handleOpenAuth('login')}
+                    onClick={() => (roleAccess.requiresAdmin ? setIsAdminAccessModalOpen(true) : handleOpenAuth('login'))}
                     className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
                   >
-                    Sign In · لاگ اِن کریں
+                    {roleAccess.requiresAdmin ? 'Admin Access & Setup · ایڈمن رسائی' : 'Sign In · لاگ اِن کریں'}
                   </button>
                   {currentView !== 'workspace' && (
                     <button
@@ -706,6 +727,37 @@ export default function App() {
               setCurrentView('app_functions');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
+            onNavigateToPlayers={() => {
+              setCurrentView('players');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNavigateToSessions={() => {
+              setCurrentView('sessions');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNavigateToPlans={() => {
+              setCurrentView('plans');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNavigateToAiCoach={() => {
+              setCurrentView('ai_coach');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNavigateToAdvertising={() => {
+              setCurrentView('advertising');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNavigateToBroadcast={() => {
+              setCurrentView('broadcast_center');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenSecurityCenter={() => {
+              setSecurityCenterTab('overview');
+              setIsSecurityCenterOpen(true);
+            }}
+            onOpenThemeManager={() => setIsThemeModalOpen(true)}
+            onOpenPayments={() => setIsUserPurchasesModalOpen(true)}
+            onOpenAdminAccess={() => setIsAdminAccessModalOpen(true)}
           />
         )}
 
@@ -850,6 +902,7 @@ export default function App() {
         {appFunctionsService.isTargetEnabled('live_match').allowed && currentView === 'live_match' && (
           <LiveMatchBroadcast
             matchId={selectedMatchId || undefined}
+            scorerToken={sharedScorerToken || undefined}
             isPublicView={false}
             currentRole={currentUser?.role || 'user'}
             onScoringModeChange={setIsLiveScoringActive}
@@ -860,6 +913,10 @@ export default function App() {
             }}
             onBackToDashboard={() => {
               setIsLiveScoringActive(false);
+              setSharedScorerToken(null);
+              if (typeof window !== 'undefined' && window.location.search.includes('scorerToken')) {
+                window.history.replaceState({}, '', window.location.pathname);
+              }
               setCurrentView('workspace');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
@@ -921,8 +978,8 @@ export default function App() {
           />
         )}
 
-        {/* VIEW 4: TOURNAMENTS & POINTS TABLE */}
-        {appFunctionsService.isTargetEnabled('tournaments').allowed && currentView === 'tournaments' && (
+        {/* VIEW 4: TOURNAMENTS, LEAGUES & POINTS TABLE */}
+        {appFunctionsService.isTargetEnabled('tournaments').allowed && (currentView === 'tournaments' || currentView === 'competitions') && (
           <div className="max-w-6xl mx-auto px-3 py-4">
             <TournamentHubView
               currentRole={currentUser?.role || 'user'}
@@ -1206,6 +1263,16 @@ export default function App() {
         }}
       />
 
+      {/* Easy App Admin Access / Creation Modal */}
+      <AdminAccessModal
+        isOpen={isAdminAccessModalOpen}
+        onClose={() => setIsAdminAccessModalOpen(false)}
+        currentUser={currentUser}
+        onSuccess={(user) => {
+          setCurrentUser(user);
+        }}
+      />
+
       {/* Match Creation Modal */}
       <CreateMatchModal
         isOpen={isCreateMatchModalOpen && appFunctionsService.isTargetEnabled('live_match').allowed}
@@ -1417,6 +1484,7 @@ export default function App() {
           setCurrentView('app_functions');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
+        onOpenAdminAccess={() => setIsAdminAccessModalOpen(true)}
       />
 
       {/* CricSphere Central Security Center & App Admin Master Modal */}

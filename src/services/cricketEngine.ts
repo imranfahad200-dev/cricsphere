@@ -48,7 +48,7 @@ import {
 } from '../utils/duplicatePrevention';
 
 function checkEngineAuthorization(
-  record: { ownerId?: string; createdBy?: string },
+  record: { ownerId?: string; createdBy?: string; ownerMobile?: string },
   user: any,
   entityName: string
 ): void {
@@ -59,6 +59,7 @@ function checkEngineAuthorization(
     user.role === 'super_admin' ||
     user.id === record.ownerId ||
     user.id === record.createdBy ||
+    (user.localMobile && record.ownerMobile === user.localMobile) ||
     user.id === 'usr_muhammad_imran' ||
     user.id === 'user-imran';
 
@@ -541,6 +542,9 @@ class CricketMatchEngine {
   private persistMatchesTimer: any = null;
   private persistMetadataTimer: any = null;
   private syncMatchTimers: Map<string, any> = new Map();
+  private activeUserScope: string | null = null;
+  private matchScorerTokens: Map<string, string> = new Map();
+  private matchPendingUndoIds: Set<string> = new Set();
 
   constructor() {
     this.matches = this.loadLocalMatches();
@@ -565,6 +569,18 @@ class CricketMatchEngine {
 
     // Initial server pull & sync
     this.syncFromServer();
+  }
+
+  private resolveUserScopeKey(user?: UserAccount | null): string | null {
+    if (!user) return null;
+    const raw = (user.localMobile || user.normalizedPhone || user.phone || user.id || '').trim();
+    if (!raw) return null;
+    return raw.replace(/[^a-zA-Z0-9_-]/g, '_');
+  }
+
+  private getScopedStorageKey(baseKey: string, scopeOverride?: string | null): string {
+    const scope = scopeOverride !== undefined ? scopeOverride : this.activeUserScope;
+    return scope ? `${baseKey}__user_${scope}` : baseKey;
   }
 
   // ======================== LOCAL STORAGE ========================
@@ -655,10 +671,11 @@ class CricketMatchEngine {
     return match;
   }
 
-  private loadLocalMatches(): CricketMatch[] {
+  private loadLocalMatches(scopeOverride?: string | null): CricketMatch[] {
     try {
       if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-        const data = localStorage.getItem(STORAGE_KEY_MATCHES);
+        const key = this.getScopedStorageKey(STORAGE_KEY_MATCHES, scopeOverride);
+        const data = localStorage.getItem(key) || (!scopeOverride ? localStorage.getItem(STORAGE_KEY_MATCHES) : null);
         if (data) {
           const parsed = JSON.parse(data);
           if (Array.isArray(parsed) && parsed.length > 0) {
@@ -672,10 +689,11 @@ class CricketMatchEngine {
     return INITIAL_MATCHES.map((m) => this.sanitizeMatch(m));
   }
 
-  private loadLocalTournaments(): Tournament[] {
+  private loadLocalTournaments(scopeOverride?: string | null): Tournament[] {
     try {
       if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-        const data = localStorage.getItem(STORAGE_KEY_TOURNAMENTS);
+        const key = this.getScopedStorageKey(STORAGE_KEY_TOURNAMENTS, scopeOverride);
+        const data = localStorage.getItem(key) || (!scopeOverride ? localStorage.getItem(STORAGE_KEY_TOURNAMENTS) : null);
         if (data) {
           const parsed = JSON.parse(data);
           if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -687,18 +705,7 @@ class CricketMatchEngine {
     return INITIAL_TOURNAMENTS;
   }
 
-  private loadLocalLeagues(): League[] {
-    try {
-      if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-        const data = localStorage.getItem(STORAGE_KEY_LEAGUES);
-        if (data) {
-          const parsed = JSON.parse(data);
-          if (Array.isArray(parsed)) return parsed;
-        }
-      }
-    } catch (e) {
-      console.warn('Failed to load local leagues', e);
-    }
+  private getDefaultLeagues(): League[] {
     return [
       {
         id: 'league-premier-2026',
@@ -733,10 +740,27 @@ class CricketMatchEngine {
     ];
   }
 
-  private loadLocalTeams(): TournamentTeam[] {
+  private loadLocalLeagues(scopeOverride?: string | null): League[] {
     try {
       if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-        const data = localStorage.getItem(STORAGE_KEY_TEAMS);
+        const key = this.getScopedStorageKey(STORAGE_KEY_LEAGUES, scopeOverride);
+        const data = localStorage.getItem(key) || (!scopeOverride ? localStorage.getItem(STORAGE_KEY_LEAGUES) : null);
+        if (data) {
+          const parsed = JSON.parse(data);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to load local leagues', e);
+    }
+    return this.getDefaultLeagues();
+  }
+
+  private loadLocalTeams(scopeOverride?: string | null): TournamentTeam[] {
+    try {
+      if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+        const key = this.getScopedStorageKey(STORAGE_KEY_TEAMS, scopeOverride);
+        const data = localStorage.getItem(key) || (!scopeOverride ? localStorage.getItem(STORAGE_KEY_TEAMS) : null);
         if (data) {
           const parsed = JSON.parse(data);
           if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -763,8 +787,16 @@ class CricketMatchEngine {
 
   private writeMatchesToStorage() {
     if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+    const writeTarget = (payload: any[]) => {
+      const serialized = JSON.stringify(payload);
+      if (this.activeUserScope) {
+        localStorage.setItem(this.getScopedStorageKey(STORAGE_KEY_MATCHES), serialized);
+      } else {
+        localStorage.setItem(STORAGE_KEY_MATCHES, serialized);
+      }
+    };
     try {
-      localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(this.matches));
+      writeTarget(this.matches);
     } catch (e: any) {
       if (e?.name === 'QuotaExceededError' || e?.code === 22) {
         console.warn('LocalStorage quota limit reached. Pruning non-active match ball histories...');
@@ -780,7 +812,7 @@ class CricketMatchEngine {
             }
             return m;
           });
-          localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(pruned));
+          writeTarget(pruned);
         } catch {
           // Silently ignore if completely full
         }
@@ -793,9 +825,15 @@ class CricketMatchEngine {
   private writeMetadataToStorage() {
     if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
     try {
-      localStorage.setItem(STORAGE_KEY_TOURNAMENTS, JSON.stringify(this.tournaments));
-      localStorage.setItem(STORAGE_KEY_LEAGUES, JSON.stringify(this.leagues));
-      localStorage.setItem(STORAGE_KEY_TEAMS, JSON.stringify(this.teams));
+      if (this.activeUserScope) {
+        localStorage.setItem(this.getScopedStorageKey(STORAGE_KEY_TOURNAMENTS), JSON.stringify(this.tournaments));
+        localStorage.setItem(this.getScopedStorageKey(STORAGE_KEY_LEAGUES), JSON.stringify(this.leagues));
+        localStorage.setItem(this.getScopedStorageKey(STORAGE_KEY_TEAMS), JSON.stringify(this.teams));
+      } else {
+        localStorage.setItem(STORAGE_KEY_TOURNAMENTS, JSON.stringify(this.tournaments));
+        localStorage.setItem(STORAGE_KEY_LEAGUES, JSON.stringify(this.leagues));
+        localStorage.setItem(STORAGE_KEY_TEAMS, JSON.stringify(this.teams));
+      }
     } catch (e) {
       console.warn('Failed to write tournaments/leagues to localStorage', e);
     }
@@ -830,6 +868,9 @@ class CricketMatchEngine {
 
     // 3. Queue background asynchronous server sync if requested
     if (options?.matchIdToSync) {
+      if (options?.event?.type === 'BALL_UNDONE') {
+        this.matchPendingUndoIds.add(options.matchIdToSync);
+      }
       this.queueMatchSync(options.matchIdToSync);
       const matchToSync = this.getMatch(options.matchIdToSync);
       if (matchToSync?.broadcastOverlay?.token) {
@@ -887,31 +928,178 @@ class CricketMatchEngine {
     this.syncMatchTimers.set(matchId, timer);
   }
 
+  private mergeCollectionById<T extends { id: string; updatedAt?: string; lastUpdated?: string }>(
+    currentList: T[],
+    incomingList: T[],
+    transform?: (item: T) => T
+  ): T[] {
+    const map = new Map<string, T>();
+    for (const item of currentList) {
+      map.set(item.id, transform ? transform(item) : item);
+    }
+    for (const inc of incomingList) {
+      if (!inc || !inc.id) continue;
+      const existing = map.get(inc.id);
+      const incTs = new Date(inc.lastUpdated || inc.updatedAt || 0).getTime();
+      const curTs = existing ? new Date(existing.lastUpdated || existing.updatedAt || 0).getTime() : -1;
+      if (!existing || incTs >= curTs) {
+        map.set(inc.id, transform ? transform(inc) : inc);
+      }
+    }
+    return Array.from(map.values());
+  }
+
+  /**
+   * Binds workspace storage to the authenticated user's mobile account, restores all saved
+   * matches/tournaments/leagues/teams from the backend, and uploads any unsynced local records.
+   */
+  public async syncForAuthenticatedUser(user: UserAccount | null): Promise<void> {
+    if (!user) return;
+    const scopeKey = this.resolveUserScopeKey(user);
+    if (scopeKey && scopeKey !== this.activeUserScope) {
+      this.flushPendingWrites();
+      this.activeUserScope = scopeKey;
+      this.matches = this.loadLocalMatches(scopeKey);
+      this.tournaments = this.loadLocalTournaments(scopeKey);
+      this.leagues = this.loadLocalLeagues(scopeKey);
+      this.teams = this.loadLocalTeams(scopeKey);
+      this.notify();
+    }
+
+    if (!this.isOnline || typeof window === 'undefined') return;
+
+    const headers = authService.getAuthHeaders(false);
+    const mobileKey = user.localMobile || user.normalizedPhone || user.phone;
+
+    try {
+      // 1. Pull user's dedicated mobile-linked workspace from server
+      if (mobileKey) {
+        const wsRes = await fetch(`/api/users/mobile/${encodeURIComponent(mobileKey)}/workspace`, {
+          headers,
+          credentials: 'same-origin',
+        });
+        if (wsRes.ok) {
+          const wsJson = await wsRes.json().catch(() => ({}));
+          const ws = wsJson?.workspace;
+          if (ws) {
+            if (Array.isArray(ws.matches)) {
+              this.matches = this.mergeCollectionById(this.matches, ws.matches, (m) => this.sanitizeMatch(m));
+            }
+            if (Array.isArray(ws.tournaments)) {
+              this.tournaments = this.mergeCollectionById(this.tournaments, ws.tournaments);
+            }
+            if (Array.isArray(ws.leagues)) {
+              this.leagues = this.mergeCollectionById(this.leagues, ws.leagues);
+            }
+            if (Array.isArray(ws.teams)) {
+              this.teams = this.mergeCollectionById(this.teams, ws.teams);
+            }
+          }
+        }
+      }
+
+      // 2. Also merge global public/shared server records without clobbering user records
+      await Promise.all([
+        fetch('/api/matches', { headers, credentials: 'same-origin' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j) => {
+            if (j?.success && Array.isArray(j.data)) {
+              this.matches = this.mergeCollectionById(this.matches, j.data, (m) => this.sanitizeMatch(m));
+            }
+          })
+          .catch(() => {}),
+        fetch('/api/tournaments', { headers, credentials: 'same-origin' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j) => {
+            if (j?.success && Array.isArray(j.data)) {
+              this.tournaments = this.mergeCollectionById(this.tournaments, j.data);
+            }
+          })
+          .catch(() => {}),
+        fetch('/api/leagues', { headers, credentials: 'same-origin' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j) => {
+            if (j?.success && Array.isArray(j.data)) {
+              this.leagues = this.mergeCollectionById(this.leagues, j.data);
+            }
+          })
+          .catch(() => {}),
+        fetch('/api/teams', { headers, credentials: 'same-origin' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j) => {
+            if (j?.success && Array.isArray(j.data)) {
+              this.teams = this.mergeCollectionById(this.teams, j.data);
+            }
+          })
+          .catch(() => {}),
+      ]);
+
+      // 3. Push any user-created local records up to the backend if they aren't saved remotely yet
+      const userId = user.id;
+      const userMobile = user.localMobile || user.normalizedPhone;
+      const isOwnedByCurrentUser = (rec: { ownerId?: string; createdBy?: string; ownerMobile?: string }) =>
+        rec.ownerId === userId ||
+        rec.createdBy === userId ||
+        (userMobile && rec.ownerMobile === userMobile);
+
+      const postHeaders = authService.getAuthHeaders(true);
+      for (const m of this.matches.filter(isOwnedByCurrentUser)) {
+        fetch('/api/matches', {
+          method: 'POST',
+          headers: postHeaders,
+          credentials: 'same-origin',
+          body: JSON.stringify(m),
+        }).catch(() => {});
+      }
+      for (const t of this.tournaments.filter(isOwnedByCurrentUser)) {
+        fetch('/api/tournaments', {
+          method: 'POST',
+          headers: postHeaders,
+          credentials: 'same-origin',
+          body: JSON.stringify(t),
+        }).catch(() => {});
+      }
+      for (const l of this.leagues.filter(isOwnedByCurrentUser)) {
+        fetch('/api/leagues', {
+          method: 'POST',
+          headers: postHeaders,
+          credentials: 'same-origin',
+          body: JSON.stringify(l),
+        }).catch(() => {});
+      }
+
+      this.persist({ immediate: true });
+    } catch {
+      // Offline fallback preserved
+    }
+  }
+
+  /**
+   * Flushes current user's workspace cleanly on explicit logout and switches active view scope
+   * back to baseline without erasing the account's server-saved records.
+   */
+  public resetWorkspaceOnLogout(): void {
+    this.flushPendingWrites();
+    this.activeUserScope = null;
+    this.matches = INITIAL_MATCHES.map((m) => this.sanitizeMatch(m));
+    this.tournaments = [...INITIAL_TOURNAMENTS];
+    this.leagues = this.getDefaultLeagues();
+    this.teams = [...INITIAL_TOURNAMENT_TEAMS];
+    this.notify();
+  }
+
   private async syncFromServer() {
     try {
-      const res = await fetch('/api/matches');
+      const user = authService.getUser();
+      if (user) {
+        await this.syncForAuthenticatedUser(user);
+        return;
+      }
+      const res = await fetch('/api/matches', { credentials: 'same-origin' });
       if (res.ok) {
         const json = await res.json();
         if (json.success && Array.isArray(json.data) && json.data.length > 0) {
-          // Merge with local matches
-          const remoteMap = new Map<string, CricketMatch>();
-          json.data.forEach((m: CricketMatch) => remoteMap.set(m.id, m));
-
-          this.matches = this.matches.map((m) => {
-            const remote = remoteMap.get(m.id);
-            if (remote && new Date(remote.lastUpdated) > new Date(m.lastUpdated)) {
-              return this.sanitizeMatch(remote);
-            }
-            return m;
-          });
-
-          // Add any remote matches not present locally
-          json.data.forEach((m: CricketMatch) => {
-            if (!this.matches.find((local) => local.id === m.id)) {
-              this.matches.push(this.sanitizeMatch(m));
-            }
-          });
-
+          this.matches = this.mergeCollectionById(this.matches, json.data, (m) => this.sanitizeMatch(m));
           this.persist({ immediate: false });
         }
       }
@@ -920,18 +1108,238 @@ class CricketMatchEngine {
     }
   }
 
+  // ======================== CO-SCORER TOKEN & MULTI-DEVICE SYNC ========================
+  public setMatchScorerToken(matchId: string, token: string): void {
+    if (!matchId || !token) return;
+    const clean = token.trim();
+    this.matchScorerTokens.set(matchId, clean);
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(`cs_scorer_link_${matchId}`, clean);
+      }
+    } catch {
+      // Ignore storage access restriction
+    }
+  }
+
+  public getMatchScorerToken(matchId: string): string | undefined {
+    if (!matchId) return undefined;
+    const mem = this.matchScorerTokens.get(matchId);
+    if (mem) return mem;
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        const stored = sessionStorage.getItem(`cs_scorer_link_${matchId}`);
+        if (stored) {
+          this.matchScorerTokens.set(matchId, stored);
+          return stored;
+        }
+      }
+    } catch {
+      // Ignore
+    }
+    return undefined;
+  }
+
+  public clearMatchScorerToken(matchId: string): void {
+    if (!matchId) return;
+    this.matchScorerTokens.delete(matchId);
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem(`cs_scorer_link_${matchId}`);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  public async generateSecondScorerLink(
+    matchId: string,
+    regenerate = false
+  ): Promise<{ scorerToken: string; sharePath: string; coScorerAccess: any }> {
+    const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}/scorer-link`, {
+      method: 'POST',
+      headers: authService.getAuthHeaders(true),
+      credentials: 'same-origin',
+      body: JSON.stringify({ regenerate }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.success) {
+      throw new Error(data?.error || 'Failed to generate Second Scorer link.');
+    }
+    const existing = this.getMatch(matchId);
+    if (existing && data.coScorerAccess) {
+      this.updateMatchState(
+        { ...existing, coScorerAccess: data.coScorerAccess },
+        { persistImmediately: true, syncToServer: false }
+      );
+    }
+    return {
+      scorerToken: data.scorerToken,
+      sharePath: data.sharePath,
+      coScorerAccess: data.coScorerAccess,
+    };
+  }
+
+  public async revokeSecondScorerLink(matchId: string): Promise<boolean> {
+    const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}/scorer-link`, {
+      method: 'DELETE',
+      headers: authService.getAuthHeaders(false),
+      credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.success) {
+      throw new Error(data?.error || 'Failed to revoke Second Scorer link.');
+    }
+    const existing = this.getMatch(matchId);
+    if (existing) {
+      this.updateMatchState(
+        {
+          ...existing,
+          coScorerAccess: {
+            enabled: false,
+            hasActiveToken: false,
+            revokedAt: new Date().toISOString(),
+            joinedScorers: [],
+          },
+        },
+        { persistImmediately: true, syncToServer: false }
+      );
+    }
+    return true;
+  }
+
+  public async joinMatchAsCoScorer(
+    matchId: string,
+    scorerToken?: string,
+    deviceLabel?: string
+  ): Promise<{ match: CricketMatch; role: string }> {
+    if (scorerToken) {
+      this.setMatchScorerToken(matchId, scorerToken);
+    }
+    const effectiveToken = scorerToken || this.getMatchScorerToken(matchId);
+    const headers: Record<string, string> = authService.getAuthHeaders(true);
+    if (effectiveToken) {
+      headers['X-Scorer-Token'] = effectiveToken;
+    }
+    const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}/scorer-join`, {
+      method: 'POST',
+      headers,
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        scorerToken: effectiveToken || undefined,
+        deviceLabel: deviceLabel || (typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 60) : 'Mobile Device'),
+      }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json?.success || !json?.data) {
+      if (res.status === 403 && effectiveToken) {
+        this.clearMatchScorerToken(matchId);
+      }
+      throw new Error(json?.error || 'Unable to join live scoring for this match.');
+    }
+    const hydrated = this.updateMatchState(json.data, { persistImmediately: true, syncToServer: false });
+    return { match: hydrated, role: json.role || 'co_scorer' };
+  }
+
+  public async syncMatchNow(
+    matchId: string,
+    options?: { isUndo?: boolean }
+  ): Promise<{ ok: boolean; conflict?: boolean; revoked?: boolean; match?: CricketMatch; error?: string }> {
+    if (!this.isOnline || typeof window === 'undefined') {
+      return { ok: false, error: 'Offline' };
+    }
+    const match = this.getMatch(matchId);
+    if (!match) return { ok: false, error: 'Match not found locally' };
+
+    const user = authService.getUser();
+    const scorerToken = this.getMatchScorerToken(matchId);
+    const headers: Record<string, string> = authService.getAuthHeaders(true);
+    if (scorerToken) {
+      headers['X-Scorer-Token'] = scorerToken;
+    }
+
+    const isUndo = Boolean(options?.isUndo || this.matchPendingUndoIds.has(matchId));
+    this.matchPendingUndoIds.delete(matchId);
+
+    const payload: any = user
+      ? {
+          ...match,
+          createdBy: match.createdBy || user.id,
+          ownerId: match.ownerId || user.id,
+          ownerName: match.ownerName || user.name,
+          ownerMobile: match.ownerMobile || user.localMobile || user.normalizedPhone,
+          expectedSyncSeq: match.syncSeq ?? 0,
+          _isUndo: isUndo,
+        }
+      : {
+          ...match,
+          expectedSyncSeq: match.syncSeq ?? 0,
+          _isUndo: isUndo,
+        };
+
+    const res = await fetch(`/api/matches/${encodeURIComponent(match.id)}`, {
+      method: 'PUT',
+      headers,
+      credentials: 'same-origin',
+      body: JSON.stringify(payload),
+    });
+
+    const json = await res.json().catch(() => ({}));
+
+    if (res.status === 409 && json?.data) {
+      const latest = this.updateMatchState(json.data, { persistImmediately: true, syncToServer: false });
+      return {
+        ok: false,
+        conflict: true,
+        match: latest,
+        error: json.error || 'Match updated by another scorer.',
+      };
+    }
+
+    if (res.status === 403 || res.status === 401) {
+      return {
+        ok: false,
+        revoked: json?.code === 'SCORER_TOKEN_INVALID' || json?.code === 'SCORER_UPDATE_UNAUTHORIZED',
+        error: json?.error || 'Not authorized to score this match.',
+      };
+    }
+
+    if (res.ok && json?.success && json?.data) {
+      const idx = this.matches.findIndex((m) => m.id === match.id);
+      if (idx >= 0) {
+        const currentLocalBalls =
+          (this.matches[idx].innings1?.balls?.length || 0) +
+          (this.matches[idx].innings2?.balls?.length || 0);
+        const serverBalls =
+          (json.data.innings1?.balls?.length || 0) + (json.data.innings2?.balls?.length || 0);
+        // Only overwrite local balls if server didn't lag behind newer taps made mid-flight;
+        // always update syncSeq & coScorer metadata cleanly.
+        if (serverBalls >= currentLocalBalls) {
+          this.matches[idx] = this.sanitizeMatch(json.data);
+        } else {
+          this.matches[idx] = {
+            ...this.matches[idx],
+            syncSeq: json.data.syncSeq,
+            lastScoredBy: json.data.lastScoredBy,
+            coScorerAccess: json.data.coScorerAccess,
+          };
+        }
+        this.writeMatchesToStorage();
+      }
+      return { ok: true, match: this.getMatch(match.id) };
+    }
+
+    return { ok: false, error: json?.error || 'Failed to sync match state.' };
+  }
+
   private async syncMatchToServer(match?: CricketMatch) {
     if (!this.isOnline || typeof window === 'undefined') return;
     try {
       const targetMatches = match ? [match] : this.matches;
       for (const m of targetMatches) {
-        await fetch(`/api/matches/${m.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(m),
-        });
+        await this.syncMatchNow(m.id);
       }
-    } catch (e) {
+    } catch {
       // Retained in localStorage
     }
   }
@@ -979,18 +1387,29 @@ class CricketMatchEngine {
     return sanitized;
   }
 
-  public async fetchMatchLatestState(matchId: string): Promise<CricketMatch | undefined> {
+  public async fetchMatchLatestState(matchId: string, scorerToken?: string): Promise<CricketMatch | undefined> {
     try {
-      const res = await fetch(`/api/matches/${matchId}`);
+      const activeToken = scorerToken || this.getMatchScorerToken(matchId);
+      const headers: Record<string, string> = authService.getAuthHeaders(false);
+      if (activeToken) {
+        headers['X-Scorer-Token'] = activeToken;
+      }
+      const query = activeToken ? `?scorerToken=${encodeURIComponent(activeToken)}` : '';
+      const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}${query}`, {
+        headers,
+        credentials: 'same-origin',
+      });
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data) {
           const remote = this.sanitizeMatch(json.data);
           const local = this.matches.find((m) => m.id === matchId);
+          const remoteSeq = Number(remote.syncSeq || 0);
+          const localSeq = Number(local?.syncSeq || 0);
           const remoteDate = new Date(remote.lastUpdated).getTime();
           const localDate = local?.lastUpdated ? new Date(local.lastUpdated).getTime() : 0;
-          if (remoteDate >= localDate) {
-            this.updateMatchState(remote, { persistImmediately: false, syncToServer: false });
+          if (!local || remoteSeq > localSeq || remoteDate >= localDate) {
+            this.updateMatchState(remote, { persistImmediately: true, syncToServer: false });
             return remote;
           }
         }
@@ -1147,6 +1566,69 @@ class CricketMatchEngine {
     return currentIds;
   }
 
+  private ensureNamedPlayerInTeam(
+    teamId: string,
+    teamName: string,
+    playerName: string,
+    roleHint: 'Batter' | 'Bowler',
+    currentSquadIds: string[]
+  ): string {
+    const cleanName = playerName.trim();
+    const cleanLower = cleanName.toLowerCase();
+
+    // Check existing squad players first by exact case-insensitive name
+    for (const id of currentSquadIds) {
+      const p = this.getAuthoritativePlayer(id);
+      if (p && p.name.trim().toLowerCase() === cleanLower) {
+        return p.id;
+      }
+    }
+
+    // Create a clean real Player entry in central db for Easy Cricket inline setup
+    const newId = `ply_ec_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
+    const newPlayer = db.addPlayer({
+      id: newId,
+      name: cleanName,
+      fatherName: teamName,
+      cnic: `35201-${Math.floor(1000000 + Math.random() * 9000000)}-1`,
+      phone: `0300${Math.floor(1000000 + Math.random() * 9000000)}`,
+      guardianName: teamName,
+      guardianPhone: `0300${Math.floor(1000000 + Math.random() * 9000000)}`,
+      dob: '2000-01-01',
+      age: 24,
+      gender: 'Male',
+      address: teamName,
+      joiningDate: new Date().toISOString().split('T')[0],
+      emergencyContact: `0300${Math.floor(1000000 + Math.random() * 9000000)}`,
+      group: 'Performance',
+      heightCm: 178,
+      weightKg: 72,
+      fitnessLevel: 'Very Good',
+      primaryRole: roleHint === 'Bowler' ? 'Fast Bowler' : 'Top-order Batter',
+      battingStyle: 'Right-hand bat',
+      bowlingStyle: roleHint === 'Bowler' ? 'Right-arm fast' : 'None',
+      status: 'ACTIVE',
+      strengths: ['Match ready'],
+      weaknesses: [],
+      photoUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+      teamId,
+    });
+
+    if (!currentSquadIds.includes(newPlayer.id)) {
+      currentSquadIds.unshift(newPlayer.id);
+    }
+
+    const regTeam = this.getTeam(teamId);
+    if (regTeam) {
+      if (!regTeam.squadPlayerIds) regTeam.squadPlayerIds = [];
+      if (!regTeam.squadPlayerIds.includes(newPlayer.id)) {
+        regTeam.squadPlayerIds.unshift(newPlayer.id);
+      }
+    }
+
+    return newPlayer.id;
+  }
+
   public createSingleMatch(params: {
     matchTitle?: string;
     venue?: string;
@@ -1167,8 +1649,15 @@ class CricketMatchEngine {
     leagueId?: string;
     leagueName?: string;
     rules?: any;
+    tossWinnerSide?: 'teamA' | 'teamB';
+    tossDecision?: 'Bat' | 'Field';
+    strikerName?: string;
+    nonStrikerName?: string;
+    openingBowlerName?: string;
+    startImmediately?: boolean;
   }): CricketMatch {
     const user = authService.getUser();
+    const ownerMobile = user?.localMobile || user?.normalizedPhone;
     const matchId = `match_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
 
     // Resolve authoritative existing teams by ID or name
@@ -1209,7 +1698,7 @@ class CricketMatchEngine {
     const teamAId = existingTeamA?.id || params.teamAId || `team_a_${Date.now()}`;
     const teamBId = existingTeamB?.id || params.teamBId || `team_b_${Date.now()}`;
 
-    // If new team not in registry, register it with an empty roster (never auto-generate fake players)
+    // If new team not in registry, register it cleanly and bind to current user
     if (!existingTeamA) {
       this.teams.push({
         id: teamAId,
@@ -1222,6 +1711,7 @@ class CricketMatchEngine {
         squadPlayerIds: [],
         createdBy: user?.id,
         ownerId: user?.id,
+        ownerMobile,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         stats: { matchesPlayed: 0, matchesWon: 0, matchesLost: 0, matchesTied: 0, noResult: 0, points: 0, netRunRate: 0, runsScored: 0, oversFaced: 0, runsConceded: 0, oversBowled: 0 },
@@ -1240,6 +1730,7 @@ class CricketMatchEngine {
         squadPlayerIds: [],
         createdBy: user?.id,
         ownerId: user?.id,
+        ownerMobile,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         stats: { matchesPlayed: 0, matchesWon: 0, matchesLost: 0, matchesTied: 0, noResult: 0, points: 0, netRunRate: 0, runsScored: 0, oversFaced: 0, runsConceded: 0, oversBowled: 0 },
@@ -1254,6 +1745,50 @@ class CricketMatchEngine {
     const squadBIds: string[] = (existingTeamB?.squadPlayerIds && existingTeamB.squadPlayerIds.length >= 11)
       ? [...existingTeamB.squadPlayerIds]
       : this.ensureTeamHasSquad(teamBId, params.teamBName, params.teamBShort || params.teamBName.substring(0, 4).toUpperCase());
+
+    // Easy Cricket inline openers / bowler registration if provided
+    const hasTossSetup = !!(params.tossWinnerSide && params.tossDecision);
+    const battingFirstSide: 'teamA' | 'teamB' = hasTossSetup
+      ? ((params.tossWinnerSide === 'teamA' && params.tossDecision === 'Bat') || (params.tossWinnerSide === 'teamB' && params.tossDecision === 'Field') ? 'teamA' : 'teamB')
+      : 'teamA';
+    const battingSquadRef = battingFirstSide === 'teamA' ? squadAIds : squadBIds;
+    const bowlingSquadRef = battingFirstSide === 'teamA' ? squadBIds : squadAIds;
+    const battingTeamNameResolved = battingFirstSide === 'teamA' ? (existingTeamA?.name || params.teamAName) : (existingTeamB?.name || params.teamBName);
+    const bowlingTeamNameResolved = battingFirstSide === 'teamA' ? (existingTeamB?.name || params.teamBName) : (existingTeamA?.name || params.teamAName);
+    const battingTeamIdResolved = battingFirstSide === 'teamA' ? teamAId : teamBId;
+    const bowlingTeamIdResolved = battingFirstSide === 'teamA' ? teamBId : teamAId;
+
+    let customOpeningBowlerId = '';
+    let customNonStrikerId = '';
+    let customStrikerId = '';
+
+    if (params.openingBowlerName?.trim()) {
+      customOpeningBowlerId = this.ensureNamedPlayerInTeam(
+        bowlingTeamIdResolved,
+        bowlingTeamNameResolved,
+        params.openingBowlerName,
+        'Bowler',
+        bowlingSquadRef
+      );
+    }
+    if (params.nonStrikerName?.trim()) {
+      customNonStrikerId = this.ensureNamedPlayerInTeam(
+        battingTeamIdResolved,
+        battingTeamNameResolved,
+        params.nonStrikerName,
+        'Batter',
+        battingSquadRef
+      );
+    }
+    if (params.strikerName?.trim()) {
+      customStrikerId = this.ensureNamedPlayerInTeam(
+        battingTeamIdResolved,
+        battingTeamNameResolved,
+        params.strikerName,
+        'Batter',
+        battingSquadRef
+      );
+    }
 
     // Capture permanent real player snapshot for match history preservation
     const buildPlayerSnapshots = (ids: string[]) => {
@@ -1315,6 +1850,7 @@ class CricketMatchEngine {
       createdBy: user?.id,
       ownerId: user?.id,
       ownerName: user?.name,
+      ownerMobile,
       matchNumber: this.matches.length + 1,
       matchTitle: params.matchTitle || `${params.teamAName} vs ${params.teamBName}`,
       venue: params.venue || 'Club Cricket Ground',
@@ -1389,9 +1925,51 @@ class CricketMatchEngine {
     };
 
     this.matches.unshift(newMatch);
-    this.persist();
-    syncService.queueMatchSync(newMatch);
-    return newMatch;
+
+    // Easy Cricket direct Toss + Openers initialization
+    if (hasTossSetup && params.tossWinnerSide && params.tossDecision) {
+      const winnerTeamId = params.tossWinnerSide === 'teamA' ? teamAId : teamBId;
+      this.recordToss(newMatch.id, winnerTeamId, params.tossDecision);
+
+      const finalStriker = customStrikerId || (battingFirstSide === 'teamA' ? playingXIA[0] : playingXIB[0]);
+      const finalNonStriker =
+        (customNonStrikerId && customNonStrikerId !== finalStriker ? customNonStrikerId : '') ||
+        (battingFirstSide === 'teamA' ? playingXIA.find((id) => id !== finalStriker) : playingXIB.find((id) => id !== finalStriker)) ||
+        '';
+      const finalBowler =
+        customOpeningBowlerId ||
+        (battingFirstSide === 'teamA' ? playingXIB[0] : playingXIA[0]) ||
+        '';
+
+      if (
+        (params.startImmediately || (params.strikerName && params.nonStrikerName && params.openingBowlerName)) &&
+        finalStriker &&
+        finalNonStriker &&
+        finalBowler &&
+        finalStriker !== finalNonStriker
+      ) {
+        try {
+          this.setOpeners(newMatch.id, finalStriker, finalNonStriker, finalBowler);
+        } catch {
+          // Retain toss step if squad edge case occurs
+        }
+      }
+    }
+
+    const finalizedMatch = this.getMatch(newMatch.id) || newMatch;
+    this.persist({ immediate: true });
+    syncService.queueMatchSync(finalizedMatch);
+
+    if (this.isOnline && typeof window !== 'undefined') {
+      fetch('/api/matches', {
+        method: 'POST',
+        headers: authService.getAuthHeaders(true),
+        credentials: 'same-origin',
+        body: JSON.stringify(finalizedMatch),
+      }).catch(() => {});
+    }
+
+    return finalizedMatch;
   }
 
   public createTournament(params: Partial<Tournament>): Tournament {
@@ -1436,6 +2014,7 @@ class CricketMatchEngine {
       createdBy: user?.id,
       ownerId: user?.id,
       ownerName: user?.name,
+      ownerMobile: user?.localMobile || user?.normalizedPhone,
       organizer: params.organizer || user?.name || 'Tournament Director',
       createdAt: new Date().toISOString(),
       bannerImage: params.bannerImage,
@@ -1445,15 +2024,13 @@ class CricketMatchEngine {
     };
 
     this.tournaments.unshift(newTournament);
-    this.persist();
+    this.persist({ immediate: true });
 
     if (this.isOnline) {
       fetch('/api/tournaments', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authService.getToken() ? { Authorization: `Bearer ${authService.getToken()}` } : {}),
-        },
+        headers: authService.getAuthHeaders(true),
+        credentials: 'same-origin',
         body: JSON.stringify(newTournament),
       }).catch(console.warn);
     }
@@ -1532,6 +2109,7 @@ class CricketMatchEngine {
       createdBy: user?.id || 'admin',
       ownerId: user?.id || 'admin',
       ownerName: user?.name,
+      ownerMobile: user?.localMobile || user?.normalizedPhone,
       createdAt: new Date().toISOString(),
       logo: params.logo,
       banner: params.banner,
@@ -1539,15 +2117,13 @@ class CricketMatchEngine {
     };
 
     this.leagues.unshift(newLeague);
-    this.persist();
+    this.persist({ immediate: true });
 
     if (this.isOnline) {
       fetch('/api/leagues', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authService.getToken() ? { Authorization: `Bearer ${authService.getToken()}` } : {}),
-        },
+        headers: authService.getAuthHeaders(true),
+        credentials: 'same-origin',
         body: JSON.stringify(newLeague),
       }).catch(console.warn);
     }
@@ -1652,6 +2228,7 @@ class CricketMatchEngine {
       squadPlayerIds: squadIds,
       createdBy: user?.id,
       ownerId: user?.id,
+      ownerMobile: user?.localMobile || user?.normalizedPhone,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       stats: {
@@ -1687,15 +2264,13 @@ class CricketMatchEngine {
       }
     }
 
-    this.persist();
+    this.persist({ immediate: true });
 
     if (this.isOnline) {
       fetch('/api/teams', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authService.getToken() ? { Authorization: `Bearer ${authService.getToken()}` } : {}),
-        },
+        headers: authService.getAuthHeaders(true),
+        credentials: 'same-origin',
         body: JSON.stringify(newTeam),
       }).catch(console.warn);
     }

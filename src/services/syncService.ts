@@ -109,41 +109,65 @@ class SyncService {
     this.isSyncing = true;
     this.setStatus('SYNCING');
 
-    const token = authService.getToken();
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
+    const user = authService.getUser();
+    const headers = authService.getAuthHeaders(true);
 
     const remainingQueue: any[] = [];
 
     for (const item of queue) {
       try {
         if (item.type === 'match') {
-          const match: CricketMatch = item.data;
+          const scorerToken =
+            typeof sessionStorage !== 'undefined'
+              ? sessionStorage.getItem(`cs_scorer_link_${item.data?.id}`)
+              : null;
+          const reqHeaders: Record<string, string> = {
+            ...headers,
+            ...(scorerToken ? { 'X-Scorer-Token': scorerToken } : {}),
+          };
+          const match: CricketMatch = {
+            ...item.data,
+            createdBy: item.data.createdBy || user?.id,
+            ownerId: item.data.ownerId || user?.id,
+            ownerName: item.data.ownerName || user?.name,
+            ownerMobile: item.data.ownerMobile || user?.localMobile || user?.normalizedPhone,
+          };
           const res = await fetch(`/api/matches/${match.id}`, {
             method: 'PUT',
-            headers,
+            headers: reqHeaders,
+            credentials: 'same-origin',
             body: JSON.stringify(match),
           });
           if (!res.ok) {
-            // Try POST if not exists
             if (res.status === 404) {
-              await fetch('/api/matches', {
+              const postRes = await fetch('/api/matches', {
                 method: 'POST',
-                headers,
+                headers: reqHeaders,
+                credentials: 'same-origin',
                 body: JSON.stringify(match),
               });
+              if (!postRes.ok) {
+                remainingQueue.push(item);
+              }
+            } else if (res.status === 409) {
+              // Drop stale conflict item cleanly so newer remote balls aren't overwritten
             } else {
               remainingQueue.push(item);
             }
           }
         } else if (item.type === 'delivery') {
+          const scorerToken =
+            typeof sessionStorage !== 'undefined'
+              ? sessionStorage.getItem(`cs_scorer_link_${item.matchId}`)
+              : null;
+          const reqHeaders: Record<string, string> = {
+            ...headers,
+            ...(scorerToken ? { 'X-Scorer-Token': scorerToken } : {}),
+          };
           const res = await fetch(`/api/matches/${item.matchId}/deliveries`, {
             method: 'POST',
-            headers,
+            headers: reqHeaders,
+            credentials: 'same-origin',
             body: JSON.stringify({ deliveries: [item.data] }),
           });
           if (!res.ok) {

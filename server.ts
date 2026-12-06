@@ -79,6 +79,7 @@ import { getSmsGatewayStatus, sendSmsOtp } from './serverSmsGateway';
 dotenv.config();
 
 const app = express();
+app.set('trust proxy', 1);
 const httpServer = http.createServer(app);
 const PORT = (() => {
   const envPort = process.env.PORT ? parseInt(process.env.PORT, 10) : NaN;
@@ -119,6 +120,41 @@ const BOWLING_VISION_SESSIONS_FILE = path.join(DATA_DIR, 'bowling_vision_session
 const SECURITY_AUDIT_FILE = path.join(DATA_DIR, 'security_audit_events.json');
 const PAYMENT_SETTINGS_FILE = path.join(DATA_DIR, 'payment_settings.json');
 const PAYMENTS_STORE_FILE = path.join(DATA_DIR, 'payments.json');
+const ADMIN_SETUP_FILE = path.join(DATA_DIR, 'admin_setup.json');
+
+interface AdminSetupState {
+  claimedAt: string | null;
+  claimedByUserId: string | null;
+  claimedByLocalMobile: string | null;
+}
+
+function loadAdminSetupState(): AdminSetupState {
+  ensureDataDir();
+  if (fs.existsSync(ADMIN_SETUP_FILE)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(ADMIN_SETUP_FILE, 'utf-8'));
+      return {
+        claimedAt: parsed?.claimedAt || null,
+        claimedByUserId: parsed?.claimedByUserId || null,
+        claimedByLocalMobile: parsed?.claimedByLocalMobile || null,
+      };
+    } catch {
+      // ignore corrupted file, treat safely
+    }
+  }
+  return { claimedAt: null, claimedByUserId: null, claimedByLocalMobile: null };
+}
+
+function saveAdminSetupState(next: AdminSetupState) {
+  ensureDataDir();
+  fs.writeFileSync(ADMIN_SETUP_FILE, JSON.stringify(next, null, 2), 'utf-8');
+}
+
+function verifyAdminSetupCodeConstantTime(candidate: string, expected: string): boolean {
+  const hashA = crypto.createHash('sha256').update(candidate).digest();
+  const hashB = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
 
 function normalizeName(name: string): string {
   return (name || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -836,20 +872,20 @@ function extractSessionToken(req: express.Request): string | null {
 
 function setSessionCookie(req: express.Request, res: express.Response, token: string) {
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
-  const sameSite = isHttps ? 'None; Secure' : 'Lax';
+  const cookieAttrs = isHttps ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax';
   const maxAge = 30 * 24 * 60 * 60;
   res.setHeader(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=${maxAge}; SameSite=${sameSite}`
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=${maxAge}; ${cookieAttrs}`
   );
 }
 
 function clearSessionCookie(req: express.Request, res: express.Response) {
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
-  const sameSite = isHttps ? 'None; Secure' : 'Lax';
+  const cookieAttrs = isHttps ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax';
   res.setHeader(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; SameSite=${sameSite}`
+    `${SESSION_COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; ${cookieAttrs}`
   );
 }
 
@@ -2190,6 +2226,258 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
   }
 });
 
+// GET /api/auth/admin/setup-status (Safe status check for App Admin creation/claim flow — never leaks secrets)
+app.get('/api/auth/admin/setup-status', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  const setupState = loadAdminSetupState();
+  const envSetupCode = (process.env.APP_ADMIN_SETUP_CODE || '').trim();
+  const setupCodeRequired = envSetupCode.length > 0;
+  const claimed = Boolean(setupState.claimedAt);
+  const callerIsAdmin = isAuthoritativeAppAdmin(authUser);
+
+  res.json({
+    success: true,
+    setupCodeRequired,
+    claimed,
+    claimedAt: setupState.claimedAt,
+    canClaimOpenSetup: !setupCodeRequired && !claimed,
+    callerIsAdmin,
+  });
+});
+
+// POST /api/auth/admin/setup (Easy, Fail-Closed Mobile-First App Admin Creation / Activation)
+app.post('/api/auth/admin/setup', (req, res) => {
+  try {
+    const { phone, name, password, setupCode } = req.body || {};
+    const authUser = getAuthenticatedUser(req);
+    const callerIsAdmin = isAuthoritativeAppAdmin(authUser);
+
+    const rawPhone = String(phone || authUser?.normalizedPhone || authUser?.phone || '').trim();
+    if (!rawPhone) {
+      return res.status(400).json({ error: 'Mobile number is required.', code: 'MOBILE_REQUIRED' });
+    }
+
+    const normalizedPhone = normalizePhone(rawPhone);
+    const digitsOnly = normalizedPhone.replace(/\D/g, '');
+    if (!normalizedPhone || digitsOnly.length < 10 || digitsOnly.length > 15) {
+      return res.status(400).json({
+        error: 'Please enter a valid mobile number (e.g., 0300 1234567).',
+        code: 'INVALID_MOBILE_NUMBER',
+      });
+    }
+
+    const passwordStr = typeof password === 'string' ? password : '';
+    if (passwordStr.length < 8) {
+      return res.status(400).json({
+        error: 'Choose an App Admin password of at least 8 characters to protect admin controls.',
+        code: 'WEAK_ADMIN_PASSWORD',
+      });
+    }
+
+    const envSetupCode = (process.env.APP_ADMIN_SETUP_CODE || '').trim();
+    const setupState = loadAdminSetupState();
+
+    // Authorization Gate (Fail-Closed):
+    // 1) If APP_ADMIN_SETUP_CODE is configured in server secrets, verify it in constant time (unless caller is already App Admin).
+    // 2) Otherwise, allow strictly single-use first-run claim when unclaimed (unless caller is already App Admin).
+    if (!callerIsAdmin) {
+      if (envSetupCode.length > 0) {
+        const supplied = typeof setupCode === 'string' ? setupCode.trim() : '';
+        if (!supplied || !verifyAdminSetupCodeConstantTime(supplied, envSetupCode)) {
+          recordSecurityEvent({
+            eventType: 'BLOCKED_ACCESS',
+            userId: authUser?.id,
+            userEmailOrPhone: normalizedPhone,
+            userRole: authUser?.role || 'guest',
+            ipAddress: req.ip,
+            userAgent: req.headers['user-agent'] as string,
+            details: 'Blocked App Admin setup attempt due to invalid or missing APP_ADMIN_SETUP_CODE.',
+            status: 'BLOCKED',
+            severity: 'CRITICAL',
+          });
+          return res.status(403).json({
+            error: 'Invalid or missing Admin Setup Code.',
+            code: 'ADMIN_SETUP_CODE_INVALID',
+          });
+        }
+      } else if (setupState.claimedAt) {
+        recordSecurityEvent({
+          eventType: 'BLOCKED_ACCESS',
+          userId: authUser?.id,
+          userEmailOrPhone: normalizedPhone,
+          userRole: authUser?.role || 'guest',
+          ipAddress: req.ip,
+          userAgent: req.headers['user-agent'] as string,
+          details: 'Blocked second App Admin claim after first-run setup was already locked.',
+          status: 'BLOCKED',
+          severity: 'CRITICAL',
+        });
+        return res.status(403).json({
+          error:
+            'App Admin setup has already been claimed. Sign in as an existing App Admin to promote more numbers, or configure APP_ADMIN_SETUP_CODE in server secrets.',
+          code: 'ADMIN_SETUP_LOCKED',
+        });
+      }
+    }
+
+    const localMobile = deriveLocalMobileKey(normalizedPhone);
+    const mobileBackendLink = buildMobileBackendLink(normalizedPhone);
+    const users = loadUsers();
+    const now = new Date().toISOString();
+
+    let targetUser = users.find(
+      (u) =>
+        (u.normalizedPhone && u.normalizedPhone === normalizedPhone) ||
+        (u.localMobile && u.localMobile === localMobile) ||
+        (u.normalizedPhone && deriveLocalMobileKey(u.normalizedPhone) === localMobile)
+    );
+
+    if (targetUser) {
+      // Prevent unauthenticated takeover of an existing mobile or admin account
+      const callerOwnsTarget = Boolean(authUser && authUser.id === targetUser.id);
+      if (!callerOwnsTarget && !callerIsAdmin) {
+        return res.status(409).json({
+          error:
+            'An account with this mobile number already exists. Sign in with that mobile number first, then activate App Admin inside the app (or use a different mobile number).',
+          code: 'ACCOUNT_EXISTS_SIGN_IN_FIRST',
+        });
+      }
+
+      if (targetUser.accountStatus === 'SUSPENDED' || targetUser.accountStatus === 'DEACTIVATED') {
+        return res.status(403).json({ error: 'Account is suspended or deactivated.', code: 'ACCOUNT_SUSPENDED' });
+      }
+
+      const salt = crypto.randomBytes(16).toString('hex');
+      targetUser.passwordHash = hashPassword(passwordStr, salt);
+      targetUser.salt = salt;
+      if (typeof name === 'string' && name.trim()) {
+        targetUser.name = name.trim().slice(0, 80);
+      }
+      targetUser.normalizedPhone = normalizedPhone;
+      targetUser.localMobile = localMobile;
+      targetUser.mobileBackendLink = mobileBackendLink;
+      targetUser.role = 'super_admin';
+      targetUser.isAppAdmin = true;
+      targetUser.appAdminLevel = 'SUPER_APP_ADMIN';
+      targetUser.broadcastPermission = 'APP_ADMIN';
+      targetUser.paymentPermissions = [...ALL_PAYMENT_PERMISSIONS];
+      targetUser.organization = targetUser.organization || 'CricSphere Platform Administration';
+      targetUser.securityMetadata = targetUser.securityMetadata || { failedLoginAttempts: 0 };
+      targetUser.securityMetadata.passwordChangedAt = now;
+      targetUser.securityMetadata.failedLoginAttempts = 0;
+      targetUser.securityMetadata.lockedUntil = null;
+      targetUser.securityMetadata.lastLoginAt = now;
+      targetUser.securityMetadata.lastLoginIp = req.ip;
+      targetUser.authProvider = 'password';
+      targetUser.updatedAt = now;
+      saveUsers(users);
+    } else {
+      const salt = crypto.randomBytes(16).toString('hex');
+      const fallbackTag = localMobile.slice(-4) || digitsOnly.slice(-4);
+      const cleanName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 80) : `App Admin ${fallbackTag}`;
+
+      targetUser = {
+        id: `usr_${crypto.randomUUID()}`,
+        name: cleanName,
+        email: `${normalizedPhone.replace(/\+/g, '')}@cricsphere.phone`,
+        phone: rawPhone,
+        normalizedPhone,
+        localMobile,
+        mobileBackendLink,
+        phoneVerified: true,
+        emailVerified: false,
+        passwordHash: hashPassword(passwordStr, salt),
+        salt,
+        role: 'super_admin',
+        isAppAdmin: true,
+        appAdminLevel: 'SUPER_APP_ADMIN',
+        broadcastPermission: 'APP_ADMIN',
+        paymentPermissions: [...ALL_PAYMENT_PERMISSIONS],
+        organization: 'CricSphere Platform Administration',
+        bio: 'Authorized Mobile App Administrator',
+        accountStatus: 'ACTIVE',
+        securityMetadata: {
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          passwordChangedAt: now,
+          lastLoginAt: now,
+          lastLoginIp: req.ip,
+          mfaEnabled: false,
+        },
+        authProvider: 'password',
+        createdAt: now,
+        updatedAt: now,
+      };
+      users.push(targetUser);
+      saveUsers(users);
+    }
+
+    if (!setupState.claimedAt) {
+      saveAdminSetupState({
+        claimedAt: now,
+        claimedByUserId: targetUser.id,
+        claimedByLocalMobile: localMobile,
+      });
+    }
+
+    recordSecurityEvent({
+      eventType: 'ADMIN_SETUP_CLAIMED',
+      userId: targetUser.id,
+      userEmailOrPhone: normalizedPhone,
+      userRole: 'super_admin',
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: `App Administrator access activated for mobile ${localMobile}.`,
+      status: 'SUCCESS',
+      severity: 'CRITICAL',
+    });
+
+    // If caller was already signed in as someone else while an existing admin promoted a different account, keep caller's session unless activating self or unauthenticated
+    const isActivatingForOtherUser = Boolean(callerIsAdmin && authUser && authUser.id !== targetUser.id);
+    if (isActivatingForOtherUser) {
+      return res.status(201).json({
+        success: true,
+        promotedOtherAccount: true,
+        message: `App Admin account activated for ${targetUser.localMobile}.`,
+        user: sanitizeUserForClient(targetUser),
+      });
+    }
+
+    const token = generateToken();
+    const sessions = loadSessions();
+    const stepUpUntilIso = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+    sessions[token] = {
+      token,
+      userId: targetUser.id,
+      createdAt: now,
+      lastActivityAt: now,
+      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+      ipAddress: req.ip,
+      authMethod: 'password',
+      isPrivileged: true,
+      stepUpVerifiedUntil: stepUpUntilIso,
+    };
+    saveSessions(sessions);
+    setSessionCookie(req, res, token);
+
+    return res.status(201).json({
+      success: true,
+      message: 'App Administrator access activated! All App Admin functions are now unlocked.',
+      user: sanitizeUserForClient(targetUser, {
+        isAppAdmin: true,
+        role: 'super_admin',
+        appAdminLevel: 'SUPER_APP_ADMIN',
+        broadcastPermission: 'APP_ADMIN',
+        stepUpActiveUntil: stepUpUntilIso,
+      }),
+      token,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'App Admin setup failed.' });
+  }
+});
+
 // POST /api/auth/recover-password (Reset Password with Verified SMS OTP or Recovery Verification Token)
 app.post(['/api/auth/recover-password', '/api/auth/reset-password'], (req, res) => {
   try {
@@ -2658,10 +2946,16 @@ app.get('/api/users/mobile/:mobileKey/workspace', (req, res) => {
     });
   }
 
-  const matches = loadCricketMatches().filter((m: any) => m.ownerId === targetUser.id || m.createdBy === targetUser.id);
-  const tournaments = loadCricketTournaments().filter((t: any) => t.ownerId === targetUser.id || t.createdBy === targetUser.id);
-  const leagues = loadCricketLeagues().filter((l: any) => l.ownerId === targetUser.id || l.createdBy === targetUser.id);
-  const boards = loadCricketBoards().filter((b: any) => b.ownerId === targetUser.id || b.createdBy === targetUser.id);
+  const isOwnedByTarget = (item: any) =>
+    item.ownerId === targetUser.id ||
+    item.createdBy === targetUser.id ||
+    (targetUser.localMobile && item.ownerMobile === targetUser.localMobile);
+
+  const matches = loadCricketMatches().filter(isOwnedByTarget);
+  const tournaments = loadCricketTournaments().filter(isOwnedByTarget);
+  const leagues = loadCricketLeagues().filter(isOwnedByTarget);
+  const teams = loadCricketTeams().filter(isOwnedByTarget);
+  const boards = loadCricketBoards().filter(isOwnedByTarget);
 
   res.json({
     success: true,
@@ -2671,6 +2965,7 @@ app.get('/api/users/mobile/:mobileKey/workspace', (req, res) => {
       matches,
       tournaments,
       leagues,
+      teams,
       boards,
     },
   });
@@ -2836,8 +3131,7 @@ function generateSvgQrDataUri(text: string): string {
 
 // Step-Up Verification Helper
 function verifyStepUpAuth(req: express.Request, authUser: StoredUser): boolean {
-  const authHeader = req.headers.authorization;
-  const token = authHeader?.substring(7).trim();
+  const token = extractSessionToken(req);
   if (token) {
     const sessions = loadSessions();
     const session = sessions[token];
@@ -3791,6 +4085,137 @@ app.put('/api/admin/users/:id/permissions', (req, res) => {
     res.json({ success: true, message: 'Permissions updated successfully.', user: userSafe });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to update permissions.' });
+  }
+});
+
+// POST /api/admin/users/promote-mobile (App Admin Only: Grant App Admin to any Mobile Number in 1 step)
+app.post('/api/admin/users/promote-mobile', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  if (!isAuthoritativeAppAdmin(authUser)) {
+    return res.status(403).json({ error: 'Forbidden: App Administrator authorization required.' });
+  }
+  if (!verifyStepUpAuth(req, authUser)) {
+    return res.status(403).json({
+      error: 'Elevated step-up reauthentication required to grant App Admin privileges.',
+      code: 'STEP_UP_REQUIRED',
+    });
+  }
+
+  try {
+    const { phone, name, password } = req.body || {};
+    const rawPhone = String(phone || '').trim();
+    if (!rawPhone) {
+      return res.status(400).json({ error: 'Mobile number is required.' });
+    }
+    const normalizedPhone = normalizePhone(rawPhone);
+    const digitsOnly = normalizedPhone.replace(/\D/g, '');
+    if (!normalizedPhone || digitsOnly.length < 10 || digitsOnly.length > 15) {
+      return res.status(400).json({ error: 'Please enter a valid mobile number.' });
+    }
+
+    const localMobile = deriveLocalMobileKey(normalizedPhone);
+    const mobileBackendLink = buildMobileBackendLink(normalizedPhone);
+    const users = loadUsers();
+    const now = new Date().toISOString();
+
+    let target = users.find(
+      (u) =>
+        (u.normalizedPhone && u.normalizedPhone === normalizedPhone) ||
+        (u.localMobile && u.localMobile === localMobile) ||
+        (u.normalizedPhone && deriveLocalMobileKey(u.normalizedPhone) === localMobile)
+    );
+
+    const passwordStr = typeof password === 'string' ? password : '';
+    if (!target && passwordStr.length < 8) {
+      return res.status(400).json({
+        error: 'Set an admin password (min 8 characters) when creating a new App Admin mobile account.',
+      });
+    }
+    if (target && !target.passwordHash && passwordStr.length < 8) {
+      return res.status(400).json({
+        error: 'This passwordless mobile user needs a password (min 8 characters) to become an App Admin.',
+      });
+    }
+
+    if (target) {
+      if (passwordStr.length >= 8) {
+        const salt = crypto.randomBytes(16).toString('hex');
+        target.passwordHash = hashPassword(passwordStr, salt);
+        target.salt = salt;
+        target.securityMetadata = target.securityMetadata || { failedLoginAttempts: 0 };
+        target.securityMetadata.passwordChangedAt = now;
+      }
+      if (typeof name === 'string' && name.trim()) {
+        target.name = name.trim().slice(0, 80);
+      }
+      target.normalizedPhone = normalizedPhone;
+      target.localMobile = localMobile;
+      target.mobileBackendLink = mobileBackendLink;
+      target.role = 'super_admin';
+      target.isAppAdmin = true;
+      target.appAdminLevel = 'SUPER_APP_ADMIN';
+      target.broadcastPermission = 'APP_ADMIN';
+      target.paymentPermissions = [...ALL_PAYMENT_PERMISSIONS];
+      target.updatedAt = now;
+      saveUsers(users);
+    } else {
+      const salt = crypto.randomBytes(16).toString('hex');
+      const fallbackTag = localMobile.slice(-4) || digitsOnly.slice(-4);
+      target = {
+        id: `usr_${crypto.randomUUID()}`,
+        name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 80) : `App Admin ${fallbackTag}`,
+        email: `${normalizedPhone.replace(/\+/g, '')}@cricsphere.phone`,
+        phone: rawPhone,
+        normalizedPhone,
+        localMobile,
+        mobileBackendLink,
+        phoneVerified: true,
+        emailVerified: false,
+        passwordHash: hashPassword(passwordStr, salt),
+        salt,
+        role: 'super_admin',
+        isAppAdmin: true,
+        appAdminLevel: 'SUPER_APP_ADMIN',
+        broadcastPermission: 'APP_ADMIN',
+        paymentPermissions: [...ALL_PAYMENT_PERMISSIONS],
+        organization: 'CricSphere Platform Administration',
+        accountStatus: 'ACTIVE',
+        securityMetadata: {
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          passwordChangedAt: now,
+          lastLoginAt: now,
+        },
+        authProvider: 'password',
+        createdAt: now,
+        updatedAt: now,
+      };
+      users.push(target);
+      saveUsers(users);
+    }
+
+    recordSecurityEvent({
+      eventType: 'PERMISSION_CHANGED',
+      userId: authUser.id,
+      userEmailOrPhone: authUser.email || authUser.normalizedPhone,
+      userRole: authUser.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: `App Admin promoted mobile ${localMobile} to SUPER_APP_ADMIN.`,
+      status: 'SUCCESS',
+      severity: 'CRITICAL',
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: `Mobile ${localMobile} is now an App Administrator.`,
+      user: sanitizeUserForClient(target),
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to grant App Admin role.' });
   }
 });
 
@@ -5953,10 +6378,87 @@ app.post('/api/ads/admin/campaigns/:id/refund', (req, res) => {
 });
 
 
-// ======================== MATCHES APIS ========================
+// ======================== MATCHES & SECOND SCORER SYNC APIS ========================
+
+function constantTimeTokenMatch(a?: string | null, b?: string | null): boolean {
+  if (!a || !b || typeof a !== 'string' || typeof b !== 'string') return false;
+  const hashA = crypto.createHash('sha256').update(a).digest();
+  const hashB = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function extractScorerTokenFromRequest(req: express.Request): string {
+  const headerToken = req.headers['x-scorer-token'];
+  if (typeof headerToken === 'string' && headerToken.trim()) return headerToken.trim();
+  const queryToken = req.query?.scorerToken;
+  if (typeof queryToken === 'string' && queryToken.trim()) return queryToken.trim();
+  const bodyToken = req.body?.scorerToken;
+  if (typeof bodyToken === 'string' && bodyToken.trim()) return bodyToken.trim();
+  return '';
+}
+
+function hasValidMatchScorerAccess(
+  match: any,
+  authUser: StoredUser | null,
+  scorerToken?: string | null
+): { allowed: boolean; role: 'owner' | 'admin' | 'co_scorer' | 'none'; tokenMatched: boolean } {
+  if (!match) return { allowed: false, role: 'none', tokenMatched: false };
+
+  const cleanToken = typeof scorerToken === 'string' ? scorerToken.trim() : '';
+  const activeToken = match.coScorerAccess?.enabled ? match.coScorerAccess?.token : '';
+  const tokenMatched = Boolean(cleanToken && activeToken && constantTimeTokenMatch(cleanToken, activeToken));
+
+  // If a caller explicitly presented a scorerToken that is invalid/revoked, do not treat as co-scorer
+  if (tokenMatched) {
+    return { allowed: true, role: 'co_scorer', tokenMatched: true };
+  }
+
+  if (authUser) {
+    if (isAuthoritativeAppAdmin(authUser) || authUser.role === 'admin') {
+      return { allowed: true, role: 'admin', tokenMatched: false };
+    }
+    const isOwner =
+      authUser.id === match.ownerId ||
+      authUser.id === match.createdBy ||
+      Boolean(authUser.localMobile && match.ownerMobile === authUser.localMobile) ||
+      Boolean(authUser.normalizedPhone && match.ownerMobile === authUser.normalizedPhone);
+    if (isOwner) {
+      return { allowed: true, role: 'owner', tokenMatched: false };
+    }
+  }
+
+  return { allowed: false, role: 'none', tokenMatched: false };
+}
+
+function sanitizeCoScorerAccessForClient(access: any, canViewToken: boolean) {
+  if (!access) return undefined;
+  return {
+    enabled: Boolean(access.enabled),
+    hasActiveToken: Boolean(access.enabled && access.token),
+    token: canViewToken && access.enabled ? access.token : undefined,
+    createdAt: access.createdAt,
+    revokedAt: access.revokedAt,
+    createdBy: access.createdBy,
+    createdByName: access.createdByName,
+    joinedScorers: Array.isArray(access.joinedScorers) ? access.joinedScorers : [],
+  };
+}
+
+function sanitizeMatchForResponse(match: any, authUser: StoredUser | null, scorerToken?: string | null) {
+  if (!match || typeof match !== 'object') return match;
+  const access = hasValidMatchScorerAccess(match, authUser, scorerToken);
+  const canViewToken = access.role === 'owner' || access.role === 'admin' || access.tokenMatched;
+  const cloned = { ...match };
+  if (cloned.coScorerAccess) {
+    cloned.coScorerAccess = sanitizeCoScorerAccessForClient(cloned.coScorerAccess, canViewToken);
+  }
+  return cloned;
+}
 
 // GET /api/matches (Filter by userId, tournamentId, leagueId, status)
 app.get('/api/matches', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  const scorerToken = extractScorerTokenFromRequest(req);
   let matches = loadCricketMatches();
   const { userId, tournamentId, leagueId, status, standalone } = req.query;
 
@@ -5976,15 +6478,204 @@ app.get('/api/matches', (req, res) => {
     matches = matches.filter((m: any) => m.isStandalone === true || (!m.tournamentId && !m.leagueId));
   }
 
-  res.json({ success: true, data: matches });
+  res.json({
+    success: true,
+    data: matches.map((m: any) => sanitizeMatchForResponse(m, authUser, scorerToken)),
+  });
 });
 
 // GET /api/matches/:id
 app.get('/api/matches/:id', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  const scorerToken = extractScorerTokenFromRequest(req);
   const matches = loadCricketMatches();
   const match = matches.find((m: any) => m.id === req.params.id);
   if (!match) return res.status(404).json({ error: 'Match not found' });
-  res.json({ success: true, data: match });
+  res.json({ success: true, data: sanitizeMatchForResponse(match, authUser, scorerToken) });
+});
+
+// POST /api/matches/:id/scorer-link (Create or retrieve Second Scorer capability invite link)
+app.post('/api/matches/:id/scorer-link', (req, res) => {
+  try {
+    const authUser = getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required to share a second scorer link.' });
+    }
+    const matches = loadCricketMatches();
+    const idx = matches.findIndex((m: any) => m.id === req.params.id);
+    if (idx < 0) {
+      return res.status(404).json({ error: 'Match not found.' });
+    }
+    const match = matches[idx];
+    const hasExplicitOwner = Boolean(match.ownerId || match.createdBy || match.ownerMobile);
+    const access = hasValidMatchScorerAccess(match, authUser, '');
+    if (hasExplicitOwner && access.role !== 'owner' && access.role !== 'admin') {
+      return res.status(403).json({
+        error: 'Only the match creator or administrator can generate a Second Scorer link.',
+        code: 'SCORER_LINK_FORBIDDEN',
+      });
+    }
+    if (!hasExplicitOwner) {
+      match.createdBy = authUser.id;
+      match.ownerId = authUser.id;
+      match.ownerName = authUser.name;
+      match.ownerMobile = authUser.localMobile || authUser.normalizedPhone;
+    }
+
+    const forceRegenerate = Boolean(req.body?.regenerate);
+    const existingJoined = Array.isArray(match.coScorerAccess?.joinedScorers)
+      ? match.coScorerAccess.joinedScorers
+      : [];
+    const token =
+      !forceRegenerate && match.coScorerAccess?.enabled && match.coScorerAccess?.token
+        ? match.coScorerAccess.token
+        : `cs_scr_${crypto.randomBytes(18).toString('base64url')}`;
+
+    match.coScorerAccess = {
+      enabled: true,
+      token,
+      createdAt:
+        !forceRegenerate && match.coScorerAccess?.createdAt
+          ? match.coScorerAccess.createdAt
+          : new Date().toISOString(),
+      createdBy: authUser.id,
+      createdByName: authUser.name,
+      joinedScorers: forceRegenerate ? [] : existingJoined,
+    };
+    match.lastUpdated = new Date().toISOString();
+    matches[idx] = match;
+    saveCricketMatches(matches);
+    emitMatchScorerSync(match, { type: 'SCORER_LINK_UPDATED', regenerated: forceRegenerate });
+
+    const sharePath = `/?view=live_match&matchId=${encodeURIComponent(match.id)}&scorerToken=${encodeURIComponent(token)}`;
+    res.json({
+      success: true,
+      matchId: match.id,
+      scorerToken: token,
+      sharePath,
+      coScorerAccess: sanitizeCoScorerAccessForClient(match.coScorerAccess, true),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to generate second scorer link.' });
+  }
+});
+
+// DELETE /api/matches/:id/scorer-link (Revoke active Second Scorer link)
+app.delete('/api/matches/:id/scorer-link', (req, res) => {
+  try {
+    const authUser = getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required to revoke second scorer link.' });
+    }
+    const matches = loadCricketMatches();
+    const idx = matches.findIndex((m: any) => m.id === req.params.id);
+    if (idx < 0) {
+      return res.status(404).json({ error: 'Match not found.' });
+    }
+    const match = matches[idx];
+    const access = hasValidMatchScorerAccess(match, authUser, '');
+    if (access.role !== 'owner' && access.role !== 'admin') {
+      return res.status(403).json({
+        error: 'Only the match creator or administrator can revoke the Second Scorer link.',
+        code: 'SCORER_LINK_FORBIDDEN',
+      });
+    }
+
+    match.coScorerAccess = {
+      enabled: false,
+      token: undefined,
+      revokedAt: new Date().toISOString(),
+      createdAt: match.coScorerAccess?.createdAt,
+      createdBy: match.coScorerAccess?.createdBy,
+      createdByName: match.coScorerAccess?.createdByName,
+      joinedScorers: [],
+    };
+    match.lastUpdated = new Date().toISOString();
+    matches[idx] = match;
+    saveCricketMatches(matches);
+    emitMatchScorerSync(match, { type: 'SCORER_LINK_REVOKED' });
+
+    res.json({ success: true, matchId: match.id, revoked: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to revoke second scorer link.' });
+  }
+});
+
+// POST /api/matches/:id/scorer-join (Join live scoring session as Second Scorer from last input)
+app.post('/api/matches/:id/scorer-join', (req, res) => {
+  try {
+    const authUser = getAuthenticatedUser(req);
+    const scorerToken = extractScorerTokenFromRequest(req);
+    const matches = loadCricketMatches();
+    const idx = matches.findIndex((m: any) => m.id === req.params.id);
+    if (idx < 0) {
+      return res.status(404).json({ error: 'Match not found.' });
+    }
+    const match = matches[idx];
+    const access = hasValidMatchScorerAccess(match, authUser, scorerToken);
+
+    // If a scorerToken was explicitly supplied, it must match the active token cleanly
+    if (scorerToken && !access.tokenMatched) {
+      return res.status(403).json({
+        error: 'This Second Scorer link is invalid or has been revoked.',
+        code: 'SCORER_TOKEN_INVALID',
+      });
+    }
+    if (!access.allowed) {
+      return res.status(403).json({
+        error: 'Second Scorer access denied. Please request a fresh Second Scorer link from the match creator.',
+        code: 'SCORER_ACCESS_DENIED',
+      });
+    }
+
+    const now = new Date().toISOString();
+    if (!match.coScorerAccess) {
+      match.coScorerAccess = { enabled: false, joinedScorers: [] };
+    }
+    const joinedList = Array.isArray(match.coScorerAccess.joinedScorers)
+      ? [...match.coScorerAccess.joinedScorers]
+      : [];
+    const participantId =
+      authUser?.id ||
+      (req.body?.deviceId ? String(req.body.deviceId).slice(0, 48) : `scorer_${crypto.randomBytes(6).toString('hex')}`);
+    const participantName =
+      authUser?.name ||
+      (req.body?.scorerName ? String(req.body.scorerName).slice(0, 60) : 'Second Scorer Mobile');
+    const deviceLabel = req.body?.deviceLabel ? String(req.body.deviceLabel).slice(0, 80) : 'Mobile Scorer';
+
+    const existingPos = joinedList.findIndex((s: any) => s.id === participantId);
+    const participantEntry = {
+      id: participantId,
+      name: participantName,
+      mobile: authUser?.localMobile || authUser?.normalizedPhone || undefined,
+      deviceLabel,
+      joinedAt: existingPos >= 0 ? joinedList[existingPos].joinedAt : now,
+      lastActiveAt: now,
+    };
+    if (existingPos >= 0) {
+      joinedList[existingPos] = participantEntry;
+    } else {
+      joinedList.push(participantEntry);
+    }
+    match.coScorerAccess.joinedScorers = joinedList.slice(-15);
+    matches[idx] = match;
+    saveCricketMatches(matches);
+
+    emitMatchScorerSync(match, {
+      type: 'SCORER_PRESENCE',
+      action: 'joined',
+      scorer: participantEntry,
+    });
+
+    res.json({
+      success: true,
+      role: access.role,
+      syncSeq: match.syncSeq || 0,
+      data: sanitizeMatchForResponse(match, authUser, scorerToken),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to join match as second scorer.' });
+  }
 });
 
 // POST /api/matches
@@ -6000,21 +6691,27 @@ app.post('/api/matches', (req, res) => {
       match.createdBy = match.createdBy || authUser.id;
       match.ownerId = match.ownerId || authUser.id;
       match.ownerName = match.ownerName || authUser.name;
+      match.ownerMobile = match.ownerMobile || authUser.localMobile || authUser.normalizedPhone;
     }
     match.lastUpdated = new Date().toISOString();
 
     const matches = loadCricketMatches();
     const existingIdx = matches.findIndex((m: any) => m.id === match.id);
     if (existingIdx >= 0) {
+      const existing = matches[existingIdx];
+      match.coScorerAccess = existing.coScorerAccess;
+      match.syncSeq = Number(existing.syncSeq || 0) + 1;
       matches[existingIdx] = match;
     } else {
+      match.syncSeq = Number(match.syncSeq || 1);
       matches.push(match);
     }
     saveCricketMatches(matches);
     if (match.broadcastOverlay?.token) {
       emitBroadcastStateUpdate(match.broadcastOverlay.token, match);
     }
-    res.status(201).json({ success: true, data: match });
+    emitMatchScorerSync(match, { type: 'MATCH_STATE_UPDATED' });
+    res.status(201).json({ success: true, data: sanitizeMatchForResponse(match, authUser, '') });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to create match' });
   }
@@ -6023,29 +6720,126 @@ app.post('/api/matches', (req, res) => {
 // PUT /api/matches/:id
 app.put('/api/matches/:id', (req, res) => {
   try {
-    const updated = req.body;
+    const authUser = getAuthenticatedUser(req);
+    const scorerToken = extractScorerTokenFromRequest(req);
+    const body = req.body || {};
+    const incomingExpectedSeq =
+      body.expectedSyncSeq !== undefined
+        ? Number(body.expectedSyncSeq)
+        : body.syncSeq !== undefined
+          ? Number(body.syncSeq)
+          : undefined;
+    const isUndo = Boolean(body._isUndo || body.isUndo);
+
+    const updated = { ...body };
+    delete updated._isUndo;
+    delete updated.isUndo;
+    delete updated.expectedSyncSeq;
+    delete updated.scorerToken;
+
     if (!updated || !updated.id) {
       return res.status(400).json({ error: 'Invalid match payload' });
     }
     const matches = loadCricketMatches();
     const idx = matches.findIndex((m: any) => m.id === req.params.id);
-    updated.lastUpdated = new Date().toISOString();
-    
-    // Preserve ownership if present in existing match
+    const now = new Date().toISOString();
+    updated.lastUpdated = now;
+
+    // Preserve ownership if present in existing match, or stamp from authenticated user
     if (idx >= 0) {
       const existing = matches[idx];
-      updated.createdBy = existing.createdBy || updated.createdBy;
-      updated.ownerId = existing.ownerId || updated.ownerId;
-      updated.ownerName = existing.ownerName || updated.ownerName;
+      const hasExplicitOwner = Boolean(existing.ownerId || existing.createdBy || existing.ownerMobile);
+      const access = hasValidMatchScorerAccess(existing, authUser, scorerToken);
+
+      if (scorerToken && !access.tokenMatched) {
+        return res.status(403).json({
+          error: 'Second Scorer link is invalid or has been revoked.',
+          code: 'SCORER_TOKEN_INVALID',
+        });
+      }
+
+      if ((hasExplicitOwner || existing.coScorerAccess?.enabled) && !access.allowed) {
+        return res.status(authUser ? 403 : 401).json({
+          error: 'Only the match owner or an authorized Second Scorer may update live scoring.',
+          code: 'SCORER_UPDATE_UNAUTHORIZED',
+        });
+      }
+
+      const existingSeq = Number(existing.syncSeq || 0);
+      const existingBallsTotal =
+        (existing.innings1?.balls?.length || 0) + (existing.innings2?.balls?.length || 0);
+      const incomingBallsTotal =
+        (updated.innings1?.balls?.length || 0) + (updated.innings2?.balls?.length || 0);
+
+      // Optimistic concurrency guard: prevent stale second device from overwriting newer balls
+      if (!isUndo) {
+        const hasStaleSeq =
+          incomingExpectedSeq !== undefined &&
+          !Number.isNaN(incomingExpectedSeq) &&
+          incomingExpectedSeq < existingSeq &&
+          incomingBallsTotal <= existingBallsTotal;
+        const coScorerActive = Boolean(
+          existing.coScorerAccess?.enabled &&
+            Array.isArray(existing.coScorerAccess?.joinedScorers) &&
+            existing.coScorerAccess.joinedScorers.length > 0
+        );
+        const wouldLoseBalls = coScorerActive && incomingBallsTotal < existingBallsTotal;
+
+        if (hasStaleSeq || wouldLoseBalls) {
+          return res.status(409).json({
+            error: 'Match updated by another scorer. Syncing latest delivery...',
+            code: 'MATCH_SYNC_CONFLICT',
+            latestSyncSeq: existingSeq,
+            data: sanitizeMatchForResponse(existing, authUser, scorerToken),
+          });
+        }
+      }
+
+      updated.createdBy = existing.createdBy || updated.createdBy || authUser?.id;
+      updated.ownerId = existing.ownerId || updated.ownerId || authUser?.id;
+      updated.ownerName = existing.ownerName || updated.ownerName || authUser?.name;
+      updated.ownerMobile =
+        existing.ownerMobile || updated.ownerMobile || authUser?.localMobile || authUser?.normalizedPhone;
+      // Preserve server-authoritative coScorerAccess registry
+      if (existing.coScorerAccess) {
+        updated.coScorerAccess = existing.coScorerAccess;
+      }
+      updated.syncSeq = existingSeq + 1;
+      updated.lastScoredBy = {
+        id: authUser?.id || (access.role === 'co_scorer' ? 'co_scorer' : undefined),
+        name:
+          authUser?.name ||
+          (access.role === 'co_scorer' ? 'Second Scorer' : existing.ownerName || 'Match Scorer'),
+        role: access.role !== 'none' ? access.role : 'owner',
+        at: now,
+      };
       matches[idx] = updated;
     } else {
+      if (authUser) {
+        updated.createdBy = updated.createdBy || authUser.id;
+        updated.ownerId = updated.ownerId || authUser.id;
+        updated.ownerName = updated.ownerName || authUser.name;
+        updated.ownerMobile = updated.ownerMobile || authUser.localMobile || authUser.normalizedPhone;
+      }
+      updated.syncSeq = 1;
+      updated.lastScoredBy = {
+        id: authUser?.id,
+        name: authUser?.name || 'Match Scorer',
+        role: 'owner',
+        at: now,
+      };
       matches.push(updated);
     }
     saveCricketMatches(matches);
     if (updated.broadcastOverlay?.token) {
       emitBroadcastStateUpdate(updated.broadcastOverlay.token, updated);
     }
-    res.json({ success: true, data: updated });
+    emitMatchScorerSync(updated, {
+      type: 'MATCH_STATE_UPDATED',
+      isUndo,
+      scoredBy: updated.lastScoredBy,
+    });
+    res.json({ success: true, data: sanitizeMatchForResponse(updated, authUser, scorerToken) });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to update match' });
   }
@@ -6077,10 +6871,30 @@ app.delete('/api/matches/:id', (req, res) => {
 app.post('/api/matches/:id/deliveries', (req, res) => {
   try {
     const authUser = getAuthenticatedUser(req);
+    const scorerToken = extractScorerTokenFromRequest(req);
     const { deliveries = [] } = req.body;
     const matchId = req.params.id;
     if (!Array.isArray(deliveries)) {
       return res.status(400).json({ error: 'Deliveries must be an array' });
+    }
+
+    const matches = loadCricketMatches();
+    const match = matches.find((m: any) => m.id === matchId);
+    if (match) {
+      const hasExplicitOwner = Boolean(match.ownerId || match.createdBy || match.ownerMobile);
+      const access = hasValidMatchScorerAccess(match, authUser, scorerToken);
+      if (scorerToken && !access.tokenMatched) {
+        return res.status(403).json({
+          error: 'Second Scorer link is invalid or has been revoked.',
+          code: 'SCORER_TOKEN_INVALID',
+        });
+      }
+      if ((hasExplicitOwner || match.coScorerAccess?.enabled) && !access.allowed) {
+        return res.status(authUser ? 403 : 401).json({
+          error: 'Only authorized scorers may sync match deliveries.',
+          code: 'DELIVERY_SYNC_UNAUTHORIZED',
+        });
+      }
     }
 
     const storedDeliveries = loadDeliveries();
@@ -6089,7 +6903,7 @@ app.post('/api/matches/:id/deliveries', (req, res) => {
     deliveries.forEach((d: any) => {
       if (d && d.id && !existingIds.has(d.id)) {
         d.matchId = matchId;
-        d.createdBy = authUser ? authUser.id : (d.createdBy || 'anonymous');
+        d.createdBy = authUser ? authUser.id : (d.createdBy || (scorerToken ? 'co_scorer' : 'anonymous'));
         d.syncedAt = new Date().toISOString();
         storedDeliveries.push(d);
         existingIds.add(d.id);
@@ -6168,6 +6982,7 @@ app.post('/api/tournaments', (req, res) => {
       tournament.createdBy = tournament.createdBy || authUser.id;
       tournament.ownerId = tournament.ownerId || authUser.id;
       tournament.ownerName = tournament.ownerName || authUser.name;
+      tournament.ownerMobile = tournament.ownerMobile || authUser.localMobile || authUser.normalizedPhone;
       tournament.organizer = tournament.organizer || authUser.name;
     }
     tournament.createdAt = tournament.createdAt || new Date().toISOString();
@@ -6323,6 +7138,7 @@ app.post('/api/leagues', (req, res) => {
       league.createdBy = league.createdBy || authUser.id;
       league.ownerId = league.ownerId || authUser.id;
       league.ownerName = league.ownerName || authUser.name;
+      league.ownerMobile = league.ownerMobile || authUser.localMobile || authUser.normalizedPhone;
       league.organizer = league.organizer || authUser.name;
     }
     league.createdAt = league.createdAt || new Date().toISOString();
@@ -6468,6 +7284,7 @@ app.post('/api/teams', (req, res) => {
       team.createdBy = team.createdBy || authUser.id;
       team.ownerId = team.ownerId || authUser.id;
       team.ownerName = team.ownerName || authUser.name;
+      team.ownerMobile = team.ownerMobile || authUser.localMobile || authUser.normalizedPhone;
     }
     team.createdAt = team.createdAt || new Date().toISOString();
     team.updatedAt = new Date().toISOString();
@@ -6633,6 +7450,7 @@ app.post('/api/boards', (req, res) => {
       board.createdBy = board.createdBy || authUser.id;
       board.ownerId = board.ownerId || authUser.id;
       board.ownerName = board.ownerName || authUser.name;
+      board.ownerMobile = board.ownerMobile || authUser.localMobile || authUser.normalizedPhone;
     }
     board.createdAt = board.createdAt || new Date().toISOString();
     board.updatedAt = new Date().toISOString();
@@ -10640,9 +11458,88 @@ function emitBroadcastStateUpdate(token: string, match: any, event?: any) {
   }
 }
 
+// ======================== REAL-TIME CO-SCORER MATCH ROOM ENGINE ========================
+interface MatchScorerClient {
+  ws: WebSocket;
+  clientId: string;
+  role: string;
+  name: string;
+  tokenMatched: boolean;
+}
+
+const matchScorerSockets = new Map<string, Set<MatchScorerClient>>();
+
+function getAuthenticatedUserFromWsUpgrade(req: http.IncomingMessage, url: URL): StoredUser | null {
+  const authHeader = req.headers.authorization;
+  let token = '';
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    token = authHeader.substring(7).trim();
+  }
+  if (!token) {
+    const qp = url.searchParams.get('authToken');
+    if (qp) token = qp.trim();
+  }
+  if (!token) {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    if (cookies[SESSION_COOKIE_NAME]) {
+      token = cookies[SESSION_COOKIE_NAME].trim();
+    }
+  }
+  if (!token) return null;
+  const sessions = loadSessions();
+  const session = sessions[token];
+  if (!session || session.expiresAt < Date.now()) return null;
+  const users = loadUsers();
+  return users.find((u) => u.id === session.userId) || null;
+}
+
+function getActiveMatchScorersSummary(matchId: string) {
+  const set = matchScorerSockets.get(matchId);
+  if (!set) return [];
+  return Array.from(set).map((c) => ({
+    clientId: c.clientId,
+    role: c.role,
+    name: c.name,
+  }));
+}
+
+function emitMatchScorerSync(match: any, event?: any) {
+  if (!match?.id) return;
+  const sockets = matchScorerSockets.get(match.id);
+  if (!sockets || sockets.size === 0) return;
+
+  const activeScorers = getActiveMatchScorersSummary(match.id);
+  sockets.forEach((client) => {
+    if (client.ws.readyState === WebSocket.OPEN) {
+      try {
+        const canViewToken = client.role === 'owner' || client.role === 'admin' || client.tokenMatched;
+        const safeMatch = { ...match };
+        if (safeMatch.coScorerAccess) {
+          safeMatch.coScorerAccess = sanitizeCoScorerAccessForClient(safeMatch.coScorerAccess, canViewToken);
+        }
+        client.ws.send(
+          JSON.stringify({
+            type: event?.type || 'MATCH_STATE_UPDATED',
+            matchId: match.id,
+            syncSeq: match.syncSeq || 0,
+            updatedAt: match.lastUpdated || new Date().toISOString(),
+            activeScorers,
+            activeScorersCount: activeScorers.length,
+            match: safeMatch,
+            event: event || null,
+          })
+        );
+      } catch (err) {
+        console.error('[Match Scorer WS] Send failed:', err);
+      }
+    }
+  });
+}
+
 // WebSocket Server attached to HTTP Server
 const wss = new WebSocketServer({ noServer: true });
 const researchWss = new WebSocketServer({ noServer: true });
+const matchScorerWss = new WebSocketServer({ noServer: true });
 
 httpServer.on('upgrade', (request, socket, head) => {
   try {
@@ -10655,9 +11552,116 @@ httpServer.on('upgrade', (request, socket, head) => {
       researchWss.handleUpgrade(request, socket, head, (ws) => {
         researchWss.emit('connection', ws, request);
       });
+    } else if (url.pathname === '/api/matches/ws') {
+      matchScorerWss.handleUpgrade(request, socket, head, (ws) => {
+        matchScorerWss.emit('connection', ws, request);
+      });
     }
   } catch {
     socket.destroy();
+  }
+});
+
+// Live Match Co-Scorer WebSocket Room
+matchScorerWss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
+  try {
+    const url = new URL(req.url || '', `http://${req.headers.host}`);
+    const matchId = (url.searchParams.get('matchId') || '').trim();
+    const scorerToken = (url.searchParams.get('scorerToken') || '').trim();
+    const authUser = getAuthenticatedUserFromWsUpgrade(req, url);
+
+    if (!matchId) {
+      ws.close(1008, 'matchId required');
+      return;
+    }
+
+    const matches = loadCricketMatches();
+    const match = matches.find((m: any) => m.id === matchId);
+    if (!match) {
+      ws.close(1008, 'Match not found');
+      return;
+    }
+
+    const access = hasValidMatchScorerAccess(match, authUser, scorerToken);
+    if (scorerToken && !access.tokenMatched) {
+      ws.close(1008, 'Invalid or revoked scorer token');
+      return;
+    }
+    if (!access.allowed) {
+      ws.close(1008, 'Unauthorized match scoring connection');
+      return;
+    }
+
+    const clientId = authUser?.id || `ws_${crypto.randomBytes(5).toString('hex')}`;
+    const clientName = authUser?.name || (access.role === 'co_scorer' ? 'Second Scorer' : 'Match Scorer');
+    const clientEntry: MatchScorerClient = {
+      ws,
+      clientId,
+      role: access.role,
+      name: clientName,
+      tokenMatched: access.tokenMatched,
+    };
+
+    if (!matchScorerSockets.has(matchId)) {
+      matchScorerSockets.set(matchId, new Set());
+    }
+    matchScorerSockets.get(matchId)!.add(clientEntry);
+
+    const activeScorers = getActiveMatchScorersSummary(matchId);
+    ws.send(
+      JSON.stringify({
+        type: 'MATCH_SYNC_STATE',
+        matchId,
+        syncSeq: match.syncSeq || 0,
+        role: access.role,
+        activeScorers,
+        activeScorersCount: activeScorers.length,
+        match: sanitizeMatchForResponse(match, authUser, scorerToken),
+      })
+    );
+
+    emitMatchScorerSync(match, {
+      type: 'SCORER_PRESENCE',
+      action: 'connected',
+      scorer: { clientId, role: access.role, name: clientName },
+    });
+
+    let isAlive = true;
+    ws.on('pong', () => {
+      isAlive = true;
+    });
+    const pingInterval = setInterval(() => {
+      if (!isAlive) return ws.terminate();
+      isAlive = false;
+      ws.ping();
+    }, 30000);
+
+    const cleanup = () => {
+      clearInterval(pingInterval);
+      const set = matchScorerSockets.get(matchId);
+      if (set) {
+        set.delete(clientEntry);
+        if (set.size === 0) {
+          matchScorerSockets.delete(matchId);
+        } else {
+          const latestMatches = loadCricketMatches();
+          const latestMatch = latestMatches.find((m: any) => m.id === matchId);
+          if (latestMatch) {
+            emitMatchScorerSync(latestMatch, {
+              type: 'SCORER_PRESENCE',
+              action: 'disconnected',
+              scorer: { clientId, role: access.role, name: clientName },
+            });
+          }
+        }
+      }
+    };
+
+    ws.on('close', cleanup);
+    ws.on('error', cleanup);
+  } catch (err) {
+    console.error('[Match Scorer WS Error]', err);
+    ws.close(1011, 'Internal WebSocket error');
   }
 });
 

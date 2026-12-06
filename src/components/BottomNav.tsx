@@ -228,22 +228,17 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           {/* 2. Matches */}
           <button
             onClick={() => onTabChange('matches')}
-            className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl transition-all ${
+            className={`relative min-h-[48px] flex flex-col items-center justify-center py-1.5 rounded-xl transition-all ${
               !isTargetActive('matches')
                 ? 'opacity-40 text-slate-600'
                 : isMatchesActive
-                ? 'text-red-400 font-bold bg-red-950/40'
+                ? 'text-rose-400 font-bold bg-rose-950/40'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <div className="relative">
-              <Radio className={`w-4 h-4 transition-transform ${isMatchesActive && isTargetActive('matches') ? 'scale-110 text-red-400' : ''}`} />
-              {isTargetActive('matches') && (
-                <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-red-500 rounded-full animate-ping" />
-              )}
-            </div>
-            <span className={`text-[10px] mt-0.5 tracking-tight ${!isTargetActive('matches') ? 'line-through' : ''}`}>Matches</span>
-            {isMatchesActive && isTargetActive('matches') && <div className="w-3 h-0.5 bg-red-400 rounded-full mt-0.5" />}
+            <Radio className={`w-4 h-4 transition-transform ${isMatchesActive && isTargetActive('matches') ? 'scale-110 text-rose-400' : ''}`} />
+            <span className={`text-[10px] mt-0.5 tracking-tight whitespace-nowrap ${!isTargetActive('matches') ? 'line-through' : ''}`}>Matches</span>
+            {isMatchesActive && isTargetActive('matches') && <div className="w-3 h-0.5 bg-rose-400 rounded-full mt-0.5" />}
           </button>
 
           {/* 3. Competitions */}
@@ -343,9 +338,39 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   }}
                   className="p-3 rounded-2xl bg-gradient-to-br from-amber-950/40 via-emerald-950/40 to-slate-900 hover:bg-slate-800 border border-amber-500/30 text-left space-y-1 transition"
                 >
-                  <Radio className="w-4 h-4 text-amber-400 animate-pulse" />
-                  <div className="font-bold text-amber-300">Live Ad Marketplace</div>
+                  <Radio className="w-4 h-4 text-amber-400" />
+                  <div className="font-bold text-amber-300">Sponsor &amp; Ad Hub</div>
                   <div className="text-[10px] text-slate-400">اپنا کاروبار لائیو دکھائیں</div>
+                </button>
+              )}
+
+              {/* Training Sessions */}
+              {isTargetActive('sessions') && (
+                <button
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    onTabChange('sessions');
+                  }}
+                  className="p-3 rounded-2xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 text-left space-y-1 transition"
+                >
+                  <CalendarDays className="w-4 h-4 text-emerald-400" />
+                  <div className="font-bold text-white">Training Sessions</div>
+                  <div className="text-[10px] text-slate-400">Drills &amp; Nets Schedule</div>
+                </button>
+              )}
+
+              {/* Targets & Bowling Plans */}
+              {isTargetActive('plans') && (
+                <button
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    onTabChange('plans');
+                  }}
+                  className="p-3 rounded-2xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 text-left space-y-1 transition"
+                >
+                  <Target className="w-4 h-4 text-cyan-400" />
+                  <div className="font-bold text-white">Plans &amp; Targets</div>
+                  <div className="text-[10px] text-slate-400">Skill Goals &amp; Metrics</div>
                 </button>
               )}
 
@@ -380,11 +405,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     setIsMoreOpen(false);
                     onOpenThemeManager();
                   }}
-                  className="p-3 rounded-2xl bg-slate-800/80 hover:bg-slate-800 border border-purple-500/30 text-left space-y-1 transition"
+                  className="p-3 rounded-2xl bg-slate-800/80 hover:bg-slate-800 border border-emerald-500/30 text-left space-y-1 transition"
                 >
-                  <Palette className="w-4 h-4 text-purple-400" />
-                  <div className="font-bold text-purple-300">Theme Manager</div>
-                  <div className="text-[10px] text-slate-400">WCAG AA Contrast &amp; Palettes</div>
+                  <Palette className="w-4 h-4 text-emerald-400" />
+                  <div className="font-bold text-emerald-300">Theme Manager</div>
+                  <div className="text-[10px] text-slate-400">Stadium Colors &amp; Palettes</div>
                 </button>
               )}
 
@@ -399,7 +424,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 >
                   <Award className="w-4 h-4 text-cyan-400" />
                   <div className="font-bold text-cyan-300">Brand Identity</div>
-                  <div className="text-[10px] text-slate-400">Logo System &amp; SVG Code</div>
+                  <div className="text-[10px] text-slate-400">Logo System &amp; Graphics</div>
                 </button>
               )}
 
@@ -429,7 +454,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
-                      <Tv className="w-4 h-4 text-rose-400 animate-pulse" />
+                      <Tv className="w-4 h-4 text-rose-400" />
                       <span className="font-bold text-rose-200">Broadcast Center (Admin Only)</span>
                     </div>
                     <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500 text-white font-mono font-bold">

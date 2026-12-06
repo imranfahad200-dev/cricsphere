@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 export type LogoVariant = 'horizontal' | 'icon' | 'stacked' | 'monochrome' | 'white' | 'dark' | 'broadcast';
 
@@ -19,143 +19,148 @@ export const CricSphereLogo: React.FC<CricSphereLogoProps> = ({
   showTagline = false,
   lightBackground = false,
 }) => {
-  // If horizontal variant is requested and showText is not explicitly set, default to showing text
+  const uid = useId().replace(/:/g, '');
   const shouldRenderText = showText || variant === 'horizontal' || variant === 'stacked';
   const isStacked = variant === 'stacked';
   const isMonochrome = variant === 'monochrome';
   const isWhite = variant === 'white';
 
-  // Primary colors
-  const cyanGradStart = isMonochrome ? (lightBackground ? '#0f172a' : '#ffffff') : isWhite ? '#ffffff' : '#00D9FF';
-  const cyanGradEnd = isMonochrome ? (lightBackground ? '#0f172a' : '#ffffff') : isWhite ? '#e2e8f0' : '#00A3FF';
-  const limeAccent = isMonochrome ? (lightBackground ? '#0f172a' : '#ffffff') : isWhite ? '#ffffff' : '#B8FF3D';
-  const coralDetail = isMonochrome ? (lightBackground ? '#475569' : '#94a3b8') : isWhite ? '#f1f5f9' : '#FF5A5F';
-  const navyBase = isMonochrome ? (lightBackground ? '#000000' : '#ffffff') : isWhite ? '#ffffff' : '#111A4D';
-
-  const textCricColor = lightBackground
-    ? isMonochrome
+  // Crickslab-inspired vibrant turf emerald, lime, crimson & gold athletic palette
+  const hexRimStart = isMonochrome
+    ? lightBackground
       ? '#0f172a'
-      : '#0a0f29'
-    : '#ffffff';
+      : '#ffffff'
+    : isWhite
+      ? '#ffffff'
+      : '#34D399';
+  const hexRimEnd = isMonochrome
+    ? lightBackground
+      ? '#334155'
+      : '#cbd5e1'
+    : isWhite
+      ? '#e2e8f0'
+      : '#A3E635';
+  const leftFacet = isMonochrome
+    ? lightBackground
+      ? '#1e293b'
+      : '#334155'
+    : isWhite
+      ? '#0f172a'
+      : '#065F46';
+  const rightFacet = isMonochrome
+    ? lightBackground
+      ? '#0f172a'
+      : '#1e293b'
+    : isWhite
+      ? '#020617'
+      : '#042F2E';
+  const stumpColor = isMonochrome && !lightBackground ? '#0f172a' : '#FFFFFF';
+  const ballMain = isMonochrome ? (lightBackground ? '#0f172a' : '#ffffff') : isWhite ? '#e2e8f0' : '#E11D48';
+  const ballHighlight = isMonochrome ? (lightBackground ? '#475569' : '#e2e8f0') : isWhite ? '#ffffff' : '#F59E0B';
+
+  const textCricColor = lightBackground ? (isMonochrome ? '#0f172a' : '#06281E') : '#FFFFFF';
   const textSphereColor = lightBackground
     ? isMonochrome
       ? '#334155'
-      : '#008ba3'
+      : '#059669'
     : isWhite
-    ? '#ffffff'
-    : '#00D9FF';
+      ? '#FFFFFF'
+      : '#4ADE80';
 
   return (
     <div
       className={`inline-flex items-center ${isStacked ? 'flex-col justify-center text-center gap-2' : 'gap-2.5'} select-none ${className}`}
       aria-label="CricSphere Brand Identity"
     >
-      {/* Precision Vector Emblem: The Aerodynamic C-Sphere */}
+      {/* Crickslab-Style Hexagonal Turf Crest with Three Stumps & Orbital Crimson Ball */}
       <svg
         width={size}
         height={size}
         viewBox="0 0 100 100"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="shrink-0 transition-transform duration-300 hover:scale-105"
+        className="shrink-0 transition-transform duration-200 hover:scale-105"
       >
         <defs>
-          {/* Electric Cyan to Aqua Gradient for primary C-arc */}
-          <linearGradient id={`cs-cyan-grad-${size}`} x1="15%" y1="10%" x2="90%" y2="90%">
-            <stop offset="0%" stopColor={cyanGradStart} />
-            <stop offset="100%" stopColor={cyanGradEnd} />
+          <linearGradient id={`cs-hex-rim-${uid}`} x1="15%" y1="5%" x2="85%" y2="95%">
+            <stop offset="0%" stopColor={hexRimStart} />
+            <stop offset="100%" stopColor={hexRimEnd} />
           </linearGradient>
 
-          {/* Dynamic Velocity Neon Lime Gradient */}
-          <linearGradient id={`cs-lime-grad-${size}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor={limeAccent} />
-            <stop offset="100%" stopColor={cyanGradStart} />
+          <linearGradient id={`cs-swoosh-${uid}`} x1="10%" y1="75%" x2="90%" y2="25%">
+            <stop offset="0%" stopColor={ballMain} />
+            <stop offset="65%" stopColor={ballMain} />
+            <stop offset="100%" stopColor={ballHighlight} />
           </linearGradient>
-
-          {/* Subtle Ambient Depth Gradient for Background Squircle if requested */}
-          <linearGradient id={`cs-squircle-grad-${size}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#162261" />
-            <stop offset="60%" stopColor="#0B1133" />
-            <stop offset="100%" stopColor="#05081A" />
-          </linearGradient>
-
-          {/* Precision Cricket Seam Gradient with micro coral accent */}
-          <linearGradient id={`cs-seam-grad-${size}`} x1="20%" y1="20%" x2="80%" y2="80%">
-            <stop offset="0%" stopColor={limeAccent} />
-            <stop offset="50%" stopColor={coralDetail} />
-            <stop offset="100%" stopColor={cyanGradStart} />
-          </linearGradient>
-
-          {/* High Energy Vector Glow */}
-          <filter id={`cs-glow-emblem-${size}`} x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="2.5" result="blur" />
-            <feComposite in="SourceGraphic" in2="blur" operator="over" />
-          </filter>
         </defs>
 
-        {/* 1. Outer Orbital Dynamic "C" Shell (Forward Kinetic Momentum) */}
-        {/* Sweeps clockwise from top-right around through the left and finishes bottom-right with an athletic razor taper */}
-        <path
-          d="M 68 18 C 42 16 18 34 18 56 C 18 78 40 92 68 86 C 52 82 34 72 34 56 C 34 39 48 26 68 18 Z"
-          fill={`url(#cs-cyan-grad-${size})`}
-        />
-
-        {/* 2. Core Cricket Seam Curve (Subtle twin parabolic spine along the inner C arc) */}
-        <path
-          d="M 64 27 C 46 32 36 43 36 56 C 36 69 46 76 64 79"
-          stroke={`url(#cs-seam-grad-${size})`}
-          strokeWidth="3.2"
-          strokeLinecap="round"
+        {/* Outer White Frame & Emerald-Lime Hexagonal Shield */}
+        <polygon
+          points="50,5 90,27.5 90,72.5 50,95 10,72.5 10,27.5"
+          fill="#031418"
+          stroke={isWhite ? '#FFFFFF' : '#F8FAFC'}
+          strokeWidth="3"
           strokeLinejoin="round"
-          opacity="0.9"
         />
+        <polygon
+          points="50,11 84,30 84,70 50,89 16,70 16,30"
+          fill={rightFacet}
+          stroke={`url(#cs-hex-rim-${uid})`}
+          strokeWidth="4.2"
+          strokeLinejoin="round"
+        />
+        {/* Left Emerald Facet Split */}
+        <polygon points="50,11 50,89 16,70 16,30" fill={leftFacet} opacity="0.88" />
 
-        {/* 3. Micro Precision Seam Stitches (Orthogonal stitch vectors representing data packets & MCC cricket seam) */}
-        <g stroke={coralDetail} strokeWidth="1.8" strokeLinecap="round" opacity="0.85">
-          {/* Top stitch pair */}
-          <line x1="56" y1="27" x2="59" y2="33" />
-          <line x1="47" y1="33" x2="50" y2="39" />
-          {/* Center apex stitch pair */}
-          <line x1="40" y1="42" x2="43" y2="47" />
-          <line x1="37" y1="53" x2="43" y2="54" />
-          <line x1="39" y1="62" x2="44" y2="60" />
-          {/* Bottom stitch pair */}
-          <line x1="48" y1="71" x2="52" y2="66" />
-          <line x1="57" y1="78" x2="60" y2="72" />
-        </g>
-
-        {/* 4. Live Speed & Telemetry Motion Ring (Upper Sphere Arc) */}
+        {/* Subtle Behind-Stumps Motion Tail */}
         <path
-          d="M 52 14 C 64 12 79 17 86 28 C 91 36 91 46 87 54"
-          stroke={limeAccent}
+          d="M 24 60 C 20 48, 38 35, 65 31"
+          stroke={ballMain}
           strokeWidth="3.5"
           strokeLinecap="round"
-          strokeDasharray="18 6"
+          opacity="0.72"
         />
 
-        {/* 5. Live Data Telemetry Nodes (Real-time speed, scoring & telemetry pulses) */}
-        {/* Node 1: Fast ball exit vector */}
-        <circle cx="86" cy="28" r="4.2" fill={limeAccent} />
-        <circle cx="86" cy="28" r="7" stroke={limeAccent} strokeWidth="1.2" opacity="0.4" />
+        {/* Three Clean White Cricket Wickets (Stumps + Bails) */}
+        <g fill={stumpColor}>
+          {/* Left, Center, Right Stumps */}
+          <rect x="33" y="33" width="6.5" height="44" rx="3.2" />
+          <rect x="46.75" y="33" width="6.5" height="44" rx="3.2" />
+          <rect x="60.5" y="33" width="6.5" height="44" rx="3.2" />
+          {/* Left & Right Bails */}
+          <rect x="32.5" y="27.5" width="16" height="3.6" rx="1.8" />
+          <rect x="51.5" y="27.5" width="16" height="3.6" rx="1.8" />
+        </g>
 
-        {/* Node 2: Connected Ecosystem Satellite Node */}
-        <circle cx="88" cy="46" r="3" fill={cyanGradStart} />
+        {/* Dynamic Orbital Ball Trajectory Swoosh */}
+        <path
+          d="M 21 56 C 24 72, 49 69, 75 43"
+          stroke={`url(#cs-swoosh-${uid})`}
+          strokeWidth="7.2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 27 61 C 38 66, 54 60, 72 44"
+          stroke={ballHighlight}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          opacity="0.92"
+        />
 
-        {/* Node 3: Ground / DRS Impact Pulse */}
-        <circle cx="73" cy="85" r="3.2" fill={coralDetail} />
-
-        {/* 6. Inner Negative-Space Cricket Core Glow */}
-        <circle cx="58" cy="54" r="9" fill={cyanGradStart} opacity="0.12" />
+        {/* Stitched Cricket Ball */}
+        <circle cx="75" cy="40" r="10.2" fill={ballMain} stroke={ballHighlight} strokeWidth="2.2" />
+        <line x1="70.5" y1="33.5" x2="79.5" y2="46.5" stroke="#FEF3C7" strokeWidth="1.4" strokeLinecap="round" strokeDasharray="2 1.8" />
+        <line x1="73" y1="32" x2="82" y2="45" stroke="#FEF3C7" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="2 1.8" />
       </svg>
 
-      {/* Modern High-Performance Wordmark "CRICSPHERE" */}
+      {/* Athletic Sports-Tech Wordmark */}
       {shouldRenderText && (
         <div className={`flex flex-col ${isStacked ? 'items-center' : 'items-start'} justify-center leading-none`}>
-          <div className="flex items-center tracking-wider font-sans font-black uppercase text-base sm:text-lg select-none">
+          <div className="flex items-center tracking-wider font-display font-black uppercase text-base sm:text-lg select-none">
             <span
               style={{
                 color: textCricColor,
-                letterSpacing: '0.08em',
+                letterSpacing: '0.07em',
                 fontWeight: 900,
               }}
             >
@@ -164,9 +169,8 @@ export const CricSphereLogo: React.FC<CricSphereLogoProps> = ({
             <span
               style={{
                 color: textSphereColor,
-                letterSpacing: '0.08em',
+                letterSpacing: '0.07em',
                 fontWeight: 900,
-                textShadow: lightBackground || isMonochrome ? 'none' : '0 0 16px rgba(0,217,255,0.45)',
               }}
             >
               SPHERE
@@ -175,10 +179,10 @@ export const CricSphereLogo: React.FC<CricSphereLogoProps> = ({
 
           {showTagline && (
             <span
-              className="text-[9px] font-mono font-bold tracking-[0.22em] uppercase mt-0.5"
-              style={{ color: lightBackground ? '#64748b' : '#94a3b8' }}
+              className="text-[9px] font-mono font-bold tracking-[0.2em] uppercase mt-0.5"
+              style={{ color: lightBackground ? '#475569' : '#94a3b8' }}
             >
-              Global Cricket Ecosystem
+              Live Cricket Platform
             </span>
           )}
         </div>

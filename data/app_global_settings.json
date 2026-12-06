@@ -8,7 +8,7 @@
     "soundEffects": true,
     "hapticFeedback": true
   },
-  "updatedAt": "2026-12-06T06:45:32.119Z",
+  "updatedAt": "2026-12-06T08:32:18.587Z",
   "stagedMutation": {
     "id": "mut_1794822114986",
     "type": "THEME_CHANGE",
@@ -23,7 +23,7 @@
     "type": "THEME_CHANGE",
     "description": "Applied theme \"Cyber Stadium Neo\" across entire CricSphere application.",
     "appliedBy": "Imran Fahad (App Owner)",
-    "appliedAt": "2026-12-06T06:45:32.119Z",
+    "appliedAt": "2026-12-06T08:32:18.587Z",
     "approvedBy": "Imran Fahad (App Owner)"
   }
 }

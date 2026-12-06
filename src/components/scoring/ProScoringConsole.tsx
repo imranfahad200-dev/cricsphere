@@ -292,6 +292,8 @@ interface ProScoringConsoleProps {
   onBackToDashboard?: () => void;
   onMinimizeScoring?: () => void;
   onShareMatch?: () => void;
+  activeScorersCount?: number;
+  isCoScorerMode?: boolean;
   alertMsg?: { type: 'error' | 'success'; text: string } | null;
   onDismissAlert?: () => void;
   strikeSwapNotice?: string | null;
@@ -324,6 +326,8 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
   onBackToDashboard,
   onMinimizeScoring,
   onShareMatch,
+  activeScorersCount = 1,
+  isCoScorerMode = false,
   alertMsg,
   onDismissAlert,
   strikeSwapNotice,
@@ -406,6 +410,18 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
             <Radio className="w-2.5 h-2.5 animate-pulse" />
             <span className="hidden xs:inline">Live</span>
           </span>
+          {(activeScorersCount > 1 || isCoScorerMode) && (
+            <span
+              className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-black flex-shrink-0"
+              title="Real-time multi-device scoring active"
+            >
+              <Users className="w-2.5 h-2.5 text-emerald-400" />
+              <span className="hidden sm:inline">
+                {activeScorersCount > 1 ? `${activeScorersCount} Scorers Synced` : '2nd Scorer'}
+              </span>
+              <span className="sm:hidden">{activeScorersCount > 1 ? `${activeScorersCount}×` : '2nd'}</span>
+            </span>
+          )}
         </div>
 
         {/* Quick Nav Switches: Theme Selector, Scorecard, Stats, Info, Refresh, Share */}
@@ -458,10 +474,11 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
           {onShareMatch && (
             <button
               onClick={onShareMatch}
-              className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition"
-              title="Share Live Match Link"
+              className="px-2 sm:px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-[11px] font-bold flex items-center gap-1 transition active:scale-95"
+              title="Share Second Scorer Link & Live Match"
             >
               <Share2 className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden sm:inline">2nd Scorer</span>
             </button>
           )}
         </div>
