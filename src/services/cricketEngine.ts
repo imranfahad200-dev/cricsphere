@@ -584,8 +584,55 @@ class CricketMatchEngine {
   }
 
   // ======================== LOCAL STORAGE ========================
-  public sanitizeMatch(match: any): CricketMatch {
-    if (!match) return match;
+  public sanitizeMatch(rawMatch: any): CricketMatch {
+    if (!rawMatch) return rawMatch;
+    const match =
+      rawMatch &&
+      typeof rawMatch === 'object' &&
+      !rawMatch.id &&
+      rawMatch.data &&
+      typeof rawMatch.data === 'object' &&
+      rawMatch.data.id
+        ? rawMatch.data
+        : rawMatch;
+
+    const fallbackTeamAName =
+      match.teamA?.teamName ||
+      match.teamA?.name ||
+      match.team1Name ||
+      match.innings1?.battingTeamName ||
+      'Team A';
+    const fallbackTeamBName =
+      match.teamB?.teamName ||
+      match.teamB?.name ||
+      match.team2Name ||
+      match.innings2?.battingTeamName ||
+      match.innings1?.bowlingTeamName ||
+      'Team B';
+
+    match.teamA = {
+      teamId: match.teamA?.teamId || 'teamA',
+      teamName: fallbackTeamAName,
+      shortName:
+        match.teamA?.shortName ||
+        String(fallbackTeamAName).replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase() ||
+        'TMA',
+      squad: Array.isArray(match.teamA?.squad) ? match.teamA.squad : [],
+      playingXI: Array.isArray(match.teamA?.playingXI) ? match.teamA.playingXI : [],
+      ...(match.teamA || {}),
+    };
+    match.teamB = {
+      teamId: match.teamB?.teamId || 'teamB',
+      teamName: fallbackTeamBName,
+      shortName:
+        match.teamB?.shortName ||
+        String(fallbackTeamBName).replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase() ||
+        'TMB',
+      squad: Array.isArray(match.teamB?.squad) ? match.teamB.squad : [],
+      playingXI: Array.isArray(match.teamB?.playingXI) ? match.teamB.playingXI : [],
+      ...(match.teamB || {}),
+    };
+
     const totalOvers = match.totalOvers || 20;
     const rules = match.rules || {
       overs: totalOvers,

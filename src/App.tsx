@@ -190,6 +190,7 @@ export default function App() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
   const [isAdminAccessModalOpen, setIsAdminAccessModalOpen] = useState(false);
+  const [canClaimAdminSetup, setCanClaimAdminSetup] = useState(false);
   const [isCreateMatchModalOpen, setIsCreateMatchModalOpen] = useState(false);
   const [isCreateTournamentModalOpen, setIsCreateTournamentModalOpen] = useState(false);
   const [isCreateLeagueModalOpen, setIsCreateLeagueModalOpen] = useState(false);
@@ -318,6 +319,14 @@ export default function App() {
       });
 
     appFunctionsService.fetchFunctions().catch(() => {});
+    authService
+      .fetchAdminSetupStatus()
+      .then((status) => {
+        setCanClaimAdminSetup(Boolean(!status.claimed && status.canClaimOpenSetup));
+      })
+      .catch(() => {
+        setCanClaimAdminSetup(false);
+      });
     const onWindowFocus = () => {
       appFunctionsService.fetchFunctions().catch(() => {});
     };
@@ -554,7 +563,12 @@ export default function App() {
             }
           }}
           onOpenMoreDrawer={() => setIsMoreDrawerOpen(true)}
-          onOpenAdminAccess={() => setIsAdminAccessModalOpen(true)}
+          onOpenAdminAccess={
+            isAppAdmin(currentUser) || canClaimAdminSetup
+              ? () => setIsAdminAccessModalOpen(true)
+              : undefined
+          }
+          canClaimAdminSetup={canClaimAdminSetup}
           syncStatus={!isOnline ? 'OFFLINE' : syncStatus}
         />
       )}
@@ -625,13 +639,21 @@ export default function App() {
                   {roleAccess.reasonUr}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => (roleAccess.requiresAdmin ? setIsAdminAccessModalOpen(true) : handleOpenAuth('login'))}
-                    className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
-                  >
-                    {roleAccess.requiresAdmin ? 'Admin Access & Setup · ایڈمن رسائی' : 'Sign In · لاگ اِن کریں'}
-                  </button>
+                  {(!currentUser || canClaimAdminSetup) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        roleAccess.requiresAdmin && canClaimAdminSetup
+                          ? setIsAdminAccessModalOpen(true)
+                          : handleOpenAuth('login')
+                      }
+                      className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
+                    >
+                      {roleAccess.requiresAdmin && canClaimAdminSetup
+                        ? 'Admin Access & Setup · ایڈمن رسائی'
+                        : 'Sign In · لاگ اِن کریں'}
+                    </button>
+                  )}
                   {currentView !== 'workspace' && (
                     <button
                       type="button"
@@ -757,7 +779,12 @@ export default function App() {
             }}
             onOpenThemeManager={() => setIsThemeModalOpen(true)}
             onOpenPayments={() => setIsUserPurchasesModalOpen(true)}
-            onOpenAdminAccess={() => setIsAdminAccessModalOpen(true)}
+            onOpenAdminAccess={
+              isAppAdmin(currentUser) || canClaimAdminSetup
+                ? () => setIsAdminAccessModalOpen(true)
+                : undefined
+            }
+            canClaimAdminSetup={canClaimAdminSetup}
           />
         )}
 
@@ -1265,11 +1292,12 @@ export default function App() {
 
       {/* Easy App Admin Access / Creation Modal */}
       <AdminAccessModal
-        isOpen={isAdminAccessModalOpen}
+        isOpen={isAdminAccessModalOpen && (isAppAdmin(currentUser) || canClaimAdminSetup)}
         onClose={() => setIsAdminAccessModalOpen(false)}
         currentUser={currentUser}
         onSuccess={(user) => {
           setCurrentUser(user);
+          setCanClaimAdminSetup(false);
         }}
       />
 
@@ -1484,7 +1512,12 @@ export default function App() {
           setCurrentView('app_functions');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-        onOpenAdminAccess={() => setIsAdminAccessModalOpen(true)}
+        onOpenAdminAccess={
+          isAppAdmin(currentUser) || canClaimAdminSetup
+            ? () => setIsAdminAccessModalOpen(true)
+            : undefined
+        }
+        canClaimAdminSetup={canClaimAdminSetup}
       />
 
       {/* CricSphere Central Security Center & App Admin Master Modal */}

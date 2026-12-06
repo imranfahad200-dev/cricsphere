@@ -77,6 +77,7 @@ interface HomeDashboardViewProps {
   onOpenThemeManager?: () => void;
   onOpenPayments?: () => void;
   onOpenAdminAccess?: () => void;
+  canClaimAdminSetup?: boolean;
 }
 
 export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
@@ -105,6 +106,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   onOpenThemeManager,
   onOpenPayments,
   onOpenAdminAccess,
+  canClaimAdminSetup = false,
 }) => {
   const [matches, setMatches] = useState<CricketMatch[]>([]);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
@@ -662,7 +664,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
           </div>
         )}
 
-        {!userIsAdmin && onOpenAdminAccess && (
+        {!userIsAdmin && canClaimAdminSetup && onOpenAdminAccess && (
           <div className="pt-4 border-t border-slate-800/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start sm:items-center gap-2.5 text-xs text-slate-300">
               <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />

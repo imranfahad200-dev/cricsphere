@@ -39,6 +39,7 @@ export interface AdminSetupStatus {
   claimed: boolean;
   claimedAt?: string | null;
   canClaimOpenSetup: boolean;
+  showAdminSetupToRegularUsers?: boolean;
   callerIsAdmin?: boolean;
 }
 
@@ -345,6 +346,8 @@ class AuthService {
       claimed: !!data.claimed,
       claimedAt: data.claimedAt || null,
       canClaimOpenSetup: !!data.canClaimOpenSetup,
+      showAdminSetupToRegularUsers:
+        typeof data.showAdminSetupToRegularUsers === 'boolean' ? data.showAdminSetupToRegularUsers : !data.claimed,
       callerIsAdmin: !!data.callerIsAdmin,
     };
   }

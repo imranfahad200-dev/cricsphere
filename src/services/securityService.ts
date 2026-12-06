@@ -228,6 +228,7 @@ class SecurityService {
       appAdminLevel?: AppAdminLevel;
       broadcastPermission?: BroadcastPermissionLevel;
       paymentPermissions?: PaymentPermission[];
+      initialAdminPassword?: string;
     },
     stepUpToken?: string
   ): Promise<UserAccount> {
@@ -262,6 +263,19 @@ class SecurityService {
       throw err;
     }
     return data.user;
+  }
+
+  public async deleteAdminUser(targetUserId: string, stepUpToken?: string): Promise<void> {
+    const res = await fetch(`/api/admin/users/${targetUserId}`, {
+      method: 'DELETE',
+      headers: this.getAuthHeaders(stepUpToken),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'Failed to delete user account');
+      err.code = data.code;
+      throw err;
+    }
   }
 
   // Payment Configuration (Preparation for Part 3)

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -103,6 +103,26 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
 
   const localKeyPreview = useMemo(() => previewLocalMobileKey(phone), [phone]);
   const backendLinkPreview = localKeyPreview ? `/api/users/mobile/${localKeyPreview}` : '/api/users/mobile/03XXXXXXXXX';
+  const canShowOneTimeAdminSetup = Boolean(
+    adminSetupStatus && !adminSetupStatus.claimed && adminSetupStatus.canClaimOpenSetup
+  );
+
+  useEffect(() => {
+    let active = true;
+    authService
+      .fetchAdminSetupStatus()
+      .then((status) => {
+        if (!active) return;
+        setAdminSetupStatus(status);
+        if (status.claimed && entryView === 'admin_setup') {
+          setEntryView('mobile');
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const resetFeedback = () => {
     setError(null);
@@ -110,6 +130,11 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
   };
 
   const switchView = (next: EntryView) => {
+    if (next === 'admin_setup' && (!adminSetupStatus || adminSetupStatus.claimed)) {
+      setEntryView('mobile');
+      resetFeedback();
+      return;
+    }
     setEntryView(next);
     resetFeedback();
     setMfaRequired(false);
@@ -125,8 +150,8 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
         .fetchAdminSetupStatus()
         .then((status) => {
           setAdminSetupStatus(status);
-          if (status.claimed && !status.setupCodeRequired) {
-            setAdminSubTab('login');
+          if (status.claimed) {
+            setEntryView('mobile');
           } else {
             setAdminSubTab('claim');
           }
@@ -577,17 +602,19 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => switchView('admin_setup')}
-                className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-amber-500/12 hover:bg-amber-500/20 border border-amber-400/35 text-amber-200 text-xs font-bold transition flex items-center justify-between gap-2"
-              >
-                <span className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>Admin Access &amp; Setup · ایپ ایڈمن بنائیں یا کھولیں</span>
-                </span>
-                <ArrowRight className="w-4 h-4 text-amber-300 shrink-0" />
-              </button>
+              {canShowOneTimeAdminSetup && (
+                <button
+                  type="button"
+                  onClick={() => switchView('admin_setup')}
+                  className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-amber-500/12 hover:bg-amber-500/20 border border-amber-400/35 text-amber-200 text-xs font-bold transition flex items-center justify-between gap-2"
+                >
+                  <span className="flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>First-Run App Admin Setup · ایپ ایڈمن سیٹ اپ (صرف ایک بار)</span>
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-amber-300 shrink-0" />
+                </button>
+              )}
             </div>
           </form>
         )}
@@ -837,40 +864,9 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
           </div>
         )}
 
-        {/* ==================== VIEW 4: ADMIN ACCESS & SETUP ==================== */}
-        {entryView === 'admin_setup' && (
+        {/* ==================== VIEW 4: ONE-TIME FOUNDING ADMIN SETUP (Only shown before first claim) ==================== */}
+        {entryView === 'admin_setup' && canShowOneTimeAdminSetup && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#04091A] border border-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  setAdminSubTab('claim');
-                  resetFeedback();
-                }}
-                className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap ${
-                  adminSubTab === 'claim'
-                    ? 'bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 shadow'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Create App Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAdminSubTab('login');
-                  resetFeedback();
-                }}
-                className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap ${
-                  adminSubTab === 'login'
-                    ? 'bg-cyan-500 text-slate-950 shadow'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Existing Admin Login
-              </button>
-            </div>
-
             {adminSubTab === 'claim' ? (
               <form onSubmit={handleAdminClaimSubmit} className="space-y-4">
                 {adminSetupStatus?.canClaimOpenSetup && (

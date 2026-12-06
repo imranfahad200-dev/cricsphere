@@ -31,30 +31,62 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
   onOpenAdvertising,
   canScore = false,
 }) => {
-  const [match, setMatch] = useState<CricketMatch | undefined>(() =>
-    cricketEngine.getMatch(matchId)
-  );
+  const [match, setMatch] = useState<CricketMatch | undefined>(() => {
+    const initial = cricketEngine.getMatch(matchId);
+    return initial ? cricketEngine.sanitizeMatch({ ...initial }) : undefined;
+  });
+  const [isLoading, setIsLoading] = useState<boolean>(() => !cricketEngine.getMatch(matchId));
   const [copied, setCopied] = useState(false);
   const [activeScorecardInnings, setActiveScorecardInnings] = useState<1 | 2>(1);
 
-  const refreshMatch = () => {
-    setMatch(cricketEngine.getMatch(matchId));
-  };
-
   useEffect(() => {
-    refreshMatch();
-    const unsub = cricketEngine.subscribe(refreshMatch);
-    // Also poll server every 6 seconds for live updates
-    const interval = setInterval(() => {
-      fetch(`/api/matches/${matchId}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data) setMatch(data);
-        })
-        .catch(() => {});
-    }, 6000);
+    let isCancelled = false;
+
+    const refreshFromLocal = () => {
+      const local = cricketEngine.getMatch(matchId);
+      if (local && !isCancelled) {
+        setMatch(cricketEngine.sanitizeMatch({ ...local }));
+        setIsLoading(false);
+      }
+    };
+
+    const fetchLatest = async () => {
+      try {
+        const remote = await cricketEngine.fetchMatchLatestState(matchId);
+        if (!isCancelled && remote && remote.id && remote.teamA && remote.teamB) {
+          setMatch(cricketEngine.sanitizeMatch({ ...remote }));
+          setIsLoading(false);
+          return;
+        }
+        const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}`, {
+          credentials: 'same-origin',
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        const rawMatch =
+          json && typeof json === 'object' && 'data' in json
+            ? json.data
+            : json;
+        if (!isCancelled && rawMatch && typeof rawMatch === 'object' && rawMatch.id) {
+          const sanitized = cricketEngine.sanitizeMatch({ ...rawMatch });
+          if (sanitized && sanitized.teamA && sanitized.teamB) {
+            setMatch(sanitized);
+          }
+        }
+      } catch {
+        // Retain last valid scorecard state on transient network errors
+      } finally {
+        if (!isCancelled) setIsLoading(false);
+      }
+    };
+
+    refreshFromLocal();
+    fetchLatest();
+    const unsub = cricketEngine.subscribe(refreshFromLocal);
+    const interval = setInterval(fetchLatest, 4000);
 
     return () => {
+      isCancelled = true;
       unsub();
       clearInterval(interval);
     };
@@ -63,49 +95,76 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
   if (!match) {
     return (
       <div className="p-8 text-center text-slate-300">
-        <h3 className="text-base font-bold text-white mb-2">Match not found</h3>
-        <button
-          onClick={onBack}
-          className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold"
-        >
-          Return to Dashboard
-        </button>
+        {isLoading ? (
+          <div className="flex flex-col items-center gap-3">
+            <RefreshCw className="w-6 h-6 text-emerald-400 animate-spin" />
+            <h3 className="text-base font-bold text-white">Loading Live Scorecard...</h3>
+            <p className="text-xs text-slate-400">Syncing latest score &amp; ball-by-ball updates</p>
+          </div>
+        ) : (
+          <>
+            <h3 className="text-base font-bold text-white mb-2">Match not found</h3>
+            <button
+              onClick={onBack}
+              className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold"
+            >
+              Return to Dashboard
+            </button>
+          </>
+        )}
       </div>
     );
   }
 
+  const teamAName = match.teamA?.teamName || (match.teamA as any)?.name || (match as any).team1Name || 'Team A';
+  const teamBName = match.teamB?.teamName || (match.teamB as any)?.name || (match as any).team2Name || 'Team B';
+  const teamAShort = match.teamA?.shortName || teamAName.slice(0, 4).toUpperCase();
+  const teamBShort = match.teamB?.shortName || teamBName.slice(0, 4).toUpperCase();
+  const teamAInnings =
+    match.innings1?.battingTeamId === match.teamB?.teamId && match.teamB?.teamId
+      ? match.innings2
+      : match.innings1;
+  const teamBInnings =
+    match.innings1?.battingTeamId === match.teamB?.teamId && match.teamB?.teamId
+      ? match.innings1
+      : match.innings2;
+
   const isLive = match.status === 'Live' || match.status === 'Innings Break';
   const currentInnings = match.currentInningsNumber === 1 ? match.innings1 : match.innings2;
-  const striker = currentInnings?.batsmen.find((b) => b.playerId === currentInnings.currentStrikerId);
-  const nonStriker = currentInnings?.batsmen.find((b) => b.playerId === currentInnings.currentNonStrikerId);
-  const bowler = currentInnings?.bowlers.find((b) => b.playerId === currentInnings.currentBowlerId);
+  const striker = (currentInnings?.batsmen || []).find((b) => b.playerId === currentInnings?.currentStrikerId);
+  const nonStriker = (currentInnings?.batsmen || []).find((b) => b.playerId === currentInnings?.currentNonStrikerId);
+  const bowler = (currentInnings?.bowlers || []).find((b) => b.playerId === currentInnings?.currentBowlerId);
 
   // Recent balls
   const recentBalls = currentInnings?.balls ? currentInnings.balls.slice(-18) : [];
 
-  const handleShare = () => {
-    const url = window.location.href;
-    navigator.clipboard.writeText(url);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+  const handleShare = async () => {
+    const shareUrl = `${window.location.origin}/?view=live_match&matchId=${encodeURIComponent(match.id)}&public=true`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Clipboard blocked in restricted context
+    }
   };
 
   // Run rates
-  const calculateRunRate = (runs: number, oversStr: string) => {
-    const [ov, b] = oversStr.split('.').map(Number);
+  const calculateRunRate = (runs: number, oversStr?: string) => {
+    const [ov, b] = (oversStr || '0.0').split('.').map(Number);
     const totalBalls = (ov || 0) * 6 + (b || 0);
     if (totalBalls === 0) return '0.00';
     return ((runs / totalBalls) * 6).toFixed(2);
   };
 
-  const crr = currentInnings ? calculateRunRate(currentInnings.totalRuns, currentInnings.oversBowled) : '0.00';
+  const crr = currentInnings ? calculateRunRate(currentInnings.totalRuns ?? 0, currentInnings.oversBowled) : '0.00';
 
   let rrr = '0.00';
   if (match.currentInningsNumber === 2 && match.innings2 && match.innings1) {
-    const target = match.innings1.totalRuns + 1;
-    const runsNeeded = target - match.innings2.totalRuns;
-    const [ov, b] = match.innings2.oversBowled.split('.').map(Number);
-    const ballsRemaining = match.totalOvers * 6 - ((ov || 0) * 6 + (b || 0));
+    const target = (match.innings1.totalRuns ?? 0) + 1;
+    const runsNeeded = target - (match.innings2.totalRuns ?? 0);
+    const [ov, b] = (match.innings2.oversBowled || '0.0').split('.').map(Number);
+    const ballsRemaining = (match.totalOvers || 20) * 6 - ((ov || 0) * 6 + (b || 0));
     if (ballsRemaining > 0 && runsNeeded > 0) {
       rrr = ((runsNeeded / ballsRemaining) * 6).toFixed(2);
     }
@@ -195,22 +254,22 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
         </div>
 
         <h1 className="text-lg md:text-2xl font-black text-white tracking-tight mb-1">
-          {match.matchTitle}
+          {match.matchTitle || `${teamAName} vs ${teamBName}`}
         </h1>
         <p className="text-xs text-slate-400 flex items-center gap-3">
           <span className="flex items-center gap-1">
             <MapPin className="w-3.5 h-3.5 text-slate-500" />
-            {match.venue}
+            {match.venue || 'Cricket Ground'}
           </span>
           <span>•</span>
           <span className="flex items-center gap-1">
             <Calendar className="w-3.5 h-3.5 text-slate-500" />
-            {match.date}
+            {match.date || 'Today'}
           </span>
           <span>•</span>
           <span className="flex items-center gap-1">
             <Clock className="w-3.5 h-3.5 text-slate-500" />
-            {match.time}
+            {match.time || 'Live'}
           </span>
         </p>
 
@@ -218,25 +277,27 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5 p-4 rounded-xl bg-slate-900/80 border border-slate-800">
           <div>
             <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">
-              {match.teamA.teamName} ({match.teamA.shortName})
+              {teamAName} ({teamAShort})
             </div>
             <div className="text-2xl md:text-3xl font-black text-white">
-              {match.innings1 ? `${match.innings1.totalRuns}/${match.innings1.wickets}` : '0/0'}
-              <span className="text-sm font-normal text-slate-400 ml-2">
-                ({match.innings1 ? match.innings1.oversBowled : '0.0'} ov)
-              </span>
+              {teamAInnings ? `${teamAInnings.totalRuns ?? 0}/${teamAInnings.wickets ?? 0}` : 'Yet to bat'}
+              {teamAInnings && (
+                <span className="text-sm font-normal text-slate-400 ml-2">
+                  ({teamAInnings.oversBowled || '0.0'} ov)
+                </span>
+              )}
             </div>
           </div>
 
           <div>
             <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">
-              {match.teamB.teamName} ({match.teamB.shortName})
+              {teamBName} ({teamBShort})
             </div>
             <div className="text-2xl md:text-3xl font-black text-emerald-400">
-              {match.innings2 ? `${match.innings2.totalRuns}/${match.innings2.wickets}` : 'Yet to bat'}
-              {match.innings2 && (
+              {teamBInnings ? `${teamBInnings.totalRuns ?? 0}/${teamBInnings.wickets ?? 0}` : 'Yet to bat'}
+              {teamBInnings && (
                 <span className="text-sm font-normal text-slate-400 ml-2">
-                  ({match.innings2.oversBowled} ov)
+                  ({teamBInnings.oversBowled || '0.0'} ov)
                 </span>
               )}
             </div>
@@ -386,7 +447,7 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
                   : 'bg-slate-800 text-slate-400 hover:text-white'
               }`}
             >
-              1st Innings ({match.teamA.shortName})
+              1st Innings ({match.innings1?.battingTeamName || teamAShort})
             </button>
             <button
               onClick={() => setActiveScorecardInnings(2)}
@@ -396,7 +457,7 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
                   : 'bg-slate-800 text-slate-400 hover:text-white'
               }`}
             >
-              2nd Innings ({match.teamB.shortName})
+              2nd Innings ({match.innings2?.battingTeamName || teamBShort})
             </button>
           </div>
         </div>
@@ -425,7 +486,7 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800">
-                    {inn.batsmen.map((b) => (
+                    {(inn.batsmen || []).map((b) => (
                       <tr key={b.playerId} className="hover:bg-slate-800/40">
                         <td className="py-2 px-3 font-semibold text-white">{(b as any).playerName || b.name}</td>
                         <td className="py-2 px-2 text-slate-400 text-[11px]">
@@ -435,7 +496,7 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
                         <td className="py-2 px-2 text-right text-slate-300">{b.balls ?? 0}</td>
                         <td className="py-2 px-2 text-right text-slate-300">{b.fours ?? 0}</td>
                         <td className="py-2 px-2 text-right text-slate-300">{b.sixes ?? 0}</td>
-                        <td className="py-2 px-2 text-right font-mono text-slate-400">{(b.strikeRate ?? 0).toFixed(1)}</td>
+                        <td className="py-2 px-2 text-right font-mono text-slate-400">{(Number(b.strikeRate) || 0).toFixed(1)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -466,14 +527,14 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800">
-                    {inn.bowlers.map((bw) => (
+                    {(inn.bowlers || []).map((bw) => (
                       <tr key={bw.playerId} className="hover:bg-slate-800/40">
                         <td className="py-2 px-3 font-semibold text-white">{(bw as any).playerName || bw.name}</td>
                         <td className="py-2 px-2 text-right text-slate-300">{bw.overs || (bw as any).oversBowled || '0.0'}</td>
                         <td className="py-2 px-2 text-right text-slate-300">{bw.maidens ?? 0}</td>
                         <td className="py-2 px-2 text-right text-slate-300">{bw.runs ?? 0}</td>
                         <td className="py-2 px-2 text-right font-bold text-emerald-400">{bw.wickets ?? 0}</td>
-                        <td className="py-2 px-2 text-right font-mono text-slate-400">{(bw.economy ?? 0).toFixed(2)}</td>
+                        <td className="py-2 px-2 text-right font-mono text-slate-400">{(Number(bw.economy) || 0).toFixed(2)}</td>
                       </tr>
                     ))}
                   </tbody>

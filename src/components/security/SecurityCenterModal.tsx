@@ -110,6 +110,12 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
   const [adminUsers, setAdminUsers] = useState<UserAccount[]>([]);
   const [loadingAdminUsers, setLoadingAdminUsers] = useState(false);
   const [selectedUserForEdit, setSelectedUserForEdit] = useState<UserAccount | null>(null);
+  const [editInitialAdminPwd, setEditInitialAdminPwd] = useState('');
+  const [editIsAdminChoice, setEditIsAdminChoice] = useState<'true' | 'false'>('false');
+  const [promoteTargetUser, setPromoteTargetUser] = useState<UserAccount | null>(null);
+  const [promoteInitialPwd, setPromoteInitialPwd] = useState('');
+  const [confirmDeleteUser, setConfirmDeleteUser] = useState<UserAccount | null>(null);
+  const [adminActionFeedback, setAdminActionFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [adminUserSearch, setAdminUserSearch] = useState('');
   const [adminRoleFilter, setAdminRoleFilter] = useState<string>('ALL');
 
@@ -401,7 +407,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
     }
   };
 
-  // Admin User Permissions & Status Modification
+  // Admin User Permissions, Promotion, Status & Delete Modification
   const handleSaveAdminUserPermissions = async (
     targetUserId: string,
     payload: {
@@ -409,8 +415,10 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
       isAppAdmin?: boolean;
       appAdminLevel?: AppAdminLevel;
       broadcastPermission?: BroadcastPermissionLevel;
+      initialAdminPassword?: string;
     }
   ) => {
+    setAdminActionFeedback(null);
     triggerStepUp(
       'Elevated Administrative Action',
       `Modify role, admin tier, or broadcast authority for user ${selectedUserForEdit?.name || targetUserId}.`,
@@ -418,26 +426,91 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
         try {
           await securityService.updateUserPermissions(targetUserId, payload, stepUpToken);
           setSelectedUserForEdit(null);
+          setEditInitialAdminPwd('');
+          setAdminActionFeedback({ type: 'success', text: 'User permissions updated successfully.' });
           loadAdminUsers();
           loadAuditEvents();
         } catch (err: any) {
-          alert(err.message || 'Failed to update user permissions.');
+          setAdminActionFeedback({ type: 'error', text: err.message || 'Failed to update user permissions.' });
+        }
+      }
+    );
+  };
+
+  const handleQuickPromoteUserToAdmin = async (targetUser: UserAccount) => {
+    setAdminActionFeedback(null);
+    if (!targetUser.hasPassword && promoteInitialPwd.length < 8) {
+      setAdminActionFeedback({
+        type: 'error',
+        text: 'Please set an admin password of at least 8 characters for this passwordless mobile user.',
+      });
+      return;
+    }
+    const pwdToSend = !targetUser.hasPassword || promoteInitialPwd.length >= 8 ? promoteInitialPwd : undefined;
+    triggerStepUp(
+      'Promote User to App Admin',
+      `Grant App Administrator access to ${targetUser.name} (${targetUser.localMobile || targetUser.email}).`,
+      async (stepUpToken) => {
+        try {
+          await securityService.updateUserPermissions(
+            targetUser.id,
+            {
+              role: 'super_admin',
+              isAppAdmin: true,
+              appAdminLevel: 'SYSTEM_ADMIN',
+              broadcastPermission: 'APP_ADMIN',
+              ...(pwdToSend ? { initialAdminPassword: pwdToSend } : {}),
+            },
+            stepUpToken
+          );
+          setPromoteTargetUser(null);
+          setPromoteInitialPwd('');
+          setAdminActionFeedback({
+            type: 'success',
+            text: `${targetUser.name} is now an App Administrator (appointed under your hierarchy).`,
+          });
+          loadAdminUsers();
+          loadAuditEvents();
+        } catch (err: any) {
+          setAdminActionFeedback({ type: 'error', text: err.message || 'Failed to promote user to App Admin.' });
         }
       }
     );
   };
 
   const handleUpdateUserStatus = async (targetUserId: string, status: AccountStatus) => {
+    setAdminActionFeedback(null);
     triggerStepUp(
       'Change Account Status',
       `Change account status of user ${targetUserId} to ${status}.`,
       async (stepUpToken) => {
         try {
           await securityService.updateUserStatus(targetUserId, status, stepUpToken);
+          setAdminActionFeedback({ type: 'success', text: `User status updated to ${status}.` });
           loadAdminUsers();
           loadAuditEvents();
         } catch (err: any) {
-          alert(err.message || 'Failed to update status.');
+          setAdminActionFeedback({ type: 'error', text: err.message || 'Failed to update status.' });
+        }
+      }
+    );
+  };
+
+  const handleDeleteAdminUser = async (targetUser: UserAccount) => {
+    setAdminActionFeedback(null);
+    triggerStepUp(
+      'Remove User Account',
+      `Permanently remove user ${targetUser.name} (${targetUser.localMobile || targetUser.email}).`,
+      async (stepUpToken) => {
+        try {
+          await securityService.deleteAdminUser(targetUser.id, stepUpToken);
+          setConfirmDeleteUser(null);
+          setAdminActionFeedback({ type: 'success', text: `Account ${targetUser.name} removed successfully.` });
+          loadAdminUsers();
+          loadAuditEvents();
+        } catch (err: any) {
+          setConfirmDeleteUser(null);
+          setAdminActionFeedback({ type: 'error', text: err.message || 'Failed to delete user.' });
         }
       }
     );
@@ -1328,15 +1401,39 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
           {/* TAB 5: APP ADMIN MASTER RBAC (Privileged App Admin Only) */}
           {activeTab === 'admin' && isUserAppAdmin && (
             <div className="space-y-5 animate-in fade-in duration-150">
-              <div className="p-4 rounded-2xl bg-amber-950/30 border border-amber-500/40 text-amber-200 text-xs space-y-1">
+              <div className="p-4 rounded-2xl bg-amber-950/30 border border-amber-500/40 text-amber-200 text-xs space-y-1.5">
                 <div className="font-bold flex items-center gap-2 text-white">
                   <ShieldAlert className="w-4 h-4 text-amber-400" />
-                  Privileged Platform RBAC Governance (App Admin Class)
+                  Privileged Platform RBAC &amp; Admin Seniority Hierarchy
                 </div>
-                <p className="text-amber-300/80">
-                  App Admin is a separate privileged security identity. Granting App Admin status or modifying Broadcast / System permissions strictly requires backend Step-Up Reauthentication. The master root admin cannot be demoted.
+                <p className="text-amber-300/85">
+                  You can promote any regular user to App Admin. Later-appointed admins are strictly blocked on the server from modifying, demoting, suspending, or deleting the admin who created them or any senior/founding admin.
+                </p>
+                <p className="text-emerald-200/90" dir="rtl">
+                  ایپ ایڈمن کسی بھی عام یوزر کو ایڈمن بنا سکتا ہے، لیکن بعد میں بننے والے ایڈمنز پہلے والے سینئر ایڈمن (جس نے انہیں بنایا) کو تبدیل یا ڈیلیٹ نہیں کر سکتے۔
                 </p>
               </div>
+
+              {adminActionFeedback && (
+                <div
+                  role={adminActionFeedback.type === 'error' ? 'alert' : 'status'}
+                  className={`p-3.5 rounded-2xl border text-xs flex items-center justify-between gap-3 ${
+                    adminActionFeedback.type === 'error'
+                      ? 'bg-rose-950/70 border-rose-500/45 text-rose-100'
+                      : 'bg-emerald-950/70 border-emerald-500/45 text-emerald-100'
+                  }`}
+                >
+                  <span>{adminActionFeedback.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => setAdminActionFeedback(null)}
+                    className="p-1 rounded-lg hover:bg-white/10"
+                    aria-label="Dismiss notification"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
 
               {/* User Filtering Toolbar */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1376,7 +1473,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
                       <tr>
                         <th className="p-3">User &amp; Identity</th>
                         <th className="p-3">Role</th>
-                        <th className="p-3">App Admin Level</th>
+                        <th className="p-3">Admin Rank &amp; Lineage</th>
                         <th className="p-3">Broadcast Perm</th>
                         <th className="p-3">Status</th>
                         <th className="p-3 text-right">Actions</th>
@@ -1384,20 +1481,32 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
                     </thead>
                     <tbody className="divide-y divide-slate-800/80">
                       {filteredAdminUsers.map((u) => {
-                        const isRoot = u.id === 'usr_cricsphere_admin';
+                        const isRoot =
+                          u.isRootAdmin === true ||
+                          u.id === 'usr_cricsphere_admin' ||
+                          u.id === 'usr_cricsphere_owner';
+                        const targetIsAdmin = Boolean(u.isAppAdmin || u.role === 'super_admin');
+                        const canManage = u.canManageByCaller !== false && !isRoot;
+                        const canDelete = u.canDeleteByCaller === true && !isRoot && u.id !== currentUser?.id;
+
                         return (
                           <tr key={u.id} className="hover:bg-slate-900/50 transition">
                             <td className="p-3">
-                              <div className="font-bold text-white flex items-center gap-1.5">
-                                {u.name}
+                              <div className="font-bold text-white flex flex-wrap items-center gap-1.5">
+                                <span>{u.name}</span>
                                 {isRoot && (
-                                  <span className="px-1.5 py-0.5 rounded text-[8px] font-black uppercase bg-amber-500 text-slate-950">
-                                    Root
+                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-amber-500 text-slate-950">
+                                    Founding Root
+                                  </span>
+                                )}
+                                {u.id === currentUser?.id && (
+                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-cyan-500/20 text-cyan-300 border border-cyan-500/35">
+                                    You
                                   </span>
                                 )}
                               </div>
                               <div className="text-[11px] text-slate-400 font-mono">
-                                {u.normalizedPhone || u.email}
+                                {u.localMobile || u.normalizedPhone || u.email}
                               </div>
                             </td>
 
@@ -1408,12 +1517,20 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
                             </td>
 
                             <td className="p-3">
-                              {u.isAppAdmin || u.role === 'super_admin' ? (
-                                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                                  {u.appAdminLevel || 'SUPER_APP_ADMIN'}
-                                </span>
+                              {targetIsAdmin ? (
+                                <div className="space-y-1">
+                                  <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                                    {u.appAdminLevel || 'SUPER_APP_ADMIN'}
+                                    {typeof u.adminSequence === 'number' && u.adminSequence > 0 ? ` · #${u.adminSequence}` : ''}
+                                  </span>
+                                  {u.promotedByName && (
+                                    <div className="text-[10px] text-slate-400">
+                                      Appointed by <span className="text-emerald-300 font-semibold">{u.promotedByName}</span>
+                                    </div>
+                                  )}
+                                </div>
                               ) : (
-                                <span className="text-[11px] text-slate-500">None</span>
+                                <span className="text-[11px] text-slate-500">Regular User</span>
                               )}
                             </td>
 
@@ -1444,34 +1561,78 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
                             </td>
 
                             <td className="p-3 text-right">
-                              <div className="flex items-center justify-end gap-1.5">
-                                <button
-                                  onClick={() => setSelectedUserForEdit(u)}
-                                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
-                                >
-                                  Configure
-                                </button>
+                              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                {!targetIsAdmin && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPromoteInitialPwd('');
+                                      setPromoteTargetUser(u);
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-bold transition"
+                                  >
+                                    Make Admin
+                                  </button>
+                                )}
 
-                                {!isRoot && (
+                                {canManage ? (
                                   <>
-                                    {u.accountStatus === 'ACTIVE' ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditInitialAdminPwd('');
+                                        setEditIsAdminChoice(u.isAppAdmin ? 'true' : 'false');
+                                        setSelectedUserForEdit(u);
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
+                                    >
+                                      Configure
+                                    </button>
+
+                                    {u.id !== currentUser?.id && (
+                                      <>
+                                        {u.accountStatus === 'ACTIVE' ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleUpdateUserStatus(u.id, 'SUSPENDED')}
+                                            className="px-2 py-1 rounded-lg bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 text-xs transition"
+                                            title="Suspend User"
+                                          >
+                                            Suspend
+                                          </button>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleUpdateUserStatus(u.id, 'ACTIVE')}
+                                            className="px-2 py-1 rounded-lg bg-emerald-950/40 hover:bg-emerald-900/50 text-emerald-300 text-xs transition"
+                                            title="Reactivate User"
+                                          >
+                                            Activate
+                                          </button>
+                                        )}
+                                      </>
+                                    )}
+
+                                    {canDelete && (
                                       <button
-                                        onClick={() => handleUpdateUserStatus(u.id, 'SUSPENDED')}
-                                        className="px-2 py-1 rounded-lg bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 text-xs transition"
-                                        title="Suspend User"
+                                        type="button"
+                                        onClick={() => setConfirmDeleteUser(u)}
+                                        className="px-2 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/30 text-rose-200 text-xs transition flex items-center gap-1"
+                                        title="Delete User"
                                       >
-                                        Suspend
-                                      </button>
-                                    ) : (
-                                      <button
-                                        onClick={() => handleUpdateUserStatus(u.id, 'ACTIVE')}
-                                        className="px-2 py-1 rounded-lg bg-emerald-950/40 hover:bg-emerald-900/50 text-emerald-300 text-xs transition"
-                                        title="Reactivate User"
-                                      >
-                                        Activate
+                                        <Trash2 className="w-3 h-3" />
+                                        <span>Delete</span>
                                       </button>
                                     )}
                                   </>
+                                ) : (
+                                  <span
+                                    title={u.manageBlockedReason || 'Protected senior or founding administrator'}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 border border-amber-500/30 text-amber-300 text-[11px] font-semibold"
+                                  >
+                                    <Lock className="w-3 h-3" />
+                                    <span>Protected Senior</span>
+                                  </span>
                                 )}
                               </div>
                             </td>
@@ -1482,6 +1643,106 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
                   </table>
                 </div>
               </div>
+
+              {/* 1-Click Promote Regular User Modal */}
+              {promoteTargetUser && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+                  <div className="w-full max-w-md bg-slate-900 border border-emerald-500/40 rounded-2xl p-5 space-y-4 shadow-2xl">
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                      <div>
+                        <h4 className="font-bold text-sm text-white">Promote to App Administrator</h4>
+                        <p className="text-xs text-emerald-300">
+                          {promoteTargetUser.name} ({promoteTargetUser.localMobile || promoteTargetUser.email})
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPromoteTargetUser(null)}
+                        className="p-1 rounded-lg text-slate-400 hover:text-white"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/30 text-xs text-amber-200 space-y-1">
+                      <div className="font-semibold text-white">Hierarchy Safeguard Active</div>
+                      <p dir="rtl">
+                        یہ نیا ایڈمن بعد میں آپ کو یا کسی بھی پہلے سے موجود سینئر ایڈمن کو تبدیل، معطل یا ڈیلیٹ نہیں کر سکے گا۔
+                      </p>
+                    </div>
+
+                    {!promoteTargetUser.hasPassword && (
+                      <div>
+                        <label htmlFor="promote-user-initial-pwd" className="block text-xs text-slate-300 font-semibold mb-1.5">
+                          Set Initial Admin Password (Min 8 characters)
+                        </label>
+                        <input
+                          id="promote-user-initial-pwd"
+                          type="password"
+                          value={promoteInitialPwd}
+                          onChange={(e) => setPromoteInitialPwd(e.target.value)}
+                          placeholder="Minimum 8 characters"
+                          className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-400"
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setPromoteTargetUser(null)}
+                        className="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickPromoteUserToAdmin(promoteTargetUser)}
+                        className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition"
+                      >
+                        Grant App Admin Access
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Inline Delete Confirmation Modal */}
+              {confirmDeleteUser && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+                  <div className="w-full max-w-md bg-slate-900 border border-rose-500/40 rounded-2xl p-5 space-y-4 shadow-2xl">
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                      <h4 className="font-bold text-sm text-white">Confirm Account Removal</h4>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteUser(null)}
+                        className="p-1 rounded-lg text-slate-400 hover:text-white"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      Remove <strong>{confirmDeleteUser.name}</strong> ({confirmDeleteUser.localMobile || confirmDeleteUser.email}) and revoke all active sessions?
+                    </p>
+                    <div className="flex items-center justify-end gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteUser(null)}
+                        className="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAdminUser(confirmDeleteUser)}
+                        className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition"
+                      >
+                        Delete Account
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Edit User Modal Drawer */}
               {selectedUserForEdit && (
@@ -1495,6 +1756,7 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
                         <p className="text-xs text-slate-400 font-mono">{selectedUserForEdit.id}</p>
                       </div>
                       <button
+                        type="button"
                         onClick={() => setSelectedUserForEdit(null)}
                         className="p-1 rounded-lg text-slate-400 hover:text-white"
                       >
@@ -1524,15 +1786,36 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
                       <div>
                         <label className="block text-slate-400 mb-1 font-semibold">App Administrator Status</label>
                         <select
-                          defaultValue={selectedUserForEdit.isAppAdmin ? 'true' : 'false'}
+                          value={editIsAdminChoice}
+                          onChange={(e) => setEditIsAdminChoice(e.target.value as 'true' | 'false')}
                           id="edit-admin-select"
-                          disabled={selectedUserForEdit.id === 'usr_cricsphere_admin'}
+                          disabled={
+                            selectedUserForEdit.id === 'usr_cricsphere_admin' ||
+                            selectedUserForEdit.id === 'usr_cricsphere_owner' ||
+                            selectedUserForEdit.isRootAdmin === true ||
+                            selectedUserForEdit.id === currentUser?.id
+                          }
                           className="w-full p-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
                         >
                           <option value="false">Normal User (Not App Admin)</option>
                           <option value="true">Elevated App Administrator</option>
                         </select>
                       </div>
+
+                      {!selectedUserForEdit.hasPassword && editIsAdminChoice === 'true' && (
+                        <div>
+                          <label className="block text-emerald-300 mb-1 font-semibold">
+                            Initial Admin Password (Min 8 characters)
+                          </label>
+                          <input
+                            type="password"
+                            value={editInitialAdminPwd}
+                            onChange={(e) => setEditInitialAdminPwd(e.target.value)}
+                            placeholder="Set password for this passwordless mobile user"
+                            className="w-full p-2 rounded-xl bg-slate-950 border border-emerald-500/40 text-white"
+                          />
+                        </div>
+                      )}
 
                       <div>
                         <label className="block text-slate-400 mb-1 font-semibold">App Admin Level</label>
@@ -1570,23 +1853,26 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
 
                     <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
                       <button
+                        type="button"
                         onClick={() => setSelectedUserForEdit(null)}
                         className="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold"
                       >
                         Cancel
                       </button>
                       <button
+                        type="button"
                         onClick={() => {
                           const role = (document.getElementById('edit-role-select') as HTMLSelectElement).value as any;
-                          const isAppAdmin = (document.getElementById('edit-admin-select') as HTMLSelectElement).value === 'true';
+                          const isAppAdminVal = editIsAdminChoice === 'true';
                           const appAdminLevel = (document.getElementById('edit-admin-level-select') as HTMLSelectElement).value as any;
                           const broadcastPermission = (document.getElementById('edit-broadcast-select') as HTMLSelectElement).value as any;
 
                           handleSaveAdminUserPermissions(selectedUserForEdit.id, {
                             role,
-                            isAppAdmin,
+                            isAppAdmin: isAppAdminVal,
                             appAdminLevel,
                             broadcastPermission,
+                            ...(editInitialAdminPwd.length >= 8 ? { initialAdminPassword: editInitialAdminPwd } : {}),
                           });
                         }}
                         className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shadow transition"

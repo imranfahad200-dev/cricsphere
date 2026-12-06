@@ -9,8 +9,16 @@ interface ScorecardViewProps {
 
 export const ScorecardView: React.FC<ScorecardViewProps> = ({ match }) => {
   const [selectedInningsNum, setSelectedInningsNum] = useState<1 | 2>(
-    match.currentInningsNumber || 1
+    match?.currentInningsNumber || 1
   );
+
+  if (!match) {
+    return (
+      <div className="p-8 text-center bg-slate-900 border border-slate-800 rounded-2xl">
+        <p className="text-slate-400 text-sm">Scorecard unavailable for this match.</p>
+      </div>
+    );
+  }
 
   const innings: MatchInnings | undefined =
     selectedInningsNum === 1 ? match.innings1 : match.innings2;
@@ -24,14 +32,14 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match }) => {
   }
 
   // Calculate overs decimal for run rate
-  const [ovPart, bPart] = innings.oversBowled.split('.');
+  const [ovPart, bPart] = (innings.oversBowled || '0.0').split('.');
   const oversCompleted = parseInt(ovPart || '0', 10) + parseInt(bPart || '0', 10) / 6;
-  const runRate = oversCompleted > 0 ? (innings.totalRuns / oversCompleted).toFixed(2) : '0.00';
+  const runRate = oversCompleted > 0 ? ((innings.totalRuns ?? 0) / oversCompleted).toFixed(2) : '0.00';
 
   // Did not bat players
-  const battingSquad = innings.battingTeamId === match.teamA.teamId ? match.teamA : match.teamB;
+  const battingSquad = innings.battingTeamId === match.teamA?.teamId ? match.teamA : match.teamB;
   const battedPlayerIds = (innings.batsmen || []).map((b) => b.playerId);
-  const didNotBat = (battingSquad.playingXI || []).filter((id) => !battedPlayerIds.includes(id));
+  const didNotBat = (battingSquad?.playingXI || []).filter((id) => !battedPlayerIds.includes(id));
 
   return (
     <div className="space-y-6">
@@ -45,8 +53,8 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match }) => {
               : 'text-slate-400 hover:text-white'
           }`}
         >
-          <span>1st Innings: {match.innings1.battingTeamName}</span>
-          <span className="opacity-80">({match.innings1.totalRuns}/{match.innings1.wickets})</span>
+          <span>1st Innings: {match.innings1?.battingTeamName || match.teamA?.teamName || 'Team 1'}</span>
+          <span className="opacity-80">({match.innings1?.totalRuns ?? 0}/{match.innings1?.wickets ?? 0})</span>
         </button>
 
         {match.innings2 && (
@@ -58,8 +66,8 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match }) => {
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            <span>2nd Innings: {match.innings2.battingTeamName}</span>
-            <span className="opacity-80">({match.innings2.totalRuns}/{match.innings2.wickets})</span>
+            <span>2nd Innings: {match.innings2.battingTeamName || match.teamB?.teamName || 'Team 2'}</span>
+            <span className="opacity-80">({match.innings2.totalRuns ?? 0}/{match.innings2.wickets ?? 0})</span>
           </button>
         )}
       </div>
@@ -148,14 +156,14 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match }) => {
         <div className="p-4 bg-slate-950/60 border-t border-slate-800 space-y-2 text-xs">
           <div className="flex items-center justify-between text-slate-400">
             <span>
-              Extras: <strong className="text-white">{innings.extras.total}</strong> (b {innings.extras.byes}, lb {innings.extras.legByes}, w {innings.extras.wides}, nb {innings.extras.noBalls}, p {innings.extras.penalty})
+              Extras: <strong className="text-white">{innings.extras?.total ?? 0}</strong> (b {innings.extras?.byes ?? 0}, lb {innings.extras?.legByes ?? 0}, w {innings.extras?.wides ?? 0}, nb {innings.extras?.noBalls ?? 0}, p {innings.extras?.penalty ?? 0})
             </span>
           </div>
           <div className="flex items-center justify-between text-sm font-bold text-white pt-2 border-t border-slate-800/80">
             <span>Total</span>
             <span>
-              {innings.totalRuns}/{innings.wickets}{' '}
-              <span className="text-slate-400 font-normal">({innings.oversBowled} Overs, RR: {runRate})</span>
+              {innings.totalRuns ?? 0}/{innings.wickets ?? 0}{' '}
+              <span className="text-slate-400 font-normal">({innings.oversBowled || '0.0'} Overs, RR: {runRate})</span>
             </span>
           </div>
         </div>

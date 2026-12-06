@@ -69,6 +69,7 @@ interface NavbarProps {
   onOpenCreateBoard?: () => void;
   onOpenMoreDrawer?: () => void;
   onOpenAdminAccess?: () => void;
+  canClaimAdminSetup?: boolean;
   syncStatus?: 'SYNCED' | 'SYNCING' | 'OFFLINE';
 }
 
@@ -98,6 +99,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenCreateBoard,
   onOpenMoreDrawer,
   onOpenAdminAccess,
+  canClaimAdminSetup = false,
   syncStatus = 'SYNCED',
 }) => {
   const isOnline = useOnlineStatus();
@@ -581,7 +583,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </button>
                     )}
 
-                    {onOpenAdminAccess && (
+                    {onOpenAdminAccess && (isAppAdmin(user) || canClaimAdminSetup) && (
                       <button
                         onClick={() => {
                           setShowUserMenu(false);

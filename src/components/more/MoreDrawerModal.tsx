@@ -60,6 +60,7 @@ interface MoreDrawerModalProps {
   onNavigateToAdminAdvertising?: () => void;
   onNavigateToAppFunctions?: () => void;
   onOpenAdminAccess?: () => void;
+  canClaimAdminSetup?: boolean;
 }
 
 export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
@@ -82,6 +83,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
   onNavigateToAdminAdvertising,
   onNavigateToAppFunctions,
   onOpenAdminAccess,
+  canClaimAdminSetup = false,
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
   if (!isOpen) return null;
@@ -287,7 +289,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               </button>
             )}
 
-            {!hasAppAdminAccess && onOpenAdminAccess && (
+            {!hasAppAdminAccess && canClaimAdminSetup && onOpenAdminAccess && (
               <button
                 onClick={() => {
                   onClose();

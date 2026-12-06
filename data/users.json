@@ -46,7 +46,7 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "passwordChangedAt": "2026-10-03T07:13:43.638Z",
-      "lastLoginAt": "2026-12-06T08:32:18.529Z",
+      "lastLoginAt": "2026-12-06T09:11:13.142Z",
       "lastLoginIp": "127.0.0.1"
     },
     "authProvider": "password",
@@ -66,7 +66,10 @@
     "isPremium": false,
     "plan": "free",
     "localMobile": "03007654321",
-    "mobileBackendLink": "/api/users/mobile/03007654321"
+    "mobileBackendLink": "/api/users/mobile/03007654321",
+    "isRootAdmin": true,
+    "adminDepth": 0,
+    "adminSequence": 0
   },
   {
     "id": "usr_ab18116a-68a2-4614-9a06-337acec7ce58",
@@ -126,13 +129,16 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "passwordChangedAt": "2026-11-14T09:33:15.108Z",
-      "lastLoginAt": "2026-12-06T08:32:18.520Z",
+      "lastLoginAt": "2026-12-06T09:11:13.129Z",
       "lastLoginIp": "127.0.0.1"
     },
     "authProvider": "password",
     "createdAt": "2026-11-14T09:33:15.108Z",
     "updatedAt": "2026-11-14T09:33:15.108Z",
     "localMobile": "03000000200",
-    "mobileBackendLink": "/api/users/mobile/03000000200"
+    "mobileBackendLink": "/api/users/mobile/03000000200",
+    "isRootAdmin": true,
+    "adminDepth": 0,
+    "adminSequence": 0
   }
 ]

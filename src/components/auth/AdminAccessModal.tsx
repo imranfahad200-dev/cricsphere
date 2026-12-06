@@ -75,15 +75,17 @@ export const AdminAccessModal: React.FC<AdminAccessModalProps> = ({
       .fetchAdminSetupStatus()
       .then((status) => {
         setSetupStatus(status);
-        if (!isAppAdmin(currentUser) && status.claimed && !status.setupCodeRequired) {
-          // Setup already claimed elsewhere, default cleanly so user can either see info or switch
-          setActiveTab('signin');
+        if (!isAppAdmin(currentUser) && status.claimed) {
+          onClose();
         }
       })
       .catch(() => {});
   }, [isOpen, currentUser]);
 
   if (!isOpen) return null;
+  if (!userIsAdmin && (!setupStatus || setupStatus.claimed)) {
+    return null;
+  }
 
   const handleActivateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -231,38 +233,11 @@ export const AdminAccessModal: React.FC<AdminAccessModalProps> = ({
           </button>
         </div>
 
-        {/* Navigation Tabs for Standard Users */}
+        {/* Single One-Time Setup Note (Only when unclaimed) */}
         {!userIsAdmin && (
           <div className="px-5 sm:px-6 pt-4">
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#04091A] border border-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('activate');
-                  setError(null);
-                }}
-                className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap ${
-                  activeTab === 'activate'
-                    ? 'bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 shadow'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Create / Make Me Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('signin');
-                  setError(null);
-                }}
-                className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap ${
-                  activeTab === 'signin'
-                    ? 'bg-cyan-500 text-slate-950 shadow'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Switch to Existing Admin
-              </button>
+            <div className="px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-[11px] text-amber-200 font-semibold">
+              One-Time Founding App Admin Setup — locks permanently for all other users once claimed.
             </div>
           </div>
         )}
@@ -485,8 +460,13 @@ export const AdminAccessModal: React.FC<AdminAccessModalProps> = ({
           {/* TAB 3: ALREADY ADMIN -> GRANT ADMIN ROLE TO ANY MOBILE NUMBER */}
           {userIsAdmin && (
             <form onSubmit={handlePromoteMobileSubmit} className="space-y-4">
-              <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 text-xs text-emerald-200 leading-relaxed">
-                You are already an <strong>App Administrator</strong>. Enter any mobile number below to promote an existing member or create a new App Admin account in one step.
+              <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 text-xs text-emerald-200 space-y-1.5 leading-relaxed">
+                <div>
+                  Enter any regular user&apos;s mobile number below to appoint them as an <strong>App Administrator</strong>.
+                </div>
+                <div className="text-[11px] text-amber-200/95" dir="rtl">
+                  بعد میں بننے والے ایڈمنز کو صرف آپ کے بعد کا درجہ ملے گا — وہ آپ کو یا کسی بھی پہلے سے موجود سینئر ایڈمن کو تبدیل، معطل یا ڈیلیٹ نہیں کر سکیں گے۔
+                </div>
               </div>
 
               <div>

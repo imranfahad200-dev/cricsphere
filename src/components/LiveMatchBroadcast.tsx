@@ -1755,7 +1755,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
 
               <div>
                 <label className="text-slate-700 dark:text-slate-300 font-bold block mb-1">
-                  Incoming Batter ({battingSquad.teamName}) *
+                  Incoming Batter ({battingSquad?.teamName || 'Batting Team'}) *
                 </label>
                 <select
                   value={retireNewBatsmanId}
@@ -2134,7 +2134,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
               {(wicketType === 'Caught' || wicketType === 'Run Out' || wicketType === 'Stumped') && (
                 <div>
                   <label className="text-slate-300 font-bold block mb-1">
-                    Fielder ({bowlingSquad.teamName} Playing XI)
+                    Fielder ({bowlingSquad?.teamName || 'Bowling Team'} Playing XI)
                   </label>
                   <select
                     value={selectedFielderId}
@@ -2142,7 +2142,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
                     className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
                   >
                     <option value="">Select Fielder...</option>
-                    {bowlingSquad.playingXI.map((id) => (
+                    {(bowlingSquad?.playingXI || []).map((id) => (
                       <option key={id} value={id}>
                         {getPlayerName(id)}
                       </option>
@@ -2153,7 +2153,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
 
               <div>
                 <label className="text-slate-300 font-bold block mb-1">
-                  Incoming New Batsman ({battingSquad.teamName} Playing XI) *
+                  Incoming New Batsman ({battingSquad?.teamName || 'Batting Team'} Playing XI) *
                 </label>
                 <select
                   value={selectedNewBatsmanId}
@@ -2250,21 +2250,21 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
             </p>
 
             {(() => {
-              const teamAIsBattingFirst = match.battingFirstTeamId === match.teamA.teamId;
+              const teamAIsBattingFirst = match.battingFirstTeamId === match.teamA?.teamId;
               const chaseBattingSquad = teamAIsBattingFirst ? match.teamB : match.teamA;
               const chaseBowlingSquad = teamAIsBattingFirst ? match.teamA : match.teamB;
 
               return (
                 <div className="space-y-3 text-xs">
                   <div>
-                    <label className="text-slate-300 font-bold block mb-1">Striker ({chaseBattingSquad.teamName})</label>
+                    <label className="text-slate-300 font-bold block mb-1">Striker ({chaseBattingSquad?.teamName || 'Batting Team'})</label>
                     <select
                       value={inn2StrikerId}
                       onChange={(e) => setInn2StrikerId(e.target.value)}
                       className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
                     >
                       <option value="">Select Striker...</option>
-                      {chaseBattingSquad.playingXI.map((id) => (
+                      {(chaseBattingSquad?.playingXI || []).map((id) => (
                         <option key={id} value={id}>
                           {getPlayerName(id)}
                         </option>
@@ -2273,14 +2273,14 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
                   </div>
 
                   <div>
-                    <label className="text-slate-300 font-bold block mb-1">Non-Striker ({chaseBattingSquad.teamName})</label>
+                    <label className="text-slate-300 font-bold block mb-1">Non-Striker ({chaseBattingSquad?.teamName || 'Batting Team'})</label>
                     <select
                       value={inn2NonStrikerId}
                       onChange={(e) => setInn2NonStrikerId(e.target.value)}
                       className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
                     >
                       <option value="">Select Non-Striker...</option>
-                      {chaseBattingSquad.playingXI.map((id) => (
+                      {(chaseBattingSquad?.playingXI || []).map((id) => (
                         <option key={id} value={id}>
                           {getPlayerName(id)}
                         </option>
@@ -2289,14 +2289,14 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
                   </div>
 
                   <div>
-                    <label className="text-slate-300 font-bold block mb-1">Opening Bowler ({chaseBowlingSquad.teamName})</label>
+                    <label className="text-slate-300 font-bold block mb-1">Opening Bowler ({chaseBowlingSquad?.teamName || 'Bowling Team'})</label>
                     <select
                       value={inn2BowlerId}
                       onChange={(e) => setInn2BowlerId(e.target.value)}
                       className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
                     >
                       <option value="">Select Opening Bowler...</option>
-                      {chaseBowlingSquad.playingXI.map((id) => (
+                      {(chaseBowlingSquad?.playingXI || []).map((id) => (
                         <option key={id} value={id}>
                           {getPlayerName(id)}
                         </option>
@@ -2334,7 +2334,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
                 <FileText className="w-5 h-5 text-sky-400" />
                 <h3 className="text-base font-black text-white">Full Match Scorecard</h3>
                 <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-mono">
-                  {match.teamA.shortName || match.teamA.teamName} vs {match.teamB.shortName || match.teamB.teamName}
+                  {match.teamA?.shortName || match.teamA?.teamName || 'Team A'} vs {match.teamB?.shortName || match.teamB?.teamName || 'Team B'}
                 </span>
               </div>
               <div className="flex items-center gap-2">

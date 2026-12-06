@@ -274,6 +274,16 @@ export interface UserAccount {
   role: UserRole;
   isAppAdmin?: boolean;
   appAdminLevel?: AppAdminLevel;
+  isRootAdmin?: boolean;
+  adminDepth?: number;
+  adminSequence?: number;
+  promotedByUserId?: string | null;
+  promotedByName?: string | null;
+  promotedAt?: string | null;
+  hasPassword?: boolean;
+  canManageByCaller?: boolean;
+  canDeleteByCaller?: boolean;
+  manageBlockedReason?: string;
   broadcastPermission?: BroadcastPermissionLevel;
   paymentPermissions?: PaymentPermission[];
   permissions?: string[];

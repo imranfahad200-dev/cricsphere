@@ -177,15 +177,161 @@ function isAuthoritativeAdminEmail(email?: string | null): boolean {
   return clean === 'admin@cricsphere.com' || clean === APP_OWNER_EMAIL;
 }
 
+function isSeededRootAdmin(user: StoredUser | null | undefined): boolean {
+  if (!user) return false;
+  return (
+    user.id === 'usr_cricsphere_admin' ||
+    user.id === 'usr_cricsphere_owner' ||
+    isAuthoritativeAdminEmail(user.email)
+  );
+}
+
 function isAuthoritativeAppAdmin(user: StoredUser | null | undefined): boolean {
   if (!user) return false;
   return (
     user.isAppAdmin === true ||
     user.role === 'super_admin' ||
-    user.id === 'usr_cricsphere_admin' ||
-    user.id === 'usr_cricsphere_owner' ||
-    isAuthoritativeAdminEmail(user.email)
+    isSeededRootAdmin(user)
   );
+}
+
+function hasAppAdminBeenClaimed(users: StoredUser[]): boolean {
+  const setupState = loadAdminSetupState();
+  if (setupState.claimedAt) return true;
+  return users.some(
+    (u) => !isSeededRootAdmin(u) && (u.isAppAdmin === true || u.role === 'super_admin')
+  );
+}
+
+function getEffectiveAdminDepth(user: StoredUser, setupState?: AdminSetupState): number {
+  if (isSeededRootAdmin(user)) return 0;
+  if (user.isRootAdmin === true || (setupState?.claimedByUserId && setupState.claimedByUserId === user.id) || user.adminSequence === 1) {
+    return 1;
+  }
+  if (typeof user.adminDepth === 'number' && Number.isFinite(user.adminDepth) && user.adminDepth >= 1) {
+    return user.adminDepth;
+  }
+  return 2;
+}
+
+function getEffectiveAdminSequence(user: StoredUser, setupState?: AdminSetupState): number {
+  if (isSeededRootAdmin(user)) return 0;
+  if (user.isRootAdmin === true || (setupState?.claimedByUserId && setupState.claimedByUserId === user.id) || user.adminSequence === 1) {
+    return 1;
+  }
+  if (typeof user.adminSequence === 'number' && Number.isFinite(user.adminSequence) && user.adminSequence >= 1) {
+    return user.adminSequence;
+  }
+  return 999999;
+}
+
+function getNextAdminSequence(users: StoredUser[]): number {
+  let maxSeq = 1;
+  for (const u of users) {
+    if (typeof u.adminSequence === 'number' && Number.isFinite(u.adminSequence) && u.adminSequence > maxSeq) {
+      maxSeq = u.adminSequence;
+    }
+  }
+  return maxSeq + 1;
+}
+
+function isAncestorAdmin(
+  candidateAncestorId: string,
+  descendantUser: StoredUser,
+  users: StoredUser[]
+): boolean {
+  const visited = new Set<string>();
+  let currentParentId = descendantUser.promotedByUserId || null;
+  let hops = 0;
+  while (currentParentId && hops < 50) {
+    if (currentParentId === candidateAncestorId) return true;
+    if (visited.has(currentParentId)) break;
+    visited.add(currentParentId);
+    const parent = users.find((u) => u.id === currentParentId);
+    if (!parent) break;
+    currentParentId = parent.promotedByUserId || null;
+    hops++;
+  }
+  return false;
+}
+
+function evaluateAdminHierarchyAuthority(
+  actor: StoredUser,
+  target: StoredUser,
+  users: StoredUser[],
+  setupState: AdminSetupState,
+  action: 'modify' | 'demote' | 'suspend' | 'delete' | 'promote_overwrite' = 'modify'
+): { allowed: boolean; statusCode: number; code: string; reason: string } {
+  if (target.id === actor.id && (action === 'demote' || action === 'suspend' || action === 'delete')) {
+    return {
+      allowed: false,
+      statusCode: 400,
+      code: 'SELF_MODIFICATION_BLOCKED',
+      reason: 'You cannot demote, suspend, or delete your own App Administrator account.',
+    };
+  }
+
+  if (isSeededRootAdmin(target)) {
+    return {
+      allowed: false,
+      statusCode: action === 'promote_overwrite' ? 403 : 400,
+      code: 'ROOT_ADMIN_PROTECTED',
+      reason: 'Root administrator cannot be modified, demoted, suspended, or deleted.',
+    };
+  }
+
+  // Any App Admin can manage, promote, suspend, or delete ordinary (non-admin) users
+  if (!isAuthoritativeAppAdmin(target)) {
+    return { allowed: true, statusCode: 200, code: 'OK', reason: '' };
+  }
+
+  const actorDepth = getEffectiveAdminDepth(actor, setupState);
+  const targetDepth = getEffectiveAdminDepth(target, setupState);
+  const actorSeq = getEffectiveAdminSequence(actor, setupState);
+  const targetSeq = getEffectiveAdminSequence(target, setupState);
+
+  const targetIsFoundingRoot =
+    target.isRootAdmin === true ||
+    (Boolean(setupState.claimedByUserId) && setupState.claimedByUserId === target.id) ||
+    targetSeq === 1;
+
+  if (targetIsFoundingRoot && actor.id !== target.id && actorDepth >= 1) {
+    return {
+      allowed: false,
+      statusCode: 403,
+      code: 'FOUNDING_ADMIN_PROTECTED',
+      reason: 'Founding App Administrator cannot be modified, demoted, suspended, or deleted by later-appointed admins.',
+    };
+  }
+
+  if (isAncestorAdmin(target.id, actor, users)) {
+    return {
+      allowed: false,
+      statusCode: 403,
+      code: 'CREATOR_ADMIN_PROTECTED',
+      reason: 'You cannot modify, demote, suspend, or delete the earlier administrator who created your admin access.',
+    };
+  }
+
+  // Self non-destructive edit is only allowed for own non-demoting changes if desired; block promote_overwrite by others
+  if (actor.id === target.id && action === 'modify') {
+    return { allowed: true, statusCode: 200, code: 'OK', reason: '' };
+  }
+
+  const targetIsDescendant = isAncestorAdmin(actor.id, target, users);
+  const actorStrictlySenior =
+    actorSeq < targetSeq && (actorDepth === 0 || actorDepth < targetDepth || targetIsDescendant);
+
+  if (!actorStrictlySenior) {
+    return {
+      allowed: false,
+      statusCode: 403,
+      code: 'SENIOR_ADMIN_PROTECTED',
+      reason: 'Later-appointed admins cannot modify, demote, suspend, or delete earlier or peer administrators.',
+    };
+  }
+
+  return { allowed: true, statusCode: 200, code: 'OK', reason: '' };
 }
 
 function checkApiOwnerAuthorization(
@@ -526,6 +672,12 @@ export interface StoredUser {
     | 'public_viewer';
   isAppAdmin?: boolean; // Distinct privileged security class
   appAdminLevel?: 'SUPER_APP_ADMIN' | 'SECURITY_ADMIN' | 'SYSTEM_ADMIN' | 'OPERATIONS_ADMIN' | 'NONE';
+  isRootAdmin?: boolean;
+  adminDepth?: number;
+  adminSequence?: number;
+  promotedByUserId?: string | null;
+  promotedByName?: string | null;
+  promotedAt?: string | null;
   broadcastPermission?: 'NONE' | 'BROADCAST_VIEWER' | 'GRAPHICS_OPERATOR' | 'BROADCAST_OPERATOR' | 'BROADCAST_MANAGER' | 'APP_ADMIN';
   paymentPermissions?: string[];
   permissions?: string[];
@@ -637,12 +789,11 @@ function ensureOwnerAccountRecord(users: StoredUser[]): boolean {
       };
       updated = true;
     }
-    if (
-      u.id === 'usr_cricsphere_admin' ||
-      u.id === 'usr_cricsphere_owner' ||
-      u.role === 'super_admin' ||
-      isAuthoritativeAdminEmail(u.email)
-    ) {
+    const setupState = loadAdminSetupState();
+    const isClaimedFoundingAdmin =
+      Boolean(setupState.claimedByUserId && setupState.claimedByUserId === u.id) || u.isRootAdmin === true;
+
+    if (isSeededRootAdmin(u) || isClaimedFoundingAdmin) {
       if (isAuthoritativeAdminEmail(u.email) && u.role !== 'super_admin') {
         u.role = 'super_admin';
         updated = true;
@@ -653,6 +804,37 @@ function ensureOwnerAccountRecord(users: StoredUser[]): boolean {
       }
       if (u.appAdminLevel !== 'SUPER_APP_ADMIN') {
         u.appAdminLevel = 'SUPER_APP_ADMIN';
+        updated = true;
+      }
+      if (!u.isRootAdmin) {
+        u.isRootAdmin = true;
+        updated = true;
+      }
+      const expectedDepth = isSeededRootAdmin(u) ? 0 : 1;
+      const expectedSeq = isSeededRootAdmin(u) ? 0 : 1;
+      if (u.adminDepth !== expectedDepth) {
+        u.adminDepth = expectedDepth;
+        updated = true;
+      }
+      if (u.adminSequence !== expectedSeq) {
+        u.adminSequence = expectedSeq;
+        updated = true;
+      }
+      if (u.broadcastPermission !== 'APP_ADMIN') {
+        u.broadcastPermission = 'APP_ADMIN';
+        updated = true;
+      }
+      if (!Array.isArray(u.paymentPermissions) || u.paymentPermissions.length < ALL_PAYMENT_PERMISSIONS.length) {
+        u.paymentPermissions = [...ALL_PAYMENT_PERMISSIONS];
+        updated = true;
+      }
+    } else if (u.role === 'super_admin' || u.isAppAdmin) {
+      if (!u.isAppAdmin) {
+        u.isAppAdmin = true;
+        updated = true;
+      }
+      if (!u.appAdminLevel || u.appAdminLevel === 'NONE') {
+        u.appAdminLevel = 'SYSTEM_ADMIN';
         updated = true;
       }
       if (u.broadcastPermission !== 'APP_ADMIN') {
@@ -2230,22 +2412,24 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
 app.get('/api/auth/admin/setup-status', (req, res) => {
   const authUser = getAuthenticatedUser(req);
   const setupState = loadAdminSetupState();
+  const users = loadUsers();
   const envSetupCode = (process.env.APP_ADMIN_SETUP_CODE || '').trim();
   const setupCodeRequired = envSetupCode.length > 0;
-  const claimed = Boolean(setupState.claimedAt);
+  const claimed = hasAppAdminBeenClaimed(users);
   const callerIsAdmin = isAuthoritativeAppAdmin(authUser);
 
   res.json({
     success: true,
-    setupCodeRequired,
+    setupCodeRequired: claimed ? false : setupCodeRequired,
     claimed,
     claimedAt: setupState.claimedAt,
     canClaimOpenSetup: !setupCodeRequired && !claimed,
+    showAdminSetupToRegularUsers: !claimed,
     callerIsAdmin,
   });
 });
 
-// POST /api/auth/admin/setup (Easy, Fail-Closed Mobile-First App Admin Creation / Activation)
+// POST /api/auth/admin/setup (Strict One-Time Founding App Admin Creation — permanently locked once claimed)
 app.post('/api/auth/admin/setup', (req, res) => {
   try {
     const { phone, name, password, setupCode } = req.body || {};
@@ -2274,33 +2458,34 @@ app.post('/api/auth/admin/setup', (req, res) => {
       });
     }
 
-    const envSetupCode = (process.env.APP_ADMIN_SETUP_CODE || '').trim();
+    const users = loadUsers();
     const setupState = loadAdminSetupState();
+    const alreadyClaimed = hasAppAdminBeenClaimed(users);
 
-    // Authorization Gate (Fail-Closed):
-    // 1) If APP_ADMIN_SETUP_CODE is configured in server secrets, verify it in constant time (unless caller is already App Admin).
-    // 2) Otherwise, allow strictly single-use first-run claim when unclaimed (unless caller is already App Admin).
-    if (!callerIsAdmin) {
-      if (envSetupCode.length > 0) {
-        const supplied = typeof setupCode === 'string' ? setupCode.trim() : '';
-        if (!supplied || !verifyAdminSetupCodeConstantTime(supplied, envSetupCode)) {
-          recordSecurityEvent({
-            eventType: 'BLOCKED_ACCESS',
-            userId: authUser?.id,
-            userEmailOrPhone: normalizedPhone,
-            userRole: authUser?.role || 'guest',
-            ipAddress: req.ip,
-            userAgent: req.headers['user-agent'] as string,
-            details: 'Blocked App Admin setup attempt due to invalid or missing APP_ADMIN_SETUP_CODE.',
-            status: 'BLOCKED',
-            severity: 'CRITICAL',
-          });
-          return res.status(403).json({
-            error: 'Invalid or missing Admin Setup Code.',
-            code: 'ADMIN_SETUP_CODE_INVALID',
-          });
-        }
-      } else if (setupState.claimedAt) {
+    // STRICT ONE-TIME LOCK: Once an App Admin has been claimed/created, NEVER accept /api/auth/admin/setup again.
+    if (alreadyClaimed) {
+      recordSecurityEvent({
+        eventType: 'BLOCKED_ACCESS',
+        userId: authUser?.id,
+        userEmailOrPhone: normalizedPhone,
+        userRole: authUser?.role || 'guest',
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] as string,
+        details: 'Blocked repeat App Admin setup claim after App Admin was already established.',
+        status: 'BLOCKED',
+        severity: 'CRITICAL',
+      });
+      return res.status(403).json({
+        error:
+          'Founding App Admin has already been created. New admins can only be appointed by an existing App Admin.',
+        code: 'ADMIN_SETUP_LOCKED',
+      });
+    }
+
+    const envSetupCode = (process.env.APP_ADMIN_SETUP_CODE || '').trim();
+    if (!callerIsAdmin && envSetupCode.length > 0) {
+      const supplied = typeof setupCode === 'string' ? setupCode.trim() : '';
+      if (!supplied || !verifyAdminSetupCodeConstantTime(supplied, envSetupCode)) {
         recordSecurityEvent({
           eventType: 'BLOCKED_ACCESS',
           userId: authUser?.id,
@@ -2308,21 +2493,19 @@ app.post('/api/auth/admin/setup', (req, res) => {
           userRole: authUser?.role || 'guest',
           ipAddress: req.ip,
           userAgent: req.headers['user-agent'] as string,
-          details: 'Blocked second App Admin claim after first-run setup was already locked.',
+          details: 'Blocked App Admin setup attempt due to invalid or missing APP_ADMIN_SETUP_CODE.',
           status: 'BLOCKED',
           severity: 'CRITICAL',
         });
         return res.status(403).json({
-          error:
-            'App Admin setup has already been claimed. Sign in as an existing App Admin to promote more numbers, or configure APP_ADMIN_SETUP_CODE in server secrets.',
-          code: 'ADMIN_SETUP_LOCKED',
+          error: 'Invalid or missing Admin Setup Code.',
+          code: 'ADMIN_SETUP_CODE_INVALID',
         });
       }
     }
 
     const localMobile = deriveLocalMobileKey(normalizedPhone);
     const mobileBackendLink = buildMobileBackendLink(normalizedPhone);
-    const users = loadUsers();
     const now = new Date().toISOString();
 
     let targetUser = users.find(
@@ -2338,7 +2521,7 @@ app.post('/api/auth/admin/setup', (req, res) => {
       if (!callerOwnsTarget && !callerIsAdmin) {
         return res.status(409).json({
           error:
-            'An account with this mobile number already exists. Sign in with that mobile number first, then activate App Admin inside the app (or use a different mobile number).',
+            'An account with this mobile number already exists. Sign in with that mobile number first before activating Founding App Admin.',
           code: 'ACCOUNT_EXISTS_SIGN_IN_FIRST',
         });
       }
@@ -2359,6 +2542,12 @@ app.post('/api/auth/admin/setup', (req, res) => {
       targetUser.role = 'super_admin';
       targetUser.isAppAdmin = true;
       targetUser.appAdminLevel = 'SUPER_APP_ADMIN';
+      targetUser.isRootAdmin = true;
+      targetUser.adminDepth = 1;
+      targetUser.adminSequence = 1;
+      targetUser.promotedByUserId = null;
+      targetUser.promotedByName = 'Founding App Setup';
+      targetUser.promotedAt = now;
       targetUser.broadcastPermission = 'APP_ADMIN';
       targetUser.paymentPermissions = [...ALL_PAYMENT_PERMISSIONS];
       targetUser.organization = targetUser.organization || 'CricSphere Platform Administration';
@@ -2391,10 +2580,16 @@ app.post('/api/auth/admin/setup', (req, res) => {
         role: 'super_admin',
         isAppAdmin: true,
         appAdminLevel: 'SUPER_APP_ADMIN',
+        isRootAdmin: true,
+        adminDepth: 1,
+        adminSequence: 1,
+        promotedByUserId: null,
+        promotedByName: 'Founding App Setup',
+        promotedAt: now,
         broadcastPermission: 'APP_ADMIN',
         paymentPermissions: [...ALL_PAYMENT_PERMISSIONS],
         organization: 'CricSphere Platform Administration',
-        bio: 'Authorized Mobile App Administrator',
+        bio: 'Authorized Founding Mobile App Administrator',
         accountStatus: 'ACTIVE',
         securityMetadata: {
           failedLoginAttempts: 0,
@@ -2427,21 +2622,10 @@ app.post('/api/auth/admin/setup', (req, res) => {
       userRole: 'super_admin',
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'] as string,
-      details: `App Administrator access activated for mobile ${localMobile}.`,
+      details: `Founding App Administrator access activated for mobile ${localMobile}. Setup permanently locked.`,
       status: 'SUCCESS',
       severity: 'CRITICAL',
     });
-
-    // If caller was already signed in as someone else while an existing admin promoted a different account, keep caller's session unless activating self or unauthenticated
-    const isActivatingForOtherUser = Boolean(callerIsAdmin && authUser && authUser.id !== targetUser.id);
-    if (isActivatingForOtherUser) {
-      return res.status(201).json({
-        success: true,
-        promotedOtherAccount: true,
-        message: `App Admin account activated for ${targetUser.localMobile}.`,
-        user: sanitizeUserForClient(targetUser),
-      });
-    }
 
     const token = generateToken();
     const sessions = loadSessions();
@@ -2463,7 +2647,7 @@ app.post('/api/auth/admin/setup', (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: 'App Administrator access activated! All App Admin functions are now unlocked.',
+      message: 'Founding App Administrator activated! One-time setup is now permanently locked.',
       user: sanitizeUserForClient(targetUser, {
         isAppAdmin: true,
         role: 'super_admin',
@@ -4000,32 +4184,39 @@ app.delete('/api/security/passkeys/:id', (req, res) => {
   res.status(404).json({ error: 'Passkey not found.' });
 });
 
-// GET /api/admin/users (App Admin Only: List All Platform Users)
+// GET /api/admin/users (App Admin Only: List All Platform Users with Hierarchy Authority Metadata)
 app.get('/api/admin/users', (req, res) => {
   const authUser = getAuthenticatedUser(req);
   if (!authUser) {
     return res.status(401).json({ error: 'Authentication required.' });
   }
 
-  // App Admin authorization check
   const isAppAdmin = isAuthoritativeAppAdmin(authUser);
-
   if (!isAppAdmin) {
     return res.status(403).json({ error: 'Forbidden: App Administrator authorization required.' });
   }
 
   const users = loadUsers();
-  const safeUsers = users.map(({ passwordHash: _, salt: __, securityMetadata, ...rest }) => ({
-    ...rest,
-    mfaEnabled: !!securityMetadata?.mfaEnabled,
-    passkeyCount: (securityMetadata?.passkeys || []).length,
-    lastLoginAt: securityMetadata?.lastLoginAt,
-  }));
+  const setupState = loadAdminSetupState();
+  const safeUsers = users.map(({ passwordHash, salt: __, securityMetadata, ...rest }) => {
+    const modAuth = evaluateAdminHierarchyAuthority(authUser, { ...rest, passwordHash, salt: __, securityMetadata } as StoredUser, users, setupState, 'modify');
+    const delAuth = evaluateAdminHierarchyAuthority(authUser, { ...rest, passwordHash, salt: __, securityMetadata } as StoredUser, users, setupState, 'delete');
+    return {
+      ...rest,
+      hasPassword: Boolean(passwordHash),
+      mfaEnabled: !!securityMetadata?.mfaEnabled,
+      passkeyCount: (securityMetadata?.passkeys || []).length,
+      lastLoginAt: securityMetadata?.lastLoginAt,
+      canManageByCaller: modAuth.allowed,
+      canDeleteByCaller: delAuth.allowed,
+      manageBlockedReason: modAuth.allowed ? undefined : modAuth.reason,
+    };
+  });
 
   res.json({ success: true, users: safeUsers });
 });
 
-// PUT /api/admin/users/:id/permissions (App Admin Only: Role & Permissions Delegation)
+// PUT /api/admin/users/:id/permissions (App Admin Only: Role & Permissions Delegation with Seniority Protection)
 app.put('/api/admin/users/:id/permissions', (req, res) => {
   const authUser = getAuthenticatedUser(req);
   if (!authUser) {
@@ -4033,12 +4224,10 @@ app.put('/api/admin/users/:id/permissions', (req, res) => {
   }
 
   const isAppAdmin = isAuthoritativeAppAdmin(authUser);
-
   if (!isAppAdmin) {
     return res.status(403).json({ error: 'Forbidden: App Administrator authorization required.' });
   }
 
-  // SENSITIVE ACTION: Step-up reauthentication required
   if (!verifyStepUpAuth(req, authUser)) {
     return res.status(403).json({
       error: 'Elevated step-up reauthentication required to modify user roles and platform permissions.',
@@ -4048,25 +4237,94 @@ app.put('/api/admin/users/:id/permissions', (req, res) => {
 
   try {
     const targetUserId = req.params.id;
-    const { role, isAppAdmin: newAppAdminStatus, appAdminLevel, broadcastPermission, paymentPermissions } = req.body;
+    const {
+      role,
+      isAppAdmin: newAppAdminStatus,
+      appAdminLevel,
+      broadcastPermission,
+      paymentPermissions,
+      initialAdminPassword,
+    } = req.body || {};
 
     const users = loadUsers();
+    const setupState = loadAdminSetupState();
     const idx = users.findIndex((u) => u.id === targetUserId);
     if (idx === -1) {
       return res.status(404).json({ error: 'Target user not found.' });
     }
 
-    // Prevent self-demotion of the master super admin / owner accounts
-    if ((users[idx].id === 'usr_cricsphere_admin' || users[idx].id === 'usr_cricsphere_owner') && newAppAdminStatus === false) {
-      return res.status(400).json({ error: 'Cannot revoke App Admin status from root administrator.' });
+    const target = users[idx];
+    const targetCurrentlyAdmin = isAuthoritativeAppAdmin(target);
+    const willBeDemoted = targetCurrentlyAdmin && newAppAdminStatus === false;
+    const actionType = willBeDemoted ? 'demote' : 'modify';
+
+    const hierarchyCheck = evaluateAdminHierarchyAuthority(authUser, target, users, setupState, actionType);
+    if (!hierarchyCheck.allowed) {
+      recordSecurityEvent({
+        eventType: 'BLOCKED_ACCESS',
+        userId: authUser.id,
+        userEmailOrPhone: authUser.email || authUser.normalizedPhone,
+        userRole: authUser.role,
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] as string,
+        details: `Blocked attempt by ${authUser.name} (${authUser.id}) to alter protected admin ${target.name} (${target.id}): ${hierarchyCheck.code}`,
+        status: 'BLOCKED',
+        severity: 'CRITICAL',
+      });
+      return res.status(hierarchyCheck.statusCode).json({
+        error: hierarchyCheck.reason,
+        code: hierarchyCheck.code,
+      });
     }
 
-    if (role) users[idx].role = role;
-    if (newAppAdminStatus !== undefined) users[idx].isAppAdmin = newAppAdminStatus;
-    if (appAdminLevel) users[idx].appAdminLevel = appAdminLevel;
-    if (broadcastPermission) users[idx].broadcastPermission = broadcastPermission;
-    if (paymentPermissions) users[idx].paymentPermissions = paymentPermissions;
-    users[idx].updatedAt = new Date().toISOString();
+    const now = new Date().toISOString();
+    const promotingToAdmin =
+      !targetCurrentlyAdmin && (newAppAdminStatus === true || role === 'super_admin' || role === 'admin');
+
+    if (promotingToAdmin) {
+      const pwdStr = typeof initialAdminPassword === 'string' ? initialAdminPassword : '';
+      if (!target.passwordHash && pwdStr.length < 8) {
+        return res.status(400).json({
+          error: 'Set an admin password (min 8 characters) when promoting a passwordless mobile user to App Admin.',
+          code: 'ADMIN_PASSWORD_REQUIRED_ON_PROMOTE',
+        });
+      }
+      if (pwdStr.length >= 8) {
+        const salt = crypto.randomBytes(16).toString('hex');
+        target.passwordHash = hashPassword(pwdStr, salt);
+        target.salt = salt;
+        target.securityMetadata = target.securityMetadata || { failedLoginAttempts: 0 };
+        target.securityMetadata.passwordChangedAt = now;
+        target.authProvider = 'password';
+      }
+      target.role = role === 'admin' ? 'admin' : 'super_admin';
+      target.isAppAdmin = true;
+      target.appAdminLevel = appAdminLevel && appAdminLevel !== 'NONE' ? appAdminLevel : 'SYSTEM_ADMIN';
+      target.broadcastPermission = broadcastPermission || 'APP_ADMIN';
+      target.paymentPermissions = paymentPermissions || [...ALL_PAYMENT_PERMISSIONS];
+      target.isRootAdmin = false;
+      target.adminDepth = getEffectiveAdminDepth(authUser, setupState) + 1;
+      target.adminSequence = getNextAdminSequence(users);
+      target.promotedByUserId = authUser.id;
+      target.promotedByName = authUser.name;
+      target.promotedAt = now;
+    } else {
+      if (role) target.role = role;
+      if (newAppAdminStatus !== undefined) target.isAppAdmin = newAppAdminStatus;
+      if (appAdminLevel) target.appAdminLevel = appAdminLevel;
+      if (broadcastPermission) target.broadcastPermission = broadcastPermission;
+      if (paymentPermissions) target.paymentPermissions = paymentPermissions;
+
+      if (newAppAdminStatus === false) {
+        target.isAppAdmin = false;
+        target.appAdminLevel = 'NONE';
+        target.isRootAdmin = false;
+        target.adminDepth = undefined;
+        target.adminSequence = undefined;
+      }
+    }
+
+    target.updatedAt = now;
     saveUsers(users);
 
     recordSecurityEvent({
@@ -4076,19 +4334,19 @@ app.put('/api/admin/users/:id/permissions', (req, res) => {
       userRole: authUser.role,
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'] as string,
-      details: `App Admin modified permissions for ${users[idx].name} (${users[idx].id}). Role: ${users[idx].role}, Admin: ${users[idx].isAppAdmin}, Broadcast: ${users[idx].broadcastPermission}.`,
+      details: `App Admin ${authUser.name} modified permissions for ${target.name} (${target.id}). Role: ${target.role}, Admin: ${target.isAppAdmin}, Depth: ${target.adminDepth ?? 'N/A'}.`,
       status: 'SUCCESS',
       severity: 'CRITICAL',
     });
 
-    const { passwordHash: _, salt: __, ...userSafe } = users[idx];
+    const { passwordHash: _, salt: __, ...userSafe } = target;
     res.json({ success: true, message: 'Permissions updated successfully.', user: userSafe });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to update permissions.' });
   }
 });
 
-// POST /api/admin/users/promote-mobile (App Admin Only: Grant App Admin to any Mobile Number in 1 step)
+// POST /api/admin/users/promote-mobile (App Admin Only: Grant App Admin to any Regular User / Mobile Number)
 app.post('/api/admin/users/promote-mobile', (req, res) => {
   const authUser = getAuthenticatedUser(req);
   if (!authUser) {
@@ -4119,6 +4377,7 @@ app.post('/api/admin/users/promote-mobile', (req, res) => {
     const localMobile = deriveLocalMobileKey(normalizedPhone);
     const mobileBackendLink = buildMobileBackendLink(normalizedPhone);
     const users = loadUsers();
+    const setupState = loadAdminSetupState();
     const now = new Date().toISOString();
 
     let target = users.find(
@@ -4127,6 +4386,27 @@ app.post('/api/admin/users/promote-mobile', (req, res) => {
         (u.localMobile && u.localMobile === localMobile) ||
         (u.normalizedPhone && deriveLocalMobileKey(u.normalizedPhone) === localMobile)
     );
+
+    if (target && isAuthoritativeAppAdmin(target)) {
+      const hierarchyCheck = evaluateAdminHierarchyAuthority(authUser, target, users, setupState, 'promote_overwrite');
+      if (!hierarchyCheck.allowed) {
+        recordSecurityEvent({
+          eventType: 'BLOCKED_ACCESS',
+          userId: authUser.id,
+          userEmailOrPhone: authUser.email || authUser.normalizedPhone,
+          userRole: authUser.role,
+          ipAddress: req.ip,
+          userAgent: req.headers['user-agent'] as string,
+          details: `Blocked attempt by ${authUser.name} (${authUser.id}) to overwrite protected admin ${target.name} (${target.id}) via promote-mobile.`,
+          status: 'BLOCKED',
+          severity: 'CRITICAL',
+        });
+        return res.status(403).json({
+          error: hierarchyCheck.reason,
+          code: hierarchyCheck.code,
+        });
+      }
+    }
 
     const passwordStr = typeof password === 'string' ? password : '';
     if (!target && passwordStr.length < 8) {
@@ -4140,7 +4420,11 @@ app.post('/api/admin/users/promote-mobile', (req, res) => {
       });
     }
 
+    const nextDepth = getEffectiveAdminDepth(authUser, setupState) + 1;
+    const nextSequence = getNextAdminSequence(users);
+
     if (target) {
+      const wasAdmin = isAuthoritativeAppAdmin(target);
       if (passwordStr.length >= 8) {
         const salt = crypto.randomBytes(16).toString('hex');
         target.passwordHash = hashPassword(passwordStr, salt);
@@ -4156,9 +4440,17 @@ app.post('/api/admin/users/promote-mobile', (req, res) => {
       target.mobileBackendLink = mobileBackendLink;
       target.role = 'super_admin';
       target.isAppAdmin = true;
-      target.appAdminLevel = 'SUPER_APP_ADMIN';
+      target.appAdminLevel = target.appAdminLevel && target.appAdminLevel !== 'NONE' ? target.appAdminLevel : 'SYSTEM_ADMIN';
       target.broadcastPermission = 'APP_ADMIN';
       target.paymentPermissions = [...ALL_PAYMENT_PERMISSIONS];
+      if (!wasAdmin) {
+        target.isRootAdmin = false;
+        target.adminDepth = nextDepth;
+        target.adminSequence = nextSequence;
+        target.promotedByUserId = authUser.id;
+        target.promotedByName = authUser.name;
+        target.promotedAt = now;
+      }
       target.updatedAt = now;
       saveUsers(users);
     } else {
@@ -4178,7 +4470,13 @@ app.post('/api/admin/users/promote-mobile', (req, res) => {
         salt,
         role: 'super_admin',
         isAppAdmin: true,
-        appAdminLevel: 'SUPER_APP_ADMIN',
+        appAdminLevel: 'SYSTEM_ADMIN',
+        isRootAdmin: false,
+        adminDepth: nextDepth,
+        adminSequence: nextSequence,
+        promotedByUserId: authUser.id,
+        promotedByName: authUser.name,
+        promotedAt: now,
         broadcastPermission: 'APP_ADMIN',
         paymentPermissions: [...ALL_PAYMENT_PERMISSIONS],
         organization: 'CricSphere Platform Administration',
@@ -4204,14 +4502,14 @@ app.post('/api/admin/users/promote-mobile', (req, res) => {
       userRole: authUser.role,
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'] as string,
-      details: `App Admin promoted mobile ${localMobile} to SUPER_APP_ADMIN.`,
+      details: `App Admin ${authUser.name} promoted mobile ${localMobile} to App Admin (Depth ${target.adminDepth}, Seq #${target.adminSequence}).`,
       status: 'SUCCESS',
       severity: 'CRITICAL',
     });
 
     return res.status(201).json({
       success: true,
-      message: `Mobile ${localMobile} is now an App Administrator.`,
+      message: `Mobile ${localMobile} is now an App Administrator (appointed by ${authUser.name}).`,
       user: sanitizeUserForClient(target),
     });
   } catch (err: any) {
@@ -4219,7 +4517,7 @@ app.post('/api/admin/users/promote-mobile', (req, res) => {
   }
 });
 
-// PUT /api/admin/users/:id/status (App Admin Only: Suspend / Reactivate User)
+// PUT /api/admin/users/:id/status (App Admin Only: Suspend / Reactivate User with Seniority Protection)
 app.put('/api/admin/users/:id/status', (req, res) => {
   const authUser = getAuthenticatedUser(req);
   if (!authUser) {
@@ -4227,7 +4525,6 @@ app.put('/api/admin/users/:id/status', (req, res) => {
   }
 
   const isAppAdmin = isAuthoritativeAppAdmin(authUser);
-
   if (!isAppAdmin) {
     return res.status(403).json({ error: 'Forbidden: App Administrator authorization required.' });
   }
@@ -4247,11 +4544,27 @@ app.put('/api/admin/users/:id/status', (req, res) => {
     }
 
     const users = loadUsers();
+    const setupState = loadAdminSetupState();
     const idx = users.findIndex((u) => u.id === targetUserId);
     if (idx === -1) return res.status(404).json({ error: 'User not found.' });
 
-    if (users[idx].id === 'usr_cricsphere_admin' || users[idx].id === 'usr_cricsphere_owner') {
-      return res.status(400).json({ error: 'Root administrator cannot be suspended.' });
+    const hierarchyCheck = evaluateAdminHierarchyAuthority(authUser, users[idx], users, setupState, 'suspend');
+    if (!hierarchyCheck.allowed) {
+      recordSecurityEvent({
+        eventType: 'BLOCKED_ACCESS',
+        userId: authUser.id,
+        userEmailOrPhone: authUser.email || authUser.normalizedPhone,
+        userRole: authUser.role,
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] as string,
+        details: `Blocked attempt by ${authUser.name} (${authUser.id}) to change status of protected user ${users[idx].name} (${users[idx].id}): ${hierarchyCheck.code}`,
+        status: 'BLOCKED',
+        severity: 'CRITICAL',
+      });
+      return res.status(hierarchyCheck.statusCode).json({
+        error: hierarchyCheck.reason,
+        code: hierarchyCheck.code,
+      });
     }
 
     users[idx].accountStatus = accountStatus;
@@ -4259,7 +4572,7 @@ app.put('/api/admin/users/:id/status', (req, res) => {
     saveUsers(users);
 
     // If suspended or locked, revoke all active sessions for that user
-    if (accountStatus === 'SUSPENDED' || accountStatus === 'LOCKED') {
+    if (accountStatus === 'SUSPENDED' || accountStatus === 'LOCKED' || accountStatus === 'DEACTIVATED') {
       const sessions = loadSessions();
       for (const token of Object.keys(sessions)) {
         if (sessions[token].userId === targetUserId) {
@@ -4285,6 +4598,87 @@ app.put('/api/admin/users/:id/status', (req, res) => {
     res.json({ success: true, message: `User status set to ${accountStatus}.`, user: userSafe });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to update user status.' });
+  }
+});
+
+// DELETE /api/admin/users/:id (App Admin Only: Delete regular user or subordinate admin, strictly protecting creator/senior admins)
+app.delete('/api/admin/users/:id', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  if (!isAuthoritativeAppAdmin(authUser)) {
+    return res.status(403).json({ error: 'Forbidden: App Administrator authorization required.' });
+  }
+
+  if (!verifyStepUpAuth(req, authUser)) {
+    return res.status(403).json({
+      error: 'Elevated step-up reauthentication required to delete user accounts.',
+      code: 'STEP_UP_REQUIRED',
+    });
+  }
+
+  try {
+    const targetUserId = req.params.id;
+    const users = loadUsers();
+    const setupState = loadAdminSetupState();
+    const idx = users.findIndex((u) => u.id === targetUserId);
+    if (idx === -1) {
+      return res.status(404).json({ error: 'User not found.' });
+    }
+
+    const target = users[idx];
+    const hierarchyCheck = evaluateAdminHierarchyAuthority(authUser, target, users, setupState, 'delete');
+    if (!hierarchyCheck.allowed) {
+      recordSecurityEvent({
+        eventType: 'BLOCKED_ACCESS',
+        userId: authUser.id,
+        userEmailOrPhone: authUser.email || authUser.normalizedPhone,
+        userRole: authUser.role,
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] as string,
+        details: `Blocked attempt by ${authUser.name} (${authUser.id}) to delete protected admin ${target.name} (${target.id}): ${hierarchyCheck.code}`,
+        status: 'BLOCKED',
+        severity: 'CRITICAL',
+      });
+      return res.status(hierarchyCheck.statusCode).json({
+        error: hierarchyCheck.reason,
+        code: hierarchyCheck.code,
+      });
+    }
+
+    users.splice(idx, 1);
+    saveUsers(users);
+
+    // Revoke all sessions belonging to the deleted user
+    const sessions = loadSessions();
+    for (const token of Object.keys(sessions)) {
+      if (sessions[token].userId === targetUserId) {
+        delete sessions[token];
+      }
+    }
+    saveSessions(sessions);
+
+    recordSecurityEvent({
+      eventType: 'USER_SUSPENDED',
+      userId: authUser.id,
+      userEmailOrPhone: authUser.email || authUser.normalizedPhone,
+      userRole: authUser.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: `App Admin ${authUser.name} permanently removed account ${target.name} (${target.id}).`,
+      status: 'SUCCESS',
+      severity: 'CRITICAL',
+    });
+
+    return res.json({
+      success: true,
+      deletedUserId: targetUserId,
+      message: `Account ${target.name} removed successfully.`,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to delete user.' });
   }
 });
 
