@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { CricketMatch, MatchInnings } from '../types';
+import { cricketEngine } from '../services/cricketEngine';
 import { Shield, Award, Users, ChevronRight, Activity } from 'lucide-react';
 import { SponsorAdSlot } from './sponsors/SponsorAdSlot';
 
@@ -173,14 +174,20 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match }) => {
           <div className="p-4 bg-slate-900 border-t border-slate-800 text-xs">
             <span className="text-slate-400 font-semibold block mb-1">Yet to Bat:</span>
             <div className="flex flex-wrap gap-1.5">
-              {didNotBat.map((id) => (
-                <span
-                  key={id}
-                  className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 border border-slate-700/60 text-xs"
-                >
-                  {id.replace(/^(ply|rwp|lqe|ijs)-/, 'Player ')}
-                </span>
-              ))}
+              {didNotBat.map((id) => {
+                const snapName = battingSquad?.playerSnapshots?.[id]?.name;
+                const engineName = cricketEngine.getPlayerName(id, match);
+                const resolvedName =
+                  snapName || (engineName && engineName !== id ? engineName : id.replace(/^(ply|rwp|lqe|ijs)-/, 'Player '));
+                return (
+                  <span
+                    key={id}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 border border-slate-700/60 text-xs"
+                  >
+                    {resolvedName}
+                  </span>
+                );
+              })}
             </div>
           </div>
         )}

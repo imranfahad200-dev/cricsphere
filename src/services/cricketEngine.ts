@@ -46,6 +46,7 @@ import {
   isDuplicateTeamName,
   DUPLICATE_ERROR_MESSAGE,
 } from '../utils/duplicatePrevention';
+import { normalizeManualPlayerName } from '../utils/playerName';
 
 function checkEngineAuthorization(
   record: { ownerId?: string; createdBy?: string; ownerMobile?: string },
@@ -700,11 +701,18 @@ class CricketMatchEngine {
 
       inn.bowlers.forEach((bw: any) => {
         bw.overs = typeof bw.overs === 'string' ? bw.overs : '0.0';
+        bw.legalBalls = typeof bw.legalBalls === 'number' && !isNaN(bw.legalBalls) ? bw.legalBalls : 0;
         bw.runs = bw.runs ?? 0;
         bw.wickets = bw.wickets ?? 0;
         bw.maidens = bw.maidens ?? 0;
+        bw.wides = bw.wides ?? 0;
+        bw.noBalls = bw.noBalls ?? 0;
         bw.economy = typeof bw.economy === 'number' && !isNaN(bw.economy) ? bw.economy : 0;
       });
+
+      if (inn.balls.length > 0) {
+        this.reconcileInningsBowlingAndOvers(inn, rules, match);
+      }
 
       return inn;
     };
@@ -1523,157 +1531,49 @@ class CricketMatchEngine {
     return this.teams.filter((t) => t.createdBy === userId || t.ownerId === userId);
   }
 
-  public ensureTeamHasSquad(teamId: string, teamName: string, shortName: string): string[] {
+  public ensureTeamHasSquad(teamId: string, _teamName: string, _shortName: string): string[] {
     const existing = this.getTeam(teamId);
-    if (existing?.squadPlayerIds && existing.squadPlayerIds.length >= 11) {
-      return [...existing.squadPlayerIds];
-    }
-
-    const currentIds: string[] = existing?.squadPlayerIds ? [...existing.squadPlayerIds] : [];
-    const allDbPlayers = db.getState().players || [];
-
-    // First attach active unregistered or free players from DB if available
-    const activeAvailable = allDbPlayers.filter(
-      (p) => (p.status === 'ACTIVE' || !p.status) && !currentIds.includes(p.id)
-    );
-
-    while (currentIds.length < 11 && activeAvailable.length > 0) {
-      const candidate = activeAvailable.shift();
-      if (candidate) {
-        currentIds.push(candidate.id);
-      }
-    }
-
-    // If still under 11, create real player entries in central db
-    if (currentIds.length < 11) {
-      const needed = 11 - currentIds.length;
-      const rolesConfig: Array<{ role: PrimaryRole; bat: BattingStyle; bowl: BowlingStyle }> = [
-        { role: 'Top-order Batter', bat: 'Right-hand bat', bowl: 'None' },
-        { role: 'Top-order Batter', bat: 'Left-hand bat', bowl: 'None' },
-        { role: 'Middle-order Batter', bat: 'Right-hand bat', bowl: 'Right-arm medium' },
-        { role: 'Wicketkeeper Batter', bat: 'Right-hand bat', bowl: 'None' },
-        { role: 'All-rounder (Batting)', bat: 'Right-hand bat', bowl: 'Right-arm medium-fast' },
-        { role: 'All-rounder (Bowling)', bat: 'Right-hand bat', bowl: 'Right-arm fast' },
-        { role: 'Fast Bowler', bat: 'Right-hand bat', bowl: 'Right-arm fast' },
-        { role: 'Fast Bowler', bat: 'Left-hand bat', bowl: 'Left-arm fast' },
-        { role: 'Spin Bowler', bat: 'Right-hand bat', bowl: 'Right-arm leg-spin' },
-        { role: 'Spin Bowler', bat: 'Left-hand bat', bowl: 'Left-arm orthodox spin' },
-        { role: 'Fast Bowler', bat: 'Right-hand bat', bowl: 'Right-arm fast-medium' },
-      ];
-
-      for (let i = 0; i < needed; i++) {
-        const slot = currentIds.length;
-        const config = rolesConfig[slot % rolesConfig.length];
-        const newPlayerId = `ply_${shortName.toLowerCase()}_${Date.now().toString(36)}_${i + 1}`;
-        const newPlayer = db.addPlayer({
-          id: newPlayerId,
-          name: `${shortName} Player ${slot + 1}`,
-          fatherName: 'Club Member',
-          cnic: `35201-${Math.floor(1000000 + Math.random() * 9000000)}-${i + 1}`,
-          phone: `0300${Math.floor(1000000 + Math.random() * 9000000)}`,
-          guardianName: 'Club Member',
-          guardianPhone: `0300${Math.floor(1000000 + Math.random() * 9000000)}`,
-          dob: '2000-01-01',
-          age: 24,
-          gender: 'Male',
-          address: 'Cricket Club',
-          joiningDate: new Date().toISOString().split('T')[0],
-          emergencyContact: `0300${Math.floor(1000000 + Math.random() * 9000000)}`,
-          group: 'Performance',
-          heightCm: 178,
-          weightKg: 72,
-          fitnessLevel: 'Very Good',
-          primaryRole: config.role,
-          battingStyle: config.bat,
-          bowlingStyle: config.bowl,
-          status: 'ACTIVE',
-          strengths: ['Athletic', 'Hard working'],
-          weaknesses: ['Needs match practice'],
-          photoUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          teamId,
-        });
-        currentIds.push(newPlayer.id);
-      }
-    }
-
-    if (existing) {
-      existing.squadPlayerIds = [...currentIds];
-      if (!existing.captainId || !currentIds.includes(existing.captainId)) {
-        existing.captainId = currentIds[0];
-      }
-      if (!existing.viceCaptainId || !currentIds.includes(existing.viceCaptainId)) {
-        existing.viceCaptainId = currentIds[1] || currentIds[0];
-      }
-      if (!existing.wicketkeeperId || !currentIds.includes(existing.wicketkeeperId)) {
-        existing.wicketkeeperId = currentIds[3] || currentIds[0];
-      }
-      this.persist();
-    }
-
-    return currentIds;
+    return existing?.squadPlayerIds ? [...existing.squadPlayerIds] : [];
   }
 
-  private ensureNamedPlayerInTeam(
-    teamId: string,
-    teamName: string,
+  private ensureMatchLocalPlayer(
+    targetIds: string[],
+    targetSnapshots: Record<string, any>,
     playerName: string,
-    roleHint: 'Batter' | 'Bowler',
-    currentSquadIds: string[]
+    roleHint: 'Batter' | 'Bowler' | 'All-rounder' = 'All-rounder'
   ): string {
-    const cleanName = playerName.trim();
+    const cleanName = normalizeManualPlayerName(playerName);
+    if (!cleanName) return '';
     const cleanLower = cleanName.toLowerCase();
 
-    // Check existing squad players first by exact case-insensitive name
-    for (const id of currentSquadIds) {
-      const p = this.getAuthoritativePlayer(id);
-      if (p && p.name.trim().toLowerCase() === cleanLower) {
-        return p.id;
+    // Check existing match-local players first by case-insensitive name
+    for (const id of targetIds) {
+      const snapName = targetSnapshots[id]?.name;
+      if (snapName && snapName.trim().toLowerCase() === cleanLower) {
+        return id;
       }
     }
 
-    // Create a clean real Player entry in central db for Easy Cricket inline setup
-    const newId = `ply_ec_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
-    const newPlayer = db.addPlayer({
+    const newId = `ply_m_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 7)}`;
+    const primaryRole: PrimaryRole =
+      roleHint === 'Bowler'
+        ? 'Fast Bowler'
+        : roleHint === 'Batter'
+        ? 'Top-order Batter'
+        : 'All-rounder (Batting)';
+
+    targetIds.push(newId);
+    targetSnapshots[newId] = {
       id: newId,
       name: cleanName,
-      fatherName: teamName,
-      cnic: `35201-${Math.floor(1000000 + Math.random() * 9000000)}-1`,
-      phone: `0300${Math.floor(1000000 + Math.random() * 9000000)}`,
-      guardianName: teamName,
-      guardianPhone: `0300${Math.floor(1000000 + Math.random() * 9000000)}`,
-      dob: '2000-01-01',
-      age: 24,
-      gender: 'Male',
-      address: teamName,
-      joiningDate: new Date().toISOString().split('T')[0],
-      emergencyContact: `0300${Math.floor(1000000 + Math.random() * 9000000)}`,
-      group: 'Performance',
-      heightCm: 178,
-      weightKg: 72,
-      fitnessLevel: 'Very Good',
-      primaryRole: roleHint === 'Bowler' ? 'Fast Bowler' : 'Top-order Batter',
-      battingStyle: 'Right-hand bat',
-      bowlingStyle: roleHint === 'Bowler' ? 'Right-arm fast' : 'None',
+      role: primaryRole,
+      primaryRole,
+      battingStyle: 'Right-hand bat' as BattingStyle,
+      bowlingStyle: (roleHint === 'Bowler' ? 'Right-arm fast' : 'None') as BowlingStyle,
       status: 'ACTIVE',
-      strengths: ['Match ready'],
-      weaknesses: [],
-      photoUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      teamId,
-    });
+    };
 
-    if (!currentSquadIds.includes(newPlayer.id)) {
-      currentSquadIds.unshift(newPlayer.id);
-    }
-
-    const regTeam = this.getTeam(teamId);
-    if (regTeam) {
-      if (!regTeam.squadPlayerIds) regTeam.squadPlayerIds = [];
-      if (!regTeam.squadPlayerIds.includes(newPlayer.id)) {
-        regTeam.squadPlayerIds.unshift(newPlayer.id);
-      }
-    }
-
-    return newPlayer.id;
+    return newId;
   }
 
   public createSingleMatch(params: {
@@ -1784,108 +1684,56 @@ class CricketMatchEngine {
       });
     }
 
-    // Squad player IDs for each team - ensure real existing player records from team roster
-    const squadAIds: string[] = (existingTeamA?.squadPlayerIds && existingTeamA.squadPlayerIds.length >= 11)
-      ? [...existingTeamA.squadPlayerIds]
-      : this.ensureTeamHasSquad(teamAId, params.teamAName, params.teamAShort || params.teamAName.substring(0, 4).toUpperCase());
+    // Every new match ALWAYS starts with a completely blank player list (Easy Cricket manual entry).
+    // Only players explicitly typed for this match are added, scoped solely to this match.
+    const squadAIds: string[] = [];
+    const squadBIds: string[] = [];
+    const snapshotsA: Record<string, any> = {};
+    const snapshotsB: Record<string, any> = {};
 
-    const squadBIds: string[] = (existingTeamB?.squadPlayerIds && existingTeamB.squadPlayerIds.length >= 11)
-      ? [...existingTeamB.squadPlayerIds]
-      : this.ensureTeamHasSquad(teamBId, params.teamBName, params.teamBShort || params.teamBName.substring(0, 4).toUpperCase());
-
-    // Easy Cricket inline openers / bowler registration if provided
     const hasTossSetup = !!(params.tossWinnerSide && params.tossDecision);
     const battingFirstSide: 'teamA' | 'teamB' = hasTossSetup
       ? ((params.tossWinnerSide === 'teamA' && params.tossDecision === 'Bat') || (params.tossWinnerSide === 'teamB' && params.tossDecision === 'Field') ? 'teamA' : 'teamB')
       : 'teamA';
     const battingSquadRef = battingFirstSide === 'teamA' ? squadAIds : squadBIds;
     const bowlingSquadRef = battingFirstSide === 'teamA' ? squadBIds : squadAIds;
-    const battingTeamNameResolved = battingFirstSide === 'teamA' ? (existingTeamA?.name || params.teamAName) : (existingTeamB?.name || params.teamBName);
-    const bowlingTeamNameResolved = battingFirstSide === 'teamA' ? (existingTeamB?.name || params.teamBName) : (existingTeamA?.name || params.teamAName);
-    const battingTeamIdResolved = battingFirstSide === 'teamA' ? teamAId : teamBId;
-    const bowlingTeamIdResolved = battingFirstSide === 'teamA' ? teamBId : teamAId;
+    const battingSnapshotsRef = battingFirstSide === 'teamA' ? snapshotsA : snapshotsB;
+    const bowlingSnapshotsRef = battingFirstSide === 'teamA' ? snapshotsB : snapshotsA;
 
     let customOpeningBowlerId = '';
     let customNonStrikerId = '';
     let customStrikerId = '';
 
-    if (params.openingBowlerName?.trim()) {
-      customOpeningBowlerId = this.ensureNamedPlayerInTeam(
-        bowlingTeamIdResolved,
-        bowlingTeamNameResolved,
-        params.openingBowlerName,
-        'Bowler',
-        bowlingSquadRef
+    if (params.strikerName?.trim()) {
+      customStrikerId = this.ensureMatchLocalPlayer(
+        battingSquadRef,
+        battingSnapshotsRef,
+        params.strikerName,
+        'Batter'
       );
     }
     if (params.nonStrikerName?.trim()) {
-      customNonStrikerId = this.ensureNamedPlayerInTeam(
-        battingTeamIdResolved,
-        battingTeamNameResolved,
+      customNonStrikerId = this.ensureMatchLocalPlayer(
+        battingSquadRef,
+        battingSnapshotsRef,
         params.nonStrikerName,
-        'Batter',
-        battingSquadRef
+        'Batter'
       );
     }
-    if (params.strikerName?.trim()) {
-      customStrikerId = this.ensureNamedPlayerInTeam(
-        battingTeamIdResolved,
-        battingTeamNameResolved,
-        params.strikerName,
-        'Batter',
-        battingSquadRef
+    if (params.openingBowlerName?.trim()) {
+      customOpeningBowlerId = this.ensureMatchLocalPlayer(
+        bowlingSquadRef,
+        bowlingSnapshotsRef,
+        params.openingBowlerName,
+        'Bowler'
       );
     }
 
-    // Capture permanent real player snapshot for match history preservation
-    const buildPlayerSnapshots = (ids: string[]) => {
-      const snapshots: Record<string, any> = {};
-      ids.forEach((id) => {
-        const p = this.getAuthoritativePlayer(id);
-        if (p) {
-          snapshots[id] = {
-            id: p.id,
-            name: p.name,
-            role: p.primaryRole || 'All-rounder',
-            primaryRole: p.primaryRole || 'All-rounder',
-            battingStyle: p.battingStyle || 'Right-hand bat',
-            bowlingStyle: p.bowlingStyle || 'Right-arm medium',
-            photoUrl: p.photoUrl,
-            status: p.status || 'ACTIVE',
-          };
-        }
-      });
-      return snapshots;
-    };
+    const playingXIA = [...squadAIds];
+    const playingXIB = [...squadBIds];
 
-    const snapshotsA = buildPlayerSnapshots(squadAIds);
-    const snapshotsB = buildPlayerSnapshots(squadBIds);
-
-    const playingXIA = squadAIds.slice(0, 11);
-    const playingXIB = squadBIds.slice(0, 11);
-
-    const isAConfirmed = playingXIA.length === 11;
-    const isBConfirmed = playingXIB.length === 11;
-
-    const captainA = (existingTeamA?.captainId && squadAIds.includes(existingTeamA.captainId))
-      ? existingTeamA.captainId
-      : (squadAIds[0] || '');
-    const viceCaptainA = (existingTeamA?.viceCaptainId && squadAIds.includes(existingTeamA.viceCaptainId))
-      ? existingTeamA.viceCaptainId
-      : (squadAIds[1] || squadAIds[0] || '');
-    const wicketkeeperA = (existingTeamA?.wicketkeeperId && squadAIds.includes(existingTeamA.wicketkeeperId))
-      ? existingTeamA.wicketkeeperId
-      : (squadAIds[3] || squadAIds[2] || squadAIds[0] || '');
-
-    const captainB = (existingTeamB?.captainId && squadBIds.includes(existingTeamB.captainId))
-      ? existingTeamB.captainId
-      : (squadBIds[0] || '');
-    const viceCaptainB = (existingTeamB?.viceCaptainId && squadBIds.includes(existingTeamB.viceCaptainId))
-      ? existingTeamB.viceCaptainId
-      : (squadBIds[1] || squadBIds[0] || '');
-    const wicketkeeperB = (existingTeamB?.wicketkeeperId && squadBIds.includes(existingTeamB.wicketkeeperId))
-      ? existingTeamB.wicketkeeperId
-      : (squadBIds[3] || squadBIds[2] || squadBIds[0] || '');
+    const isAConfirmed = hasTossSetup;
+    const isBConfirmed = hasTossSetup;
 
     const newMatch: CricketMatch = {
       id: matchId,
@@ -1916,12 +1764,12 @@ class CricketMatchEngine {
         teamId: teamAId,
         teamName: existingTeamA?.name || params.teamAName,
         shortName: params.teamAShort || existingTeamA?.shortName || params.teamAName.substring(0, 4).toUpperCase(),
-        captainId: captainA,
-        viceCaptainId: viceCaptainA,
-        wicketkeeperId: wicketkeeperA,
+        captainId: '',
+        viceCaptainId: '',
+        wicketkeeperId: '',
         squadPlayerIds: squadAIds,
         playingXI: playingXIA,
-        substitutes: squadAIds.slice(11),
+        substitutes: [],
         isConfirmed: isAConfirmed,
         playerSnapshots: snapshotsA,
       },
@@ -1929,20 +1777,20 @@ class CricketMatchEngine {
         teamId: teamBId,
         teamName: existingTeamB?.name || params.teamBName,
         shortName: params.teamBShort || existingTeamB?.shortName || params.teamBName.substring(0, 4).toUpperCase(),
-        captainId: captainB,
-        viceCaptainId: viceCaptainB,
-        wicketkeeperId: wicketkeeperB,
+        captainId: '',
+        viceCaptainId: '',
+        wicketkeeperId: '',
         squadPlayerIds: squadBIds,
         playingXI: playingXIB,
-        substitutes: squadBIds.slice(11),
+        substitutes: [],
         isConfirmed: isBConfirmed,
         playerSnapshots: snapshotsB,
       },
-      workflowStep: (isAConfirmed && isBConfirmed) ? 'toss' : 'squad_selection',
-      status: (isAConfirmed && isBConfirmed) ? 'Toss' : 'Fixture',
-      statusNote: (isAConfirmed && isBConfirmed)
-        ? 'Playing XIs registered. Ready for Toss.'
-        : 'Match fixture created. Pending squad roster & Playing XI confirmation.',
+      workflowStep: hasTossSetup ? 'toss' : 'squad_selection',
+      status: hasTossSetup ? 'Toss' : 'Fixture',
+      statusNote: hasTossSetup
+        ? 'Toss recorded. Ready for opening players.'
+        : 'Match created with blank player lists. Ready to add players manually.',
       innings1: {
         id: `inn-${matchId}-1`,
         inningsNumber: 1,
@@ -1958,9 +1806,9 @@ class CricketMatchEngine {
         extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0, penalty: 0, total: 0 },
         batsmen: [],
         bowlers: [],
-        currentStrikerId: playingXIA[0] || '',
-        currentNonStrikerId: playingXIA[1] || '',
-        currentBowlerId: playingXIB[playingXIB.length - 1] || playingXIB[0] || '',
+        currentStrikerId: '',
+        currentNonStrikerId: '',
+        currentBowlerId: '',
         fallOfWickets: [],
         partnerships: [],
         balls: [],
@@ -1978,27 +1826,16 @@ class CricketMatchEngine {
       const winnerTeamId = params.tossWinnerSide === 'teamA' ? teamAId : teamBId;
       this.recordToss(newMatch.id, winnerTeamId, params.tossDecision);
 
-      const finalStriker = customStrikerId || (battingFirstSide === 'teamA' ? playingXIA[0] : playingXIB[0]);
-      const finalNonStriker =
-        (customNonStrikerId && customNonStrikerId !== finalStriker ? customNonStrikerId : '') ||
-        (battingFirstSide === 'teamA' ? playingXIA.find((id) => id !== finalStriker) : playingXIB.find((id) => id !== finalStriker)) ||
-        '';
-      const finalBowler =
-        customOpeningBowlerId ||
-        (battingFirstSide === 'teamA' ? playingXIB[0] : playingXIA[0]) ||
-        '';
-
       if (
-        (params.startImmediately || (params.strikerName && params.nonStrikerName && params.openingBowlerName)) &&
-        finalStriker &&
-        finalNonStriker &&
-        finalBowler &&
-        finalStriker !== finalNonStriker
+        customStrikerId &&
+        customNonStrikerId &&
+        customOpeningBowlerId &&
+        customStrikerId !== customNonStrikerId
       ) {
         try {
-          this.setOpeners(newMatch.id, finalStriker, finalNonStriker, finalBowler);
+          this.setOpeners(newMatch.id, customStrikerId, customNonStrikerId, customOpeningBowlerId);
         } catch {
-          // Retain toss step if squad edge case occurs
+          // Retain openers selection step if incomplete
         }
       }
     }
@@ -3274,7 +3111,7 @@ class CricketMatchEngine {
       winnerTeamId: tossWinnerTeamId,
       winnerTeamName: winnerTeam.teamName,
       decision,
-      electedBy: `Captain ${this.getPlayerName(winnerTeam.captainId)}`,
+      electedBy: winnerTeam.captainId ? `Captain ${this.getPlayerName(winnerTeam.captainId, match)}` : `${winnerTeam.teamName} Captain`,
       timestamp: new Date().toISOString(),
     };
 
@@ -3324,19 +3161,33 @@ class CricketMatchEngine {
     const battingTeamSquad = innings.battingTeamId === match.teamA.teamId ? match.teamA : match.teamB;
     const bowlingTeamSquad = innings.bowlingTeamId === match.teamA.teamId ? match.teamA : match.teamB;
 
-    // Enforce Playing XI constraint
+    // Auto-include match-local players in playingXI if present in squad/snapshots
+    [strikerId, nonStrikerId].forEach((pid) => {
+      if (!battingTeamSquad.playingXI.includes(pid)) {
+        if (battingTeamSquad.squadPlayerIds?.includes(pid) || battingTeamSquad.playerSnapshots?.[pid]) {
+          battingTeamSquad.playingXI.push(pid);
+        }
+      }
+    });
+    if (!bowlingTeamSquad.playingXI.includes(openingBowlerId)) {
+      if (bowlingTeamSquad.squadPlayerIds?.includes(openingBowlerId) || bowlingTeamSquad.playerSnapshots?.[openingBowlerId]) {
+        bowlingTeamSquad.playingXI.push(openingBowlerId);
+      }
+    }
+
+    // Enforce Playing XI membership
     if (!battingTeamSquad.playingXI.includes(strikerId) || !battingTeamSquad.playingXI.includes(nonStrikerId)) {
-      throw new Error('Opening batsmen must be selected from the confirmed Playing XI.');
+      throw new Error('Opening batsmen must be added to the batting team.');
     }
     if (!bowlingTeamSquad.playingXI.includes(openingBowlerId)) {
-      throw new Error('Opening bowler must be selected from the confirmed Playing XI.');
+      throw new Error('Opening bowler must be added to the bowling team.');
     }
 
     // Set batsmen
     innings.batsmen = [
       {
         playerId: strikerId,
-        name: this.getPlayerName(strikerId),
+        name: this.getPlayerName(strikerId, match),
         runs: 0,
         balls: 0,
         fours: 0,
@@ -3348,7 +3199,7 @@ class CricketMatchEngine {
       },
       {
         playerId: nonStrikerId,
-        name: this.getPlayerName(nonStrikerId),
+        name: this.getPlayerName(nonStrikerId, match),
         runs: 0,
         balls: 0,
         fours: 0,
@@ -3364,7 +3215,7 @@ class CricketMatchEngine {
     innings.bowlers = [
       {
         playerId: openingBowlerId,
-        name: this.getPlayerName(openingBowlerId),
+        name: this.getPlayerName(openingBowlerId, match),
         overs: '0.0',
         legalBalls: 0,
         maidens: 0,
@@ -3385,9 +3236,9 @@ class CricketMatchEngine {
     innings.partnerships = [
       {
         batter1Id: strikerId,
-        batter1Name: this.getPlayerName(strikerId),
+        batter1Name: this.getPlayerName(strikerId, match),
         batter2Id: nonStrikerId,
-        batter2Name: this.getPlayerName(nonStrikerId),
+        batter2Name: this.getPlayerName(nonStrikerId, match),
         runs: 0,
         balls: 0,
         isCurrent: true,
@@ -3455,6 +3306,19 @@ class CricketMatchEngine {
     const overNumber = Math.floor(currentLegalBalls / ballsPerOver);
     const ballNumber = isLegal ? (currentLegalBalls % ballsPerOver) + 1 : (currentLegalBalls % ballsPerOver);
     const deliveryNumber = (innings.balls?.length || 0) + 1;
+
+    // Prevent scoring a new over with the same bowler who just completed the previous over
+    const prevBall = innings.balls?.[innings.balls.length - 1];
+    if (
+      norm.deliveryType !== 'PENALTY' &&
+      innings.lastBallCompletedOver &&
+      currentLegalBalls > 0 &&
+      currentLegalBalls % ballsPerOver === 0 &&
+      prevBall &&
+      prevBall.bowlerId === bowler.playerId
+    ) {
+      throw new Error(`Over complete! Please select the next bowler instead of ${bowler.name}.`);
+    }
 
     // Bowler maximum quota enforcement in scoring logic
     const maxOvers = match.rules?.maxOversPerBowler || match.maxOversPerBowler || Math.ceil(match.totalOvers / 5);
@@ -3532,11 +3396,12 @@ class CricketMatchEngine {
 
     // If a new batsman came in on a wicket
     if (input.isWicket && input.newBatsmanId && input.newBatsmanName) {
+      const normalizedIncomingName = normalizeManualPlayerName(input.newBatsmanName) || input.newBatsmanName;
       const alreadyInningsBatter = innings.batsmen.find((b) => b.playerId === input.newBatsmanId);
       if (!alreadyInningsBatter) {
         innings.batsmen.push({
           playerId: input.newBatsmanId,
-          name: input.newBatsmanName,
+          name: normalizedIncomingName,
           runs: 0,
           balls: 0,
           fours: 0,
@@ -3550,7 +3415,7 @@ class CricketMatchEngine {
     }
 
     // Recalculate whole innings statistics accurately
-    this.recalculateInnings(innings, match.rules);
+    this.recalculateInnings(innings, match.rules, match);
 
     // Automatic Target & Chase detection (Innings 2)
     if (match.currentInningsNumber === 2 && innings.target) {
@@ -3684,8 +3549,139 @@ class CricketMatchEngine {
     this.persist();
   }
 
+  // ======================== RECONCILE OVER & BOWLER COUNTS FROM BALLS ========================
+  private reconcileInningsBowlingAndOvers(innings: MatchInnings, rules: CricketMatch['rules'], matchHint?: CricketMatch) {
+    if (!innings || !Array.isArray(innings.balls) || innings.balls.length === 0) return;
+    const ballsPerOver = rules?.ballsPerOver || 6;
+
+    // Deduplicate bowler rows by playerId while preserving order
+    const seenBowlerIds = new Set<string>();
+    innings.bowlers = (innings.bowlers || []).filter((bw) => {
+      if (!bw?.playerId || seenBowlerIds.has(bw.playerId)) return false;
+      seenBowlerIds.add(bw.playerId);
+      return true;
+    });
+
+    innings.bowlers.forEach((bw) => {
+      bw.legalBalls = 0;
+      bw.runs = 0;
+      bw.wickets = 0;
+      bw.wides = 0;
+      bw.noBalls = 0;
+      bw.maidens = 0;
+      bw.overs = '0.0';
+      bw.economy = 0;
+    });
+
+    let legalBalls = 0;
+    const overStatsMap: Record<number, { legalBalls: number; bowlerId: string; runsConceded: number }> = {};
+
+    for (let i = 0; i < innings.balls.length; i++) {
+      const ball = innings.balls[i];
+      const delType: DeliveryType = ball.deliveryType ||
+        (ball.extraType === 'wide' ? 'WIDE' :
+         ball.extraType === 'noball' ? 'NO_BALL' :
+         ball.extraType === 'bye' ? 'BYE' :
+         ball.extraType === 'legbye' ? 'LEG_BYE' :
+         ball.extraType === 'penalty' ? 'PENALTY' :
+         ball.isWicket ? 'WICKET' : 'NORMAL');
+
+      const noBallRuns = ball.noBallRuns !== undefined ? ball.noBallRuns : (delType === 'NO_BALL' ? (ball.extraRuns || 1) : 0);
+      const wideRuns = ball.wideRuns !== undefined ? ball.wideRuns : (delType === 'WIDE' ? (ball.extraRuns || 1) : 0);
+      const batterRuns = (delType === 'WIDE' || delType === 'BYE' || delType === 'LEG_BYE' || delType === 'PENALTY') ? 0 : (ball.batterRuns || 0);
+      const isLegal = delType !== 'WIDE' && delType !== 'NO_BALL' && delType !== 'PENALTY';
+
+      let overNumber: number;
+      let ballNumber: number;
+      if (isLegal) {
+        legalBalls++;
+        overNumber = Math.floor((legalBalls - 1) / ballsPerOver);
+        ballNumber = ((legalBalls - 1) % ballsPerOver) + 1;
+      } else {
+        overNumber = Math.floor(legalBalls / ballsPerOver);
+        ballNumber = legalBalls % ballsPerOver;
+      }
+
+      ball.legalDelivery = isLegal;
+      ball.isLegalDelivery = isLegal;
+      ball.overNumber = overNumber;
+      ball.ballNumber = ballNumber;
+      ball.ballNumberInOver = ballNumber;
+      ball.legalBallNumber = ballNumber;
+
+      const resolvedBowlerId = ball.bowlerId || innings.currentBowlerId || 'bowler';
+      let bowler = innings.bowlers.find((b) => b.playerId === resolvedBowlerId);
+      if (!bowler) {
+        bowler = {
+          playerId: resolvedBowlerId,
+          name: ball.bowlerName || this.getPlayerName(resolvedBowlerId, matchHint),
+          overs: '0.0',
+          legalBalls: 0,
+          maidens: 0,
+          runs: 0,
+          wickets: 0,
+          economy: 0,
+          wides: 0,
+          noBalls: 0,
+          isActive: resolvedBowlerId === innings.currentBowlerId,
+        };
+        innings.bowlers.push(bowler);
+      }
+
+      if (isLegal) {
+        bowler.legalBalls++;
+      }
+      bowler.wides += wideRuns;
+      bowler.noBalls += noBallRuns;
+      const bowlerChargedRuns = batterRuns + wideRuns + noBallRuns;
+      bowler.runs += bowlerChargedRuns;
+
+      if (ball.isWicket) {
+        const wType = ball.wicketDetails?.type;
+        if (
+          wType !== 'Run Out' &&
+          wType !== 'Timed Out' &&
+          wType !== 'Retired Hurt' &&
+          wType !== 'Retired Out' &&
+          wType !== 'Obstructing the Field'
+        ) {
+          bowler.wickets++;
+        }
+      }
+
+      if (!overStatsMap[overNumber]) {
+        overStatsMap[overNumber] = { legalBalls: 0, bowlerId: bowler.playerId, runsConceded: 0 };
+      }
+      if (isLegal) overStatsMap[overNumber].legalBalls++;
+      overStatsMap[overNumber].runsConceded += bowlerChargedRuns;
+    }
+
+    innings.legalBallsBowled = legalBalls;
+    innings.oversBowled = `${Math.floor(legalBalls / ballsPerOver)}.${legalBalls % ballsPerOver}`;
+
+    Object.values(overStatsMap).forEach((ov) => {
+      if (ov.legalBalls === ballsPerOver && ov.runsConceded === 0) {
+        const b = innings.bowlers.find((bw) => bw.playerId === ov.bowlerId);
+        if (b) b.maidens++;
+      }
+    });
+
+    innings.bowlers.forEach((bw) => {
+      const o = Math.floor(bw.legalBalls / ballsPerOver);
+      const b = bw.legalBalls % ballsPerOver;
+      bw.overs = `${o}.${b}`;
+      const totalOversDec = o + b / ballsPerOver;
+      bw.economy = totalOversDec > 0 ? parseFloat((bw.runs / totalOversDec).toFixed(2)) : 0;
+      bw.isActive = bw.playerId === innings.currentBowlerId;
+    });
+
+    const lastBall = innings.balls[innings.balls.length - 1];
+    const completedAtEnd = !!lastBall?.legalDelivery && legalBalls > 0 && legalBalls % ballsPerOver === 0;
+    innings.lastBallCompletedOver = completedAtEnd && (!innings.currentBowlerId || innings.currentBowlerId === lastBall.bowlerId);
+  }
+
   // ======================== RECALCULATE INNINGS FROM BALLS ========================
-  public recalculateInnings(innings: MatchInnings, rules: CricketMatch['rules']) {
+  public recalculateInnings(innings: MatchInnings, rules: CricketMatch['rules'], matchHint?: CricketMatch) {
     const ballsPerOver = rules?.ballsPerOver || 6;
     let totalRuns = 0;
     let wickets = 0;
@@ -3703,7 +3699,14 @@ class CricketMatchEngine {
       b.dismissal = undefined;
     });
 
-    // Reset bowler stats
+    // Deduplicate and reset bowler stats
+    const seenBowlerIds = new Set<string>();
+    innings.bowlers = (innings.bowlers || []).filter((bw) => {
+      if (!bw?.playerId || seenBowlerIds.has(bw.playerId)) return false;
+      seenBowlerIds.add(bw.playerId);
+      return true;
+    });
+
     innings.bowlers.forEach((bw) => {
       bw.legalBalls = 0;
       bw.runs = 0;
@@ -3807,7 +3810,7 @@ class CricketMatchEngine {
       if (!striker) {
         striker = {
           playerId: ball.strikerId,
-          name: ball.strikerName || this.getPlayerName(ball.strikerId),
+          name: ball.strikerName || this.getPlayerName(ball.strikerId, matchHint),
           runs: 0,
           balls: 0,
           fours: 0,
@@ -3834,7 +3837,7 @@ class CricketMatchEngine {
       if (!bowler) {
         bowler = {
           playerId: ball.bowlerId,
-          name: ball.bowlerName || this.getPlayerName(ball.bowlerId),
+          name: ball.bowlerName || this.getPlayerName(ball.bowlerId, matchHint),
           overs: '0.0',
           legalBalls: 0,
           maidens: 0,
@@ -3932,7 +3935,7 @@ class CricketMatchEngine {
           if (!innings.batsmen.find((b) => b.playerId === ball.newBatsmanId)) {
             innings.batsmen.push({
               playerId: ball.newBatsmanId,
-              name: ball.newBatsmanName || this.getPlayerName(ball.newBatsmanId),
+              name: ball.newBatsmanName || this.getPlayerName(ball.newBatsmanId, matchHint),
               runs: 0,
               balls: 0,
               fours: 0,
@@ -4046,9 +4049,9 @@ class CricketMatchEngine {
     if (currentStrikerId && currentNonStrikerId) {
       innings.partnerships.push({
         batter1Id: currentStrikerId,
-        batter1Name: this.getPlayerName(currentStrikerId),
+        batter1Name: this.getPlayerName(currentStrikerId, matchHint),
         batter2Id: currentNonStrikerId,
-        batter2Name: this.getPlayerName(currentNonStrikerId),
+        batter2Name: this.getPlayerName(currentNonStrikerId, matchHint),
         runs: currentPartnershipRuns,
         balls: currentPartnershipBalls,
         isCurrent: true,
@@ -4106,6 +4109,15 @@ class CricketMatchEngine {
         `Reconciliation discrepancy: Bowlers Conceded (${bowlerRunsTotal}) + Non-Bowler Extras (${nonBowlerExtras}) = ${
           bowlerRunsTotal + nonBowlerExtras
         } !== Team Total (${teamTotal})`
+      );
+    }
+
+    // 4. Bowler Legal Balls Reconciliation:
+    // Sum of all bowlers' legalBalls must equal innings.legalBallsBowled
+    const bowlerLegalBallsTotal = innings.bowlers.reduce((sum, bw) => sum + (bw.legalBalls || 0), 0);
+    if (bowlerLegalBallsTotal !== innings.legalBallsBowled) {
+      errors.push(
+        `Bowler ball count discrepancy: Sum of bowler legal balls (${bowlerLegalBallsTotal}) !== Team legal balls (${innings.legalBallsBowled})`
       );
     }
 
@@ -4252,10 +4264,15 @@ class CricketMatchEngine {
     }
 
     innings.currentBowlerId = newBowlerId;
+    const bowlingTeamSquad = innings.bowlingTeamId === match.teamA.teamId ? match.teamA : match.teamB;
+    if (!bowlingTeamSquad.playingXI.includes(newBowlerId) && (bowlingTeamSquad.squadPlayerIds?.includes(newBowlerId) || bowlingTeamSquad.playerSnapshots?.[newBowlerId])) {
+      bowlingTeamSquad.playingXI.push(newBowlerId);
+    }
+
     if (!existingBowler) {
       innings.bowlers.push({
         playerId: newBowlerId,
-        name: this.getPlayerName(newBowlerId),
+        name: this.getPlayerName(newBowlerId, match),
         overs: '0.0',
         legalBalls: 0,
         maidens: 0,
@@ -4317,7 +4334,7 @@ class CricketMatchEngine {
 
     return {
       bowlerId,
-      name: existingBowler?.name || this.getPlayerName(bowlerId),
+      name: existingBowler?.name || this.getPlayerName(bowlerId, match),
       legalBalls,
       oversFormatted,
       oversCompleted,
@@ -5086,6 +5103,109 @@ class CricketMatchEngine {
     return match;
   }
 
+  public addManualPlayerToMatch(
+    matchId: string,
+    teamSide: 'A' | 'B' | 'batting' | 'bowling',
+    rawName: string,
+    roleHint: 'Batter' | 'Bowler' | 'All-rounder' = 'All-rounder'
+  ): { match: CricketMatch; playerId: string; name: string } {
+    const match = this.getMatch(matchId);
+    if (!match) throw new Error('Match not found');
+
+    const cleanName = normalizeManualPlayerName(rawName);
+    if (!cleanName) {
+      throw new Error('Please enter a player name.');
+    }
+
+    const innings = match.currentInningsNumber === 1 ? match.innings1 : (match.innings2 || match.innings1);
+    let resolvedSide: 'A' | 'B';
+    if (teamSide === 'A' || teamSide === 'B') {
+      resolvedSide = teamSide;
+    } else if (teamSide === 'batting') {
+      resolvedSide = innings?.battingTeamId === match.teamB.teamId ? 'B' : 'A';
+    } else {
+      resolvedSide = innings?.bowlingTeamId === match.teamA.teamId ? 'A' : 'B';
+    }
+
+    const targetTeam = resolvedSide === 'A' ? match.teamA : match.teamB;
+    if (!targetTeam.squadPlayerIds) targetTeam.squadPlayerIds = [];
+    if (!targetTeam.playingXI) targetTeam.playingXI = [];
+    if (!targetTeam.playerSnapshots) targetTeam.playerSnapshots = {};
+
+    const cleanLower = cleanName.toLowerCase();
+    let existingId = targetTeam.squadPlayerIds.find((id) => {
+      const snapName = targetTeam.playerSnapshots?.[id]?.name || this.getPlayerName(id, match);
+      return snapName && snapName.trim().toLowerCase() === cleanLower;
+    });
+
+    if (!existingId && innings) {
+      const fromBatsmen = innings.batsmen?.find((b) => b.name.trim().toLowerCase() === cleanLower);
+      const fromBowlers = innings.bowlers?.find((bw) => bw.name.trim().toLowerCase() === cleanLower);
+      if (resolvedSide === (innings.battingTeamId === match.teamA.teamId ? 'A' : 'B') && fromBatsmen) {
+        existingId = fromBatsmen.playerId;
+      } else if (resolvedSide === (innings.bowlingTeamId === match.teamA.teamId ? 'A' : 'B') && fromBowlers) {
+        existingId = fromBowlers.playerId;
+      }
+    }
+
+    if (existingId) {
+      if (!targetTeam.squadPlayerIds.includes(existingId)) {
+        targetTeam.squadPlayerIds.push(existingId);
+      }
+      if (!targetTeam.playingXI.includes(existingId)) {
+        targetTeam.playingXI.push(existingId);
+      }
+      if (!targetTeam.playerSnapshots[existingId]) {
+        targetTeam.playerSnapshots[existingId] = {
+          id: existingId,
+          name: cleanName,
+          role: roleHint === 'Bowler' ? 'Fast Bowler' : roleHint === 'Batter' ? 'Top-order Batter' : 'All-rounder (Batting)',
+          primaryRole: roleHint === 'Bowler' ? 'Fast Bowler' : roleHint === 'Batter' ? 'Top-order Batter' : 'All-rounder (Batting)',
+          battingStyle: 'Right-hand bat',
+          bowlingStyle: roleHint === 'Bowler' ? 'Right-arm fast' : 'None',
+          status: 'ACTIVE',
+        };
+      }
+      match.lastUpdated = new Date().toISOString();
+      this.persist({ onlyMatches: true, matchIdToSync: match.id });
+      return { match, playerId: existingId, name: targetTeam.playerSnapshots[existingId].name };
+    }
+
+    const playerId = this.ensureMatchLocalPlayer(
+      targetTeam.squadPlayerIds,
+      targetTeam.playerSnapshots,
+      cleanName,
+      roleHint
+    );
+    if (playerId && !targetTeam.playingXI.includes(playerId)) {
+      targetTeam.playingXI.push(playerId);
+    }
+
+    match.lastUpdated = new Date().toISOString();
+    this.persist({ onlyMatches: true, matchIdToSync: match.id });
+    return { match, playerId, name: cleanName };
+  }
+
+  public removeManualPlayerFromMatch(matchId: string, teamSide: 'A' | 'B', playerId: string): CricketMatch {
+    const match = this.getMatch(matchId);
+    if (!match) throw new Error('Match not found');
+
+    const targetTeam = teamSide === 'A' ? match.teamA : match.teamB;
+    targetTeam.squadPlayerIds = (targetTeam.squadPlayerIds || []).filter((id) => id !== playerId);
+    targetTeam.playingXI = (targetTeam.playingXI || []).filter((id) => id !== playerId);
+    targetTeam.substitutes = (targetTeam.substitutes || []).filter((id) => id !== playerId);
+    if (targetTeam.playerSnapshots && targetTeam.playerSnapshots[playerId]) {
+      delete targetTeam.playerSnapshots[playerId];
+    }
+    if (targetTeam.captainId === playerId) targetTeam.captainId = '';
+    if (targetTeam.viceCaptainId === playerId) targetTeam.viceCaptainId = '';
+    if (targetTeam.wicketkeeperId === playerId) targetTeam.wicketkeeperId = '';
+
+    match.lastUpdated = new Date().toISOString();
+    this.persist({ onlyMatches: true, matchIdToSync: match.id });
+    return match;
+  }
+
   public addPlayerToSquad(matchId: string, team: 'A' | 'B', playerId: string): CricketMatch {
     const match = this.getMatch(matchId);
     if (!match) throw new Error('Match not found');
@@ -5095,12 +5215,12 @@ class CricketMatchEngine {
 
     if (!targetTeam.squadPlayerIds.includes(playerId)) {
       targetTeam.squadPlayerIds.push(playerId);
-      const p = this.getAuthoritativePlayer(playerId);
+      const p = this.getAuthoritativePlayer(playerId, match);
       if (p) {
         if (!targetTeam.playerSnapshots) targetTeam.playerSnapshots = {};
         targetTeam.playerSnapshots[playerId] = {
           id: p.id,
-          name: p.name,
+          name: normalizeManualPlayerName(p.name) || p.name,
           role: p.primaryRole || 'All-rounder',
           primaryRole: p.primaryRole || 'All-rounder',
           battingStyle: p.battingStyle || 'Right-hand bat',
@@ -5109,52 +5229,15 @@ class CricketMatchEngine {
           status: p.status || 'ACTIVE',
         };
       }
-      const registeredTeam = this.getTeam(targetTeam.teamId);
-      if (registeredTeam) {
-        if (!registeredTeam.squadPlayerIds) registeredTeam.squadPlayerIds = [];
-        if (!registeredTeam.squadPlayerIds.includes(playerId)) {
-          registeredTeam.squadPlayerIds.push(playerId);
-        }
-      }
-      this.persist();
+      this.persist({ onlyMatches: true, matchIdToSync: match.id });
     }
     return match;
   }
 
-  public autoPopulateMatchSquad(matchId: string, team: 'A' | 'B'): CricketMatch {
+  public autoPopulateMatchSquad(matchId: string, _team: 'A' | 'B'): CricketMatch {
     const match = this.getMatch(matchId);
     if (!match) throw new Error('Match not found');
-
-    const targetTeam = team === 'A' ? match.teamA : match.teamB;
-    const squad = this.ensureTeamHasSquad(
-      targetTeam.teamId,
-      targetTeam.teamName,
-      targetTeam.shortName || targetTeam.teamName.substring(0, 4).toUpperCase()
-    );
-
-    targetTeam.squadPlayerIds = [...squad];
-    if (!targetTeam.playerSnapshots) targetTeam.playerSnapshots = {};
-    squad.forEach((id) => {
-      const p = this.getAuthoritativePlayer(id);
-      if (p) {
-        targetTeam.playerSnapshots![id] = {
-          id: p.id,
-          name: p.name,
-          role: p.primaryRole || 'All-rounder',
-          primaryRole: p.primaryRole || 'All-rounder',
-          battingStyle: p.battingStyle || 'Right-hand bat',
-          bowlingStyle: p.bowlingStyle || 'Right-arm medium',
-          photoUrl: p.photoUrl,
-          status: p.status || 'ACTIVE',
-        };
-      }
-    });
-
-    if (targetTeam.playingXI.length < 11) {
-      targetTeam.playingXI = squad.slice(0, 11);
-    }
-
-    this.persist();
+    // Pre-filled/auto-generated team player lists are disabled so every new match starts blank.
     return match;
   }
 }

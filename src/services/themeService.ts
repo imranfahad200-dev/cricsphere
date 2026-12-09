@@ -1,4 +1,5 @@
 import { authService } from './authService';
+import { safeStorage } from './storageUtils';
 import {
   AppThemeId,
   ThemeDefinition,
@@ -324,6 +325,7 @@ class ThemeService {
   private activeThemeId: AppThemeId = 'emerald_turf';
   private globalSettings: AppGlobalSettings | null = null;
   private listeners: Array<(theme: ThemeDefinition, settings: AppGlobalSettings | null) => void> = [];
+  private inFlightConfigFetch: Promise<AppGlobalSettings | null> | null = null;
 
   constructor() {
     this.initFromStorage();
@@ -331,12 +333,12 @@ class ThemeService {
 
   private initFromStorage() {
     if (typeof window !== 'undefined') {
-      const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) as AppThemeId | null;
+      const savedTheme = safeStorage.getItem(THEME_STORAGE_KEY) as AppThemeId | null;
       if (savedTheme && AVAILABLE_THEMES[savedTheme]) {
         this.activeThemeId = savedTheme;
       }
       try {
-        const savedConfig = localStorage.getItem(GLOBAL_CONFIG_STORAGE_KEY);
+        const savedConfig = safeStorage.getItem(GLOBAL_CONFIG_STORAGE_KEY);
         if (savedConfig) {
           this.globalSettings = JSON.parse(savedConfig);
           if (this.globalSettings?.activeThemeId && AVAILABLE_THEMES[this.globalSettings.activeThemeId]) {
@@ -351,28 +353,47 @@ class ThemeService {
   }
 
   public async fetchServerConfig(): Promise<AppGlobalSettings | null> {
-    try {
-      const res = await fetch('/api/app/config');
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.config) {
-          this.globalSettings = data.config;
-          if (data.config.activeThemeId && AVAILABLE_THEMES[data.config.activeThemeId as AppThemeId]) {
-            this.activeThemeId = data.config.activeThemeId;
-            if (typeof window !== 'undefined') {
-              localStorage.setItem(THEME_STORAGE_KEY, this.activeThemeId);
-              localStorage.setItem(GLOBAL_CONFIG_STORAGE_KEY, JSON.stringify(data.config));
-            }
-            this.applyThemeDom(this.getActiveTheme());
-            this.notify();
-          }
-          return data.config;
-        }
-      }
-    } catch (e) {
-      console.warn('Could not sync app config from server:', e);
+    if (this.inFlightConfigFetch) {
+      return this.inFlightConfigFetch;
     }
-    return this.globalSettings;
+
+    this.inFlightConfigFetch = (async () => {
+      try {
+        const res = await fetch('/api/app/config', {
+          cache: 'no-store',
+          credentials: 'same-origin',
+          headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && data.config) {
+            this.globalSettings = data.config;
+            if (data.config.activeThemeId && AVAILABLE_THEMES[data.config.activeThemeId as AppThemeId]) {
+              this.activeThemeId = data.config.activeThemeId;
+              if (typeof window !== 'undefined') {
+                safeStorage.setItem(THEME_STORAGE_KEY, this.activeThemeId);
+                safeStorage.setItem(GLOBAL_CONFIG_STORAGE_KEY, JSON.stringify(data.config));
+              }
+              this.applyThemeDom(this.getActiveTheme());
+              this.notify();
+            }
+            return data.config;
+          }
+        }
+      } catch (e) {
+        console.warn('Could not sync app config from server:', e);
+      }
+      return this.globalSettings;
+    })();
+
+    try {
+      return await this.inFlightConfigFetch;
+    } finally {
+      this.inFlightConfigFetch = null;
+    }
   }
 
   public getActiveTheme(): ThemeDefinition {
@@ -397,44 +418,65 @@ class ThemeService {
   ): Promise<boolean> {
     if (!AVAILABLE_THEMES[themeId]) return false;
 
-    this.activeThemeId = themeId;
+    const previousThemeId = this.activeThemeId;
     const themeDef = AVAILABLE_THEMES[themeId];
 
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(THEME_STORAGE_KEY, themeId);
-    }
-
+    // Optimistically apply visually while persisting to authoritative backend
+    this.activeThemeId = themeId;
     this.applyThemeDom(themeDef);
+    this.notify();
 
-    // Persist to backend server so entire app ecosystem updates
-    try {
+    const postThemeUpdate = async (): Promise<Response> => {
       const token = authService.getToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
       if (token) headers.Authorization = `Bearer ${token}`;
 
-      const res = await fetch('/api/app/config/theme', {
+      return fetch('/api/app/config/theme', {
         method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
         headers,
         body: JSON.stringify({
           themeId,
           appliedBy: adminUser,
         }),
       });
+    };
+
+    try {
+      let res = await postThemeUpdate();
+      if (res.status === 401) {
+        const restored = await authService.validateSession();
+        if (restored) {
+          res = await postThemeUpdate();
+        }
+      }
+
       if (res.ok) {
         const data = await res.json();
         if (data.success && data.config) {
           this.globalSettings = data.config;
           if (typeof window !== 'undefined') {
-            localStorage.setItem(GLOBAL_CONFIG_STORAGE_KEY, JSON.stringify(data.config));
+            safeStorage.setItem(THEME_STORAGE_KEY, themeId);
+            safeStorage.setItem(GLOBAL_CONFIG_STORAGE_KEY, JSON.stringify(data.config));
           }
+          this.notify();
+          return true;
         }
       }
     } catch (e) {
-      console.warn('Failed to update server theme endpoint, active locally:', e);
+      console.warn('Failed to update server theme endpoint:', e);
     }
 
+    // Rollback optimistic change if server did not persist it
+    this.activeThemeId = previousThemeId;
+    this.applyThemeDom(AVAILABLE_THEMES[previousThemeId] || AVAILABLE_THEMES.emerald_turf);
     this.notify();
-    return true;
+    return false;
   }
 
   private applyThemeDom(theme: ThemeDefinition) {

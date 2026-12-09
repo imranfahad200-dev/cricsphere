@@ -24,6 +24,7 @@ import {
   ArrowLeft,
   Palette,
   Check,
+  UserPlus,
 } from 'lucide-react';
 import { CurrentOverDisplay, CurrentOverDisplayPreset } from '../broadcast/graphics/CurrentOverDisplay';
 import { cricketEngine } from '../../services/cricketEngine';
@@ -276,7 +277,12 @@ interface ProScoringConsoleProps {
   rrr: string;
   runsNeeded: number;
   ballsRemaining: number;
-  onScoreBall: (batterRuns: number, extraType?: ExtraType, extraRuns?: number) => void;
+  onScoreBall: (
+    batterRuns: number,
+    extraType?: ExtraType,
+    extraRuns?: number,
+    extraOptions?: { byeRuns?: number; legByeRuns?: number; isBoundary?: boolean }
+  ) => void;
   onUndoLastBall: () => void;
   onManualSwapStrike: () => void;
   onOpenWicketModal: () => void;
@@ -287,6 +293,7 @@ interface ProScoringConsoleProps {
   onOpenScorecard: () => void;
   onOpenCommentary: () => void;
   onOpenInfo: () => void;
+  onOpenAddPlayerModal?: () => void;
   onManualRefresh?: () => void;
   isRefreshing?: boolean;
   onBackToDashboard?: () => void;
@@ -321,6 +328,7 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
   onOpenScorecard,
   onOpenCommentary,
   onOpenInfo,
+  onOpenAddPlayerModal,
   onManualRefresh,
   isRefreshing = false,
   onBackToDashboard,
@@ -374,6 +382,10 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
     match.currentInningsNumber === 1
       ? match.teamA?.logo || (match as any).homeTeamLogo || (match as any).battingTeamLogo
       : match.teamB?.logo || (match as any).awayTeamLogo || (match as any).battingTeamLogo;
+
+  const thisOverBalls = cricketEngine.getThisOverDeliveriesFromInnings(match, currentInnings);
+  const thisOverBowlerIds = new Set(thisOverBalls.map((b) => b.bowlerId).filter(Boolean));
+  const isSplitOver = thisOverBowlerIds.size > 1;
 
   return (
     <div className={`w-full max-w-4xl mx-auto h-[100dvh] max-h-[100dvh] flex flex-col justify-between select-none overflow-y-auto sm:overflow-hidden px-2 sm:px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] space-y-1 sm:space-y-1.5 transition-colors duration-150 ${currentTheme.bgClass}`}>
@@ -450,6 +462,16 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
             <BarChart2 className="w-3 h-3 text-emerald-400" />
             <span className="hidden xs:inline">Stats</span>
           </button>
+          {onOpenAddPlayerModal && (
+            <button
+              onClick={onOpenAddPlayerModal}
+              className="px-2 sm:px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold flex items-center gap-1 transition active:scale-95"
+              title="Add or View Manual Match Players"
+            >
+              <UserPlus className="w-3 h-3 text-emerald-400" />
+              <span className="hidden xs:inline">+ Player</span>
+            </button>
+          )}
           <button
             onClick={onOpenInfo}
             className="p-1 sm:px-2 sm:py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px] font-bold flex items-center gap-1 transition"
@@ -616,7 +638,8 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
           <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider opacity-75 pb-0.5 border-b border-white/10">
             <span>Bowler</span>
             <span className="text-[10px] font-mono text-emerald-400 font-bold">
-              Over {currentInnings.oversBowled || '0.0'}
+              Team {currentInnings.oversBowled || '0.0'} ov
+              {currentInnings.lastBallCompletedOver ? ' • Over Complete' : ''}
             </span>
           </div>
 
@@ -651,14 +674,23 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
 
       {/* 4. THIS OVER DELIVERIES TIMELINE STRIP (~32px) */}
       <div className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border shadow-sm flex-shrink-0 overflow-x-auto no-scrollbar transition-all ${currentTheme.overStripClass}`}>
-        <span className="text-[10px] font-black uppercase tracking-wider opacity-75 flex-shrink-0">
-          This Over
-        </span>
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          <span className="text-[10px] font-black uppercase tracking-wider opacity-75">
+            This Over
+          </span>
+          {isSplitOver && (
+            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              Split
+            </span>
+          )}
+        </div>
 
         <CurrentOverDisplay
-          balls={cricketEngine.getThisOverDeliveriesFromInnings(match, currentInnings)}
+          balls={thisOverBalls}
           stylePreset={currentTheme.overPreset}
-          maxBalls={8}
+          maxBalls={12}
+          widePenalty={match.rules?.wideRuns || 1}
+          noBallPenalty={match.rules?.noBallRuns || 1}
           className="flex-1 justify-end"
         />
       </div>
@@ -849,23 +881,28 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
             {activeExtraModal === 'wide' && (
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {[
-                  { total: 1, label: '1 Wide', desc: '0 ran • Strike stays' },
-                  { total: 2, label: '2 Wides', desc: '1 ran • Strike swaps' },
-                  { total: 3, label: '3 Wides', desc: '2 ran • Strike stays' },
-                  { total: 4, label: '4 Wides', desc: '3 ran • Strike swaps' },
-                  { total: 5, label: '5 Wides', desc: '4 to boundary • Strike stays' },
-                  { total: 6, label: '6 Wides', desc: '5 ran • Strike swaps' },
+                  { total: 1, badge: 'WD', label: '1 Wide', desc: '0 ran • Strike stays' },
+                  { total: 2, badge: 'WD+1', label: '2 Wides', desc: '1 ran • Strike swaps' },
+                  { total: 3, badge: 'WD+2', label: '3 Wides', desc: '2 ran • Strike stays' },
+                  { total: 4, badge: 'WD+3', label: '4 Wides', desc: '3 ran • Strike swaps' },
+                  { total: 5, badge: 'WD+4', label: '5 Wides', desc: '4 boundary • Strike stays', isBoundary: true },
+                  { total: 6, badge: 'WD+5', label: '6 Wides', desc: '5 ran • Strike swaps' },
                 ].map((opt) => (
                   <button
                     key={opt.total}
                     onClick={() => {
-                      onScoreBall(0, 'wide', opt.total);
+                      onScoreBall(0, 'wide', opt.total, opt.isBoundary ? { isBoundary: true } : undefined);
                       setActiveExtraModal(null);
                     }}
                     className="p-2.5 rounded-xl bg-slate-800 hover:bg-sky-950/60 border border-slate-700 hover:border-sky-500 text-left transition active:scale-95 flex flex-col justify-between"
                   >
-                    <span className="font-black text-sm text-sky-400">{opt.label}</span>
-                    <span className="text-[10px] text-slate-400 mt-0.5">{opt.desc}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-black text-sm text-sky-300 font-mono">{opt.badge}</span>
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                        {opt.label}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-400 mt-1">{opt.desc}</span>
                   </button>
                 ))}
               </div>
@@ -873,27 +910,63 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
 
             {/* No Ball Options */}
             {activeExtraModal === 'noball' && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-                {[
-                  { runs: 0, label: 'NB + 0', desc: '1 total • Strike stays' },
-                  { runs: 1, label: 'NB + 1', desc: '2 total • Strike swaps' },
-                  { runs: 2, label: 'NB + 2', desc: '3 total • Strike stays' },
-                  { runs: 3, label: 'NB + 3', desc: '4 total • Strike swaps' },
-                  { runs: 4, label: 'NB + 4', desc: 'FOUR! • Strike stays' },
-                  { runs: 6, label: 'NB + 6', desc: 'SIX! • Strike stays' },
-                ].map((opt) => (
-                  <button
-                    key={opt.runs}
-                    onClick={() => {
-                      onScoreBall(opt.runs, 'noball', 1);
-                      setActiveExtraModal(null);
-                    }}
-                    className="p-2.5 rounded-xl bg-slate-800 hover:bg-indigo-950/60 border border-slate-700 hover:border-indigo-500 text-left transition active:scale-95 flex flex-col justify-between"
-                  >
-                    <span className="font-black text-sm text-indigo-300">{opt.label}</span>
-                    <span className="text-[10px] text-slate-400 mt-0.5">{opt.desc}</span>
-                  </button>
-                ))}
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                  {[
+                    { runs: 0, badge: 'NB', desc: '1 total • Strike stays' },
+                    { runs: 1, badge: 'NB+1', desc: '2 total • Strike swaps' },
+                    { runs: 2, badge: 'NB+2', desc: '3 total • Strike stays' },
+                    { runs: 3, badge: 'NB+3', desc: '4 total • Strike swaps' },
+                    { runs: 4, badge: 'NB+4', desc: 'FOUR! • Strike stays' },
+                    { runs: 5, badge: 'NB+5', desc: '6 total • Strike swaps' },
+                    { runs: 6, badge: 'NB+6', desc: 'SIX! • Strike stays' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.runs}
+                      onClick={() => {
+                        onScoreBall(opt.runs, 'noball', 1);
+                        setActiveExtraModal(null);
+                      }}
+                      className="p-2.5 rounded-xl bg-slate-800 hover:bg-indigo-950/60 border border-slate-700 hover:border-indigo-500 text-left transition active:scale-95 flex flex-col justify-between"
+                    >
+                      <span className="font-black text-sm text-indigo-300 font-mono">{opt.badge}</span>
+                      <span className="text-[10px] text-slate-400 mt-0.5">{opt.desc}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* No Ball + Byes / Leg Byes */}
+                <div className="pt-2 border-t border-slate-800 space-y-1.5">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    No Ball + Byes / Leg Byes (No bat contact)
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                    {[
+                      { label: 'NB+1B', byeRuns: 1, desc: '2 total • Swaps' },
+                      { label: 'NB+2B', byeRuns: 2, desc: '3 total • Stays' },
+                      { label: 'NB+4B', byeRuns: 4, desc: '5 total • Boundary', isBoundary: true },
+                      { label: 'NB+1LB', legByeRuns: 1, desc: '2 total • Swaps' },
+                      { label: 'NB+2LB', legByeRuns: 2, desc: '3 total • Stays' },
+                      { label: 'NB+4LB', legByeRuns: 4, desc: '5 total • Boundary', isBoundary: true },
+                    ].map((opt) => (
+                      <button
+                        key={opt.label}
+                        onClick={() => {
+                          onScoreBall(0, 'noball', 1, {
+                            byeRuns: opt.byeRuns,
+                            legByeRuns: opt.legByeRuns,
+                            isBoundary: opt.isBoundary,
+                          });
+                          setActiveExtraModal(null);
+                        }}
+                        className="p-2 rounded-xl bg-slate-800/80 hover:bg-indigo-950/60 border border-slate-700 hover:border-indigo-400 text-left transition active:scale-95"
+                      >
+                        <div className="font-black text-xs text-indigo-200 font-mono">{opt.label}</div>
+                        <div className="text-[9px] text-slate-400 mt-0.5">{opt.desc}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
 
@@ -901,23 +974,26 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
             {activeExtraModal === 'bye' && (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
                 {[
-                  { runs: 1, label: '1 Bye', desc: 'Strike swaps' },
-                  { runs: 2, label: '2 Byes', desc: 'Strike stays' },
-                  { runs: 3, label: '3 Byes', desc: 'Strike swaps' },
-                  { runs: 4, label: '4 Byes', desc: 'Boundary • Stays' },
-                  { runs: 5, label: '5 Byes', desc: 'Strike swaps' },
-                  { runs: 6, label: '6 Byes', desc: 'Strike stays' },
+                  { runs: 1, badge: '1B', label: '1 Bye', desc: 'Strike swaps' },
+                  { runs: 2, badge: '2B', label: '2 Byes', desc: 'Strike stays' },
+                  { runs: 3, badge: '3B', label: '3 Byes', desc: 'Strike swaps' },
+                  { runs: 4, badge: '4B', label: '4 Byes', desc: 'Boundary • Stays', isBoundary: true },
+                  { runs: 5, badge: '5B', label: '5 Byes', desc: 'Strike swaps' },
+                  { runs: 6, badge: '6B', label: '6 Byes', desc: 'Strike stays' },
                 ].map((opt) => (
                   <button
                     key={opt.runs}
                     onClick={() => {
-                      onScoreBall(0, 'bye', opt.runs);
+                      onScoreBall(0, 'bye', opt.runs, opt.isBoundary ? { isBoundary: true } : undefined);
                       setActiveExtraModal(null);
                     }}
                     className="p-2.5 rounded-xl bg-slate-800 hover:bg-amber-950/60 border border-slate-700 hover:border-amber-500 text-left transition active:scale-95 flex flex-col justify-between"
                   >
-                    <span className="font-black text-sm text-amber-300">{opt.label}</span>
-                    <span className="text-[10px] text-slate-400 mt-0.5">{opt.desc}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-black text-sm text-amber-300 font-mono">{opt.badge}</span>
+                      <span className="text-[10px] font-semibold text-amber-200/80">{opt.label}</span>
+                    </div>
+                    <span className="text-[10px] text-slate-400 mt-1">{opt.desc}</span>
                   </button>
                 ))}
               </div>
@@ -927,23 +1003,26 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
             {activeExtraModal === 'legbye' && (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
                 {[
-                  { runs: 1, label: '1 Leg Bye', desc: 'Strike swaps' },
-                  { runs: 2, label: '2 Leg Byes', desc: 'Strike stays' },
-                  { runs: 3, label: '3 Leg Byes', desc: 'Strike swaps' },
-                  { runs: 4, label: '4 Leg Byes', desc: 'Boundary • Stays' },
-                  { runs: 5, label: '5 Leg Byes', desc: 'Strike swaps' },
-                  { runs: 6, label: '6 Leg Byes', desc: 'Strike stays' },
+                  { runs: 1, badge: '1LB', label: '1 Leg Bye', desc: 'Strike swaps' },
+                  { runs: 2, badge: '2LB', label: '2 Leg Byes', desc: 'Strike stays' },
+                  { runs: 3, badge: '3LB', label: '3 Leg Byes', desc: 'Strike swaps' },
+                  { runs: 4, badge: '4LB', label: '4 Leg Byes', desc: 'Boundary • Stays', isBoundary: true },
+                  { runs: 5, badge: '5LB', label: '5 Leg Byes', desc: 'Strike swaps' },
+                  { runs: 6, badge: '6LB', label: '6 Leg Byes', desc: 'Strike stays' },
                 ].map((opt) => (
                   <button
                     key={opt.runs}
                     onClick={() => {
-                      onScoreBall(0, 'legbye', opt.runs);
+                      onScoreBall(0, 'legbye', opt.runs, opt.isBoundary ? { isBoundary: true } : undefined);
                       setActiveExtraModal(null);
                     }}
                     className="p-2.5 rounded-xl bg-slate-800 hover:bg-teal-950/60 border border-slate-700 hover:border-teal-500 text-left transition active:scale-95 flex flex-col justify-between"
                   >
-                    <span className="font-black text-sm text-teal-300">{opt.label}</span>
-                    <span className="text-[10px] text-slate-400 mt-0.5">{opt.desc}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-black text-sm text-teal-300 font-mono">{opt.badge}</span>
+                      <span className="text-[10px] font-semibold text-teal-200/80">{opt.label}</span>
+                    </div>
+                    <span className="text-[10px] text-slate-400 mt-1">{opt.desc}</span>
                   </button>
                 ))}
               </div>

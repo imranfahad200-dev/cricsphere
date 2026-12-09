@@ -1,4 +1,13 @@
-import { UserAccount, UserSessionRecord } from '../types';
+import { TrustedDeviceSummary, UserAccount, UserSessionRecord } from '../types';
+import { isAppAdmin } from '../utils/rbac';
+import {
+  clearTrustedDeviceIdentity,
+  getExistingTrustedDevice,
+  getOrCreateTrustedDevice,
+  isTrustedDeviceSupported,
+  markTrustedDeviceBoundUser,
+  signDeviceChallengeNonce,
+} from '../utils/trustedDeviceVault';
 
 const LEGACY_TOKEN_KEYS = ['cricsphere_auth_token_v1', 'cricsphere_auth_user_v1'];
 
@@ -39,8 +48,55 @@ export interface AdminSetupStatus {
   claimed: boolean;
   claimedAt?: string | null;
   canClaimOpenSetup: boolean;
+  requiresFirstRunSetup?: boolean;
+  envPasscodeConfigured?: boolean;
+  passwordConfigured?: boolean;
   showAdminSetupToRegularUsers?: boolean;
   callerIsAdmin?: boolean;
+  adminOtpRequired?: boolean;
+  connectedToServer?: boolean;
+  mobileLinked?: boolean;
+  maskedAdminMobile?: string;
+  mobileBackendLink?: string;
+  smsConfigured?: boolean;
+  smsProvider?: string;
+}
+
+export interface AdminBackendLinkStatus {
+  success: boolean;
+  connectedToServer: boolean;
+  mobileLinked: boolean;
+  otpRequired: boolean;
+  requiresFirstRunSetup?: boolean;
+  envPasscodeConfigured?: boolean;
+  passwordConfigured?: boolean;
+  smsConfigured: boolean;
+  smsProvider: string;
+  senderLabel?: string | null;
+  maskedMobile: string;
+  backendLink: string;
+  registeredMobile?: string;
+  normalizedPhone?: string;
+  callerIsAdmin?: boolean;
+  serverTimestamp?: string;
+}
+
+export interface AdminMobileConnectedState {
+  success: boolean;
+  connectedToServer: boolean;
+  mobileLinked: boolean;
+  backendLink: string;
+  userMobileLink: string;
+  localMobile: string;
+  normalizedPhone: string;
+  smsGateway: SmsGatewayReadiness;
+  functionsSummary?: {
+    total: number;
+    active: number;
+    disabled: number;
+    deleted: number;
+  };
+  serverTime?: string;
 }
 
 export interface MobileBackendLinkInfo {
@@ -62,6 +118,9 @@ class AuthService {
   private currentUser: UserAccount | null = null;
   private authToken: string | null = null;
   private authInitialized = false;
+  private deviceResumePromise: Promise<UserAccount | null> | null = null;
+  private deviceBindPromise: Promise<boolean> | null = null;
+  public lastResumeMethod: 'session' | 'trusted_device' | null = null;
   private listeners: Set<(user: UserAccount | null) => void> = new Set();
 
   constructor() {
@@ -99,7 +158,9 @@ class AuthService {
   }
 
   public getAuthHeaders(includeJsonContentType = true): Record<string, string> {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = {
+      'X-Requested-With': 'XMLHttpRequest',
+    };
     if (includeJsonContentType) {
       headers['Content-Type'] = 'application/json';
     }
@@ -257,6 +318,9 @@ class AuthService {
 
     if (data.user && data.token) {
       this.saveAuthSession(data.user, data.token);
+      if (!isAppAdmin(data.user)) {
+        await this.bindTrustedDevice(data.user);
+      }
     }
 
     return data;
@@ -265,16 +329,19 @@ class AuthService {
   /**
    * Registers a new user strictly bound to a verified local mobile number & single-use verificationToken.
    */
-  public async register(payload: {
-    name: string;
-    phone: string;
-    verificationToken: string;
-    password?: string;
-    role?: string;
-    organization?: string;
-    email?: string;
-    bio?: string;
-  }): Promise<{ user: UserAccount; token: string }> {
+  public async register(
+    payload: {
+      name: string;
+      phone: string;
+      verificationToken: string;
+      password?: string;
+      role?: string;
+      organization?: string;
+      email?: string;
+      bio?: string;
+    },
+    rememberDevice: boolean = true
+  ): Promise<{ user: UserAccount; token: string }> {
     const res = await fetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -289,6 +356,11 @@ class AuthService {
     }
 
     this.saveAuthSession(data.user, data.token);
+    if (rememberDevice && !isAppAdmin(data.user)) {
+      await this.bindTrustedDevice(data.user);
+    } else if (!rememberDevice) {
+      await clearTrustedDeviceIdentity();
+    }
     return { user: data.user, token: data.token };
   }
 
@@ -298,7 +370,8 @@ class AuthService {
    */
   public async quickMobileAuth(
     phone: string,
-    name?: string
+    name?: string,
+    rememberDevice: boolean = true
   ): Promise<{ success: boolean; isNewUser: boolean; user: UserAccount; token: string; message?: string }> {
     const res = await fetch('/api/auth/mobile-quick', {
       method: 'POST',
@@ -310,11 +383,18 @@ class AuthService {
     if (!res.ok || !data.success) {
       const err: any = new Error(data.error || 'Mobile sign-in failed.');
       err.code = data.code;
-      err.requiresPassword = !!data.requiresPassword;
+      err.requiresPassword = !!data.requiresPassword || data.code === 'PASSWORD_LOGIN_REQUIRED';
+      err.requiresAdminSetup = !!data.requiresAdminSetup || data.code === 'ADMIN_SETUP_REQUIRED';
+      err.backendLink = data.backendLink;
       throw err;
     }
 
     this.saveAuthSession(data.user, data.token);
+    if (rememberDevice && !isAppAdmin(data.user)) {
+      await this.bindTrustedDevice(data.user);
+    } else if (!rememberDevice) {
+      await clearTrustedDeviceIdentity();
+    }
     return {
       success: true,
       isNewUser: !!data.isNewUser,
@@ -336,9 +416,13 @@ class AuthService {
     if (!res.ok) {
       return {
         setupCodeRequired: false,
-        claimed: false,
+        claimed: true,
         canClaimOpenSetup: false,
+        requiresFirstRunSetup: false,
+        showAdminSetupToRegularUsers: false,
         callerIsAdmin: false,
+        adminOtpRequired: false,
+        connectedToServer: false,
       };
     }
     return {
@@ -346,43 +430,88 @@ class AuthService {
       claimed: !!data.claimed,
       claimedAt: data.claimedAt || null,
       canClaimOpenSetup: !!data.canClaimOpenSetup,
+      requiresFirstRunSetup: !!data.requiresFirstRunSetup,
+      envPasscodeConfigured: !!data.envPasscodeConfigured,
+      passwordConfigured: !!data.passwordConfigured,
       showAdminSetupToRegularUsers:
         typeof data.showAdminSetupToRegularUsers === 'boolean' ? data.showAdminSetupToRegularUsers : !data.claimed,
       callerIsAdmin: !!data.callerIsAdmin,
+      adminOtpRequired: !!data.adminOtpRequired,
+      connectedToServer: !!data.connectedToServer,
+      mobileLinked: !!data.mobileLinked,
+      maskedAdminMobile: data.maskedAdminMobile,
+      mobileBackendLink: data.mobileBackendLink,
+      smsConfigured: !!data.smsConfigured,
+      smsProvider: data.smsProvider,
     };
   }
 
-  /**
-   * Creates or elevates an App Admin account using a mobile number + password (+ setup code if configured).
-   */
-  public async claimAdminSetup(payload: {
-    phone?: string;
-    name?: string;
-    password: string;
-    setupCode?: string;
-  }): Promise<{ success: boolean; user: UserAccount; token?: string; message?: string }> {
-    const res = await fetch('/api/auth/admin/setup', {
-      method: 'POST',
-      headers: this.getAuthHeaders(),
+  public async fetchAdminBackendLink(): Promise<AdminBackendLinkStatus> {
+    const res = await fetch('/api/auth/admin/backend-link', {
+      headers: this.authToken ? { Authorization: `Bearer ${this.authToken}` } : undefined,
       credentials: 'same-origin',
-      body: JSON.stringify(payload),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
-      const err: any = new Error(data.error || 'Could not activate App Admin access.');
+      return {
+        success: false,
+        connectedToServer: false,
+        mobileLinked: false,
+        otpRequired: false,
+        requiresFirstRunSetup: false,
+        smsConfigured: false,
+        smsProvider: 'disabled',
+        maskedMobile: '0302****624',
+        backendLink: '/api/admin/mobile/registered',
+      };
+    }
+    return data;
+  }
+
+  /**
+   * One-time first-run password setup for the registered App Admin mobile (03026527624) without SMS OTP.
+   */
+  public async setupAdminPassword(
+    phone: string,
+    password: string
+  ): Promise<{
+    success: boolean;
+    user: UserAccount;
+    token: string;
+    backendLink?: string;
+    message?: string;
+  }> {
+    const res = await fetch('/api/auth/admin/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ phone, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'Could not configure App Admin password.');
       err.code = data.code;
       throw err;
     }
-
-    if (data.user && data.token && !data.promotedOtherAccount) {
+    if (data.user && data.token) {
       this.saveAuthSession(data.user, data.token);
     }
-    return {
-      success: true,
-      user: data.user,
-      token: data.token,
-      message: data.message,
-    };
+    return data;
+  }
+
+  public async fetchAdminMobileBackendStatus(mobileKey: string): Promise<AdminMobileConnectedState> {
+    const cleanKey = String(mobileKey || '').trim().replace(/[^\d+]/g, '');
+    const res = await fetch(`/api/admin/mobile/${encodeURIComponent(cleanKey)}`, {
+      headers: this.getAuthHeaders(false),
+      credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'Failed to load App Admin mobile backend link.');
+      err.code = data.code;
+      throw err;
+    }
+    return data;
   }
 
   /**
@@ -460,6 +589,8 @@ class AuthService {
       const err: any = new Error(data.error || 'Login failed.');
       err.code = data.code;
       err.remainingAttempts = data.remainingAttempts;
+      err.requiresAdminSetup = !!data.requiresAdminSetup || data.code === 'ADMIN_SETUP_REQUIRED';
+      err.backendLink = data.backendLink;
       throw err;
     }
 
@@ -501,11 +632,170 @@ class AuthService {
   }
 
   /**
-   * Restores & validates the active server session via HttpOnly session cookie or in-memory token.
+   * Cryptographically binds the current non-admin mobile/browser device using a non-exportable
+   * ECDSA P-256 keypair stored in IndexedDB so returning users do not need to re-enter their mobile number.
+   */
+  public async bindTrustedDevice(user?: UserAccount | null): Promise<boolean> {
+    const target = user || this.currentUser;
+    if (!target || isAppAdmin(target) || !isTrustedDeviceSupported()) {
+      return false;
+    }
+    if (this.deviceBindPromise) {
+      return this.deviceBindPromise;
+    }
+
+    this.deviceBindPromise = (async () => {
+      try {
+        const vault = await getOrCreateTrustedDevice(target.id);
+        if (!vault) return false;
+
+        const res = await fetch('/api/auth/device/trust', {
+          method: 'POST',
+          headers: this.getAuthHeaders(),
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            deviceId: vault.deviceId,
+            publicKeyJwk: vault.publicKeyJwk,
+            deviceLabel: vault.deviceLabel,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          await markTrustedDeviceBoundUser(vault, target.id);
+          return true;
+        }
+        if (res.status === 403 && data.code === 'ADMIN_DEVICE_RESUME_DISABLED') {
+          await clearTrustedDeviceIdentity();
+        }
+        return false;
+      } catch {
+        return false;
+      }
+    })().finally(() => {
+      this.deviceBindPromise = null;
+    });
+
+    return this.deviceBindPromise;
+  }
+
+  /**
+   * Attempts silent challenge-response sign-in using the locally stored ECDSA P-256 device key
+   * when session cookies are missing or rotated across IP/network changes.
+   */
+  public async resumeWithTrustedDevice(): Promise<UserAccount | null> {
+    if (this.deviceResumePromise) {
+      return this.deviceResumePromise;
+    }
+
+    this.deviceResumePromise = (async () => {
+      try {
+        if (!isTrustedDeviceSupported()) return null;
+        const existing = await getExistingTrustedDevice();
+        if (!existing) return null;
+
+        const chRes = await fetch('/api/auth/device/challenge', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          credentials: 'same-origin',
+          body: JSON.stringify({ deviceId: existing.deviceId }),
+        });
+        const chData = await chRes.json().catch(() => ({}));
+        if (!chRes.ok || !chData.success || !chData.challengeId || !chData.nonce) {
+          if (
+            chRes.status === 404 ||
+            chRes.status === 403 ||
+            chData.code === 'DEVICE_NOT_FOUND' ||
+            chData.code === 'DEVICE_REVOKED' ||
+            chData.code === 'ADMIN_DEVICE_RESUME_DISABLED'
+          ) {
+            await clearTrustedDeviceIdentity();
+          }
+          return null;
+        }
+
+        const signature = await signDeviceChallengeNonce(existing.privateKey, chData.nonce);
+        if (!signature) return null;
+
+        const resumeRes = await fetch('/api/auth/device/resume', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            deviceId: existing.deviceId,
+            challengeId: chData.challengeId,
+            signature,
+          }),
+        });
+        const resumeData = await resumeRes.json().catch(() => ({}));
+        if (!resumeRes.ok || !resumeData.success || !resumeData.user) {
+          if (
+            resumeData.code === 'DEVICE_REVOKED' ||
+            resumeData.code === 'ADMIN_DEVICE_RESUME_DISABLED' ||
+            resumeData.code === 'ACCOUNT_NOT_FOUND'
+          ) {
+            await clearTrustedDeviceIdentity();
+          }
+          return null;
+        }
+
+        await markTrustedDeviceBoundUser(existing, resumeData.user.id);
+        this.lastResumeMethod = 'trusted_device';
+        this.saveAuthSession(resumeData.user, resumeData.token);
+        return resumeData.user;
+      } catch {
+        return null;
+      }
+    })().finally(() => {
+      this.deviceResumePromise = null;
+    });
+
+    return this.deviceResumePromise;
+  }
+
+  public async fetchTrustedDevices(): Promise<TrustedDeviceSummary[]> {
+    const res = await fetch('/api/auth/devices', {
+      headers: this.getAuthHeaders(false),
+      credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Failed to load trusted devices.');
+    }
+    return data.devices || [];
+  }
+
+  public async revokeTrustedDevice(deviceId: string): Promise<void> {
+    const res = await fetch('/api/auth/device/revoke', {
+      method: 'POST',
+      headers: this.getAuthHeaders(),
+      credentials: 'same-origin',
+      body: JSON.stringify({ deviceId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Failed to revoke trusted device.');
+    }
+    const existing = await getExistingTrustedDevice().catch(() => null);
+    if (existing?.deviceId === deviceId) {
+      await clearTrustedDeviceIdentity();
+    }
+  }
+
+  /**
+   * Restores & validates the active server session via HttpOnly session cookie, in-memory token,
+   * or cryptographic trusted-device challenge-response fallback.
    */
   public async validateSession(): Promise<UserAccount | null> {
     try {
-      const headers: Record<string, string> = {};
+      const headers: Record<string, string> = {
+        'X-Requested-With': 'XMLHttpRequest',
+      };
       if (this.authToken) {
         headers.Authorization = `Bearer ${this.authToken}`;
       }
@@ -516,6 +806,10 @@ class AuthService {
       });
       if (!res.ok) {
         if (res.status === 401 || res.status === 403 || !this.currentUser) {
+          const resumed = await this.resumeWithTrustedDevice();
+          if (resumed) {
+            return resumed;
+          }
           this.clearAuthSession();
           return null;
         }
@@ -525,8 +819,16 @@ class AuthService {
       }
       const data = await res.json().catch(() => ({}));
       if (data.success && data.user) {
+        this.lastResumeMethod = 'session';
         this.saveAuthSession(data.user, data.token || this.authToken);
+        if (!isAppAdmin(data.user)) {
+          void this.bindTrustedDevice(data.user);
+        }
         return data.user;
+      }
+      const resumed = await this.resumeWithTrustedDevice();
+      if (resumed) {
+        return resumed;
       }
       if (!this.currentUser) {
         this.clearAuthSession();
@@ -536,6 +838,10 @@ class AuthService {
       this.notify();
       return this.currentUser;
     } catch {
+      const resumed = await this.resumeWithTrustedDevice();
+      if (resumed) {
+        return resumed;
+      }
       this.authInitialized = true;
       this.notify();
       return this.currentUser;
@@ -599,23 +905,25 @@ class AuthService {
     } catch {
       // Clear local state regardless of network failure
     }
+    await clearTrustedDeviceIdentity().catch(() => {});
+    this.lastResumeMethod = null;
     this.clearAuthSession();
   }
 
   public async logout(): Promise<void> {
+    const existing = await getExistingTrustedDevice().catch(() => null);
     try {
-      const headers: Record<string, string> = {};
-      if (this.authToken) {
-        headers.Authorization = `Bearer ${this.authToken}`;
-      }
       await fetch('/api/auth/logout', {
         method: 'POST',
-        headers,
+        headers: this.getAuthHeaders(),
         credentials: 'same-origin',
+        body: JSON.stringify({ deviceId: existing?.deviceId }),
       });
     } catch {
       // Clear local session regardless of network state
     }
+    await clearTrustedDeviceIdentity().catch(() => {});
+    this.lastResumeMethod = null;
     this.clearAuthSession();
   }
 

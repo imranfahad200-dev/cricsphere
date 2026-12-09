@@ -17,6 +17,7 @@ import {
   Award,
 } from 'lucide-react';
 import { CricSphereLogo, LogoVariant } from '../CricSphereLogo';
+import appLogoImg from '../../assets/images/crickslab_style_app_logo_1796546344961.jpg';
 
 interface BrandIdentityShowcaseModalProps {
   isOpen: boolean;
@@ -517,7 +518,7 @@ export const BrandIdentityShowcaseModal: React.FC<BrandIdentityShowcaseModalProp
                     <span className="font-mono text-[11px]">1024x1024 Squircle</span>
                   </div>
                   <img
-                    src="/src/assets/images/cricsphere_app_icon_1790827069490.jpg"
+                    src={appLogoImg}
                     alt="CricSphere Flagship Mobile App Icon"
                     className="w-full rounded-xl object-cover shadow-lg border border-slate-800/80 aspect-square"
                     referrerPolicy="no-referrer"

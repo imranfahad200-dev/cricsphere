@@ -28,6 +28,7 @@ import { cricketEngine } from './cricketEngine';
 import { authService } from './authService';
 import { boardService } from './boardService';
 import { BoardOfficialImageResolver } from './boardOfficialImageResolver';
+import { formatDeliveryBadge } from '../utils/deliveryNotation';
 import {
   BUILTIN_BROADCAST_TEMPLATES,
   DEFAULT_AUTOPILOT_RULES,
@@ -434,7 +435,7 @@ class BroadcastService {
     const totalBalls = currentInnings.balls || [];
     const legalBallsInCurrentOver = currentInnings.legalBallsBowled % ballsPerOver;
     // Extract recent deliveries for current over strip
-    const currentOverDeliveries = this.extractCurrentOverBalls(totalBalls, ballsPerOver);
+    const currentOverDeliveries = this.extractCurrentOverBalls(totalBalls, ballsPerOver, match.rules);
 
     // Run rates & equations
     const oversDecimal = currentInnings.legalBallsBowled / ballsPerOver;
@@ -518,7 +519,11 @@ class BroadcastService {
     };
   }
 
-  private extractCurrentOverBalls(balls: DetailedBall[], ballsPerOver: number): BroadcastBallRecord[] {
+  private extractCurrentOverBalls(
+    balls: DetailedBall[],
+    _ballsPerOver: number,
+    rules?: { wideRuns?: number; noBallRuns?: number }
+  ): BroadcastBallRecord[] {
     if (!balls || balls.length === 0) return [];
 
     // Find deliveries in the current over
@@ -528,41 +533,22 @@ class BroadcastService {
 
     return currentOverBalls.map((b, idx) => {
       const runs = b.totalBallRuns ?? (b.batterRuns + (b.extraRuns || 0));
-      let text = `${runs}`;
-      const isExtra = (b.extraRuns || 0) > 0;
-      let extraType: string | undefined = b.extraType ? b.extraType.toUpperCase() : undefined;
-
-      if (b.isWicket) {
-        text = runs > 0 ? `W+${runs}` : 'W';
-      } else if (b.extraType === 'wide') {
-        text = runs > 1 ? `${runs}Wd` : 'Wd';
-        extraType = 'WD';
-      } else if (b.extraType === 'noball') {
-        text = runs > 1 ? `${runs}Nb` : 'Nb';
-        extraType = 'NB';
-      } else if (b.extraType === 'bye') {
-        text = `${runs}B`;
-        extraType = 'B';
-      } else if (b.extraType === 'legbye') {
-        text = `${runs}Lb`;
-        extraType = 'LB';
-      } else if (b.batterRuns === 6) {
-        text = '6';
-      } else if (b.batterRuns === 4) {
-        text = '4';
-      } else if (runs === 0) {
-        text = '•';
-      }
+      const isExtra = (b.extraRuns || 0) > 0 || Boolean(b.extraType);
+      const formatted = formatDeliveryBadge(b, {
+        widePenalty: rules?.wideRuns || 1,
+        noBallPenalty: rules?.noBallRuns || 1,
+      });
+      const isBatExtraExcluded = b.extraType !== 'wide' && b.extraType !== 'bye' && b.extraType !== 'legbye';
 
       return {
         ballNumber: idx + 1,
-        text,
+        text: formatted.label,
         runs,
         isWicket: !!b.isWicket,
         isExtra,
-        extraType,
-        isFour: b.batterRuns === 4,
-        isSix: b.batterRuns === 6,
+        extraType: formatted.shortType,
+        isFour: b.batterRuns === 4 && isBatExtraExcluded,
+        isSix: b.batterRuns === 6 && isBatExtraExcluded,
       };
     });
   }

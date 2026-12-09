@@ -9,12 +9,14 @@ import { cricketEngine } from '../services/cricketEngine';
 import { authService } from '../services/authService';
 import { db } from '../services/db';
 import { boardService } from '../services/boardService';
+import { formatCapitalizedPlayerName, normalizeManualPlayerName } from '../utils/playerName';
 import { ScorecardView } from './ScorecardView';
 import { ShareMatchModal } from './ShareMatchModal';
 import { BroadcastOverlayModal } from './BroadcastOverlayModal';
 import { SponsorAdSlot } from './sponsors/SponsorAdSlot';
 import { MatchWorkflowModal } from './MatchWorkflowModal';
 import { ProScoringConsole } from './scoring/ProScoringConsole';
+import { formatDeliveryBadge } from '../utils/deliveryNotation';
 import { CricSphereGraphicsStudio } from './broadcast/CricSphereGraphicsStudio';
 import {
   Radio,
@@ -40,6 +42,7 @@ import {
   RotateCw,
   Info,
   Users,
+  UserPlus,
   Trophy,
   Building,
   BarChart2,
@@ -120,18 +123,24 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
   const [isWicketModalOpen, setIsWicketModalOpen] = useState(false);
   const [wicketType, setWicketType] = useState<WicketType>('Caught');
   const [selectedFielderId, setSelectedFielderId] = useState<string>('');
+  const [fielderNameInput, setFielderNameInput] = useState<string>('');
   const [selectedOutPlayerId, setSelectedOutPlayerId] = useState<string>('');
   const [selectedNewBatsmanId, setSelectedNewBatsmanId] = useState<string>('');
+  const [newBatsmanNameInput, setNewBatsmanNameInput] = useState<string>('');
 
   // Over Completion Modal State
   const [isOverChangeModalOpen, setIsOverChangeModalOpen] = useState(false);
   const [selectedNextBowlerId, setSelectedNextBowlerId] = useState<string>('');
+  const [nextBowlerNameInput, setNextBowlerNameInput] = useState<string>('');
 
   // 2nd Innings Openers Setup Modal State
   const [isInningsBreakModalOpen, setIsInningsBreakModalOpen] = useState(false);
   const [inn2StrikerId, setInn2StrikerId] = useState<string>('');
   const [inn2NonStrikerId, setInn2NonStrikerId] = useState<string>('');
   const [inn2BowlerId, setInn2BowlerId] = useState<string>('');
+  const [inn2StrikerName, setInn2StrikerName] = useState<string>('');
+  const [inn2NonStrikerName, setInn2NonStrikerName] = useState<string>('');
+  const [inn2BowlerName, setInn2BowlerName] = useState<string>('');
 
   // Active Extras selection panel ('wide' | 'noball' | 'bye' | 'legbye' | null)
   const [activeExtraType, setActiveExtraType] = useState<'wide' | 'noball' | 'bye' | 'legbye' | null>(null);
@@ -144,6 +153,12 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
   const [retirePlayerId, setRetirePlayerId] = useState<string>('');
   const [retireReason, setRetireReason] = useState<'Retired Hurt' | 'Retired Out'>('Retired Hurt');
   const [retireNewBatsmanId, setRetireNewBatsmanId] = useState<string>('');
+  const [retireNewBatsmanNameInput, setRetireNewBatsmanNameInput] = useState<string>('');
+  const [isAddPlayerModalOpen, setIsAddPlayerModalOpen] = useState(false);
+  const [addPlayerSide, setAddPlayerSide] = useState<'batting' | 'bowling'>('batting');
+  const [manualPlayerNameInput, setManualPlayerNameInput] = useState<string>('');
+  const [manualPlayerRoleInput, setManualPlayerRoleInput] = useState<'Batter' | 'Bowler' | 'All-rounder'>('All-rounder');
+  const [addPlayerFeedback, setAddPlayerFeedback] = useState<string | null>(null);
   const [customRunCount, setCustomRunCount] = useState<number>(5);
   const [strikeSwapNotice, setStrikeSwapNotice] = useState<string | null>(null);
 
@@ -315,6 +330,10 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
         const serverTime = new Date(serverMatch.lastUpdated).getTime();
         const prevTime = prev?.lastUpdated ? new Date(prev.lastUpdated).getTime() : 0;
 
+        if (!isUndo && serverBalls < prevBalls) {
+          return prev;
+        }
+
         const shouldAdopt =
           isUndo ||
           incomingSeq > Math.max(prevSeq, lastAppliedSyncSeqRef.current) ||
@@ -471,14 +490,36 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
   const handleScoreBall = (
     batterRuns: number,
     extraType?: any,
-    extraRuns: number = 0
+    extraRuns: number = 0,
+    extraOptions?: { byeRuns?: number; legByeRuns?: number; isBoundary?: boolean }
   ) => {
     try {
       setAlertMsg(null);
+      const lastRecordedBall = currentInnings?.balls?.[currentInnings.balls.length - 1];
+      if (
+        currentInnings &&
+        !currentInnings.isCompleted &&
+        currentInnings.lastBallCompletedOver &&
+        lastRecordedBall &&
+        lastRecordedBall.bowlerId === currentInnings.currentBowlerId
+      ) {
+        setSelectedNextBowlerId('');
+        setNextBowlerNameInput('');
+        setIsOverChangeModalOpen(true);
+        setAlertMsg({
+          type: 'error',
+          text: 'Over complete! Please select or enter the next bowler before scoring the new over.',
+        });
+        return;
+      }
+
       const updated = cricketEngine.recordBall(match.id, {
         batterRuns,
         extraType,
         extraRuns,
+        byeRuns: extraOptions?.byeRuns,
+        legByeRuns: extraOptions?.legByeRuns,
+        isBoundary: extraOptions?.isBoundary,
       });
 
       if (updated) {
@@ -498,10 +539,39 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
         !updatedInnings.isCompleted &&
         updatedInnings.lastBallCompletedOver
       ) {
+        setSelectedNextBowlerId('');
+        setNextBowlerNameInput('');
         setIsOverChangeModalOpen(true);
       }
     } catch (err: any) {
       setAlertMsg({ type: 'error', text: err.message || 'Scoring error' });
+    }
+  };
+
+  // Manual Add Player to Match during Scoring
+  const handleAddManualPlayerDuringMatch = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const cleanName = normalizeManualPlayerName(manualPlayerNameInput);
+    if (!cleanName) {
+      setAlertMsg({ type: 'error', text: 'Please enter a player name.' });
+      return;
+    }
+    try {
+      const res = cricketEngine.addManualPlayerToMatch(
+        match.id,
+        addPlayerSide,
+        cleanName,
+        manualPlayerRoleInput
+      );
+      setMatch({ ...res.match });
+      syncMatchInBackground(match.id);
+      setManualPlayerNameInput('');
+      setAddPlayerFeedback(
+        `Added ${res.name} to ${addPlayerSide === 'batting' ? battingSquad.teamName : bowlingSquad.teamName}`
+      );
+      setTimeout(() => setAddPlayerFeedback(null), 2500);
+    } catch (err: any) {
+      setAlertMsg({ type: 'error', text: err.message || 'Failed to add player' });
     }
   };
 
@@ -511,14 +581,69 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
       setAlertMsg({ type: 'error', text: 'Please select which player was dismissed.' });
       return;
     }
-    if (!selectedNewBatsmanId && currentInnings.wickets + 1 < match.rules.playingXISize - 1) {
-      setAlertMsg({ type: 'error', text: 'Please select the incoming batsman.' });
+
+    const typedNewBatter = normalizeManualPlayerName(newBatsmanNameInput);
+    let finalNewBatsmanId = selectedNewBatsmanId;
+    let finalNewBatsmanName = selectedNewBatsmanId ? getPlayerName(selectedNewBatsmanId) : '';
+
+    if (typedNewBatter) {
+      const alreadyAtCrease = currentInnings.batsmen.some(
+        (b) => !b.isOut && b.name.trim().toLowerCase() === typedNewBatter.toLowerCase()
+      );
+      if (alreadyAtCrease) {
+        setAlertMsg({ type: 'error', text: `${typedNewBatter} is already batting at the crease.` });
+        return;
+      }
+      const addedBatter = cricketEngine.addManualPlayerToMatch(
+        match.id,
+        'batting',
+        typedNewBatter,
+        'Batter'
+      );
+      finalNewBatsmanId = addedBatter.playerId;
+      finalNewBatsmanName = addedBatter.name;
+    }
+
+    if (!finalNewBatsmanId && currentInnings.wickets + 1 < match.rules.playingXISize - 1) {
+      setAlertMsg({ type: 'error', text: 'Please enter or select the incoming batsman.' });
       return;
     }
 
     try {
+      const lastRecordedBall = currentInnings?.balls?.[currentInnings.balls.length - 1];
+      if (
+        currentInnings &&
+        !currentInnings.isCompleted &&
+        currentInnings.lastBallCompletedOver &&
+        lastRecordedBall &&
+        lastRecordedBall.bowlerId === currentInnings.currentBowlerId
+      ) {
+        setIsWicketModalOpen(false);
+        setSelectedNextBowlerId('');
+        setNextBowlerNameInput('');
+        setIsOverChangeModalOpen(true);
+        setAlertMsg({
+          type: 'error',
+          text: 'Over complete! Please select or enter the next bowler before scoring the new over.',
+        });
+        return;
+      }
+
       const outPlayer = currentInnings.batsmen.find((b) => b.playerId === selectedOutPlayerId);
-      const fielder = bowlingSquad.playingXI.find((id) => id === selectedFielderId);
+
+      let finalFielderId = selectedFielderId || undefined;
+      let finalFielderName = selectedFielderId ? getPlayerName(selectedFielderId) : undefined;
+      const typedFielder = normalizeManualPlayerName(fielderNameInput);
+      if (typedFielder && (wicketType === 'Caught' || wicketType === 'Run Out' || wicketType === 'Stumped')) {
+        const addedFielder = cricketEngine.addManualPlayerToMatch(
+          match.id,
+          'bowling',
+          typedFielder,
+          'All-rounder'
+        );
+        finalFielderId = addedFielder.playerId;
+        finalFielderName = addedFielder.name;
+      }
 
       const updated = cricketEngine.recordBall(match.id, {
         batterRuns: 0,
@@ -527,11 +652,11 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
           type: wicketType,
           outPlayerId: selectedOutPlayerId,
           outPlayerName: outPlayer?.name || 'Batsman',
-          fielderId: selectedFielderId || undefined,
-          fielderName: fielder ? getPlayerName(fielder) : undefined,
+          fielderId: finalFielderId,
+          fielderName: finalFielderName,
         },
-        newBatsmanId: selectedNewBatsmanId,
-        newBatsmanName: selectedNewBatsmanId ? getPlayerName(selectedNewBatsmanId) : undefined,
+        newBatsmanId: finalNewBatsmanId || undefined,
+        newBatsmanName: finalNewBatsmanName || undefined,
       });
 
       if (updated) {
@@ -544,7 +669,9 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
 
       setIsWicketModalOpen(false);
       setSelectedFielderId('');
+      setFielderNameInput('');
       setSelectedNewBatsmanId('');
+      setNewBatsmanNameInput('');
 
       // Check if wicket fell on the 6th legal delivery to complete over
       const updatedInnings = updated?.currentInningsNumber === 1 ? updated?.innings1 : updated?.innings2;
@@ -553,6 +680,8 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
         !updatedInnings.isCompleted &&
         updatedInnings.lastBallCompletedOver
       ) {
+        setSelectedNextBowlerId('');
+        setNextBowlerNameInput('');
         setIsOverChangeModalOpen(true);
       }
     } catch (err: any) {
@@ -562,22 +691,36 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
 
   // Bowler Change
   const handleConfirmBowlerChange = () => {
-    if (!selectedNextBowlerId) {
-      setAlertMsg({ type: 'error', text: 'Please select the next bowler.' });
+    const typedBowler = normalizeManualPlayerName(nextBowlerNameInput);
+    let resolvedBowlerId = selectedNextBowlerId;
+
+    if (typedBowler) {
+      const addedBowler = cricketEngine.addManualPlayerToMatch(
+        match.id,
+        'bowling',
+        typedBowler,
+        'Bowler'
+      );
+      resolvedBowlerId = addedBowler.playerId;
+    }
+
+    if (!resolvedBowlerId) {
+      setAlertMsg({ type: 'error', text: 'Please enter or select the next bowler.' });
       return;
     }
-    const quota = cricketEngine.getBowlerQuotaStatus(match, selectedNextBowlerId);
+    const quota = cricketEngine.getBowlerQuotaStatus(match, resolvedBowlerId);
     if (!quota.isEligible) {
       setAlertMsg({ type: 'error', text: `Ineligible Bowler: ${quota.statusText}` });
       return;
     }
     try {
-      cricketEngine.changeBowler(match.id, selectedNextBowlerId);
+      cricketEngine.changeBowler(match.id, resolvedBowlerId);
       const fresh = cricketEngine.getMatch(match.id);
       if (fresh) setMatch({ ...fresh });
       syncMatchInBackground(match.id);
       setIsOverChangeModalOpen(false);
       setSelectedNextBowlerId('');
+      setNextBowlerNameInput('');
     } catch (err: any) {
       setAlertMsg({ type: 'error', text: err.message || 'Invalid bowler selection' });
     }
@@ -585,28 +728,62 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
 
   // Start 2nd Innings Openers
   const handleStartSecondInnings = () => {
-    if (!inn2StrikerId || !inn2NonStrikerId || !inn2BowlerId) {
-      setAlertMsg({ type: 'error', text: 'Please select both opening batsmen and the opening bowler.' });
+    const teamAIsBattingFirst = match.battingFirstTeamId === match.teamA?.teamId;
+    const chaseBattingSide: 'A' | 'B' = teamAIsBattingFirst ? 'B' : 'A';
+    const chaseBowlingSide: 'A' | 'B' = teamAIsBattingFirst ? 'A' : 'B';
+
+    const sName = normalizeManualPlayerName(inn2StrikerName);
+    const nsName = normalizeManualPlayerName(inn2NonStrikerName);
+    const bwName = normalizeManualPlayerName(inn2BowlerName);
+
+    let finalStrikerId = inn2StrikerId;
+    let finalNonStrikerId = inn2NonStrikerId;
+    let finalBowlerId = inn2BowlerId;
+
+    if (sName) {
+      finalStrikerId = cricketEngine.addManualPlayerToMatch(match.id, chaseBattingSide, sName, 'Batter').playerId;
+    }
+    if (nsName) {
+      finalNonStrikerId = cricketEngine.addManualPlayerToMatch(match.id, chaseBattingSide, nsName, 'Batter').playerId;
+    }
+    if (bwName) {
+      finalBowlerId = cricketEngine.addManualPlayerToMatch(match.id, chaseBowlingSide, bwName, 'Bowler').playerId;
+    }
+
+    if (!finalStrikerId || !finalNonStrikerId || !finalBowlerId) {
+      setAlertMsg({ type: 'error', text: 'Please enter or select both opening batsmen and the opening bowler.' });
       return;
     }
-    if (inn2StrikerId === inn2NonStrikerId) {
+    if (finalStrikerId === finalNonStrikerId) {
       setAlertMsg({ type: 'error', text: 'Striker and Non-Striker must be different players.' });
       return;
     }
     try {
-      cricketEngine.setOpeners(match.id, inn2StrikerId, inn2NonStrikerId, inn2BowlerId);
+      cricketEngine.setOpeners(match.id, finalStrikerId, finalNonStrikerId, finalBowlerId);
       const fresh = cricketEngine.getMatch(match.id);
       if (fresh) setMatch({ ...fresh });
       syncMatchInBackground(match.id);
       setIsInningsBreakModalOpen(false);
+      setInn2StrikerId('');
+      setInn2NonStrikerId('');
+      setInn2BowlerId('');
+      setInn2StrikerName('');
+      setInn2NonStrikerName('');
+      setInn2BowlerName('');
     } catch (err: any) {
       setAlertMsg({ type: 'error', text: err.message || 'Failed to start 2nd innings' });
     }
   };
 
-  // Remaining batsmen list (not yet batted in this innings)
+  // Remaining batsmen list (not yet batted in this innings — only from players added in this match)
   const battedIds = currentInnings.batsmen.map((b) => b.playerId);
-  const remainingBatsmenIds = battingSquad.playingXI.filter((id) => !battedIds.includes(id));
+  const battingMatchPlayerIds = Array.from(
+    new Set([...(battingSquad?.playingXI || []), ...(battingSquad?.squadPlayerIds || [])])
+  );
+  const bowlingMatchPlayerIds = Array.from(
+    new Set([...(bowlingSquad?.playingXI || []), ...(bowlingSquad?.squadPlayerIds || [])])
+  );
+  const remainingBatsmenIds = battingMatchPlayerIds.filter((id) => !battedIds.includes(id));
 
   // Manual Strike Rotation Handler with visual notice
   const handleManualSwapStrike = () => {
@@ -646,8 +823,26 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
       setAlertMsg({ type: 'error', text: 'Please select which player is retiring.' });
       return;
     }
-    if (!retireNewBatsmanId && currentInnings.wickets + 1 < match.rules.playingXISize - 1) {
-      setAlertMsg({ type: 'error', text: 'Please select incoming batsman.' });
+
+    const typedRetireBatter = normalizeManualPlayerName(retireNewBatsmanNameInput);
+    let finalNewBatsmanId = retireNewBatsmanId;
+    let finalNewBatsmanName = retireNewBatsmanId ? getPlayerName(retireNewBatsmanId) : '';
+
+    if (typedRetireBatter) {
+      const alreadyAtCrease = currentInnings.batsmen.some(
+        (b) => !b.isOut && b.name.trim().toLowerCase() === typedRetireBatter.toLowerCase()
+      );
+      if (alreadyAtCrease) {
+        setAlertMsg({ type: 'error', text: `${typedRetireBatter} is already batting at the crease.` });
+        return;
+      }
+      const added = cricketEngine.addManualPlayerToMatch(match.id, 'batting', typedRetireBatter, 'Batter');
+      finalNewBatsmanId = added.playerId;
+      finalNewBatsmanName = added.name;
+    }
+
+    if (!finalNewBatsmanId && currentInnings.wickets + 1 < match.rules.playingXISize - 1) {
+      setAlertMsg({ type: 'error', text: 'Please enter or select incoming batsman.' });
       return;
     }
     try {
@@ -660,14 +855,15 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
           outPlayerId: retirePlayerId,
           outPlayerName: retiringPlayer?.name || 'Batsman',
         },
-        newBatsmanId: retireNewBatsmanId,
-        newBatsmanName: retireNewBatsmanId ? getPlayerName(retireNewBatsmanId) : undefined,
+        newBatsmanId: finalNewBatsmanId || undefined,
+        newBatsmanName: finalNewBatsmanName || undefined,
       });
       if (updated) setMatch({ ...updated });
       syncMatchInBackground(match.id);
       setIsRetireModalOpen(false);
       setRetirePlayerId('');
       setRetireNewBatsmanId('');
+      setRetireNewBatsmanNameInput('');
     } catch (err: any) {
       setAlertMsg({ type: 'error', text: err.message || 'Failed to record batsman retirement' });
     }
@@ -735,19 +931,30 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
           onOpenWicketModal={() => {
             setSelectedOutPlayerId(striker?.playerId || '');
             setWicketType('Caught');
+            setSelectedFielderId('');
+            setFielderNameInput('');
+            setSelectedNewBatsmanId('');
+            setNewBatsmanNameInput('');
             setIsWicketModalOpen(true);
           }}
           onOpenPartnershipModal={() => setIsPartnershipModalOpen(true)}
           onOpenExtrasModal={() => setIsExtrasModalOpen(true)}
           onOpenMoreOptions={() => setIsMoreOptionsOpen(true)}
           onOpenRetireModal={() => {
-            setSelectedOutPlayerId(striker?.playerId || '');
-            setWicketType('Retired Hurt');
+            setRetirePlayerId(striker?.playerId || '');
+            setRetireReason('Retired Hurt');
+            setRetireNewBatsmanId('');
+            setRetireNewBatsmanNameInput('');
             setIsRetireModalOpen(true);
           }}
           onOpenScorecard={() => setIsScorecardModalOpen(true)}
           onOpenCommentary={() => setIsCommentaryModalOpen(true)}
           onOpenInfo={() => setIsInfoModalOpen(true)}
+          onOpenAddPlayerModal={() => {
+            setManualPlayerNameInput('');
+            setAddPlayerFeedback(null);
+            setIsAddPlayerModalOpen(true);
+          }}
           onManualRefresh={handleManualRefresh}
           isRefreshing={isRefreshing}
           onBackToDashboard={onBackToDashboard}
@@ -1080,57 +1287,50 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
           {currentInnings.balls.length === 0 ? (
             <span className="text-xs text-slate-400 italic py-1">Innings starting... First ball ready to be bowled.</span>
           ) : (
-            currentInnings.balls.slice(-8).map((b) => {
-              const isWkt = b.isWicket;
-              const isFour = b.batterRuns === 4 && !b.extraType;
-              const isSix = b.batterRuns === 6 && !b.extraType;
-              const isDot = b.batterRuns === 0 && !b.isWicket && !b.extraType;
+            cricketEngine.getThisOverDeliveriesFromInnings(match, currentInnings).map((b) => {
+              const formatted = formatDeliveryBadge(b, {
+                widePenalty: match.rules?.wideRuns || 1,
+                noBallPenalty: match.rules?.noBallRuns || 1,
+              });
 
-              let circleContent = b.batterRuns.toString();
               let subLabel: string | null = null;
               let circleColorClass = 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white border-2 border-slate-300 dark:border-slate-600';
 
-              if (isWkt) {
-                circleContent = 'W';
+              if (formatted.kind === 'wicket') {
                 subLabel = 'OUT';
                 circleColorClass = 'bg-rose-500 text-white border-2 border-rose-600';
-              } else if (isFour) {
-                circleContent = '4';
+              } else if (formatted.kind === 'four') {
                 subLabel = '4s';
                 circleColorClass = 'bg-[#0284c7] text-white border-2 border-[#0369a1]';
-              } else if (isSix) {
-                circleContent = '6';
+              } else if (formatted.kind === 'six') {
                 subLabel = '6s';
                 circleColorClass = 'bg-[#ea580c] text-white border-2 border-[#c2410c]';
-              } else if (b.extraType === 'wide') {
-                circleContent = b.extraRuns.toString();
-                subLabel = 'WD';
-                circleColorClass = 'bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400 border-2 border-sky-400';
-              } else if (b.extraType === 'noball') {
-                circleContent = (b.batterRuns + b.extraRuns).toString();
-                subLabel = 'NB';
-                circleColorClass = 'bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 border-2 border-indigo-400';
-              } else if (b.extraType === 'bye') {
-                circleContent = b.extraRuns.toString();
-                subLabel = 'Bye';
-                circleColorClass = 'bg-amber-50 dark:bg-amber-950 text-amber-600 dark:text-amber-400 border-2 border-amber-400';
-              } else if (b.extraType === 'legbye') {
-                circleContent = b.extraRuns.toString();
-                subLabel = 'LBye';
-                circleColorClass = 'bg-teal-50 dark:bg-teal-950 text-teal-600 dark:text-teal-400 border-2 border-teal-400';
-              } else if (isDot) {
-                circleContent = '0';
-                subLabel = null;
+              } else if (formatted.kind === 'wide') {
+                subLabel = formatted.isBoundary ? 'WD 4s' : `${formatted.runsCount}r`;
+                circleColorClass = 'bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border-2 border-sky-400';
+              } else if (formatted.kind === 'noball') {
+                subLabel = `${formatted.runsCount}r`;
+                circleColorClass = 'bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border-2 border-indigo-400';
+              } else if (formatted.kind === 'bye') {
+                subLabel = formatted.isBoundary ? 'BYE 4s' : 'BYE';
+                circleColorClass = 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-2 border-amber-400';
+              } else if (formatted.kind === 'legbye') {
+                subLabel = formatted.isBoundary ? 'LB 4s' : 'LBYE';
+                circleColorClass = 'bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 border-2 border-teal-400';
+              } else if (formatted.kind === 'penalty') {
+                subLabel = 'PEN';
+                circleColorClass = 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-2 border-rose-400';
+              } else if (formatted.kind === 'dot') {
                 circleColorClass = 'bg-slate-100 dark:bg-slate-800 text-slate-400 border border-slate-300 dark:border-slate-700';
               }
 
               return (
-                <div key={b.id} className="flex flex-col items-center flex-shrink-0 gap-1">
-                  <div className={`w-9 h-9 rounded-full flex items-center justify-center font-black text-sm shadow-sm ${circleColorClass}`}>
-                    {circleContent}
+                <div key={b.id} title={formatted.tooltip} className="flex flex-col items-center flex-shrink-0 gap-1">
+                  <div className={`min-w-[2.25rem] h-9 px-2 rounded-full flex items-center justify-center font-black font-mono text-xs sm:text-sm shadow-sm whitespace-nowrap ${circleColorClass}`}>
+                    {formatted.label === '•' ? '0' : formatted.label}
                   </div>
                   {subLabel ? (
-                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-tighter">
+                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-tighter whitespace-nowrap">
                       {subLabel}
                     </span>
                   ) : (
@@ -1299,6 +1499,10 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
               onClick={() => {
                 setSelectedOutPlayerId(striker?.playerId || '');
                 setWicketType('Caught');
+                setSelectedFielderId('');
+                setFielderNameInput('');
+                setSelectedNewBatsmanId('');
+                setNewBatsmanNameInput('');
                 setIsWicketModalOpen(true);
               }}
               className="py-3 px-1 rounded-2xl bg-white dark:bg-slate-800 border-2 border-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 dark:text-rose-400 font-black text-xs sm:text-sm shadow-sm transition active:scale-95"
@@ -1329,23 +1533,24 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
               {activeExtraType === 'wide' && (
                 <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                   {[
-                    { total: 1, label: '1 Wide', desc: '0 ran • Strike stays' },
-                    { total: 2, label: '2 Wides', desc: '1 ran • Strike swaps' },
-                    { total: 3, label: '3 Wides', desc: '2 ran • Strike stays' },
-                    { total: 4, label: '4 Wides', desc: '3 ran • Strike swaps' },
-                    { total: 5, label: '5 Wides', desc: '4 boundary • Strike stays' },
-                    { total: 6, label: '6 Wides', desc: '5 ran • Strike swaps' },
+                    { total: 1, badge: 'WD', label: '1 Wide', desc: '0 ran • Strike stays' },
+                    { total: 2, badge: 'WD+1', label: '2 Wides', desc: '1 ran • Strike swaps' },
+                    { total: 3, badge: 'WD+2', label: '3 Wides', desc: '2 ran • Strike stays' },
+                    { total: 4, badge: 'WD+3', label: '4 Wides', desc: '3 ran • Strike swaps' },
+                    { total: 5, badge: 'WD+4', label: '5 Wides', desc: '4 boundary • Stays', isBoundary: true },
+                    { total: 6, badge: 'WD+5', label: '6 Wides', desc: '5 ran • Strike swaps' },
                   ].map((opt) => (
                     <button
                       key={opt.total}
                       onClick={() => {
-                        handleScoreBall(0, 'wide', opt.total);
+                        handleScoreBall(0, 'wide', opt.total, opt.isBoundary ? { isBoundary: true } : undefined);
                         setActiveExtraType(null);
                       }}
                       className="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-left transition active:scale-95 flex flex-col justify-between"
                     >
-                      <span className="font-black text-sm text-sky-700 dark:text-sky-300">{opt.label}</span>
-                      <span className="text-[10px] text-sky-600/80 dark:text-sky-400/80 mt-1">{opt.desc}</span>
+                      <span className="font-black text-sm text-sky-700 dark:text-sky-300 font-mono">{opt.badge}</span>
+                      <span className="text-[10px] font-bold text-sky-700/90 dark:text-sky-300/90 mt-0.5">{opt.label}</span>
+                      <span className="text-[10px] text-sky-600/80 dark:text-sky-400/80 mt-0.5">{opt.desc}</span>
                     </button>
                   ))}
                 </div>
@@ -1353,28 +1558,56 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
 
               {/* No Ball Options */}
               {activeExtraType === 'noball' && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
-                  {[
-                    { runs: 0, label: 'NB + 0', desc: '1 NB • Strike stays' },
-                    { runs: 1, label: 'NB + 1', desc: '2 runs • Strike swaps' },
-                    { runs: 2, label: 'NB + 2', desc: '3 runs • Strike stays' },
-                    { runs: 3, label: 'NB + 3', desc: '4 runs • Strike swaps' },
-                    { runs: 4, label: 'NB + 4', desc: 'FOUR! • Strike stays' },
-                    { runs: 5, label: 'NB + 5', desc: '6 runs • Strike swaps' },
-                    { runs: 6, label: 'NB + 6', desc: 'SIX! • Strike stays' },
-                  ].map((opt) => (
-                    <button
-                      key={opt.runs}
-                      onClick={() => {
-                        handleScoreBall(opt.runs, 'noball', 1);
-                        setActiveExtraType(null);
-                      }}
-                      className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-300 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-left transition active:scale-95 flex flex-col justify-between"
-                    >
-                      <span className="font-black text-sm text-indigo-700 dark:text-indigo-300">{opt.label}</span>
-                      <span className="text-[10px] text-indigo-600/80 dark:text-indigo-400/80 mt-1">{opt.desc}</span>
-                    </button>
-                  ))}
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                    {[
+                      { runs: 0, label: 'NB', desc: '1 NB • Strike stays' },
+                      { runs: 1, label: 'NB+1', desc: '2 runs • Strike swaps' },
+                      { runs: 2, label: 'NB+2', desc: '3 runs • Strike stays' },
+                      { runs: 3, label: 'NB+3', desc: '4 runs • Strike swaps' },
+                      { runs: 4, label: 'NB+4', desc: 'FOUR! • Strike stays' },
+                      { runs: 5, label: 'NB+5', desc: '6 runs • Strike swaps' },
+                      { runs: 6, label: 'NB+6', desc: 'SIX! • Strike stays' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.runs}
+                        onClick={() => {
+                          handleScoreBall(opt.runs, 'noball', 1);
+                          setActiveExtraType(null);
+                        }}
+                        className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-300 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-left transition active:scale-95 flex flex-col justify-between"
+                      >
+                        <span className="font-black text-sm text-indigo-700 dark:text-indigo-300 font-mono">{opt.label}</span>
+                        <span className="text-[10px] text-indigo-600/80 dark:text-indigo-400/80 mt-1">{opt.desc}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    {[
+                      { label: 'NB+1B', byeRuns: 1, desc: '2 total' },
+                      { label: 'NB+2B', byeRuns: 2, desc: '3 total' },
+                      { label: 'NB+4B', byeRuns: 4, desc: '5 total', isBoundary: true },
+                      { label: 'NB+1LB', legByeRuns: 1, desc: '2 total' },
+                      { label: 'NB+2LB', legByeRuns: 2, desc: '3 total' },
+                      { label: 'NB+4LB', legByeRuns: 4, desc: '5 total', isBoundary: true },
+                    ].map((opt) => (
+                      <button
+                        key={opt.label}
+                        onClick={() => {
+                          handleScoreBall(0, 'noball', 1, {
+                            byeRuns: opt.byeRuns,
+                            legByeRuns: opt.legByeRuns,
+                            isBoundary: opt.isBoundary,
+                          });
+                          setActiveExtraType(null);
+                        }}
+                        className="p-2 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-left transition active:scale-95"
+                      >
+                        <span className="font-black text-xs text-indigo-700 dark:text-indigo-200 font-mono block">{opt.label}</span>
+                        <span className="text-[10px] text-indigo-600/80 dark:text-indigo-400/80">{opt.desc}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -1382,23 +1615,24 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
               {activeExtraType === 'bye' && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
                   {[
-                    { runs: 1, label: '1 Bye', desc: 'Strike swaps' },
-                    { runs: 2, label: '2 Byes', desc: 'Strike stays' },
-                    { runs: 3, label: '3 Byes', desc: 'Strike swaps' },
-                    { runs: 4, label: '4 Byes', desc: 'Boundary • Strike stays' },
-                    { runs: 5, label: '5 Byes', desc: 'Strike swaps' },
-                    { runs: 6, label: '6 Byes', desc: 'Strike stays' },
+                    { runs: 1, badge: '1B', label: '1 Bye', desc: 'Strike swaps' },
+                    { runs: 2, badge: '2B', label: '2 Byes', desc: 'Strike stays' },
+                    { runs: 3, badge: '3B', label: '3 Byes', desc: 'Strike swaps' },
+                    { runs: 4, badge: '4B', label: '4 Byes', desc: 'Boundary • Stays', isBoundary: true },
+                    { runs: 5, badge: '5B', label: '5 Byes', desc: 'Strike swaps' },
+                    { runs: 6, badge: '6B', label: '6 Byes', desc: 'Strike stays' },
                   ].map((opt) => (
                     <button
                       key={opt.runs}
                       onClick={() => {
-                        handleScoreBall(0, 'bye', opt.runs);
+                        handleScoreBall(0, 'bye', opt.runs, opt.isBoundary ? { isBoundary: true } : undefined);
                         setActiveExtraType(null);
                       }}
                       className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-left transition active:scale-95 flex flex-col justify-between"
                     >
-                      <span className="font-black text-sm text-amber-800 dark:text-amber-300">{opt.label}</span>
-                      <span className="text-[10px] text-amber-700/80 dark:text-amber-400/80 mt-1">{opt.desc}</span>
+                      <span className="font-black text-sm text-amber-800 dark:text-amber-300 font-mono">{opt.badge}</span>
+                      <span className="text-[10px] font-bold text-amber-700/90 dark:text-amber-300/90 mt-0.5">{opt.label}</span>
+                      <span className="text-[10px] text-amber-700/80 dark:text-amber-400/80 mt-0.5">{opt.desc}</span>
                     </button>
                   ))}
                 </div>
@@ -1408,23 +1642,24 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
               {activeExtraType === 'legbye' && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
                   {[
-                    { runs: 1, label: '1 Leg Bye', desc: 'Strike swaps' },
-                    { runs: 2, label: '2 Leg Byes', desc: 'Strike stays' },
-                    { runs: 3, label: '3 Leg Byes', desc: 'Strike swaps' },
-                    { runs: 4, label: '4 Leg Byes', desc: 'Boundary • Strike stays' },
-                    { runs: 5, label: '5 Leg Byes', desc: 'Strike swaps' },
-                    { runs: 6, label: '6 Leg Byes', desc: 'Strike stays' },
+                    { runs: 1, badge: '1LB', label: '1 Leg Bye', desc: 'Strike swaps' },
+                    { runs: 2, badge: '2LB', label: '2 Leg Byes', desc: 'Strike stays' },
+                    { runs: 3, badge: '3LB', label: '3 Leg Byes', desc: 'Strike swaps' },
+                    { runs: 4, badge: '4LB', label: '4 Leg Byes', desc: 'Boundary • Stays', isBoundary: true },
+                    { runs: 5, badge: '5LB', label: '5 Leg Byes', desc: 'Strike swaps' },
+                    { runs: 6, badge: '6LB', label: '6 Leg Byes', desc: 'Strike stays' },
                   ].map((opt) => (
                     <button
                       key={opt.runs}
                       onClick={() => {
-                        handleScoreBall(0, 'legbye', opt.runs);
+                        handleScoreBall(0, 'legbye', opt.runs, opt.isBoundary ? { isBoundary: true } : undefined);
                         setActiveExtraType(null);
                       }}
                       className="p-2.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-300 dark:border-teal-800 hover:bg-teal-100 dark:hover:bg-teal-900/60 text-left transition active:scale-95 flex flex-col justify-between"
                     >
-                      <span className="font-black text-sm text-teal-800 dark:text-teal-300">{opt.label}</span>
-                      <span className="text-[10px] text-teal-700/80 dark:text-teal-400/80 mt-1">{opt.desc}</span>
+                      <span className="font-black text-sm text-teal-800 dark:text-teal-300 font-mono">{opt.badge}</span>
+                      <span className="text-[10px] font-bold text-teal-700/90 dark:text-teal-300/90 mt-0.5">{opt.label}</span>
+                      <span className="text-[10px] text-teal-700/80 dark:text-teal-400/80 mt-0.5">{opt.desc}</span>
                     </button>
                   ))}
                 </div>
@@ -1523,6 +1758,8 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
               onClick={() => {
                 setRetirePlayerId(striker?.playerId || '');
                 setRetireReason('Retired Hurt');
+                setRetireNewBatsmanId('');
+                setRetireNewBatsmanNameInput('');
                 setIsRetireModalOpen(true);
               }}
               className="py-2.5 px-1 rounded-xl bg-white dark:bg-slate-800 border border-rose-300 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/20 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-center gap-1 transition active:scale-95"
@@ -1717,10 +1954,10 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
         </div>
       )}
 
-      {/* RETIRE BATSMAN MODAL */}
+      {/* RETIRE BATSMAN MODAL (Easy Cricket Manual Batter Entry) */}
       {isRetireModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 w-full max-w-md rounded-3xl p-6 text-slate-900 dark:text-white shadow-2xl space-y-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 w-full max-w-md rounded-3xl p-6 text-slate-900 dark:text-white shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
               <h3 className="text-base font-black text-rose-600 dark:text-rose-400">Retire Batsman</h3>
               <button onClick={() => setIsRetireModalOpen(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-white">
@@ -1753,22 +1990,48 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
                 </select>
               </div>
 
-              <div>
-                <label className="text-slate-700 dark:text-slate-300 font-bold block mb-1">
+              <div className="space-y-1.5">
+                <label className="text-slate-700 dark:text-slate-300 font-bold block">
                   Incoming Batter ({battingSquad?.teamName || 'Batting Team'}) *
                 </label>
-                <select
-                  value={retireNewBatsmanId}
-                  onChange={(e) => setRetireNewBatsmanId(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-900 dark:text-white"
-                >
-                  <option value="">Select Next Batter...</option>
-                  {remainingBatsmenIds.map((id) => (
-                    <option key={id} value={id}>
-                      {getPlayerName(id)}
-                    </option>
-                  ))}
-                </select>
+                <input
+                  type="text"
+                  value={retireNewBatsmanNameInput}
+                  onChange={(e) => {
+                    setRetireNewBatsmanNameInput(formatCapitalizedPlayerName(e.target.value));
+                    setRetireNewBatsmanId('');
+                  }}
+                  placeholder="Type incoming batter name (auto-capitalized)"
+                  autoCapitalize="words"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500"
+                />
+                {remainingBatsmenIds.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {remainingBatsmenIds.map((id) => {
+                      const bName = getPlayerName(id);
+                      const isPicked =
+                        retireNewBatsmanId === id ||
+                        retireNewBatsmanNameInput.trim().toLowerCase() === bName.toLowerCase();
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => {
+                            setRetireNewBatsmanId(id);
+                            setRetireNewBatsmanNameInput(bName);
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                            isPicked
+                              ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-emerald-400'
+                          }`}
+                        >
+                          {bName}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1832,6 +2095,8 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
               <button
                 onClick={() => {
                   setIsMoreOptionsOpen(false);
+                  setSelectedNextBowlerId('');
+                  setNextBowlerNameInput('');
                   setIsOverChangeModalOpen(true);
                 }}
                 className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-left font-bold transition flex items-center gap-2"
@@ -1841,8 +2106,19 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
               </button>
 
               <button
-                onClick={() => handleAwardPenalty(5)}
+                onClick={() => {
+                  setIsMoreOptionsOpen(false);
+                  setIsAddPlayerModalOpen(true);
+                }}
                 className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-left font-bold transition flex items-center gap-2"
+              >
+                <UserPlus className="w-4 h-4 text-cyan-500" />
+                <span>Add / View Players</span>
+              </button>
+
+              <button
+                onClick={() => handleAwardPenalty(5)}
+                className="col-span-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-left font-bold transition flex items-center gap-2"
               >
                 <Shield className="w-4 h-4 text-amber-500" />
                 <span>+5 Penalty Runs</span>
@@ -1977,22 +2253,43 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
             {/* Recent Commentary Snippets */}
             <div className="space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Recent Deliveries</h4>
-              {currentInnings.balls.slice(-5).reverse().map((b) => (
-                <div
-                  key={b.id}
-                  className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-xs flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono font-bold text-emerald-400">
-                      {b.overNumber}.{b.ballNumberInOver}
+              {currentInnings.balls.slice(-5).reverse().map((b) => {
+                const badge = formatDeliveryBadge(b, {
+                  widePenalty: match.rules?.wideRuns || 1,
+                  noBallPenalty: match.rules?.noBallRuns || 1,
+                });
+                return (
+                  <div
+                    key={b.id}
+                    className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-xs flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="font-mono font-bold text-emerald-400 flex-shrink-0">
+                        {b.overNumber}.{b.ballNumberInOver}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-mono font-bold text-[10px] whitespace-nowrap flex-shrink-0 ${
+                          badge.kind === 'wicket'
+                            ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                            : badge.kind === 'wide' || badge.kind === 'noball'
+                            ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+                            : badge.kind === 'bye' || badge.kind === 'legbye'
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                            : badge.kind === 'six' || badge.kind === 'four'
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                            : 'bg-slate-800 text-slate-300 border border-slate-700'
+                        }`}
+                      >
+                        {badge.label}
+                      </span>
+                      <span className="text-slate-300 font-medium truncate">{b.commentary}</span>
+                    </div>
+                    <span className="text-slate-500 font-mono text-[10px] flex-shrink-0">
+                      {new Date(b.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </span>
-                    <span className="text-slate-300 font-medium">{b.commentary}</span>
                   </div>
-                  <span className="text-slate-500 font-mono text-[10px]">
-                    {new Date(b.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -2025,8 +2322,13 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
                   <div className="flex-1">
                     <div className="flex items-center justify-between text-slate-400 text-[11px] mb-1">
                       <span>{b.bowlerName} to {b.strikerName}</span>
-                      <span className="font-bold text-white">
-                        {b.isWicket ? 'WICKET' : `${b.totalBallRuns} runs`}
+                      <span className="font-bold text-white flex items-center gap-1.5">
+                        {b.extraType && (
+                          <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-mono text-[10px]">
+                            {formatDeliveryBadge(b, { widePenalty: match.rules?.wideRuns || 1, noBallPenalty: match.rules?.noBallRuns || 1 }).label}
+                          </span>
+                        )}
+                        <span>{b.isWicket ? 'WICKET' : `${b.totalBallRuns} runs`}</span>
                       </span>
                     </div>
                     <p className="text-slate-200">{b.commentary}</p>
@@ -2090,10 +2392,10 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
     </div>
   )}
 
-      {/* WICKET MODAL */}
+      {/* WICKET MODAL (Easy Cricket Manual Batter & Fielder Entry) */}
       {isWicketModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-6 text-white shadow-2xl space-y-4">
+          <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-6 text-white shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h3 className="text-base font-black text-rose-400">Record Wicket Dismissal</h3>
               <button onClick={() => setIsWicketModalOpen(false)} className="text-slate-400 hover:text-white">
@@ -2132,41 +2434,93 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
               </div>
 
               {(wicketType === 'Caught' || wicketType === 'Run Out' || wicketType === 'Stumped') && (
-                <div>
-                  <label className="text-slate-300 font-bold block mb-1">
-                    Fielder ({bowlingSquad?.teamName || 'Bowling Team'} Playing XI)
+                <div className="space-y-1.5">
+                  <label className="text-slate-300 font-bold block">
+                    Fielder ({bowlingSquad?.teamName || 'Bowling Team'}) — Optional
                   </label>
-                  <select
-                    value={selectedFielderId}
-                    onChange={(e) => setSelectedFielderId(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
-                  >
-                    <option value="">Select Fielder...</option>
-                    {(bowlingSquad?.playingXI || []).map((id) => (
-                      <option key={id} value={id}>
-                        {getPlayerName(id)}
-                      </option>
-                    ))}
-                  </select>
+                  <input
+                    type="text"
+                    value={fielderNameInput}
+                    onChange={(e) => {
+                      setFielderNameInput(formatCapitalizedPlayerName(e.target.value));
+                      setSelectedFielderId('');
+                    }}
+                    placeholder="Type fielder name (auto-capitalized)"
+                    autoCapitalize="words"
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                  />
+                  {bowlingMatchPlayerIds.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {bowlingMatchPlayerIds.map((id) => {
+                        const fName = getPlayerName(id);
+                        const isPicked =
+                          selectedFielderId === id ||
+                          fielderNameInput.trim().toLowerCase() === fName.toLowerCase();
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedFielderId(id);
+                              setFielderNameInput(fName);
+                            }}
+                            className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                              isPicked
+                                ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                                : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-cyan-400'
+                            }`}
+                          >
+                            {fName}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
-              <div>
-                <label className="text-slate-300 font-bold block mb-1">
-                  Incoming New Batsman ({battingSquad?.teamName || 'Batting Team'} Playing XI) *
+              <div className="space-y-1.5">
+                <label className="text-slate-300 font-bold block">
+                  Incoming New Batsman ({battingSquad?.teamName || 'Batting Team'}) *
                 </label>
-                <select
-                  value={selectedNewBatsmanId}
-                  onChange={(e) => setSelectedNewBatsmanId(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
-                >
-                  <option value="">Select Next Batter...</option>
-                  {remainingBatsmenIds.map((id) => (
-                    <option key={id} value={id}>
-                      {getPlayerName(id)}
-                    </option>
-                  ))}
-                </select>
+                <input
+                  type="text"
+                  value={newBatsmanNameInput}
+                  onChange={(e) => {
+                    setNewBatsmanNameInput(formatCapitalizedPlayerName(e.target.value));
+                    setSelectedNewBatsmanId('');
+                  }}
+                  placeholder="Type new batter name (auto-capitalized)"
+                  autoCapitalize="words"
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                />
+                {remainingBatsmenIds.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {remainingBatsmenIds.map((id) => {
+                      const bName = getPlayerName(id);
+                      const isPicked =
+                        selectedNewBatsmanId === id ||
+                        newBatsmanNameInput.trim().toLowerCase() === bName.toLowerCase();
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedNewBatsmanId(id);
+                            setNewBatsmanNameInput(bName);
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                            isPicked
+                              ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                              : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-emerald-400'
+                          }`}
+                        >
+                          {bName}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -2188,120 +2542,260 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
         </div>
       )}
 
-      {/* OVER CHANGE MODAL */}
+      {/* OVER CHANGE MODAL (Easy Cricket Manual Bowler Entry) */}
       {isOverChangeModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-6 text-white shadow-2xl space-y-4">
-            <h3 className="text-base font-bold text-white">Over Completed: Select Next Bowler</h3>
+          <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-6 text-white shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-white">
+                {currentInnings.lastBallCompletedOver
+                  ? `Over ${currentInnings.oversBowled} Complete • Select Next Bowler`
+                  : 'Change Bowler'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsOverChangeModalOpen(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             <p className="text-xs text-slate-400">
-              Select a bowler from the Playing XI. Bowlers cannot bowl two consecutive overs or exceed{' '}
-              {match.maxOversPerBowler} overs.
+              {currentInnings.lastBallCompletedOver
+                ? `Choose or type the next bowler to begin the new over. Consecutive overs or exceeding ${match.maxOversPerBowler} overs are blocked.`
+                : `Type a new bowler name manually or pick a bowler added in this match. Consecutive overs or exceeding ${match.maxOversPerBowler} overs are blocked.`}
             </p>
 
             <div className="space-y-3">
-              <label className="text-xs font-semibold text-slate-300 block">Bowler *</label>
-              <select
-                value={selectedNextBowlerId}
-                onChange={(e) => setSelectedNextBowlerId(e.target.value)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
-              >
-                <option value="">Choose Bowler...</option>
-                {bowlingSquad.playingXI.map((id) => {
-                  const quota = cricketEngine.getBowlerQuotaStatus(match, id);
-                  return (
-                    <option
-                      key={id}
-                      value={id}
-                      disabled={!quota.isEligible}
-                      className={!quota.isEligible ? 'text-slate-500 bg-slate-900' : 'text-white'}
-                    >
-                      {getPlayerName(id)} — {quota.oversFormatted} ov ({quota.statusText})
-                    </option>
-                  );
-                })}
-              </select>
+              <div>
+                <label className="text-xs font-semibold text-slate-300 block mb-1">Bowler Name *</label>
+                <input
+                  type="text"
+                  value={nextBowlerNameInput}
+                  onChange={(e) => {
+                    setNextBowlerNameInput(formatCapitalizedPlayerName(e.target.value));
+                    setSelectedNextBowlerId('');
+                  }}
+                  placeholder="Type bowler name (auto-capitalized)"
+                  autoCapitalize="words"
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                />
+              </div>
+
+              {bowlingMatchPlayerIds.length > 0 && (
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
+                    Players Added in This Match ({bowlingSquad?.teamName})
+                  </span>
+                  <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                    {bowlingMatchPlayerIds.map((id) => {
+                      const quota = cricketEngine.getBowlerQuotaStatus(match, id);
+                      const pName = getPlayerName(id);
+                      const isPicked =
+                        selectedNextBowlerId === id ||
+                        nextBowlerNameInput.trim().toLowerCase() === pName.toLowerCase();
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          disabled={!quota.isEligible}
+                          onClick={() => {
+                            setSelectedNextBowlerId(id);
+                            setNextBowlerNameInput(pName);
+                          }}
+                          className={`w-full px-3 py-2 rounded-xl border text-left text-xs flex items-center justify-between transition ${
+                            !quota.isEligible
+                              ? 'bg-slate-950/60 border-slate-800 text-slate-500 cursor-not-allowed opacity-60'
+                              : isPicked
+                              ? 'bg-emerald-500/20 border-emerald-400 text-white font-bold'
+                              : 'bg-slate-800/80 border-slate-700 text-slate-200 hover:border-emerald-400'
+                          }`}
+                        >
+                          <span className="font-semibold truncate">{pName}</span>
+                          <span className="text-[11px] text-slate-400 shrink-0 ml-2">
+                            {quota.oversFormatted} ov · {quota.statusText}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3">
-              <button
-                onClick={() => setIsOverChangeModalOpen(false)}
-                className="px-4 py-2 rounded-xl text-slate-400 text-xs font-semibold"
-              >
-                Skip
-              </button>
-              <button
-                onClick={handleConfirmBowlerChange}
-                className="px-5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs"
-              >
-                Confirm Bowler
-              </button>
+            <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-800">
+              {currentInnings.lastBallCompletedOver ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOverChangeModalOpen(false);
+                    handleUndoLastBall();
+                  }}
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold"
+                >
+                  Undo Last Ball
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsOverChangeModalOpen(false)}
+                  className="px-4 py-2 rounded-xl text-slate-400 hover:text-white text-xs font-semibold"
+                >
+                  {currentInnings.lastBallCompletedOver ? 'Close' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmBowlerChange}
+                  className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
+                >
+                  Confirm Bowler
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* 2ND INNINGS SETUP MODAL */}
+      {/* 2ND INNINGS SETUP MODAL (Easy Cricket Manual Openers) */}
       {isInningsBreakModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-6 text-white shadow-2xl space-y-4">
+          <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-6 text-white shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <h3 className="text-base font-bold text-white">Setup 2nd Innings Openers</h3>
             <p className="text-xs text-slate-400">
-              {match.innings1.bowlingTeamName} is chasing {match.innings1.totalRuns + 1} runs. Select opening pair and bowler.
+              {match.innings1.bowlingTeamName} is chasing {match.innings1.totalRuns + 1} runs. Type the openers &amp; bowler manually (first letter auto-capitalizes).
             </p>
 
             {(() => {
               const teamAIsBattingFirst = match.battingFirstTeamId === match.teamA?.teamId;
               const chaseBattingSquad = teamAIsBattingFirst ? match.teamB : match.teamA;
               const chaseBowlingSquad = teamAIsBattingFirst ? match.teamA : match.teamB;
+              const chaseBatIds = Array.from(
+                new Set([...(chaseBattingSquad?.playingXI || []), ...(chaseBattingSquad?.squadPlayerIds || [])])
+              );
+              const chaseBowlIds = Array.from(
+                new Set([...(chaseBowlingSquad?.playingXI || []), ...(chaseBowlingSquad?.squadPlayerIds || [])])
+              );
 
               return (
                 <div className="space-y-3 text-xs">
-                  <div>
-                    <label className="text-slate-300 font-bold block mb-1">Striker ({chaseBattingSquad?.teamName || 'Batting Team'})</label>
-                    <select
-                      value={inn2StrikerId}
-                      onChange={(e) => setInn2StrikerId(e.target.value)}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
-                    >
-                      <option value="">Select Striker...</option>
-                      {(chaseBattingSquad?.playingXI || []).map((id) => (
-                        <option key={id} value={id}>
-                          {getPlayerName(id)}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="space-y-1.5">
+                    <label className="text-slate-300 font-bold block">Striker ({chaseBattingSquad?.teamName || 'Batting Team'}) *</label>
+                    <input
+                      type="text"
+                      value={inn2StrikerName}
+                      onChange={(e) => {
+                        setInn2StrikerName(formatCapitalizedPlayerName(e.target.value));
+                        setInn2StrikerId('');
+                      }}
+                      placeholder="Type striker name"
+                      autoCapitalize="words"
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                    />
+                    {chaseBatIds.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {chaseBatIds.map((id) => {
+                          const pName = getPlayerName(id);
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => {
+                                setInn2StrikerId(id);
+                                setInn2StrikerName(pName);
+                              }}
+                              className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                                inn2StrikerId === id || inn2StrikerName.trim().toLowerCase() === pName.toLowerCase()
+                                  ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                  : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-emerald-400'
+                              }`}
+                            >
+                              {pName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
-                  <div>
-                    <label className="text-slate-300 font-bold block mb-1">Non-Striker ({chaseBattingSquad?.teamName || 'Batting Team'})</label>
-                    <select
-                      value={inn2NonStrikerId}
-                      onChange={(e) => setInn2NonStrikerId(e.target.value)}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
-                    >
-                      <option value="">Select Non-Striker...</option>
-                      {(chaseBattingSquad?.playingXI || []).map((id) => (
-                        <option key={id} value={id}>
-                          {getPlayerName(id)}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="space-y-1.5">
+                    <label className="text-slate-300 font-bold block">Non-Striker ({chaseBattingSquad?.teamName || 'Batting Team'}) *</label>
+                    <input
+                      type="text"
+                      value={inn2NonStrikerName}
+                      onChange={(e) => {
+                        setInn2NonStrikerName(formatCapitalizedPlayerName(e.target.value));
+                        setInn2NonStrikerId('');
+                      }}
+                      placeholder="Type non-striker name"
+                      autoCapitalize="words"
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                    />
+                    {chaseBatIds.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {chaseBatIds.map((id) => {
+                          const pName = getPlayerName(id);
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => {
+                                setInn2NonStrikerId(id);
+                                setInn2NonStrikerName(pName);
+                              }}
+                              className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                                inn2NonStrikerId === id || inn2NonStrikerName.trim().toLowerCase() === pName.toLowerCase()
+                                  ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                  : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-emerald-400'
+                              }`}
+                            >
+                              {pName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
-                  <div>
-                    <label className="text-slate-300 font-bold block mb-1">Opening Bowler ({chaseBowlingSquad?.teamName || 'Bowling Team'})</label>
-                    <select
-                      value={inn2BowlerId}
-                      onChange={(e) => setInn2BowlerId(e.target.value)}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
-                    >
-                      <option value="">Select Opening Bowler...</option>
-                      {(chaseBowlingSquad?.playingXI || []).map((id) => (
-                        <option key={id} value={id}>
-                          {getPlayerName(id)}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="space-y-1.5">
+                    <label className="text-slate-300 font-bold block">Opening Bowler ({chaseBowlingSquad?.teamName || 'Bowling Team'}) *</label>
+                    <input
+                      type="text"
+                      value={inn2BowlerName}
+                      onChange={(e) => {
+                        setInn2BowlerName(formatCapitalizedPlayerName(e.target.value));
+                        setInn2BowlerId('');
+                      }}
+                      placeholder="Type opening bowler name"
+                      autoCapitalize="words"
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                    />
+                    {chaseBowlIds.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {chaseBowlIds.map((id) => {
+                          const pName = getPlayerName(id);
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => {
+                                setInn2BowlerId(id);
+                                setInn2BowlerName(pName);
+                              }}
+                              className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                                inn2BowlerId === id || inn2BowlerName.trim().toLowerCase() === pName.toLowerCase()
+                                  ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                                  : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-cyan-400'
+                              }`}
+                            >
+                              {pName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -2320,6 +2814,133 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
               >
                 Begin 2nd Innings
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SCORER MANUAL ADD / MANAGE PLAYERS MODAL */}
+      {isAddPlayerModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="bg-slate-900 border border-slate-700 w-full max-w-md rounded-3xl p-5 text-white shadow-2xl space-y-4 max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <UserPlus className="w-5 h-5 text-emerald-400" />
+                <div>
+                  <h3 className="text-sm font-black text-white">Add Match Players Manually</h3>
+                  <p className="text-[11px] text-slate-400">
+                    Players added here stay strictly inside this match.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsAddPlayerModalOpen(false)}
+                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Team Switcher Tabs */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
+              <button
+                type="button"
+                onClick={() => setAddPlayerSide('batting')}
+                className={`py-2 px-3 rounded-lg text-xs font-bold truncate transition ${
+                  addPlayerSide === 'batting'
+                    ? 'bg-emerald-500 text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {battingSquad?.teamName || 'Batting'} ({battingMatchPlayerIds.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddPlayerSide('bowling')}
+                className={`py-2 px-3 rounded-lg text-xs font-bold truncate transition ${
+                  addPlayerSide === 'bowling'
+                    ? 'bg-cyan-500 text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {bowlingSquad?.teamName || 'Bowling'} ({bowlingMatchPlayerIds.length})
+              </button>
+            </div>
+
+            <form onSubmit={handleAddManualPlayerDuringMatch} className="space-y-2.5">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={manualPlayerNameInput}
+                  onChange={(e) => setManualPlayerNameInput(formatCapitalizedPlayerName(e.target.value))}
+                  placeholder="Type player name (auto-capitalized)"
+                  autoCapitalize="words"
+                  className="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                />
+                <select
+                  value={manualPlayerRoleInput}
+                  onChange={(e) => setManualPlayerRoleInput(e.target.value as any)}
+                  className="bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-200 focus:outline-none focus:border-emerald-400"
+                >
+                  <option value="Batter">Batter</option>
+                  <option value="Bowler">Bowler</option>
+                  <option value="All-rounder">All-round</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 transition"
+              >
+                <Plus className="w-4 h-4" />
+                Add to {addPlayerSide === 'batting' ? battingSquad?.teamName : bowlingSquad?.teamName}
+              </button>
+            </form>
+
+            {addPlayerFeedback && (
+              <div className="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">
+                {addPlayerFeedback}
+              </div>
+            )}
+
+            <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                Current Match Players
+              </span>
+              {(addPlayerSide === 'batting' ? battingMatchPlayerIds : bowlingMatchPlayerIds).length === 0 ? (
+                <p className="text-xs text-slate-500 italic py-4 text-center">
+                  No players added yet for this team.
+                </p>
+              ) : (
+                (addPlayerSide === 'batting' ? battingMatchPlayerIds : bowlingMatchPlayerIds).map((id, idx) => {
+                  const pName = getPlayerName(id);
+                  const isBattingNow =
+                    id === currentInnings.currentStrikerId || id === currentInnings.currentNonStrikerId;
+                  const isBowlingNow = id === currentInnings.currentBowlerId;
+                  return (
+                    <div
+                      key={id}
+                      className="px-3 py-2 rounded-xl bg-slate-800/70 border border-slate-700/70 flex items-center justify-between text-xs"
+                    >
+                      <div className="flex items-center gap-2 truncate">
+                        <span className="w-5 h-5 rounded-full bg-slate-700 text-slate-300 text-[10px] font-bold flex items-center justify-center shrink-0">
+                          {idx + 1}
+                        </span>
+                        <span className="font-semibold text-white truncate">{pName}</span>
+                      </div>
+                      {isBattingNow && (
+                        <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
+                          Crease
+                        </span>
+                      )}
+                      {isBowlingNow && (
+                        <span className="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-[10px] font-bold">
+                          Bowling
+                        </span>
+                      )}
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
@@ -2440,7 +3061,12 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between text-slate-400 text-[11px] mb-1">
                           <span className="truncate font-semibold text-slate-300">{b.bowlerName} to {b.strikerName}</span>
-                          <span className="font-black text-white flex-shrink-0 ml-2">
+                          <span className="font-black text-white flex-shrink-0 ml-2 flex items-center gap-1.5">
+                            {b.extraType && (
+                              <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-mono text-[10px]">
+                                {formatDeliveryBadge(b, { widePenalty: match.rules?.wideRuns || 1, noBallPenalty: match.rules?.noBallRuns || 1 }).label}
+                              </span>
+                            )}
                             {b.isWicket ? (
                               <span className="text-rose-400">WICKET</span>
                             ) : (

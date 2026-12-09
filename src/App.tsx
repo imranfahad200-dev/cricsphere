@@ -8,6 +8,7 @@ import { boardService } from './services/boardService';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { useAppTheme } from './hooks/useAppTheme';
+import { themeService } from './services/themeService';
 
 // UI Components
 import { Navbar } from './components/Navbar';
@@ -295,8 +296,28 @@ export default function App() {
       setAppFunctionsRevision((rev) => rev + 1);
     });
 
+    // Hydrate persisted Function Control & Global Theme immediately on app launch (even before login)
+    appFunctionsService.fetchFunctions().catch(() => {});
+    themeService.fetchServerConfig().catch(() => {});
+
+    const syncGlobalSettings = () => {
+      appFunctionsService.fetchFunctions().catch(() => {});
+      themeService.fetchServerConfig().catch(() => {});
+    };
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        syncGlobalSettings();
+      }
+    };
+
+    window.addEventListener('focus', syncGlobalSettings);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
     return () => {
       clearTimeout(splashTimer);
+      window.removeEventListener('focus', syncGlobalSettings);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       unsubAuth();
       unsubDb();
       unsubFunctions();
@@ -319,6 +340,7 @@ export default function App() {
       });
 
     appFunctionsService.fetchFunctions().catch(() => {});
+    themeService.fetchServerConfig().catch(() => {});
     authService
       .fetchAdminSetupStatus()
       .then((status) => {
@@ -327,13 +349,6 @@ export default function App() {
       .catch(() => {
         setCanClaimAdminSetup(false);
       });
-    const onWindowFocus = () => {
-      appFunctionsService.fetchFunctions().catch(() => {});
-    };
-    window.addEventListener('focus', onWindowFocus);
-    return () => {
-      window.removeEventListener('focus', onWindowFocus);
-    };
   }, [currentUser?.id, currentUser?.localMobile, isOnline]);
 
   const handleOpenAuth = (mode: 'login' | 'signup' = 'login') => {
@@ -345,6 +360,9 @@ export default function App() {
     cricketEngine.resetWorkspaceOnLogout();
     await authService.logout();
     setCurrentUser(null);
+    // Keep persisted Function Control & Global Theme active & freshly synced after logout
+    appFunctionsService.fetchFunctions().catch(() => {});
+    themeService.fetchServerConfig().catch(() => {});
   };
 
   // Quick navigation helpers

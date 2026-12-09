@@ -118,7 +118,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   const [functionCategory, setFunctionCategory] = useState<FunctionCategoryFilter>('all');
   const [scheduleTab, setScheduleTab] = useState<'upcoming' | 'results'>('upcoming');
   const [copiedMatchId, setCopiedMatchId] = useState<string | null>(null);
-  const [, setFnRevision] = useState(0);
+  const [fnRevision, setFnRevision] = useState(0);
 
   const [heroImgError, setHeroImgError] = useState(false);
   const [scoringImgError, setScoringImgError] = useState(false);
@@ -400,16 +400,28 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         : []),
     ];
 
-    return catalog.filter((item) => {
-      if (item.adminOnly && !userIsAdmin) return false;
-      if (!isTargetActive(item.target)) return false;
-      if (!canAccessFunctionTarget(user, item.target).allowed) return false;
-      return functionCategory === 'all' || item.category === functionCategory;
-    });
+    const filtered = catalog
+      .map((item, idx) => ({ item, idx }))
+      .filter(({ item }) => {
+        if (item.adminOnly && !userIsAdmin) return false;
+        if (!isTargetActive(item.target)) return false;
+        if (!canAccessFunctionTarget(user, item.target).allowed) return false;
+        return functionCategory === 'all' || item.category === functionCategory;
+      })
+      .sort((a, b) => {
+        const orderA = appFunctionsService.getFunctionByViewTarget(a.item.target)?.order ?? (1000 + a.idx);
+        const orderB = appFunctionsService.getFunctionByViewTarget(b.item.target)?.order ?? (1000 + b.idx);
+        if (orderA !== orderB) return orderA - orderB;
+        return a.idx - b.idx;
+      })
+      .map(({ item }) => item);
+
+    return filtered;
   }, [
     user,
     userIsAdmin,
     functionCategory,
+    fnRevision,
     onOpenCreateMatch,
     onNavigateToMatches,
     onNavigateToCompetitions,

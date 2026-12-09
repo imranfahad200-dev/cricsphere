@@ -25,6 +25,7 @@ import {
 import type { UserAccount } from '../src/types';
 
 const REGISTRY_PATH = path.join(process.cwd(), 'data', 'app_functions_registry.json');
+const REGISTRY_BACKUP_PATH = path.join(process.cwd(), 'data', 'app_functions_registry.backup.json');
 
 let passed = 0;
 let failed = 0;
@@ -43,6 +44,8 @@ function runTest(name: string, fn: () => void) {
 
 const hadPreviousFile = fs.existsSync(REGISTRY_PATH);
 const previousContent = hadPreviousFile ? fs.readFileSync(REGISTRY_PATH, 'utf-8') : null;
+const hadPreviousBackup = fs.existsSync(REGISTRY_BACKUP_PATH);
+const previousBackupContent = hadPreviousBackup ? fs.readFileSync(REGISTRY_BACKUP_PATH, 'utf-8') : null;
 
 try {
   // Start tests from a clean default state
@@ -331,11 +334,68 @@ try {
     assert.equal(canAccessFunctionTarget(appAdminUser, 'modal:themes').allowed, true);
     assert.equal(canAccessFunctionTarget(appAdminUser, 'broadcast_center').allowed, true);
   });
+
+  runTest('Case 13: Preserves disabled, deleted, reordered, and custom Function Control settings across restart and backup recovery', () => {
+    resetAppFunctionsRegistry();
+
+    const paused = updateAppFunctionStatus({
+      id: 'fn_live_advertising',
+      status: 'DISABLED',
+      actor: 'Super Admin',
+      reason: 'Persisted Maintenance Window',
+    });
+    assert.equal(paused.success, true);
+
+    const deleted = softDeleteAppFunction({
+      id: 'fn_ai_coach',
+      actor: 'Super Admin',
+      permanent: false,
+    });
+    assert.equal(deleted.success, true);
+
+    const reordered = reorderAppFunction({ id: 'fn_tournaments', direction: 'UP' });
+    assert.equal(reordered.success, true);
+
+    const customCreated = addCustomAppFunction({
+      name: 'Persisted Custom Tool',
+      nameUrdu: 'محفوظ کسٹم فنکشن',
+      description: 'Must remain saved after app restart or logout.',
+      category: 'MATCH_SCORING',
+      accessLevel: 'APP_ADMIN_ONLY',
+      sensitive: true,
+    });
+    assert.equal(customCreated.success, true);
+    const customId = customCreated.created!.id;
+
+    // Simulate server reload / app restart reading straight from disk
+    const reloaded = loadAppFunctionsRegistry();
+    assert.equal(reloaded.functions.find((f) => f.id === 'fn_live_advertising')?.status, 'DISABLED');
+    assert.equal(reloaded.functions.find((f) => f.id === 'fn_live_advertising')?.disabledReason, 'Persisted Maintenance Window');
+    assert.equal(reloaded.functions.find((f) => f.id === 'fn_ai_coach')?.status, 'DELETED');
+    assert.equal(reloaded.functions.find((f) => f.id === 'fn_tournaments')?.order, 3);
+    const reloadedCustom = reloaded.functions.find((f) => f.id === customId);
+    assert.ok(reloadedCustom, 'Expected custom function to persist across restart');
+    assert.equal(reloadedCustom?.accessLevel, 'APP_ADMIN_ONLY');
+    assert.equal(reloadedCustom?.sensitive, true);
+
+    // Simulate primary registry file corruption & verify automatic recovery from backup
+    assert.equal(fs.existsSync(REGISTRY_BACKUP_PATH), true);
+    fs.writeFileSync(REGISTRY_PATH, '{ invalid json', 'utf-8');
+    const recovered = loadAppFunctionsRegistry();
+    assert.equal(recovered.functions.find((f) => f.id === 'fn_live_advertising')?.status, 'DISABLED');
+    assert.equal(recovered.functions.find((f) => f.id === 'fn_ai_coach')?.status, 'DELETED');
+    assert.ok(recovered.functions.find((f) => f.id === customId));
+  });
 } finally {
   if (hadPreviousFile && previousContent !== null) {
     fs.writeFileSync(REGISTRY_PATH, previousContent, 'utf-8');
   } else if (!hadPreviousFile && fs.existsSync(REGISTRY_PATH)) {
     fs.unlinkSync(REGISTRY_PATH);
+  }
+  if (hadPreviousBackup && previousBackupContent !== null) {
+    fs.writeFileSync(REGISTRY_BACKUP_PATH, previousBackupContent, 'utf-8');
+  } else if (!hadPreviousBackup && fs.existsSync(REGISTRY_BACKUP_PATH)) {
+    fs.unlinkSync(REGISTRY_BACKUP_PATH);
   }
 }
 

@@ -86,6 +86,12 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
   canClaimAdminSetup = false,
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
+  const [, setFnRevision] = useState(0);
+
+  useEffect(() => {
+    return appFunctionsService.subscribe(() => setFnRevision((v) => v + 1));
+  }, []);
+
   if (!isOpen) return null;
 
   const isTargetActive = (target: string) => appFunctionsService.isTargetEnabled(target).allowed;

@@ -260,11 +260,20 @@ export interface UserSessionRecord {
   lastActivityAt: string;
   expiresAt: number;
   deviceInfo?: string;
-  authMethod: 'password' | 'phone_otp' | 'google' | 'apple' | 'passkey' | 'mfa_totp';
+  authMethod: 'password' | 'phone_otp' | 'admin_sms_otp' | 'trusted_device' | 'google' | 'apple' | 'passkey' | 'mfa_totp';
   ipAddress?: string;
   isCurrent?: boolean;
   isPrivileged?: boolean;
   stepUpVerifiedUntil?: string;
+}
+
+export interface TrustedDeviceSummary {
+  deviceId: string;
+  deviceLabel: string;
+  registeredIp: string;
+  lastIp: string;
+  createdAt: string;
+  lastUsedAt: string;
 }
 
 export interface UserAccount {
@@ -292,6 +301,7 @@ export interface UserAccount {
   normalizedPhone?: string;
   localMobile?: string;
   mobileBackendLink?: string;
+  adminBackendLink?: string;
   phoneVerified?: boolean;
   emailVerified?: boolean;
   accountStatus?: AccountStatus;

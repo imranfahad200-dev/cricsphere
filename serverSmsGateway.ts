@@ -12,7 +12,7 @@ export interface SendSmsOtpParams {
   toE164: string;
   localPhone: string;
   otp: string;
-  reason: 'signup' | 'login' | 'recovery';
+  reason: 'signup' | 'login' | 'recovery' | 'admin_login';
   originHost?: string;
 }
 
@@ -117,11 +117,13 @@ export function getSmsGatewayStatus(env: NodeJS.ProcessEnv = process.env): SmsGa
  */
 export function formatOtpSmsMessage(
   otp: string,
-  reason: 'signup' | 'login' | 'recovery',
+  reason: 'signup' | 'login' | 'recovery' | 'admin_login',
   originHost?: string
 ): string {
   const purposeLabel =
-    reason === 'signup'
+    reason === 'admin_login'
+      ? 'App Admin authentication'
+      : reason === 'signup'
       ? 'account registration'
       : reason === 'recovery'
       ? 'password recovery'

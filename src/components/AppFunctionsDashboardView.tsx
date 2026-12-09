@@ -7,12 +7,14 @@ import {
   CheckCircle2,
   ExternalLink,
   Layers,
+  Link2,
   Lock,
   PauseCircle,
   Plus,
   Power,
   RotateCcw,
   Search,
+  Server,
   ShieldCheck,
   Trash2,
   X,
@@ -26,6 +28,7 @@ import type {
   AppFunctionVerificationResult,
 } from '../types/appFunctions';
 import { AppFunctionsApiError, appFunctionsService } from '../services/appFunctionsService';
+import { type AdminMobileConnectedState, authService } from '../services/authService';
 import { isAppAdmin } from '../utils/rbac';
 
 interface AppFunctionsDashboardViewProps {
@@ -88,10 +91,14 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
   const [newDescUrdu, setNewDescUrdu] = useState('');
   const [newCategory, setNewCategory] = useState<AppFunctionCategory>('MATCH_SCORING');
   const [newAccessLevel, setNewAccessLevel] = useState<AppFunctionAccessLevel>('PUBLIC');
+  const [adminMobileLinkState, setAdminMobileLinkState] = useState<AdminMobileConnectedState | null>(null);
 
   const hasAppAdminAccess = isAppAdmin(user);
 
   useEffect(() => {
+    setErrorBanner(null);
+    setModalError(null);
+
     const unsub = appFunctionsService.subscribe((nextList, nextSummary) => {
       setFunctions(nextList);
       setSummary(nextSummary);
@@ -102,23 +109,46 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
       return unsub;
     }
 
-    appFunctionsService
-      .fetchFunctions()
-      .then((list) => {
-        setFunctions(list);
-        setSummary(appFunctionsService.getSummary());
-      })
-      .catch((err) => {
-        setErrorBanner({
-          message: err?.message || 'Could not sync latest functions from server.',
+    const syncFromServer = () => {
+      appFunctionsService
+        .fetchFunctions()
+        .then((list) => {
+          setFunctions(list);
+          setSummary(appFunctionsService.getSummary());
+          setErrorBanner(null);
+        })
+        .catch((err) => {
+          setErrorBanner({
+            message: err?.message || 'Could not sync latest functions from server.',
+          });
+        })
+        .finally(() => {
+          setIsLoading(false);
         });
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
+    };
 
-    return unsub;
-  }, [hasAppAdminAccess]);
+    syncFromServer();
+
+    authService
+      .fetchAdminMobileBackendStatus(user?.localMobile || '03026527624')
+      .then((res) => setAdminMobileLinkState(res))
+      .catch(() => {});
+
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        syncFromServer();
+      }
+    };
+
+    window.addEventListener('focus', syncFromServer);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      window.removeEventListener('focus', syncFromServer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      unsub();
+    };
+  }, [hasAppAdminAccess, user?.id]);
 
   const recordVerification = (verification?: AppFunctionVerificationResult) => {
     if (!verification) return;
@@ -548,6 +578,36 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
             <X className="w-4 h-4" />
           </button>
         </div>
+      )}
+
+      {/* App Admin Registered Mobile & Server Backend Link Bar */}
+      {adminMobileLinkState && (
+        <section
+          aria-label="App Admin backend link status"
+          className="p-4 rounded-xl bg-slate-900 border border-emerald-500/35 flex flex-col md:flex-row md:items-center justify-between gap-3"
+        >
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-emerald-300">
+              <Server className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>App Admin Server &amp; Mobile Backend Link Connected</span>
+              <span className="text-slate-500">·</span>
+              <span dir="rtl" className="text-emerald-200">
+                ایپ ایڈمن فنکشن سرور اور رجسٹرڈ موبائل نمبر سے کنیکٹ ہے
+              </span>
+            </div>
+            <div className="text-xs text-slate-300 flex flex-wrap items-center gap-3 font-mono">
+              <span className="inline-flex items-center gap-1 text-cyan-300">
+                <Link2 className="w-3.5 h-3.5" />
+                {adminMobileLinkState.backendLink}
+              </span>
+              <span>Mobile: {adminMobileLinkState.localMobile}</span>
+              <span>Login Mode: Simple Direct Password (No SMS OTP)</span>
+            </div>
+          </div>
+          <div className="text-xs font-semibold text-emerald-300 px-3 py-1.5 rounded-lg bg-emerald-950/50 border border-emerald-500/30 whitespace-nowrap shrink-0">
+            Direct Admin Access
+          </div>
+        </section>
       )}
 
       {/* Summary KPI Strip (Tabular Numerals, Flat Single-Elevation) */}

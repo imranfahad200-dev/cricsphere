@@ -121,6 +121,8 @@ const SECURITY_AUDIT_FILE = path.join(DATA_DIR, 'security_audit_events.json');
 const PAYMENT_SETTINGS_FILE = path.join(DATA_DIR, 'payment_settings.json');
 const PAYMENTS_STORE_FILE = path.join(DATA_DIR, 'payments.json');
 const ADMIN_SETUP_FILE = path.join(DATA_DIR, 'admin_setup.json');
+const TRUSTED_DEVICES_FILE = path.join(DATA_DIR, 'trusted_devices.json');
+const PERSISTENT_SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000; // 365 days persistent mobile session
 
 interface AdminSetupState {
   claimedAt: string | null;
@@ -145,9 +147,23 @@ function loadAdminSetupState(): AdminSetupState {
   return { claimedAt: null, claimedByUserId: null, claimedByLocalMobile: null };
 }
 
-function saveAdminSetupState(next: AdminSetupState) {
+function writeJsonAtomic(filePath: string, data: unknown) {
   ensureDataDir();
-  fs.writeFileSync(ADMIN_SETUP_FILE, JSON.stringify(next, null, 2), 'utf-8');
+  const dir = path.dirname(filePath);
+  const base = path.basename(filePath);
+  const tmpPath = path.join(dir, `.${base}.${process.pid}.${Date.now()}.tmp`);
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
+  fs.renameSync(tmpPath, filePath);
+}
+
+function setNoStoreHeaders(res: express.Response) {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+}
+
+function saveAdminSetupState(next: AdminSetupState) {
+  writeJsonAtomic(ADMIN_SETUP_FILE, next);
 }
 
 function verifyAdminSetupCodeConstantTime(candidate: string, expected: string): boolean {
@@ -171,6 +187,31 @@ const ALL_PAYMENT_PERMISSIONS = [
   'PAYMENT_SETTINGS_MANAGE',
 ];
 
+export function getRegisteredAppAdminMobileConfig() {
+  const raw = (process.env.APP_ADMIN_MOBILE || '03026527624').trim();
+  const normalizedE164 = normalizePhone(raw) || '+923026527624';
+  const localMobile = deriveLocalMobileKey(normalizedE164) || '03026527624';
+  const maskedLocal =
+    localMobile.length >= 7
+      ? `${localMobile.slice(0, 4)}****${localMobile.slice(-3)}`
+      : '0302****624';
+  const backendLink = `/api/admin/mobile/${localMobile}`;
+  const userMobileLink = buildMobileBackendLink(normalizedE164);
+  return {
+    raw,
+    normalizedE164,
+    localMobile,
+    maskedLocal,
+    backendLink,
+    userMobileLink,
+  };
+}
+
+export function buildAdminBackendLink(normalizedPhone: string): string {
+  const key = deriveLocalMobileKey(normalizedPhone);
+  return key ? `/api/admin/mobile/${key}` : '';
+}
+
 function isAuthoritativeAdminEmail(email?: string | null): boolean {
   if (!email) return false;
   const clean = email.trim().toLowerCase();
@@ -186,20 +227,49 @@ function isSeededRootAdmin(user: StoredUser | null | undefined): boolean {
   );
 }
 
+export function isRegisteredMobileAppAdmin(user: StoredUser | null | undefined): boolean {
+  if (!user) return false;
+  const cfg = getRegisteredAppAdminMobileConfig();
+  const userLocal = user.localMobile || (user.normalizedPhone ? deriveLocalMobileKey(user.normalizedPhone) : '');
+  return (
+    user.id === 'usr_cricsphere_mobile_admin' ||
+    (Boolean(user.normalizedPhone) && user.normalizedPhone === cfg.normalizedE164) ||
+    (Boolean(userLocal) && userLocal === cfg.localMobile)
+  );
+}
+
 function isAuthoritativeAppAdmin(user: StoredUser | null | undefined): boolean {
   if (!user) return false;
   return (
     user.isAppAdmin === true ||
     user.role === 'super_admin' ||
-    isSeededRootAdmin(user)
+    isSeededRootAdmin(user) ||
+    isRegisteredMobileAppAdmin(user)
   );
 }
 
+function getConfiguredAppAdminPasscode(): string {
+  return (process.env.APP_ADMIN_PASSCODE || '').trim();
+}
+
+function hasMobileAdminPasswordClaimed(users: StoredUser[]): boolean {
+  const cfg = getRegisteredAppAdminMobileConfig();
+  const mobileAdmin = users.find(
+    (u) =>
+      u.id === 'usr_cricsphere_mobile_admin' ||
+      (Boolean(u.normalizedPhone) && u.normalizedPhone === cfg.normalizedE164) ||
+      (Boolean(u.localMobile) && u.localMobile === cfg.localMobile)
+  );
+  return Boolean(mobileAdmin && mobileAdmin.passwordHash && mobileAdmin.salt);
+}
+
 function hasAppAdminBeenClaimed(users: StoredUser[]): boolean {
+  if (getConfiguredAppAdminPasscode()) return true;
   const setupState = loadAdminSetupState();
   if (setupState.claimedAt) return true;
+  if (hasMobileAdminPasswordClaimed(users)) return true;
   return users.some(
-    (u) => !isSeededRootAdmin(u) && (u.isAppAdmin === true || u.role === 'super_admin')
+    (u) => !isSeededRootAdmin(u) && (u.isAppAdmin === true || u.role === 'super_admin') && Boolean(u.passwordHash && u.salt)
   );
 }
 
@@ -654,6 +724,7 @@ export interface StoredUser {
   normalizedPhone?: string; // Canonical +92... format, strictly UNIQUE
   localMobile?: string; // Local user mobile number (e.g., 03001234567)
   mobileBackendLink?: string; // Unique per-user backend link (/api/users/mobile/03001234567)
+  adminBackendLink?: string; // Registered App Admin backend link (/api/admin/mobile/03026527624)
   phoneVerified?: boolean;
   emailVerified?: boolean;
   passwordHash?: string;
@@ -713,13 +784,74 @@ export interface StoredSession {
   expiresAt: number;
   deviceInfo?: string;
   ipAddress?: string;
-  authMethod: 'password' | 'phone_otp' | 'google' | 'apple' | 'passkey' | 'mfa_totp';
+  authMethod: 'password' | 'phone_otp' | 'admin_sms_otp' | 'trusted_device' | 'google' | 'apple' | 'passkey' | 'mfa_totp';
   isPrivileged?: boolean;
   stepUpVerifiedUntil?: string;
 }
 
+interface TrustedDeviceRecord {
+  deviceId: string;
+  userId: string;
+  localMobile?: string;
+  publicKeyJwk: Record<string, any>;
+  deviceLabel: string;
+  registeredIp: string;
+  lastIp: string;
+  createdAt: string;
+  lastUsedAt: string;
+  revokedAt?: string | null;
+}
+
+const deviceChallenges = new Map<string, { nonce: string; deviceId: string; expiresAt: number }>();
+
+function loadTrustedDevices(): Record<string, TrustedDeviceRecord> {
+  ensureDataDir();
+  if (fs.existsSync(TRUSTED_DEVICES_FILE)) {
+    try {
+      return JSON.parse(fs.readFileSync(TRUSTED_DEVICES_FILE, 'utf-8'));
+    } catch (e) {
+      console.error('Error reading TRUSTED_DEVICES_FILE', e);
+    }
+  }
+  return {};
+}
+
+function saveTrustedDevices(devices: Record<string, TrustedDeviceRecord>) {
+  writeJsonAtomic(TRUSTED_DEVICES_FILE, devices);
+}
+
+function isValidDeviceId(raw: unknown): raw is string {
+  return typeof raw === 'string' && /^[a-zA-Z0-9_-]{16,100}$/.test(raw.trim());
+}
+
+function getClientIp(req: express.Request): string {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || req.ip || req.socket?.remoteAddress || '0.0.0.0';
+}
+
+function validateEcPublicJwk(jwk: unknown): jwk is Record<string, any> {
+  if (!jwk || typeof jwk !== 'object') return false;
+  const candidate = jwk as Record<string, any>;
+  if (candidate.kty !== 'EC' || candidate.crv !== 'P-256' || typeof candidate.x !== 'string' || typeof candidate.y !== 'string') {
+    return false;
+  }
+  try {
+    const keyObj = crypto.createPublicKey({ key: candidate as any, format: 'jwk' });
+    return keyObj.asymmetricKeyType === 'ec';
+  } catch {
+    return false;
+  }
+}
+
 function hashPassword(password: string, salt: string): string {
   return crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
+}
+
+function verifyPasswordConstantTime(candidatePassword: string, salt: string, expectedHash: string): boolean {
+  if (!candidatePassword || !salt || !expectedHash) return false;
+  const computed = hashPassword(candidatePassword, salt);
+  if (computed.length !== expectedHash.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(computed, 'utf8'), Buffer.from(expectedHash, 'utf8'));
 }
 
 function generateToken(): string {
@@ -732,6 +864,8 @@ export function sanitizeUserForClient(user: StoredUser, extra?: Record<string, a
   const localMobile = user.localMobile || (normPhone ? deriveLocalMobileKey(normPhone) : '');
   const mobileBackendLink =
     user.mobileBackendLink || (normPhone ? buildMobileBackendLink(normPhone) : '');
+  const adminBackendLink =
+    user.adminBackendLink || (isAuthoritativeAppAdmin(user) && normPhone ? buildAdminBackendLink(normPhone) : '');
 
   const safeMeta = securityMetadata
     ? {
@@ -750,6 +884,7 @@ export function sanitizeUserForClient(user: StoredUser, extra?: Record<string, a
     ...(normPhone ? { normalizedPhone: normPhone } : {}),
     ...(localMobile ? { localMobile } : {}),
     ...(mobileBackendLink ? { mobileBackendLink } : {}),
+    ...(adminBackendLink ? { adminBackendLink } : {}),
     ...(safeMeta ? { securityMetadata: safeMeta } : {}),
     ...(extra || {}),
   };
@@ -885,6 +1020,75 @@ function ensureOwnerAccountRecord(users: StoredUser[]): boolean {
     updated = true;
   }
 
+  // Ensure Registered Mobile App Administrator account (APP_ADMIN_MOBILE / 03026527624) exists
+  const regAdminCfg = getRegisteredAppAdminMobileConfig();
+  let regAdminUser = users.find(
+    (u) =>
+      u.id === 'usr_cricsphere_mobile_admin' ||
+      u.normalizedPhone === regAdminCfg.normalizedE164 ||
+      u.localMobile === regAdminCfg.localMobile
+  );
+  if (!regAdminUser) {
+    regAdminUser = {
+      id: 'usr_cricsphere_mobile_admin',
+      name: 'Authorized App Admin',
+      email: `${regAdminCfg.normalizedE164.replace(/\+/g, '')}@cricsphere.phone`,
+      phone: regAdminCfg.localMobile,
+      normalizedPhone: regAdminCfg.normalizedE164,
+      localMobile: regAdminCfg.localMobile,
+      mobileBackendLink: regAdminCfg.userMobileLink,
+      adminBackendLink: regAdminCfg.backendLink,
+      phoneVerified: true,
+      emailVerified: false,
+      passwordHash: '',
+      salt: '',
+      role: 'super_admin',
+      isAppAdmin: true,
+      appAdminLevel: 'SUPER_APP_ADMIN',
+      isRootAdmin: true,
+      adminDepth: 1,
+      adminSequence: 1,
+      promotedByUserId: null,
+      promotedByName: 'Server Registered Mobile Link',
+      promotedAt: now,
+      broadcastPermission: 'APP_ADMIN',
+      paymentPermissions: [...ALL_PAYMENT_PERMISSIONS],
+      organization: 'CricSphere Platform Administration',
+      bio: 'Registered Mobile App Administrator',
+      accountStatus: 'ACTIVE',
+      securityMetadata: {
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        lastLoginAt: now,
+      },
+      authProvider: 'password',
+      createdAt: now,
+      updatedAt: now,
+    };
+    users.push(regAdminUser);
+    updated = true;
+  } else {
+    if (!regAdminUser.isAppAdmin || regAdminUser.role !== 'super_admin') {
+      regAdminUser.role = 'super_admin';
+      regAdminUser.isAppAdmin = true;
+      regAdminUser.appAdminLevel = 'SUPER_APP_ADMIN';
+      regAdminUser.isRootAdmin = true;
+      regAdminUser.adminDepth = 1;
+      regAdminUser.adminSequence = 1;
+      regAdminUser.broadcastPermission = 'APP_ADMIN';
+      regAdminUser.paymentPermissions = [...ALL_PAYMENT_PERMISSIONS];
+      updated = true;
+    }
+    if (regAdminUser.adminBackendLink !== regAdminCfg.backendLink) {
+      regAdminUser.adminBackendLink = regAdminCfg.backendLink;
+      updated = true;
+    }
+    if (regAdminUser.passwordHash && regAdminUser.authProvider !== 'password') {
+      regAdminUser.authProvider = 'password';
+      updated = true;
+    }
+  }
+
   return updated;
 }
 
@@ -999,8 +1203,7 @@ function loadUsers(): StoredUser[] {
 }
 
 function saveUsers(users: StoredUser[]) {
-  ensureDataDir();
-  fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf-8');
+  writeJsonAtomic(USERS_FILE, users);
 }
 
 function loadSessions(): Record<string, StoredSession> {
@@ -1016,8 +1219,7 @@ function loadSessions(): Record<string, StoredSession> {
 }
 
 function saveSessions(sessions: Record<string, StoredSession>) {
-  ensureDataDir();
-  fs.writeFileSync(SESSIONS_FILE, JSON.stringify(sessions, null, 2), 'utf-8');
+  writeJsonAtomic(SESSIONS_FILE, sessions);
 }
 
 const SESSION_COOKIE_NAME = 'cricsphere_session';
@@ -1055,10 +1257,11 @@ function extractSessionToken(req: express.Request): string | null {
 function setSessionCookie(req: express.Request, res: express.Response, token: string) {
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
   const cookieAttrs = isHttps ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax';
-  const maxAge = 30 * 24 * 60 * 60;
+  const maxAge = Math.floor(PERSISTENT_SESSION_TTL_MS / 1000);
+  const expires = new Date(Date.now() + PERSISTENT_SESSION_TTL_MS).toUTCString();
   res.setHeader(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=${maxAge}; ${cookieAttrs}`
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=${maxAge}; Expires=${expires}; ${cookieAttrs}`
   );
 }
 
@@ -1067,7 +1270,7 @@ function clearSessionCookie(req: express.Request, res: express.Response) {
   const cookieAttrs = isHttps ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax';
   res.setHeader(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; ${cookieAttrs}`
+    `${SESSION_COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; ${cookieAttrs}`
   );
 }
 
@@ -1084,11 +1287,10 @@ function getAuthenticatedUser(req: express.Request): StoredUser | null {
     return null;
   }
 
-  // Sliding Session Renewal: Automatically extend session by 30 days if activity occurs
-  const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
+  // Sliding Session Renewal: Automatically extend active session up to 365 days
   session.lastActivityAt = new Date().toISOString();
-  if (session.expiresAt - Date.now() < THIRTY_DAYS / 2) {
-    session.expiresAt = Date.now() + THIRTY_DAYS;
+  if (session.expiresAt - Date.now() < PERSISTENT_SESSION_TTL_MS - 24 * 60 * 60 * 1000) {
+    session.expiresAt = Date.now() + PERSISTENT_SESSION_TTL_MS;
   }
   saveSessions(sessions);
 
@@ -1373,7 +1575,7 @@ interface StoredOtpRecord {
   expiresAt: number;
   requestedAt: number;
   attemptsCount: number;
-  reason: 'signup' | 'login' | 'recovery';
+  reason: 'signup' | 'login' | 'recovery' | 'admin_login';
   cooldownUntil: number;
 }
 
@@ -1628,7 +1830,16 @@ app.post('/api/auth/send-otp', async (req, res) => {
     }
 
     const users = loadUsers();
+    const regAdminCfg = getRegisteredAppAdminMobileConfig();
     const existingUser = users.find((u) => u.normalizedPhone === normalizedPhone);
+
+    if (normalizedPhone === regAdminCfg.normalizedE164 || isRegisteredMobileAppAdmin(existingUser)) {
+      return res.status(403).json({
+        error: 'App Admin verification codes must be requested through the App Admin SMS OTP login portal.',
+        code: 'ADMIN_OTP_ENDPOINT_REQUIRED',
+        backendLink: regAdminCfg.backendLink,
+      });
+    }
 
     // 2. Business Identity Rule Checks
     if (effectiveReason === 'signup' && existingUser) {
@@ -1742,6 +1953,13 @@ app.post('/api/auth/verify-otp', (req, res) => {
     }
     const normalizedPhone = normalizePhone(String(phone).trim());
     const cleanOtp = String(otp).replace(/\D/g, '').trim();
+
+    if (isRegisteredMobileAppAdmin({ normalizedPhone } as StoredUser)) {
+      return res.status(403).json({
+        error: 'App Administrator OTP must be verified through /api/auth/admin/verify-otp-login.',
+        code: 'ADMIN_OTP_ENDPOINT_REQUIRED',
+      });
+    }
 
     if (cleanOtp.length !== 6) {
       return res.status(400).json({ error: 'Please enter the full 6-digit verification code.', code: 'INVALID_OTP_FORMAT' });
@@ -1882,7 +2100,7 @@ app.post('/api/auth/verify-otp', (req, res) => {
       userId: user.id,
       createdAt: new Date().toISOString(),
       lastActivityAt: new Date().toISOString(),
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000, // 30-day sliding session
+      expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
       deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
       ipAddress: req.ip,
       authMethod: 'phone_otp',
@@ -2038,7 +2256,7 @@ app.post(['/api/auth/register', '/api/auth/signup'], (req, res) => {
       userId: newUser.id,
       createdAt: now,
       lastActivityAt: now,
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000, // 30 days
+      expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
       deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
       ipAddress: req.ip,
       authMethod: password ? 'password' : 'phone_otp',
@@ -2082,6 +2300,11 @@ app.post('/api/auth/login', (req, res) => {
       return res.status(401).json({ error: 'Invalid mobile number/email or password.', code: 'INVALID_CREDENTIALS' });
     }
 
+    // Registered App Admin mobile authenticates directly with password or APP_ADMIN_PASSCODE (No SMS OTP / MFA hurdles)
+    const regAdminCfg = getRegisteredAppAdminMobileConfig();
+    const isRegMobileAdmin = isRegisteredMobileAppAdmin(user) || normalizedInputPhone === regAdminCfg.normalizedE164;
+    const envAdminPasscode = getConfiguredAppAdminPasscode();
+
     // Check account lockout
     if (user.securityMetadata?.lockedUntil) {
       const lockExpiry = new Date(user.securityMetadata.lockedUntil).getTime();
@@ -2095,15 +2318,27 @@ app.post('/api/auth/login', (req, res) => {
       }
     }
 
-    if (!user.passwordHash || !user.salt) {
-      return res.status(400).json({
-        error: 'Password login is not configured for this account. Please sign in via Mobile OTP or reset password.',
-        code: 'PASSWORD_NOT_CONFIGURED',
+    let passwordMatches = false;
+    if (isRegMobileAdmin && envAdminPasscode) {
+      passwordMatches = verifyAdminSetupCodeConstantTime(String(password), envAdminPasscode);
+    } else if (isRegMobileAdmin && (!user.passwordHash || !user.salt)) {
+      return res.status(403).json({
+        error: 'App Admin password is not set yet. Set your simple App Admin password once to sign in.',
+        code: 'ADMIN_SETUP_REQUIRED',
+        requiresAdminSetup: true,
+        backendLink: regAdminCfg.backendLink,
       });
+    } else {
+      if (!user.passwordHash || !user.salt) {
+        return res.status(400).json({
+          error: 'Password login is not configured for this account. Please sign in via Mobile Number.',
+          code: 'PASSWORD_NOT_CONFIGURED',
+        });
+      }
+      passwordMatches = verifyPasswordConstantTime(String(password), user.salt, user.passwordHash);
     }
 
-    const testHash = hashPassword(password, user.salt);
-    if (testHash !== user.passwordHash) {
+    if (!passwordMatches) {
       user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
       user.securityMetadata.failedLoginAttempts = (user.securityMetadata.failedLoginAttempts || 0) + 1;
 
@@ -2111,7 +2346,7 @@ app.post('/api/auth/login', (req, res) => {
         user.securityMetadata.lockedUntil = new Date(Date.now() + 15 * 60 * 1000).toISOString();
         saveUsers(users);
         return res.status(423).json({
-          error: 'Account locked for 15 minutes due to 5 consecutive failed login attempts. You may also recover your account via Mobile OTP.',
+          error: 'Account locked for 15 minutes due to 5 consecutive failed login attempts.',
           code: 'ACCOUNT_LOCKED',
         });
       }
@@ -2126,14 +2361,17 @@ app.post('/api/auth/login', (req, res) => {
     }
 
     // Reset failed login counter
+    user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
     user.securityMetadata.failedLoginAttempts = 0;
     user.securityMetadata.lockedUntil = null;
     user.securityMetadata.lastLoginAt = new Date().toISOString();
     user.securityMetadata.lastLoginIp = req.ip;
     saveUsers(users);
 
-    // If MFA is enabled, issue a temporary challenge token instead of standard session
-    if (user.securityMetadata?.mfaEnabled) {
+    const isAdminAccount = isAuthoritativeAppAdmin(user);
+
+    // Non-admin MFA challenge (App Admins use direct simple login without extra MFA hurdles)
+    if (!isAdminAccount && user.securityMetadata?.mfaEnabled) {
       const tempToken = generateToken();
       const sessions = loadSessions();
       sessions[tempToken] = {
@@ -2175,16 +2413,17 @@ app.post('/api/auth/login', (req, res) => {
       userRole: user.role,
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'] as string,
-      details: 'User authenticated successfully via password.',
+      details: isAdminAccount
+        ? 'App Admin authenticated directly via simple password login (no SMS OTP).'
+        : 'User authenticated successfully via password.',
       status: 'SUCCESS',
       severity: 'INFO',
     });
 
     const token = generateToken();
     const sessions = loadSessions();
-    const isAdminAccount = isAuthoritativeAppAdmin(user);
     const stepUpUntilIso = isAdminAccount
-      ? new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString()
+      ? new Date(Date.now() + PERSISTENT_SESSION_TTL_MS).toISOString()
       : undefined;
 
     sessions[token] = {
@@ -2192,7 +2431,7 @@ app.post('/api/auth/login', (req, res) => {
       userId: user.id,
       createdAt: new Date().toISOString(),
       lastActivityAt: new Date().toISOString(),
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000, // 30-day sliding session
+      expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
       deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
       ipAddress: req.ip,
       authMethod: 'password',
@@ -2212,6 +2451,7 @@ app.post('/api/auth/login', (req, res) => {
               role: 'super_admin',
               appAdminLevel: user.appAdminLevel || 'SUPER_APP_ADMIN',
               broadcastPermission: 'APP_ADMIN',
+              ...(isRegMobileAdmin ? { adminBackendLink: regAdminCfg.backendLink } : {}),
               stepUpActiveUntil: stepUpUntilIso,
             }
           : undefined
@@ -2243,7 +2483,31 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
 
     const localMobile = deriveLocalMobileKey(normalizedPhone);
     const mobileBackendLink = buildMobileBackendLink(normalizedPhone);
+    const regAdminCfg = getRegisteredAppAdminMobileConfig();
+
     const users = loadUsers();
+
+    // Registered App Admin mobile uses direct simple password login (no SMS OTP)
+    if (normalizedPhone === regAdminCfg.normalizedE164 || localMobile === regAdminCfg.localMobile) {
+      const envPasscode = getConfiguredAppAdminPasscode();
+      const passwordClaimed = hasMobileAdminPasswordClaimed(users);
+      if (!envPasscode && !passwordClaimed) {
+        return res.status(403).json({
+          error: 'Set your simple App Admin password once to sign in.',
+          code: 'ADMIN_SETUP_REQUIRED',
+          requiresAdminSetup: true,
+          requiresAdminOtp: false,
+          backendLink: regAdminCfg.backendLink,
+        });
+      }
+      return res.status(403).json({
+        error: 'Enter your App Admin password to sign in.',
+        code: 'PASSWORD_LOGIN_REQUIRED',
+        requiresPassword: true,
+        requiresAdminOtp: false,
+        backendLink: regAdminCfg.backendLink,
+      });
+    }
 
     let user = users.find(
       (u) =>
@@ -2386,7 +2650,7 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
       userId: user.id,
       createdAt: now,
       lastActivityAt: now,
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
       deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
       ipAddress: req.ip,
       authMethod: 'phone_otp',
@@ -2408,234 +2672,140 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
   }
 });
 
-// GET /api/auth/admin/setup-status (Safe status check for App Admin creation/claim flow — never leaks secrets)
+// GET /api/auth/admin/setup-status (Reports App Admin password status & backend link — never leaks secrets)
 app.get('/api/auth/admin/setup-status', (req, res) => {
+  setNoStoreHeaders(res);
   const authUser = getAuthenticatedUser(req);
   const setupState = loadAdminSetupState();
   const users = loadUsers();
-  const envSetupCode = (process.env.APP_ADMIN_SETUP_CODE || '').trim();
-  const setupCodeRequired = envSetupCode.length > 0;
-  const claimed = hasAppAdminBeenClaimed(users);
+  const regAdminCfg = getRegisteredAppAdminMobileConfig();
+  const envPasscodeSet = Boolean(getConfiguredAppAdminPasscode());
+  const passwordClaimed = hasMobileAdminPasswordClaimed(users);
+  const claimed = envPasscodeSet || passwordClaimed;
+  const requiresFirstRunSetup = !claimed;
   const callerIsAdmin = isAuthoritativeAppAdmin(authUser);
 
   res.json({
     success: true,
-    setupCodeRequired: claimed ? false : setupCodeRequired,
+    setupCodeRequired: false,
     claimed,
-    claimedAt: setupState.claimedAt,
-    canClaimOpenSetup: !setupCodeRequired && !claimed,
-    showAdminSetupToRegularUsers: !claimed,
+    claimedAt: claimed ? setupState.claimedAt : null,
+    canClaimOpenSetup: requiresFirstRunSetup,
+    requiresFirstRunSetup,
+    envPasscodeConfigured: envPasscodeSet,
+    passwordConfigured: claimed,
+    showAdminSetupToRegularUsers: false,
     callerIsAdmin,
+    adminOtpRequired: false,
+    connectedToServer: true,
+    mobileLinked: true,
+    maskedAdminMobile: regAdminCfg.maskedLocal,
+    mobileBackendLink: callerIsAdmin ? regAdminCfg.backendLink : '/api/admin/mobile/registered',
+    smsConfigured: false,
+    smsProvider: 'disabled',
   });
 });
 
-// POST /api/auth/admin/setup (Strict One-Time Founding App Admin Creation — permanently locked once claimed)
+// POST /api/auth/admin/setup (One-time first-run password setup for App Admin; atomically locks once claimed or when APP_ADMIN_PASSCODE is set)
 app.post('/api/auth/admin/setup', (req, res) => {
+  setNoStoreHeaders(res);
   try {
-    const { phone, name, password, setupCode } = req.body || {};
-    const authUser = getAuthenticatedUser(req);
-    const callerIsAdmin = isAuthoritativeAppAdmin(authUser);
-
-    const rawPhone = String(phone || authUser?.normalizedPhone || authUser?.phone || '').trim();
-    if (!rawPhone) {
-      return res.status(400).json({ error: 'Mobile number is required.', code: 'MOBILE_REQUIRED' });
-    }
-
-    const normalizedPhone = normalizePhone(rawPhone);
-    const digitsOnly = normalizedPhone.replace(/\D/g, '');
-    if (!normalizedPhone || digitsOnly.length < 10 || digitsOnly.length > 15) {
-      return res.status(400).json({
-        error: 'Please enter a valid mobile number (e.g., 0300 1234567).',
-        code: 'INVALID_MOBILE_NUMBER',
-      });
-    }
-
-    const passwordStr = typeof password === 'string' ? password : '';
-    if (passwordStr.length < 8) {
-      return res.status(400).json({
-        error: 'Choose an App Admin password of at least 8 characters to protect admin controls.',
-        code: 'WEAK_ADMIN_PASSWORD',
-      });
-    }
-
+    const { phone, password } = req.body || {};
+    const regAdminCfg = getRegisteredAppAdminMobileConfig();
+    const envPasscode = getConfiguredAppAdminPasscode();
     const users = loadUsers();
-    const setupState = loadAdminSetupState();
-    const alreadyClaimed = hasAppAdminBeenClaimed(users);
 
-    // STRICT ONE-TIME LOCK: Once an App Admin has been claimed/created, NEVER accept /api/auth/admin/setup again.
-    if (alreadyClaimed) {
+    // Lock once a password is stored on the App Admin account or whenever APP_ADMIN_PASSCODE env var is configured
+    if (envPasscode || hasMobileAdminPasswordClaimed(users)) {
       recordSecurityEvent({
         eventType: 'BLOCKED_ACCESS',
-        userId: authUser?.id,
-        userEmailOrPhone: normalizedPhone,
-        userRole: authUser?.role || 'guest',
+        userEmailOrPhone: phone ? String(phone) : regAdminCfg.normalizedE164,
+        userRole: 'guest',
         ipAddress: req.ip,
         userAgent: req.headers['user-agent'] as string,
-        details: 'Blocked repeat App Admin setup claim after App Admin was already established.',
+        details: 'Blocked /api/auth/admin/setup attempt: App Admin password is already set.',
         status: 'BLOCKED',
-        severity: 'CRITICAL',
+        severity: 'WARN',
       });
       return res.status(403).json({
-        error:
-          'Founding App Admin has already been created. New admins can only be appointed by an existing App Admin.',
+        error: 'App Admin password is already configured. Please sign in with your password.',
         code: 'ADMIN_SETUP_LOCKED',
       });
     }
 
-    const envSetupCode = (process.env.APP_ADMIN_SETUP_CODE || '').trim();
-    if (!callerIsAdmin && envSetupCode.length > 0) {
-      const supplied = typeof setupCode === 'string' ? setupCode.trim() : '';
-      if (!supplied || !verifyAdminSetupCodeConstantTime(supplied, envSetupCode)) {
-        recordSecurityEvent({
-          eventType: 'BLOCKED_ACCESS',
-          userId: authUser?.id,
-          userEmailOrPhone: normalizedPhone,
-          userRole: authUser?.role || 'guest',
-          ipAddress: req.ip,
-          userAgent: req.headers['user-agent'] as string,
-          details: 'Blocked App Admin setup attempt due to invalid or missing APP_ADMIN_SETUP_CODE.',
-          status: 'BLOCKED',
-          severity: 'CRITICAL',
-        });
-        return res.status(403).json({
-          error: 'Invalid or missing Admin Setup Code.',
-          code: 'ADMIN_SETUP_CODE_INVALID',
-        });
-      }
-    }
-
-    const localMobile = deriveLocalMobileKey(normalizedPhone);
-    const mobileBackendLink = buildMobileBackendLink(normalizedPhone);
-    const now = new Date().toISOString();
-
-    let targetUser = users.find(
-      (u) =>
-        (u.normalizedPhone && u.normalizedPhone === normalizedPhone) ||
-        (u.localMobile && u.localMobile === localMobile) ||
-        (u.normalizedPhone && deriveLocalMobileKey(u.normalizedPhone) === localMobile)
-    );
-
-    if (targetUser) {
-      // Prevent unauthenticated takeover of an existing mobile or admin account
-      const callerOwnsTarget = Boolean(authUser && authUser.id === targetUser.id);
-      if (!callerOwnsTarget && !callerIsAdmin) {
-        return res.status(409).json({
-          error:
-            'An account with this mobile number already exists. Sign in with that mobile number first before activating Founding App Admin.',
-          code: 'ACCOUNT_EXISTS_SIGN_IN_FIRST',
-        });
-      }
-
-      if (targetUser.accountStatus === 'SUSPENDED' || targetUser.accountStatus === 'DEACTIVATED') {
-        return res.status(403).json({ error: 'Account is suspended or deactivated.', code: 'ACCOUNT_SUSPENDED' });
-      }
-
-      const salt = crypto.randomBytes(16).toString('hex');
-      targetUser.passwordHash = hashPassword(passwordStr, salt);
-      targetUser.salt = salt;
-      if (typeof name === 'string' && name.trim()) {
-        targetUser.name = name.trim().slice(0, 80);
-      }
-      targetUser.normalizedPhone = normalizedPhone;
-      targetUser.localMobile = localMobile;
-      targetUser.mobileBackendLink = mobileBackendLink;
-      targetUser.role = 'super_admin';
-      targetUser.isAppAdmin = true;
-      targetUser.appAdminLevel = 'SUPER_APP_ADMIN';
-      targetUser.isRootAdmin = true;
-      targetUser.adminDepth = 1;
-      targetUser.adminSequence = 1;
-      targetUser.promotedByUserId = null;
-      targetUser.promotedByName = 'Founding App Setup';
-      targetUser.promotedAt = now;
-      targetUser.broadcastPermission = 'APP_ADMIN';
-      targetUser.paymentPermissions = [...ALL_PAYMENT_PERMISSIONS];
-      targetUser.organization = targetUser.organization || 'CricSphere Platform Administration';
-      targetUser.securityMetadata = targetUser.securityMetadata || { failedLoginAttempts: 0 };
-      targetUser.securityMetadata.passwordChangedAt = now;
-      targetUser.securityMetadata.failedLoginAttempts = 0;
-      targetUser.securityMetadata.lockedUntil = null;
-      targetUser.securityMetadata.lastLoginAt = now;
-      targetUser.securityMetadata.lastLoginIp = req.ip;
-      targetUser.authProvider = 'password';
-      targetUser.updatedAt = now;
-      saveUsers(users);
-    } else {
-      const salt = crypto.randomBytes(16).toString('hex');
-      const fallbackTag = localMobile.slice(-4) || digitsOnly.slice(-4);
-      const cleanName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 80) : `App Admin ${fallbackTag}`;
-
-      targetUser = {
-        id: `usr_${crypto.randomUUID()}`,
-        name: cleanName,
-        email: `${normalizedPhone.replace(/\+/g, '')}@cricsphere.phone`,
-        phone: rawPhone,
-        normalizedPhone,
-        localMobile,
-        mobileBackendLink,
-        phoneVerified: true,
-        emailVerified: false,
-        passwordHash: hashPassword(passwordStr, salt),
-        salt,
-        role: 'super_admin',
-        isAppAdmin: true,
-        appAdminLevel: 'SUPER_APP_ADMIN',
-        isRootAdmin: true,
-        adminDepth: 1,
-        adminSequence: 1,
-        promotedByUserId: null,
-        promotedByName: 'Founding App Setup',
-        promotedAt: now,
-        broadcastPermission: 'APP_ADMIN',
-        paymentPermissions: [...ALL_PAYMENT_PERMISSIONS],
-        organization: 'CricSphere Platform Administration',
-        bio: 'Authorized Founding Mobile App Administrator',
-        accountStatus: 'ACTIVE',
-        securityMetadata: {
-          failedLoginAttempts: 0,
-          lockedUntil: null,
-          passwordChangedAt: now,
-          lastLoginAt: now,
-          lastLoginIp: req.ip,
-          mfaEnabled: false,
-        },
-        authProvider: 'password',
-        createdAt: now,
-        updatedAt: now,
-      };
-      users.push(targetUser);
-      saveUsers(users);
-    }
-
-    if (!setupState.claimedAt) {
-      saveAdminSetupState({
-        claimedAt: now,
-        claimedByUserId: targetUser.id,
-        claimedByLocalMobile: localMobile,
+    const cleanPhone = String(phone || regAdminCfg.localMobile).trim();
+    const normalizedInput = normalizePhone(cleanPhone);
+    if (!normalizedInput || normalizedInput !== regAdminCfg.normalizedE164) {
+      return res.status(403).json({
+        error: 'First-run App Admin setup is restricted to the registered App Admin mobile number.',
+        code: 'ADMIN_MOBILE_MISMATCH',
       });
     }
 
-    recordSecurityEvent({
-      eventType: 'ADMIN_SETUP_CLAIMED',
-      userId: targetUser.id,
-      userEmailOrPhone: normalizedPhone,
-      userRole: 'super_admin',
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'] as string,
-      details: `Founding App Administrator access activated for mobile ${localMobile}. Setup permanently locked.`,
-      status: 'SUCCESS',
-      severity: 'CRITICAL',
+    const cleanPassword = String(password || '');
+    if (cleanPassword.length < 6) {
+      return res.status(400).json({
+        error: 'App Admin password must be at least 6 characters long.',
+        code: 'WEAK_ADMIN_PASSWORD',
+      });
+    }
+
+    const adminUser = users.find(
+      (u) =>
+        u.id === 'usr_cricsphere_mobile_admin' ||
+        u.normalizedPhone === regAdminCfg.normalizedE164 ||
+        u.localMobile === regAdminCfg.localMobile
+    );
+    if (!adminUser) {
+      return res.status(404).json({ error: 'Registered App Admin profile not found on server.' });
+    }
+
+    const now = new Date().toISOString();
+    const salt = crypto.randomBytes(16).toString('hex');
+    const passwordHash = hashPassword(cleanPassword, salt);
+
+    adminUser.salt = salt;
+    adminUser.passwordHash = passwordHash;
+    adminUser.normalizedPhone = regAdminCfg.normalizedE164;
+    adminUser.localMobile = regAdminCfg.localMobile;
+    adminUser.mobileBackendLink = regAdminCfg.userMobileLink;
+    adminUser.adminBackendLink = regAdminCfg.backendLink;
+    adminUser.isAppAdmin = true;
+    adminUser.role = 'super_admin';
+    adminUser.appAdminLevel = 'SUPER_APP_ADMIN';
+    adminUser.isRootAdmin = true;
+    adminUser.adminDepth = 1;
+    adminUser.adminSequence = 1;
+    adminUser.broadcastPermission = 'APP_ADMIN';
+    adminUser.paymentPermissions = [...ALL_PAYMENT_PERMISSIONS];
+    adminUser.authProvider = 'password';
+    adminUser.securityMetadata = {
+      ...(adminUser.securityMetadata || { failedLoginAttempts: 0 }),
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      mfaEnabled: false,
+      passwordChangedAt: now,
+      lastLoginAt: now,
+      lastLoginIp: req.ip,
+    };
+    adminUser.updatedAt = now;
+
+    saveUsers(users);
+    saveAdminSetupState({
+      claimedAt: now,
+      claimedByUserId: adminUser.id,
+      claimedByLocalMobile: regAdminCfg.localMobile,
     });
 
     const token = generateToken();
     const sessions = loadSessions();
-    const stepUpUntilIso = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+    const stepUpUntilIso = new Date(Date.now() + PERSISTENT_SESSION_TTL_MS).toISOString();
     sessions[token] = {
       token,
-      userId: targetUser.id,
+      userId: adminUser.id,
       createdAt: now,
       lastActivityAt: now,
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
       deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
       ipAddress: req.ip,
       authMethod: 'password',
@@ -2645,14 +2815,30 @@ app.post('/api/auth/admin/setup', (req, res) => {
     saveSessions(sessions);
     setSessionCookie(req, res, token);
 
+    recordSecurityEvent({
+      eventType: 'ADMIN_PASSWORD_CLAIMED',
+      userId: adminUser.id,
+      userEmailOrPhone: regAdminCfg.normalizedE164,
+      userRole: 'super_admin',
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: `App Admin password configured for ${regAdminCfg.localMobile} and signed in directly.`,
+      status: 'SUCCESS',
+      severity: 'INFO',
+    });
+
     return res.status(201).json({
       success: true,
-      message: 'Founding App Administrator activated! One-time setup is now permanently locked.',
-      user: sanitizeUserForClient(targetUser, {
+      message: 'App Admin password saved and signed in.',
+      connectedToServer: true,
+      mobileLinked: true,
+      backendLink: regAdminCfg.backendLink,
+      user: sanitizeUserForClient(adminUser, {
         isAppAdmin: true,
         role: 'super_admin',
         appAdminLevel: 'SUPER_APP_ADMIN',
         broadcastPermission: 'APP_ADMIN',
+        adminBackendLink: regAdminCfg.backendLink,
         stepUpActiveUntil: stepUpUntilIso,
       }),
       token,
@@ -2660,6 +2846,108 @@ app.post('/api/auth/admin/setup', (req, res) => {
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'App Admin setup failed.' });
   }
+});
+
+// GET /api/auth/admin/backend-link (Server-connected App Admin mobile backend link metadata — no secrets leaked)
+app.get('/api/auth/admin/backend-link', (req, res) => {
+  setNoStoreHeaders(res);
+  const authUser = getAuthenticatedUser(req);
+  const callerIsAdmin = isAuthoritativeAppAdmin(authUser);
+  const regAdminCfg = getRegisteredAppAdminMobileConfig();
+  const users = loadUsers();
+  const envPasscodeSet = Boolean(getConfiguredAppAdminPasscode());
+  const passwordClaimed = hasMobileAdminPasswordClaimed(users);
+
+  res.json({
+    success: true,
+    connectedToServer: true,
+    mobileLinked: true,
+    otpRequired: false,
+    requiresFirstRunSetup: !envPasscodeSet && !passwordClaimed,
+    envPasscodeConfigured: envPasscodeSet,
+    passwordConfigured: envPasscodeSet || passwordClaimed,
+    smsConfigured: false,
+    smsProvider: 'disabled',
+    senderLabel: null,
+    maskedMobile: regAdminCfg.maskedLocal,
+    backendLink: callerIsAdmin ? regAdminCfg.backendLink : '/api/admin/mobile/registered',
+    ...(callerIsAdmin
+      ? {
+          registeredMobile: regAdminCfg.localMobile,
+          normalizedPhone: regAdminCfg.normalizedE164,
+        }
+      : {}),
+    callerIsAdmin,
+    serverTimestamp: new Date().toISOString(),
+  });
+});
+
+// Retired SMS OTP endpoints for App Admin (SMS OTP removed per user request for simple direct login)
+app.post('/api/auth/admin/request-otp', (_req, res) => {
+  setNoStoreHeaders(res);
+  return res.status(410).json({
+    success: false,
+    code: 'ADMIN_OTP_REMOVED',
+    error: 'SMS One-Time Password for App Admin login has been removed. Sign in directly with your password.',
+  });
+});
+
+app.post('/api/auth/admin/verify-otp-login', (_req, res) => {
+  setNoStoreHeaders(res);
+  return res.status(410).json({
+    success: false,
+    code: 'ADMIN_OTP_REMOVED',
+    error: 'SMS One-Time Password for App Admin login has been removed. Sign in directly with your password.',
+  });
+});
+
+// GET /api/admin/mobile/:mobileKey (Protected App Admin Mobile + Server Backend Link)
+app.get('/api/admin/mobile/:mobileKey', (req, res) => {
+  setNoStoreHeaders(res);
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  if (!isAuthoritativeAppAdmin(authUser)) {
+    return res.status(403).json({
+      error: 'Forbidden: Only an authenticated App Administrator can access this backend link.',
+      code: 'ADMIN_AUTH_REQUIRED',
+    });
+  }
+
+  const regAdminCfg = getRegisteredAppAdminMobileConfig();
+  const normalizedParam = normalizePhone(String(req.params.mobileKey || '').trim());
+  const localParam = deriveLocalMobileKey(normalizedParam);
+  const authLocal = authUser.localMobile || (authUser.normalizedPhone ? deriveLocalMobileKey(authUser.normalizedPhone) : '');
+
+  if (
+    normalizedParam !== regAdminCfg.normalizedE164 &&
+    localParam !== regAdminCfg.localMobile &&
+    (!authLocal || localParam !== authLocal)
+  ) {
+    return res.status(403).json({
+      error: 'Forbidden: Mobile backend link mismatch.',
+      code: 'ADMIN_MOBILE_MISMATCH',
+    });
+  }
+
+  const smsStatus = getSmsGatewayStatus();
+  const registryState = loadAppFunctionsRegistry();
+  const functionsSummary = computeFunctionsSummary(registryState.functions);
+
+  return res.json({
+    success: true,
+    connectedToServer: true,
+    mobileLinked: true,
+    backendLink: regAdminCfg.backendLink,
+    userMobileLink: regAdminCfg.userMobileLink,
+    localMobile: regAdminCfg.localMobile,
+    normalizedPhone: regAdminCfg.normalizedE164,
+    smsGateway: smsStatus,
+    functionsSummary,
+    adminUser: sanitizeUserForClient(authUser),
+    serverTime: new Date().toISOString(),
+  });
 });
 
 // POST /api/auth/recover-password (Reset Password with Verified SMS OTP or Recovery Verification Token)
@@ -2883,21 +3171,32 @@ app.post('/api/auth/google', (req, res) => {
   }
 });
 
-// POST /api/auth/logout (Single Session Invalidation)
+// POST /api/auth/logout (Single Session Invalidation + Optional Device Untrust)
 app.post('/api/auth/logout', (req, res) => {
   const token = extractSessionToken(req);
+  const rawDeviceId = req.body?.deviceId;
+  let loggedOutUserId: string | null = null;
   if (token) {
     const sessions = loadSessions();
     if (sessions[token]) {
+      loggedOutUserId = sessions[token].userId;
       delete sessions[token];
       saveSessions(sessions);
+    }
+  }
+  if (loggedOutUserId && isValidDeviceId(rawDeviceId)) {
+    const devices = loadTrustedDevices();
+    const rec = devices[rawDeviceId.trim()];
+    if (rec && rec.userId === loggedOutUserId) {
+      rec.revokedAt = new Date().toISOString();
+      saveTrustedDevices(devices);
     }
   }
   clearSessionCookie(req, res);
   res.json({ success: true, message: 'Logged out successfully.' });
 });
 
-// POST /api/auth/logout-all (Terminate All Active User Sessions)
+// POST /api/auth/logout-all (Terminate All Active User Sessions & Trusted Devices)
 app.post('/api/auth/logout-all', (req, res) => {
   const user = getAuthenticatedUser(req);
   if (!user) {
@@ -2912,6 +3211,17 @@ app.post('/api/auth/logout-all', (req, res) => {
     }
   }
   saveSessions(sessions);
+
+  const devices = loadTrustedDevices();
+  let devChanged = false;
+  for (const devId of Object.keys(devices)) {
+    if (devices[devId].userId === user.id && !devices[devId].revokedAt) {
+      devices[devId].revokedAt = new Date().toISOString();
+      devChanged = true;
+    }
+  }
+  if (devChanged) saveTrustedDevices(devices);
+
   clearSessionCookie(req, res);
   res.json({ success: true, message: `Terminated ${count} active session(s).` });
 });
@@ -2967,8 +3277,14 @@ app.post('/api/auth/refresh', (req, res) => {
     const sessions = loadSessions();
     if (sessions[token]) {
       sessions[token].lastActivityAt = new Date().toISOString();
-      sessions[token].expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
-      if (isAdminAccount && (sessions[token].authMethod === 'password' || sessions[token].authMethod === 'mfa_totp' || sessions[token].isPrivileged)) {
+      sessions[token].expiresAt = Date.now() + PERSISTENT_SESSION_TTL_MS;
+      if (
+        isAdminAccount &&
+        (sessions[token].authMethod === 'password' ||
+          sessions[token].authMethod === 'mfa_totp' ||
+          sessions[token].authMethod === 'admin_sms_otp' ||
+          sessions[token].isPrivileged)
+      ) {
         const currentUntil = sessions[token].stepUpVerifiedUntil
           ? new Date(sessions[token].stepUpVerifiedUntil!).getTime()
           : 0;
@@ -3001,6 +3317,293 @@ app.post('/api/auth/refresh', (req, res) => {
   });
 });
 
+// ==================== TRUSTED DEVICE BINDING & AUTO-RESUME (NON-ADMIN MOBILE UX) ====================
+
+// POST /api/auth/device/trust (Bind non-exportable WebCrypto ECDSA P-256 public key to user's mobile device)
+app.post('/api/auth/device/trust', (req, res) => {
+  setNoStoreHeaders(res);
+  if (!isSameOriginCookieMutationAllowed(req)) {
+    return res.status(403).json({ error: 'Forbidden: Cross-origin request rejected.' });
+  }
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required to trust this device.' });
+  }
+  if (isAuthoritativeAppAdmin(authUser)) {
+    return res.status(403).json({
+      error: 'App Administrator accounts cannot use silent device auto-resume.',
+      code: 'ADMIN_DEVICE_RESUME_DISABLED',
+    });
+  }
+
+  const { deviceId, publicKeyJwk, deviceLabel } = req.body || {};
+  if (!isValidDeviceId(deviceId)) {
+    return res.status(400).json({ error: 'Invalid device identifier.', code: 'INVALID_DEVICE_ID' });
+  }
+  if (!validateEcPublicJwk(publicKeyJwk)) {
+    return res.status(400).json({ error: 'Invalid EC P-256 device public key.', code: 'INVALID_DEVICE_KEY' });
+  }
+
+  const now = new Date().toISOString();
+  const clientIp = getClientIp(req);
+  const cleanId = deviceId.trim();
+  const cleanLabel =
+    typeof deviceLabel === 'string' && deviceLabel.trim()
+      ? deviceLabel.trim().slice(0, 120)
+      : String(req.headers['user-agent'] || 'Mobile Device').slice(0, 120);
+
+  const devices = loadTrustedDevices();
+  devices[cleanId] = {
+    deviceId: cleanId,
+    userId: authUser.id,
+    localMobile: authUser.localMobile,
+    publicKeyJwk: {
+      kty: publicKeyJwk.kty,
+      crv: publicKeyJwk.crv,
+      x: publicKeyJwk.x,
+      y: publicKeyJwk.y,
+    },
+    deviceLabel: cleanLabel,
+    registeredIp: clientIp,
+    lastIp: clientIp,
+    createdAt: devices[cleanId]?.userId === authUser.id ? devices[cleanId].createdAt : now,
+    lastUsedAt: now,
+    revokedAt: null,
+  };
+  saveTrustedDevices(devices);
+
+  recordSecurityEvent({
+    eventType: 'TRUSTED_DEVICE_BOUND',
+    userId: authUser.id,
+    userEmailOrPhone: authUser.normalizedPhone || authUser.email,
+    userRole: authUser.role,
+    ipAddress: clientIp,
+    userAgent: req.headers['user-agent'] as string,
+    details: `Trusted mobile device (${cleanLabel}) cryptographically bound for seamless re-entry.`,
+    status: 'SUCCESS',
+    severity: 'INFO',
+  });
+
+  return res.status(201).json({
+    success: true,
+    device: {
+      deviceId: cleanId,
+      deviceLabel: cleanLabel,
+      registeredIp: devices[cleanId].registeredIp,
+      lastIp: clientIp,
+      createdAt: devices[cleanId].createdAt,
+      lastUsedAt: now,
+    },
+  });
+});
+
+// POST /api/auth/device/challenge (Issue single-use nonce for cryptographic trusted-device auto-resume)
+app.post('/api/auth/device/challenge', (req, res) => {
+  setNoStoreHeaders(res);
+  const { deviceId } = req.body || {};
+  if (!isValidDeviceId(deviceId)) {
+    return res.status(400).json({ error: 'Invalid device identifier.', code: 'INVALID_DEVICE_ID' });
+  }
+  const cleanId = deviceId.trim();
+  const devices = loadTrustedDevices();
+  const device = devices[cleanId];
+  if (!device || device.revokedAt) {
+    return res.status(404).json({ error: 'Device not registered on this account.', code: 'DEVICE_NOT_FOUND' });
+  }
+
+  const users = loadUsers();
+  const user = users.find((u) => u.id === device.userId);
+  if (!user || user.accountStatus === 'LOCKED' || user.accountStatus === 'SUSPENDED' || user.accountStatus === 'DEACTIVATED') {
+    return res.status(403).json({ error: 'Account unavailable for device resume.', code: 'ACCOUNT_LOCKED' });
+  }
+  if (isAuthoritativeAppAdmin(user)) {
+    return res.status(403).json({
+      error: 'App Administrator accounts cannot use silent device auto-resume.',
+      code: 'ADMIN_DEVICE_RESUME_DISABLED',
+    });
+  }
+
+  // Prune expired challenges
+  const nowMs = Date.now();
+  for (const [k, c] of deviceChallenges.entries()) {
+    if (c.expiresAt <= nowMs) deviceChallenges.delete(k);
+  }
+
+  const challengeId = `dch_${crypto.randomBytes(16).toString('hex')}`;
+  const nonce = `cricsphere_device_resume:${cleanId}:${crypto.randomBytes(32).toString('hex')}:${nowMs}`;
+  deviceChallenges.set(challengeId, {
+    nonce,
+    deviceId: cleanId,
+    expiresAt: nowMs + 60 * 1000,
+  });
+
+  return res.json({
+    success: true,
+    challengeId,
+    nonce,
+    expiresInSeconds: 60,
+  });
+});
+
+// POST /api/auth/device/resume (Verify signed device challenge & restore 365-day session without re-entering mobile)
+app.post('/api/auth/device/resume', (req, res) => {
+  setNoStoreHeaders(res);
+  const { deviceId, challengeId, signature } = req.body || {};
+  if (!isValidDeviceId(deviceId) || typeof challengeId !== 'string' || typeof signature !== 'string' || !signature.trim()) {
+    return res.status(400).json({ error: 'Device ID, challenge ID, and signature are required.', code: 'INVALID_PAYLOAD' });
+  }
+
+  const cleanId = deviceId.trim();
+  const challenge = deviceChallenges.get(challengeId);
+  // Single-use: delete challenge immediately even if verification fails
+  deviceChallenges.delete(challengeId);
+
+  if (!challenge || challenge.deviceId !== cleanId || challenge.expiresAt < Date.now()) {
+    return res.status(401).json({ error: 'Device verification challenge expired or invalid.', code: 'CHALLENGE_INVALID' });
+  }
+
+  const devices = loadTrustedDevices();
+  const device = devices[cleanId];
+  if (!device || device.revokedAt) {
+    return res.status(401).json({ error: 'Trusted device record missing or revoked.', code: 'DEVICE_REVOKED' });
+  }
+
+  const users = loadUsers();
+  const user = users.find((u) => u.id === device.userId);
+  if (!user) {
+    return res.status(404).json({ error: 'Account not found.', code: 'ACCOUNT_NOT_FOUND' });
+  }
+  if (user.accountStatus === 'LOCKED' || user.accountStatus === 'SUSPENDED' || user.accountStatus === 'DEACTIVATED') {
+    return res.status(403).json({ error: 'Account is locked or suspended.', code: 'ACCOUNT_LOCKED' });
+  }
+  if (isAuthoritativeAppAdmin(user)) {
+    return res.status(403).json({
+      error: 'App Administrator accounts require SMS OTP or password authentication.',
+      code: 'ADMIN_DEVICE_RESUME_DISABLED',
+    });
+  }
+
+  let signatureValid = false;
+  try {
+    const publicKeyObj = crypto.createPublicKey({ key: device.publicKeyJwk as any, format: 'jwk' });
+    const sigBuf = Buffer.from(signature.trim(), 'base64');
+    signatureValid = crypto.verify(
+      'sha256',
+      Buffer.from(challenge.nonce, 'utf8'),
+      { key: publicKeyObj, dsaEncoding: 'ieee-p1363' },
+      sigBuf
+    );
+  } catch {
+    signatureValid = false;
+  }
+
+  if (!signatureValid) {
+    recordSecurityEvent({
+      eventType: 'LOGIN_FAILED',
+      userId: user.id,
+      userEmailOrPhone: user.normalizedPhone || user.email,
+      userRole: user.role,
+      ipAddress: getClientIp(req),
+      userAgent: req.headers['user-agent'] as string,
+      details: `Invalid cryptographic device signature on auto-resume (${cleanId}).`,
+      status: 'FAILURE',
+      severity: 'CRITICAL',
+    });
+    return res.status(401).json({ error: 'Invalid device cryptographic signature.', code: 'INVALID_SIGNATURE' });
+  }
+
+  const now = new Date().toISOString();
+  const clientIp = getClientIp(req);
+  device.lastIp = clientIp;
+  device.lastUsedAt = now;
+  saveTrustedDevices(devices);
+
+  user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
+  user.securityMetadata.lastLoginAt = now;
+  user.securityMetadata.lastLoginIp = clientIp;
+  user.updatedAt = now;
+  saveUsers(users);
+
+  const token = generateToken();
+  const sessions = loadSessions();
+  sessions[token] = {
+    token,
+    userId: user.id,
+    createdAt: now,
+    lastActivityAt: now,
+    expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
+    deviceInfo: device.deviceLabel || (req.headers['user-agent'] as string) || 'Mobile Device',
+    ipAddress: clientIp,
+    authMethod: 'trusted_device',
+  };
+  saveSessions(sessions);
+  setSessionCookie(req, res, token);
+
+  recordSecurityEvent({
+    eventType: 'DEVICE_AUTO_RESUME',
+    userId: user.id,
+    userEmailOrPhone: user.normalizedPhone || user.email,
+    userRole: user.role,
+    ipAddress: clientIp,
+    userAgent: req.headers['user-agent'] as string,
+    details: `Seamless sign-in restored via trusted mobile device (${device.deviceLabel}) across IP ${clientIp}.`,
+    status: 'SUCCESS',
+    severity: 'INFO',
+  });
+
+  return res.json({
+    success: true,
+    deviceTrusted: true,
+    user: sanitizeUserForClient(user),
+    token,
+  });
+});
+
+// POST /api/auth/device/revoke (Revoke trusted device for authenticated owner)
+app.post('/api/auth/device/revoke', (req, res) => {
+  setNoStoreHeaders(res);
+  if (!isSameOriginCookieMutationAllowed(req)) {
+    return res.status(403).json({ error: 'Forbidden: Cross-origin request rejected.' });
+  }
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  const { deviceId } = req.body || {};
+  if (!isValidDeviceId(deviceId)) {
+    return res.status(400).json({ error: 'Invalid device identifier.' });
+  }
+  const devices = loadTrustedDevices();
+  const rec = devices[deviceId.trim()];
+  if (!rec || rec.userId !== authUser.id) {
+    return res.status(404).json({ error: 'Trusted device not found.' });
+  }
+  rec.revokedAt = new Date().toISOString();
+  saveTrustedDevices(devices);
+  return res.json({ success: true, message: 'Trusted device disconnected.' });
+});
+
+// GET /api/auth/devices (List current user's active trusted devices without exposing public keys)
+app.get('/api/auth/devices', (req, res) => {
+  setNoStoreHeaders(res);
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  const devices = loadTrustedDevices();
+  const list = Object.values(devices)
+    .filter((d) => d.userId === authUser.id && !d.revokedAt)
+    .map((d) => ({
+      deviceId: d.deviceId,
+      deviceLabel: d.deviceLabel,
+      registeredIp: d.registeredIp,
+      lastIp: d.lastIp,
+      createdAt: d.createdAt,
+      lastUsedAt: d.lastUsedAt,
+    }));
+  return res.json({ success: true, devices: list });
+});
+
 // GET /api/auth/me (Current Authenticated User)
 app.get('/api/auth/me', (req, res) => {
   const user = getAuthenticatedUser(req);
@@ -3014,7 +3617,13 @@ app.get('/api/auth/me', (req, res) => {
     const sessions = loadSessions();
     const s = sessions[token];
     if (s) {
-      if (isAdminAccount && (s.authMethod === 'password' || s.authMethod === 'mfa_totp' || s.isPrivileged)) {
+      if (
+        isAdminAccount &&
+        (s.authMethod === 'password' ||
+          s.authMethod === 'mfa_totp' ||
+          s.authMethod === 'admin_sms_otp' ||
+          s.isPrivileged)
+      ) {
         const currentUntil = s.stepUpVerifiedUntil ? new Date(s.stepUpVerifiedUntil).getTime() : 0;
         if (currentUntil <= Date.now()) {
           s.stepUpVerifiedUntil = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
@@ -3410,9 +4019,15 @@ app.post('/api/security/step-up', (req, res) => {
     } else if (method === 'otp') {
       const otps = loadOtps();
       const phone = authUser.normalizedPhone;
-      if (phone && otps[phone] && hashPassword(credential.trim(), otps[phone].salt) === otps[phone].codeHash) {
+      const otpKey = phone
+        ? isRegisteredMobileAppAdmin(authUser) && otps[`admin:${phone}`]
+          ? `admin:${phone}`
+          : phone
+        : '';
+      const record = otpKey ? otps[otpKey] : undefined;
+      if (record && record.expiresAt >= Date.now() && verifyStoredOtpMatches(String(credential).trim(), record)) {
         verified = true;
-        delete otps[phone];
+        delete otps[otpKey];
         saveOtps(otps);
       }
     }
@@ -9207,6 +9822,31 @@ function writeJsonSafe(filePath: string, data: any) {
   }
 }
 
+function isSameOriginCookieMutationAllowed(req: express.Request): boolean {
+  const method = String(req.method || 'GET').toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
+  const authHeader = String(req.headers.authorization || '');
+  if (authHeader.startsWith('Bearer ') && authHeader.slice(7).trim()) return true;
+
+  const cookies = parseCookieHeader(req.headers.cookie);
+  if (!cookies[SESSION_COOKIE_NAME]) return true;
+
+  const xrw = String(req.headers['x-requested-with'] || '').trim();
+  const origin = String(req.headers.origin || '').trim();
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+
+  if (origin && host) {
+    try {
+      const originHost = new URL(origin).host;
+      if (originHost !== host) return false;
+    } catch {
+      return false;
+    }
+  }
+
+  return Boolean(xrw) || Boolean(origin && host);
+}
+
 export function requireStrictAppAdmin(req: express.Request): {
   user: StoredUser;
   isAuthenticatedAdmin: true;
@@ -9215,6 +9855,12 @@ export function requireStrictAppAdmin(req: express.Request): {
     return {
       status: 403,
       error: 'Forbidden: Client-supplied role override headers are strictly rejected.',
+    };
+  }
+  if (!isSameOriginCookieMutationAllowed(req)) {
+    return {
+      status: 403,
+      error: 'Forbidden: Cross-origin cookie mutation rejected. Please retry from the app interface.',
     };
   }
   const authUser = getAuthenticatedUser(req);
@@ -10638,7 +11284,8 @@ app.post('/api/ai/scheduler/trigger', async (req, res) => {
 });
 
 // App Global Control & Theme API (Preserved App-Wide Admin Control)
-app.get('/api/app/config', (req, res) => {
+app.get('/api/app/config', (_req, res) => {
+  setNoStoreHeaders(res);
   const config = loadAppGlobalSettings();
   res.json({
     success: true,
@@ -10677,6 +11324,7 @@ app.post('/api/app/config/mutation/apply', (req, res) => {
 
 // App Ordered Functions Control Registry API
 app.get('/api/app/functions', (_req, res) => {
+  setNoStoreHeaders(res);
   const registry = loadAppFunctionsRegistry();
   res.json({
     success: true,
@@ -10714,6 +11362,7 @@ app.post('/api/app/functions', (req, res) => {
 });
 
 app.get('/api/app/functions/:id/probe', (req, res) => {
+  setNoStoreHeaders(res);
   const id = String(req.params.id || '').trim();
   const access = checkAppFunctionRuntimeAccess(id);
   const verification = buildFunctionVerificationProof(id);

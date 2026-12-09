@@ -46,7 +46,7 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "passwordChangedAt": "2026-10-03T07:13:43.638Z",
-      "lastLoginAt": "2026-12-06T09:11:13.142Z",
+      "lastLoginAt": "2026-12-09T05:52:25.432Z",
       "lastLoginIp": "127.0.0.1"
     },
     "authProvider": "password",
@@ -129,7 +129,7 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "passwordChangedAt": "2026-11-14T09:33:15.108Z",
-      "lastLoginAt": "2026-12-06T09:11:13.129Z",
+      "lastLoginAt": "2026-12-09T05:52:25.409Z",
       "lastLoginIp": "127.0.0.1"
     },
     "authProvider": "password",
@@ -140,5 +140,49 @@
     "isRootAdmin": true,
     "adminDepth": 0,
     "adminSequence": 0
+  },
+  {
+    "id": "usr_cricsphere_mobile_admin",
+    "name": "Authorized App Admin",
+    "email": "923026527624@cricsphere.phone",
+    "phone": "03026527624",
+    "normalizedPhone": "+923026527624",
+    "localMobile": "03026527624",
+    "mobileBackendLink": "/api/users/mobile/03026527624",
+    "adminBackendLink": "/api/admin/mobile/03026527624",
+    "phoneVerified": true,
+    "emailVerified": false,
+    "passwordHash": "",
+    "salt": "",
+    "role": "super_admin",
+    "isAppAdmin": true,
+    "appAdminLevel": "SUPER_APP_ADMIN",
+    "isRootAdmin": true,
+    "adminDepth": 1,
+    "adminSequence": 1,
+    "promotedByUserId": null,
+    "promotedByName": "Server Registered Mobile Link",
+    "promotedAt": "2026-12-07T10:20:21.337Z",
+    "broadcastPermission": "APP_ADMIN",
+    "paymentPermissions": [
+      "PAYMENT_VIEW",
+      "PAYMENT_CREATE",
+      "PAYMENT_VERIFY",
+      "REFUND_CREATE",
+      "REFUND_APPROVE",
+      "SUBSCRIPTION_MANAGE",
+      "PAYMENT_SETTINGS_MANAGE"
+    ],
+    "organization": "CricSphere Platform Administration",
+    "bio": "Registered Mobile SMS-OTP Authenticated App Administrator",
+    "accountStatus": "ACTIVE",
+    "securityMetadata": {
+      "failedLoginAttempts": 0,
+      "lockedUntil": null,
+      "lastLoginAt": "2026-12-07T10:20:21.337Z"
+    },
+    "authProvider": "phone_otp",
+    "createdAt": "2026-12-07T10:20:21.337Z",
+    "updatedAt": "2026-12-07T10:20:21.337Z"
   }
 ]

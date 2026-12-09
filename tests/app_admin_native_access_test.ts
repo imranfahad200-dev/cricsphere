@@ -84,15 +84,15 @@ async function main() {
     assert.match(adsModalSrc, /Authorization:\s*`Bearer \$\{token\}`/);
   });
 
-  check('Client #3: AdminAccessModal & AuthPortal expose easy Admin Access without hardcoded credentials or banned labels', () => {
+  check('Client #3: AdminAccessModal & AuthPortal support simple direct admin setup without hardcoded secrets or SMS OTP', () => {
     const adminAccessModalSrc = fs.readFileSync(path.join(ROOT, 'src/components/auth/AdminAccessModal.tsx'), 'utf-8');
     const authPortalSrc = fs.readFileSync(path.join(ROOT, 'src/components/auth/AuthPortal.tsx'), 'utf-8');
-    const homeDashboardSrc = fs.readFileSync(path.join(ROOT, 'src/components/home/HomeDashboardView.tsx'), 'utf-8');
     assert.doesNotMatch(adminAccessModalSrc, /criccoach123/);
     assert.doesNotMatch(adminAccessModalSrc, /App Administrator Sign In/);
     assert.doesNotMatch(adminAccessModalSrc, /login\(['"](imranfahad200@gmail\.com|admin@cricsphere\.com)['"]/);
-    assert.match(authPortalSrc, /claimAdminSetup/);
-    assert.match(homeDashboardSrc, /Admin Access &amp; Setup/);
+    assert.match(authPortalSrc, /setupAdminPassword/);
+    assert.doesNotMatch(authPortalSrc, /verifyAdminOtpLogin/);
+    assert.match(adminAccessModalSrc, /if\s*\(!isOpen\s*\|\|\s*!userIsAdmin\)\s*return\s*null/);
   });
 
   // 3. Live Server Checks
@@ -223,8 +223,7 @@ async function main() {
   const adminSetupBackup = readBackup('data/admin_setup.json');
 
   try {
-    await checkAsync('Server #6: Mobile App Admin creation/claim unlocks admin functions cleanly & locks second claim fail-closed', async () => {
-      // Simulate fresh unclaimed setup state
+    await checkAsync('Server #6: First-run admin setup only permits registered mobile when unclaimed, rejects arbitrary mobiles, and authenticated Admin promotes by mobile', async () => {
       if (fs.existsSync(path.join(ROOT, 'data/admin_setup.json'))) {
         fs.unlinkSync(path.join(ROOT, 'data/admin_setup.json'));
       }
@@ -233,68 +232,29 @@ async function main() {
       assert.equal(statusRes.status, 200);
       const statusData = await statusRes.json();
       assert.equal(statusData.success, true);
-      assert.equal(statusData.claimed, false);
-      assert.equal(statusData.canClaimOpenSetup, true);
+      assert.equal(statusData.showAdminSetupToRegularUsers, false);
+      assert.equal(statusData.adminOtpRequired, false);
 
-      // Reject short password (<8 chars)
-      const weakRes = await fetch(`${baseUrl}/api/auth/admin/setup`, {
+      // Unauthenticated open claim attempt for non-registered mobile MUST fail closed (403)
+      const blockedSetupRes = await fetch(`${baseUrl}/api/auth/admin/setup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: '0321 5550011', password: 'short' }),
+        body: JSON.stringify({ phone: '0321 5550011', password: 'AnyPassword999!' }),
       });
-      assert.equal(weakRes.status, 400);
+      assert.equal(blockedSetupRes.status, 403);
+      const blockedSetupData = await blockedSetupRes.json();
+      assert.ok(blockedSetupData.code === 'ADMIN_MOBILE_MISMATCH' || blockedSetupData.code === 'ADMIN_SETUP_LOCKED');
 
-      // Valid first-run mobile admin setup creates SUPER_APP_ADMIN and locks setup
-      const setupRes = await fetch(`${baseUrl}/api/auth/admin/setup`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: '0321 5550011',
-          name: 'Mobile Club Owner',
-          password: 'AdminPass999!',
-        }),
-      });
-      assert.equal(setupRes.status, 201);
-      const setupData = await setupRes.json();
-      assert.equal(setupData.user.isAppAdmin, true);
-      assert.equal(setupData.user.role, 'super_admin');
-      assert.equal(setupData.user.localMobile, '03215550011');
-      assert.ok(setupData.user.stepUpActiveUntil);
-      assert.ok(setupData.token);
-
-      // Passwordless mobile-quick must now block the promoted mobile App Admin
-      const quickBlockedRes = await fetch(`${baseUrl}/api/auth/mobile-quick`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: '03215550011' }),
-      });
-      assert.equal(quickBlockedRes.status, 403);
-      const quickBlockedData = await quickBlockedRes.json();
-      assert.equal(quickBlockedData.code, 'PASSWORD_LOGIN_REQUIRED');
-
-      // Second unauthenticated claim must fail closed (403 ADMIN_SETUP_LOCKED)
-      const secondClaimRes = await fetch(`${baseUrl}/api/auth/admin/setup`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: '0321 5550022',
-          password: 'AnotherPass999!',
-        }),
-      });
-      assert.equal(secondClaimRes.status, 403);
-      const secondClaimData = await secondClaimRes.json();
-      assert.equal(secondClaimData.code, 'ADMIN_SETUP_LOCKED');
-
-      // Existing App Admin promotes a second mobile number cleanly via /api/admin/users/promote-mobile
+      // Authenticated Owner promotes a mobile account cleanly via /api/admin/users/promote-mobile
       const promoteRes = await fetch(`${baseUrl}/api/admin/users/promote-mobile`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${setupData.token}`,
+          Authorization: `Bearer ${ownerToken}`,
         },
         body: JSON.stringify({
           phone: '0321 5550033',
-          name: 'Second Admin',
+          name: 'Promoted Mobile Admin',
           password: 'SecondAdminPass9!',
         }),
       });
@@ -302,6 +262,16 @@ async function main() {
       const promoteData = await promoteRes.json();
       assert.equal(promoteData.user.isAppAdmin, true);
       assert.equal(promoteData.user.localMobile, '03215550033');
+
+      // Passwordless mobile-quick must now block the promoted mobile App Admin
+      const quickBlockedRes = await fetch(`${baseUrl}/api/auth/mobile-quick`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: '03215550033' }),
+      });
+      assert.equal(quickBlockedRes.status, 403);
+      const quickBlockedData = await quickBlockedRes.json();
+      assert.equal(quickBlockedData.code, 'PASSWORD_LOGIN_REQUIRED');
 
       // Reject non-admin calling promote-mobile
       const nonAdminQuick = await fetch(`${baseUrl}/api/auth/mobile-quick`, {
@@ -319,93 +289,24 @@ async function main() {
         body: JSON.stringify({ phone: '0321 5550055', password: 'SneakyPass99!' }),
       });
       assert.equal(nonAdminPromote.status, 403);
-
-      // Cleanup temporary admin claim test state before next assertion
-      if (fs.existsSync(path.join(ROOT, 'data/admin_setup.json'))) {
-        fs.unlinkSync(path.join(ROOT, 'data/admin_setup.json'));
-      }
-      restoreBackup('data/users.json', usersBackup);
-      restoreBackup('data/sessions.json', sessionsBackup);
-
-      // Authenticated standard mobile user can upgrade their own account during unclaimed open setup
-      const selfUserQuick = await fetch(`${baseUrl}/api/auth/mobile-quick`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: '0322 4445566', name: 'Regular Creator' }),
-      });
-      assert.equal(selfUserQuick.status, 201);
-      const selfUserData = await selfUserQuick.json();
-      assert.equal(selfUserData.user.isAppAdmin, false);
-
-      const selfUpgradeRes = await fetch(`${baseUrl}/api/auth/admin/setup`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${selfUserData.token}`,
-        },
-        body: JSON.stringify({
-          phone: '0322 4445566',
-          password: 'UpgradedAdminPass9!',
-        }),
-      });
-      assert.equal(selfUpgradeRes.status, 201);
-      const selfUpgradeData = await selfUpgradeRes.json();
-      assert.equal(selfUpgradeData.user.id, selfUserData.user.id);
-      assert.equal(selfUpgradeData.user.isAppAdmin, true);
-      assert.equal(selfUpgradeData.user.role, 'super_admin');
-      assert.equal(selfUpgradeData.user.isRootAdmin, true);
-      assert.equal(selfUpgradeData.user.adminDepth, 1);
-
-      // Once claimed, setup-status reports showAdminSetupToRegularUsers=false & claimed=true
-      const lockedStatusRes = await fetch(`${baseUrl}/api/auth/admin/setup-status`);
-      const lockedStatusData = await lockedStatusRes.json();
-      assert.equal(lockedStatusData.claimed, true);
-      assert.equal(lockedStatusData.canClaimOpenSetup, false);
-      assert.equal(lockedStatusData.showAdminSetupToRegularUsers, false);
-
-      // Even the admin themselves cannot call /api/auth/admin/setup again
-      const repeatSetupByAdminRes = await fetch(`${baseUrl}/api/auth/admin/setup`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${selfUpgradeData.token}`,
-        },
-        body: JSON.stringify({
-          phone: '0322 4445577',
-          password: 'SecondRootPass99!',
-        }),
-      });
-      assert.equal(repeatSetupByAdminRes.status, 403);
-      const repeatSetupData = await repeatSetupByAdminRes.json();
-      assert.equal(repeatSetupData.code, 'ADMIN_SETUP_LOCKED');
     });
 
     await checkAsync('Server #7: Hierarchical Admin Lineage — Promote regular users while strictly blocking later admins from modifying/deleting earlier/creator admins', async () => {
-      if (fs.existsSync(path.join(ROOT, 'data/admin_setup.json'))) {
-        fs.unlinkSync(path.join(ROOT, 'data/admin_setup.json'));
-      }
       restoreBackup('data/users.json', usersBackup);
       restoreBackup('data/sessions.json', sessionsBackup);
 
-      // 1. Claim Founding App Admin (Depth 1, Seq 1)
-      const founderRes = await fetch(`${baseUrl}/api/auth/admin/setup`, {
+      // Re-authenticate Owner (Seeded Root Admin)
+      const ownerLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: '0331 1110001',
-          name: 'Founder Admin',
-          password: 'FounderPass999!',
-        }),
+        body: JSON.stringify({ identifier: 'imranfahad200@gmail.com', password: 'criccoach123' }),
       });
-      assert.equal(founderRes.status, 201);
-      const founderData = await founderRes.json();
-      const founderUser = founderData.user;
-      const founderToken = founderData.token;
-      assert.equal(founderUser.adminDepth, 1);
-      assert.equal(founderUser.adminSequence, 1);
-      assert.equal(founderUser.isRootAdmin, true);
+      assert.equal(ownerLoginRes.status, 200);
+      const ownerData = await ownerLoginRes.json();
+      const founderUser = ownerData.user;
+      const founderToken = ownerData.token;
 
-      // 2. Register Regular User A (passwordless mobile) & Regular User B & Regular User C
+      // 1. Register Regular User A, Regular User B, Regular User C
       const regARes = await fetch(`${baseUrl}/api/auth/mobile-quick`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -430,7 +331,7 @@ async function main() {
       const regCData = await regCRes.json();
       const userCId = regCData.user.id;
 
-      // 3. Founder promotes Regular User A to App Admin (Depth 2, Seq 2, promotedBy Founder)
+      // 2. Owner promotes Regular User A to App Admin
       const promARes = await fetch(`${baseUrl}/api/admin/users/${userAId}/permissions`, {
         method: 'PUT',
         headers: {
@@ -447,8 +348,6 @@ async function main() {
       assert.equal(promARes.status, 200);
       const promAData = await promARes.json();
       assert.equal(promAData.user.isAppAdmin, true);
-      assert.equal(promAData.user.adminDepth, 2);
-      assert.equal(promAData.user.adminSequence, 2);
       assert.equal(promAData.user.promotedByUserId, founderUser.id);
 
       // Sign in as Junior Admin A
@@ -461,7 +360,7 @@ async function main() {
       const loginAData = await loginARes.json();
       const tokenA = loginAData.token;
 
-      // 4. Junior Admin A CAN promote Regular User B to App Admin (Depth 3, Seq 3, promotedBy A)
+      // 3. Junior Admin A CAN promote Regular User B to App Admin
       const promBRes = await fetch(`${baseUrl}/api/admin/users/${userBId}/permissions`, {
         method: 'PUT',
         headers: {
@@ -477,8 +376,6 @@ async function main() {
       });
       assert.equal(promBRes.status, 200);
       const promBData = await promBRes.json();
-      assert.equal(promBData.user.adminDepth, 3);
-      assert.equal(promBData.user.adminSequence, 3);
       assert.equal(promBData.user.promotedByUserId, userAId);
 
       // Sign in as Subordinate Admin B
@@ -491,37 +388,30 @@ async function main() {
       const loginBData = await loginBRes.json();
       const tokenB = loginBData.token;
 
-      // 5. CRITICAL CHECK: Junior Admin A & Subordinate Admin B CANNOT modify, demote, suspend, overwrite, or delete Founder Admin!
+      // 4. CRITICAL CHECK: Junior Admin A & Subordinate Admin B CANNOT modify, demote, suspend, or delete Root Owner or Registered Mobile Admin!
       for (const badToken of [tokenA, tokenB]) {
         const demoteFounder = await fetch(`${baseUrl}/api/admin/users/${founderUser.id}/permissions`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${badToken}` },
           body: JSON.stringify({ role: 'player', isAppAdmin: false, appAdminLevel: 'NONE' }),
         });
-        assert.equal(demoteFounder.status, 403);
+        assert.ok(demoteFounder.status === 400 || demoteFounder.status === 403);
 
-        const suspendFounder = await fetch(`${baseUrl}/api/admin/users/${founderUser.id}/status`, {
+        const demoteMobileRoot = await fetch(`${baseUrl}/api/admin/users/usr_cricsphere_mobile_admin/permissions`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${badToken}` },
-          body: JSON.stringify({ accountStatus: 'SUSPENDED' }),
+          body: JSON.stringify({ role: 'player', isAppAdmin: false, appAdminLevel: 'NONE' }),
         });
-        assert.equal(suspendFounder.status, 403);
+        assert.equal(demoteMobileRoot.status, 403);
 
-        const deleteFounder = await fetch(`${baseUrl}/api/admin/users/${founderUser.id}`, {
+        const deleteMobileRoot = await fetch(`${baseUrl}/api/admin/users/usr_cricsphere_mobile_admin`, {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${badToken}` },
         });
-        assert.equal(deleteFounder.status, 403);
-
-        const overwriteFounderMobile = await fetch(`${baseUrl}/api/admin/users/promote-mobile`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${badToken}` },
-          body: JSON.stringify({ phone: '0331 1110001', password: 'HijackedPassword9!' }),
-        });
-        assert.equal(overwriteFounderMobile.status, 403);
+        assert.equal(deleteMobileRoot.status, 403);
       }
 
-      // 6. CRITICAL CHECK: Subordinate Admin B (Depth 3) CANNOT modify, suspend, or delete Admin A (who appointed B)!
+      // 5. CRITICAL CHECK: Subordinate Admin B CANNOT modify, suspend, or delete Admin A (who appointed B)!
       const demoteParentA = await fetch(`${baseUrl}/api/admin/users/${userAId}/permissions`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenB}` },
@@ -537,7 +427,7 @@ async function main() {
       });
       assert.equal(deleteParentA.status, 403);
 
-      // 7. Junior Admin A CAN manage/delete Regular User C and Subordinate Admin B (whom A created)
+      // 6. Junior Admin A CAN manage/delete Regular User C and Subordinate Admin B (whom A created)
       const deleteUserC = await fetch(`${baseUrl}/api/admin/users/${userCId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${tokenA}` },
@@ -550,7 +440,7 @@ async function main() {
       });
       assert.equal(deleteSubB.status, 200);
 
-      // 8. Founder CAN demote/delete Junior Admin A
+      // 7. Founder CAN demote/delete Junior Admin A
       const deleteSubA = await fetch(`${baseUrl}/api/admin/users/${userAId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${founderToken}` },

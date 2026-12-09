@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CricketMatch, BallType } from '../types';
 import { cricketEngine } from '../services/cricketEngine';
+import { formatCapitalizedPlayerName, normalizeManualPlayerName } from '../utils/playerName';
 import scoringArtworkImg from '../assets/images/crickslab_scoring_artwork_1796539310111.jpg';
 import {
   X,
@@ -81,6 +82,32 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
+  // Every new match opens completely blank (Easy Cricket clean slate)
+  useEffect(() => {
+    if (!isOpen) return;
+    setTeamAId('');
+    setTeamBId('');
+    setTeamAName('');
+    setTeamAShort('');
+    setTeamBName('');
+    setTeamBShort('');
+    setTotalOvers(10);
+    setMaxOversPerBowler(2);
+    setBallType('Tape Ball');
+    setTossWinnerSide('teamA');
+    setTossDecision('Bat');
+    setStartImmediately(true);
+    setStrikerName('');
+    setNonStrikerName('');
+    setOpeningBowlerName('');
+    setShowGroundOptions(false);
+    setMatchTitle('');
+    setVenue('Stadium Ground');
+    setDate(new Date().toISOString().split('T')[0]);
+    setTime('16:00 PKT');
+    setError(null);
+  }, [isOpen]);
+
   const deriveShortCode = (name: string): string => {
     const words = name.trim().split(/\s+/).filter(Boolean);
     if (words.length >= 2) {
@@ -157,24 +184,6 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
   const battingTeamLabel = battingFirstSide === 'teamA' ? displayTeamA : displayTeamB;
   const bowlingTeamLabel = battingFirstSide === 'teamA' ? displayTeamB : displayTeamA;
 
-  const battingRosterSuggestions = useMemo(() => {
-    const targetTeamId = battingFirstSide === 'teamA' ? teamAId : teamBId;
-    const targetTeam = registeredTeams.find((t) => t.id === targetTeamId);
-    if (!targetTeam?.squadPlayerIds?.length) return [];
-    return targetTeam.squadPlayerIds
-      .map((pid) => cricketEngine.getPlayerName(pid))
-      .filter(Boolean);
-  }, [battingFirstSide, teamAId, teamBId, registeredTeams]);
-
-  const bowlingRosterSuggestions = useMemo(() => {
-    const targetTeamId = battingFirstSide === 'teamA' ? teamBId : teamAId;
-    const targetTeam = registeredTeams.find((t) => t.id === targetTeamId);
-    if (!targetTeam?.squadPlayerIds?.length) return [];
-    return targetTeam.squadPlayerIds
-      .map((pid) => cricketEngine.getPlayerName(pid))
-      .filter(Boolean);
-  }, [battingFirstSide, teamAId, teamBId, registeredTeams]);
-
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -194,9 +203,9 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
       return;
     }
 
-    const sName = strikerName.trim();
-    const nsName = nonStrikerName.trim();
-    const bName = openingBowlerName.trim();
+    const sName = normalizeManualPlayerName(strikerName);
+    const nsName = normalizeManualPlayerName(nonStrikerName);
+    const bName = normalizeManualPlayerName(openingBowlerName);
 
     if (sName && nsName && sName.toLowerCase() === nsName.toLowerCase()) {
       setError('Striker and Non-Striker cannot be the same player.');
@@ -580,61 +589,51 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
             </div>
 
             {startImmediately && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-semibold text-emerald-300 mb-1 truncate">
-                    Striker ({battingTeamLabel})
-                  </label>
-                  <input
-                    type="text"
-                    list="batting-openers-suggestions"
-                    value={strikerName}
-                    onChange={(e) => setStrikerName(e.target.value)}
-                    placeholder="e.g. Babar"
-                    className="w-full px-3 py-2.5 bg-[#060E23] border border-slate-700 rounded-xl text-base sm:text-xs font-medium text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
-                  />
+              <div className="space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-emerald-300 mb-1 truncate">
+                      Striker ({battingTeamLabel})
+                    </label>
+                    <input
+                      type="text"
+                      value={strikerName}
+                      onChange={(e) => setStrikerName(formatCapitalizedPlayerName(e.target.value))}
+                      placeholder="Type batter name"
+                      autoCapitalize="words"
+                      className="w-full px-3 py-2.5 bg-[#060E23] border border-slate-700 rounded-xl text-base sm:text-xs font-medium text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-emerald-300 mb-1 truncate">
+                      Non-Striker ({battingTeamLabel})
+                    </label>
+                    <input
+                      type="text"
+                      value={nonStrikerName}
+                      onChange={(e) => setNonStrikerName(formatCapitalizedPlayerName(e.target.value))}
+                      placeholder="Type batter name"
+                      autoCapitalize="words"
+                      className="w-full px-3 py-2.5 bg-[#060E23] border border-slate-700 rounded-xl text-base sm:text-xs font-medium text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-cyan-300 mb-1 truncate">
+                      Opening Bowler ({bowlingTeamLabel})
+                    </label>
+                    <input
+                      type="text"
+                      value={openingBowlerName}
+                      onChange={(e) => setOpeningBowlerName(formatCapitalizedPlayerName(e.target.value))}
+                      placeholder="Type bowler name"
+                      autoCapitalize="words"
+                      className="w-full px-3 py-2.5 bg-[#060E23] border border-slate-700 rounded-xl text-base sm:text-xs font-medium text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-emerald-300 mb-1 truncate">
-                    Non-Striker ({battingTeamLabel})
-                  </label>
-                  <input
-                    type="text"
-                    list="batting-openers-suggestions"
-                    value={nonStrikerName}
-                    onChange={(e) => setNonStrikerName(e.target.value)}
-                    placeholder="e.g. Rizwan"
-                    className="w-full px-3 py-2.5 bg-[#060E23] border border-slate-700 rounded-xl text-base sm:text-xs font-medium text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-cyan-300 mb-1 truncate">
-                    Opening Bowler ({bowlingTeamLabel})
-                  </label>
-                  <input
-                    type="text"
-                    list="bowling-opener-suggestions"
-                    value={openingBowlerName}
-                    onChange={(e) => setOpeningBowlerName(e.target.value)}
-                    placeholder="e.g. Shaheen"
-                    className="w-full px-3 py-2.5 bg-[#060E23] border border-slate-700 rounded-xl text-base sm:text-xs font-medium text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
-                  />
-                </div>
-
-                {battingRosterSuggestions.length > 0 && (
-                  <datalist id="batting-openers-suggestions">
-                    {battingRosterSuggestions.map((name) => (
-                      <option key={name} value={name} />
-                    ))}
-                  </datalist>
-                )}
-                {bowlingRosterSuggestions.length > 0 && (
-                  <datalist id="bowling-opener-suggestions">
-                    {bowlingRosterSuggestions.map((name) => (
-                      <option key={name} value={name} />
-                    ))}
-                  </datalist>
-                )}
+                <p className="text-[11px] text-slate-400">
+                  Manual entry only — every new match starts with a blank player list and capitalizes the first letter automatically.
+                </p>
               </div>
             )}
           </div>

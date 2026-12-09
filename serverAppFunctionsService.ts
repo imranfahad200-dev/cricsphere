@@ -13,6 +13,15 @@ import type {
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const REGISTRY_FILE = path.join(DATA_DIR, 'app_functions_registry.json');
+const REGISTRY_BACKUP_FILE = path.join(DATA_DIR, 'app_functions_registry.backup.json');
+
+let inMemoryRegistryFallback: AppFunctionsRegistryState | null = null;
+
+function writeFileAtomic(filePath: string, content: string): void {
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpPath, content, 'utf-8');
+  fs.renameSync(tmpPath, filePath);
+}
 
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{2,64}$/;
 
@@ -284,42 +293,77 @@ export function computeFunctionsSummary(list: AppFunctionRecord[]): AppFunctions
   };
 }
 
+function parseRegistryFile(filePath: string): AppFunctionsRegistryState | null {
+  if (!fs.existsSync(filePath)) return null;
+  const raw = fs.readFileSync(filePath, 'utf-8');
+  if (!raw || !raw.trim()) return null;
+  const parsed = JSON.parse(raw) as Partial<AppFunctionsRegistryState>;
+  if (!Array.isArray(parsed.functions) || parsed.functions.length === 0) return null;
+
+  const defaults = buildDefaultAppFunctions();
+  const defaultsById = new Map(defaults.map((d) => [d.id, d]));
+  const existingIds = new Set(parsed.functions.map((f) => f.id));
+
+  const merged: AppFunctionRecord[] = parsed.functions.map((fn) => {
+    const def = defaultsById.get(fn.id);
+    const persistedStatus: AppFunctionStatus =
+      fn.status === 'DISABLED' || fn.status === 'DELETED' || fn.status === 'ACTIVE'
+        ? fn.status
+        : 'ACTIVE';
+    return {
+      ...fn,
+      status: persistedStatus,
+      accessLevel: fn.accessLevel || def?.accessLevel || 'PUBLIC',
+      sensitive: typeof fn.sensitive === 'boolean' ? fn.sensitive : (def?.sensitive ?? false),
+      probeEndpoint: fn.probeEndpoint || def?.probeEndpoint || `/api/app/functions/${fn.id}/probe`,
+      isProtectedCore: def?.isProtectedCore ?? fn.isProtectedCore,
+    };
+  });
+
+  for (const def of defaults) {
+    if (def.id === 'fn_app_functions' && !existingIds.has(def.id)) {
+      merged.push({ ...def, order: merged.length + 1 });
+    }
+  }
+
+  return {
+    version: typeof parsed.version === 'number' ? parsed.version : 1,
+    updatedAt: parsed.updatedAt || new Date().toISOString(),
+    functions: normalizeSequence(merged),
+  };
+}
+
 export function loadAppFunctionsRegistry(): AppFunctionsRegistryState {
   ensureDataDir();
-  if (fs.existsSync(REGISTRY_FILE)) {
-    try {
-      const raw = fs.readFileSync(REGISTRY_FILE, 'utf-8');
-      const parsed = JSON.parse(raw) as Partial<AppFunctionsRegistryState>;
-      if (Array.isArray(parsed.functions) && parsed.functions.length > 0) {
-        const defaults = buildDefaultAppFunctions();
-        const defaultsById = new Map(defaults.map((d) => [d.id, d]));
-        const existingIds = new Set(parsed.functions.map((f) => f.id));
-
-        const merged: AppFunctionRecord[] = parsed.functions.map((fn) => {
-          const def = defaultsById.get(fn.id);
-          return {
-            ...fn,
-            accessLevel: def?.accessLevel || fn.accessLevel || 'PUBLIC',
-            sensitive: def?.sensitive ?? fn.sensitive ?? false,
-            probeEndpoint: fn.probeEndpoint || def?.probeEndpoint || `/api/app/functions/${fn.id}/probe`,
-            isProtectedCore: def?.isProtectedCore ?? fn.isProtectedCore,
-          };
-        });
-
-        for (const def of defaults) {
-          if (def.id === 'fn_app_functions' && !existingIds.has(def.id)) {
-            merged.push({ ...def, order: merged.length + 1 });
-          }
-        }
-        return {
-          version: typeof parsed.version === 'number' ? parsed.version : 1,
-          updatedAt: parsed.updatedAt || new Date().toISOString(),
-          functions: normalizeSequence(merged),
-        };
-      }
-    } catch (err) {
-      console.error('Failed to parse app_functions_registry.json; seeding defaults:', err);
+  try {
+    const primary = parseRegistryFile(REGISTRY_FILE);
+    if (primary) {
+      inMemoryRegistryFallback = primary;
+      return primary;
     }
+  } catch (err) {
+    console.error('Failed to read primary app_functions_registry.json, checking backup:', err);
+  }
+
+  // Attempt automatic recovery from mirror backup before ever touching defaults
+  try {
+    const backup = parseRegistryFile(REGISTRY_BACKUP_FILE);
+    if (backup) {
+      inMemoryRegistryFallback = backup;
+      try {
+        writeFileAtomic(REGISTRY_FILE, JSON.stringify(backup, null, 2));
+      } catch {
+        // Ignore write error during recovery read
+      }
+      return backup;
+    }
+  } catch (err) {
+    console.error('Failed to read app_functions_registry.backup.json:', err);
+  }
+
+  // If in-memory state was already loaded in this process, never reset to defaults on transient FS glitch
+  if (inMemoryRegistryFallback && inMemoryRegistryFallback.functions.length > 0) {
+    return inMemoryRegistryFallback;
   }
 
   const initialState: AppFunctionsRegistryState = {
@@ -338,7 +382,14 @@ export function saveAppFunctionsRegistry(state: AppFunctionsRegistryState): AppF
     updatedAt: new Date().toISOString(),
     functions: normalizeSequence(state.functions),
   };
-  fs.writeFileSync(REGISTRY_FILE, JSON.stringify(normalized, null, 2), 'utf-8');
+  const payload = JSON.stringify(normalized, null, 2);
+  writeFileAtomic(REGISTRY_FILE, payload);
+  try {
+    writeFileAtomic(REGISTRY_BACKUP_FILE, payload);
+  } catch (err) {
+    console.error('Failed to write app_functions_registry.backup.json:', err);
+  }
+  inMemoryRegistryFallback = normalized;
   return normalized;
 }
 

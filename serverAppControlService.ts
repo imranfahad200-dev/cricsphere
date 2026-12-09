@@ -342,14 +342,28 @@ const DEFAULT_GLOBAL_SETTINGS: AppGlobalSettings = {
   updatedAt: new Date().toISOString(),
 };
 
+const SETTINGS_BACKUP_FILE = path.join(DATA_DIR, 'app_global_settings.backup.json');
+
 export function loadAppGlobalSettings(): AppGlobalSettings {
   ensureDataDir();
-  if (fs.existsSync(SETTINGS_FILE)) {
-    try {
-      const data = fs.readFileSync(SETTINGS_FILE, 'utf-8');
-      return { ...DEFAULT_GLOBAL_SETTINGS, ...JSON.parse(data) };
-    } catch {
-      return DEFAULT_GLOBAL_SETTINGS;
+  for (const filePath of [SETTINGS_FILE, SETTINGS_BACKUP_FILE]) {
+    if (fs.existsSync(filePath)) {
+      try {
+        const data = fs.readFileSync(filePath, 'utf-8');
+        if (data && data.trim()) {
+          const parsed = JSON.parse(data);
+          return {
+            ...DEFAULT_GLOBAL_SETTINGS,
+            ...parsed,
+            featureFlags: {
+              ...DEFAULT_GLOBAL_SETTINGS.featureFlags,
+              ...(parsed?.featureFlags || {}),
+            },
+          };
+        }
+      } catch {
+        // try next fallback
+      }
     }
   }
   saveAppGlobalSettings(DEFAULT_GLOBAL_SETTINGS);
@@ -359,18 +373,20 @@ export function loadAppGlobalSettings(): AppGlobalSettings {
 export function saveAppGlobalSettings(settings: AppGlobalSettings) {
   ensureDataDir();
   try {
-    fs.writeFileSync(
-      SETTINGS_FILE,
-      JSON.stringify(
-        {
-          ...settings,
-          updatedAt: new Date().toISOString(),
-        },
-        null,
-        2
-      ),
-      'utf-8'
+    const payload = JSON.stringify(
+      {
+        ...settings,
+        updatedAt: new Date().toISOString(),
+      },
+      null,
+      2
     );
+    const tmpFile = `${SETTINGS_FILE}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpFile, payload, 'utf-8');
+    fs.renameSync(tmpFile, SETTINGS_FILE);
+    const tmpBackup = `${SETTINGS_BACKUP_FILE}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpBackup, payload, 'utf-8');
+    fs.renameSync(tmpBackup, SETTINGS_BACKUP_FILE);
   } catch (err) {
     console.error('Failed to save app global settings:', err);
   }

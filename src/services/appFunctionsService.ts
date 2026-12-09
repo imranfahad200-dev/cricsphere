@@ -7,6 +7,7 @@ import {
   AppFunctionVerificationResult,
 } from '../types/appFunctions';
 import { authService } from './authService';
+import { safeStorage } from './storageUtils';
 
 type FunctionsListener = (functions: AppFunctionRecord[], summary: AppFunctionsSummary) => void;
 
@@ -284,7 +285,11 @@ export class AppFunctionsApiError extends Error {
 }
 
 function buildAuthHeaders(includeToken = true): Record<string, string> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
+  };
   if (includeToken) {
     const token = authService.getToken();
     if (token) {
@@ -305,29 +310,32 @@ async function parseJsonResponse(res: Response): Promise<any> {
 }
 
 async function requestWithSessionRecovery(url: string, init: RequestInit): Promise<any> {
-  const hasToken = !!authService.getToken();
   const res = await fetch(url, {
     ...init,
+    credentials: 'same-origin',
     cache: 'no-store',
     headers: buildAuthHeaders(true),
   });
 
-  if (res.status === 401 && hasToken) {
-    // Clear expired/stale token and retry once cleanly without dead Bearer header
-    await authService.logout();
-    const retryRes = await fetch(url, {
-      ...init,
-      cache: 'no-store',
-      headers: buildAuthHeaders(false),
-    });
-    const retryJson = await parseJsonResponse(retryRes);
-    if (!retryRes.ok || !retryJson.success) {
-      throw new AppFunctionsApiError(
-        retryJson.error || `Request failed with HTTP ${retryRes.status}`,
-        retryRes.status,
-      );
+  if (res.status === 401) {
+    // Attempt non-destructive session restoration (via HttpOnly cookie or refresh) before failing
+    const restoredUser = await authService.validateSession();
+    if (restoredUser) {
+      const retryRes = await fetch(url, {
+        ...init,
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: buildAuthHeaders(true),
+      });
+      const retryJson = await parseJsonResponse(retryRes);
+      if (!retryRes.ok || !retryJson.success) {
+        throw new AppFunctionsApiError(
+          retryJson.error || `Request failed with HTTP ${retryRes.status}`,
+          retryRes.status,
+        );
+      }
+      return retryJson;
     }
-    return retryJson;
   }
 
   const json = await parseJsonResponse(res);
@@ -354,19 +362,20 @@ function summarize(list: AppFunctionRecord[]): AppFunctionsSummary {
 class AppFunctionsService {
   private functions: AppFunctionRecord[] = DEFAULT_FALLBACK_FUNCTIONS;
   private listeners: FunctionsListener[] = [];
+  private inFlightFetch: Promise<AppFunctionRecord[]> | null = null;
 
   constructor() {
     this.loadCache();
   }
 
   private loadCache() {
-    if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+    if (typeof window === 'undefined') return;
     try {
-      const cached = localStorage.getItem(STORAGE_CACHE_KEY);
+      const cached = safeStorage.getItem(STORAGE_CACHE_KEY);
       if (cached) {
         const parsed = JSON.parse(cached) as AppFunctionRecord[];
         if (Array.isArray(parsed) && parsed.length > 0) {
-          this.functions = parsed;
+          this.functions = [...parsed].sort((a, b) => a.order - b.order);
         }
       }
     } catch {
@@ -376,12 +385,8 @@ class AppFunctionsService {
 
   private saveCache(list: AppFunctionRecord[]) {
     this.functions = [...list].sort((a, b) => a.order - b.order);
-    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-      try {
-        localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(this.functions));
-      } catch {
-        // ignore storage quota errors
-      }
+    if (typeof window !== 'undefined') {
+      safeStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(this.functions));
     }
     this.notify();
   }
@@ -444,13 +449,32 @@ class AppFunctionsService {
   }
 
   public async fetchFunctions(): Promise<AppFunctionRecord[]> {
-    const res = await fetch('/api/app/functions', { cache: 'no-store' });
-    const json = await parseJsonResponse(res);
-    if (!res.ok || !json.success) {
-      throw new AppFunctionsApiError(json.error || 'Failed to load app functions registry', res.status);
+    if (this.inFlightFetch) {
+      return this.inFlightFetch;
     }
-    this.saveCache(json.functions);
-    return this.getFunctions();
+
+    this.inFlightFetch = (async () => {
+      const res = await fetch('/api/app/functions', {
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: {
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      });
+      const json = await parseJsonResponse(res);
+      if (!res.ok || !json.success) {
+        throw new AppFunctionsApiError(json.error || 'Failed to load app functions registry', res.status);
+      }
+      this.saveCache(json.functions);
+      return this.getFunctions();
+    })();
+
+    try {
+      return await this.inFlightFetch;
+    } finally {
+      this.inFlightFetch = null;
+    }
   }
 
   public async verifyFunctionLive(
@@ -459,6 +483,7 @@ class AppFunctionsService {
     const probeEndpoint = fn.probeEndpoint || `/api/app/functions/${encodeURIComponent(fn.id)}/probe`;
     const domainRes = await fetch(probeEndpoint, {
       method: 'GET',
+      credentials: 'same-origin',
       cache: 'no-store',
       headers: buildAuthHeaders(true),
     });
@@ -467,7 +492,9 @@ class AppFunctionsService {
     // Re-read backend registry to verify actual persisted disk status too
     const probeRes = await fetch(`/api/app/functions/${encodeURIComponent(fn.id)}/probe`, {
       method: 'GET',
+      credentials: 'same-origin',
       cache: 'no-store',
+      headers: { Accept: 'application/json' },
     });
     const probeJson = await parseJsonResponse(probeRes);
 

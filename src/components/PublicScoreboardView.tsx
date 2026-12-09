@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { LiveAdScoreboardBanner } from './broadcast/graphics/LiveAdScoreboardBanner';
+import { formatDeliveryBadge } from '../utils/deliveryNotation';
 
 interface PublicScoreboardViewProps {
   matchId: string;
@@ -386,47 +387,32 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
           </h3>
           <div className="flex flex-wrap items-center gap-1.5">
             {recentBalls.map((b: any, idx) => {
-              const isW = b.isWicket;
-              const isBoundary = b.batterRuns === 4 || b.batterRuns === 6;
-              const badgeText = isW
-                ? 'W'
-                : b.extraType === 'wide'
-                ? b.extraRuns > 1
-                  ? `${b.extraRuns}wd`
-                  : 'wd'
-                : b.extraType === 'noball'
-                ? b.batterRuns > 0
-                  ? `nb+${b.batterRuns}`
-                  : 'nb'
-                : b.extraType === 'bye'
-                ? `${b.extraRuns}b`
-                : b.extraType === 'legbye'
-                ? `${b.extraRuns}lb`
-                : b.extraType === 'penalty'
-                ? `${b.extraRuns}p`
-                : (b.batterRuns ?? b.totalBallRuns ?? b.totalRuns ?? 0).toString();
+              const formatted = formatDeliveryBadge(b, {
+                widePenalty: match.rules?.wideRuns || 1,
+                noBallPenalty: match.rules?.noBallRuns || 1,
+              });
 
               return (
                 <span
                   key={idx}
-                  className={`min-w-7 h-7 px-1 rounded-full flex items-center justify-center text-xs font-bold ${
-                    isW
+                  className={`min-w-7 h-7 px-2 rounded-full flex items-center justify-center text-xs font-bold font-mono whitespace-nowrap ${
+                    formatted.kind === 'wicket'
                       ? 'bg-red-600 text-white'
-                      : isBoundary
+                      : formatted.kind === 'four' || formatted.kind === 'six'
                       ? 'bg-emerald-600 text-white'
-                      : b.extraType === 'wide'
+                      : formatted.kind === 'wide'
                       ? 'bg-sky-600 text-white'
-                      : b.extraType === 'noball'
+                      : formatted.kind === 'noball'
                       ? 'bg-indigo-600 text-white'
-                      : b.extraType === 'bye' || b.extraType === 'legbye'
+                      : formatted.kind === 'bye' || formatted.kind === 'legbye'
                       ? 'bg-amber-600 text-white'
-                      : (b.batterRuns === 0 || b.totalBallRuns === 0)
+                      : formatted.kind === 'dot'
                       ? 'bg-slate-800 text-slate-400 border border-slate-700'
                       : 'bg-slate-700 text-white'
                   }`}
-                  title={b.commentary || `${b.overNumber || 0}.${b.ballNumberInOver || 0}`}
+                  title={formatted.tooltip || `${b.overNumber || 0}.${b.ballNumberInOver || 0}`}
                 >
-                  {badgeText}
+                  {formatted.label}
                 </span>
               );
             })}
