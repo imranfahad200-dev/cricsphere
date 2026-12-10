@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CricketBoard, UserAccount, BoardStatus } from '../types';
 import { boardService } from '../services/boardService';
+import { isAppAdmin } from '../utils/rbac';
 import { X, Shield, Globe, MapPin, Building, Phone, Mail, FileText, CheckCircle2 } from 'lucide-react';
 import { UniversalImageUploader } from './common/UniversalImageUploader';
 
@@ -86,8 +87,8 @@ export const CreateBoardModal: React.FC<CreateBoardModalProps> = ({
       return;
     }
 
-    if (!user) {
-      setError('You must be logged in to create or update a Cricket Board.');
+    if (!isAppAdmin(user)) {
+      setError('Strict App Admin authorization is required to create or update a Cricket Board.');
       return;
     }
 
@@ -169,7 +170,27 @@ export const CreateBoardModal: React.FC<CreateBoardModalProps> = ({
           </button>
         </div>
 
-        {/* Form */}
+        {/* Form (App Admin Only) */}
+        {!isAppAdmin(user) ? (
+          <div className="p-6 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
+              <Shield className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-white">App Admin Access Required</h3>
+              <p className="text-xs text-slate-400" dir="rtl">
+                کرکٹ بورڈ منیجمنٹ صرف ایپ ایڈمن کے لیے محدود ہے۔
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-5 py-2 rounded-xl text-sm font-bold text-slate-200 bg-slate-800 hover:bg-slate-700 transition-colors"
+            >
+              Close
+            </button>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4 max-h-[75vh] overflow-y-auto">
           {error && (
             <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-semibold">
@@ -396,6 +417,7 @@ export const CreateBoardModal: React.FC<CreateBoardModalProps> = ({
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

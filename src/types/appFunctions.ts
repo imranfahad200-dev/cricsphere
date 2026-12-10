@@ -59,8 +59,20 @@ export interface AppFunctionVerificationResult {
   verdictUr: string;
 }
 
+export interface PermanentlyDeletedFunctionRecord {
+  id: string;
+  name: string;
+  nameUrdu: string;
+  viewTarget?: string;
+  deletedAt: string;
+  deletedBy?: string;
+}
+
 export interface AppFunctionsRegistryState {
   version: number;
   updatedAt: string;
+  lastAdminMutationAt?: string;
+  mutationSeq?: number;
   functions: AppFunctionRecord[];
+  permanentlyDeletedFunctions?: PermanentlyDeletedFunctionRecord[];
 }

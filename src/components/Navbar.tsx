@@ -35,6 +35,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import {
+  canAccessAdminHub,
   canAccessAppFunctionsControl,
   canAccessBroadcast,
   canAccessAiCommand,
@@ -69,7 +70,6 @@ interface NavbarProps {
   onOpenCreateBoard?: () => void;
   onOpenMoreDrawer?: () => void;
   onOpenAdminAccess?: () => void;
-  canClaimAdminSetup?: boolean;
   syncStatus?: 'SYNCED' | 'SYNCING' | 'OFFLINE';
 }
 
@@ -99,7 +99,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenCreateBoard,
   onOpenMoreDrawer,
   onOpenAdminAccess,
-  canClaimAdminSetup = false,
   syncStatus = 'SYNCED',
 }) => {
   const isOnline = useOnlineStatus();
@@ -246,6 +245,22 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <Building className="w-3.5 h-3.5 text-emerald-400" />
               <span>Clubs &amp; Boards</span>
+            </button>
+          )}
+
+          {/* App Admin System: Strictly Authoritative App Admin Only */}
+          {canAccessAdminHub(user) && (
+            <button
+              onClick={() => onNavigate('admin_hub')}
+              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                activeNav === 'admin_hub'
+                  ? 'bg-emerald-950/90 text-emerald-300 border border-emerald-500/50 font-bold'
+                  : 'text-amber-300 hover:text-amber-200 hover:bg-amber-950/40 border border-amber-500/30'
+              }`}
+              title="App Admin Control System"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+              <span>App Admin</span>
             </button>
           )}
 
@@ -570,6 +585,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </button>
                     )}
 
+                    {canAccessAdminHub(user) && (
+                      <button
+                        onClick={() => {
+                          setShowUserMenu(false);
+                          onNavigate('admin_hub');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-emerald-300 hover:bg-emerald-950/40 border border-emerald-500/40 flex items-center gap-2 transition my-1"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <span>App Admin Control System</span>
+                      </button>
+                    )}
+
                     {isAppAdmin(user) && onOpenSecurityCenter && (
                       <button
                         onClick={() => {
@@ -583,20 +611,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </button>
                     )}
 
-                    {onOpenAdminAccess && (isAppAdmin(user) || canClaimAdminSetup) && (
+                    {onOpenAdminAccess && isAppAdmin(user) && (
                       <button
                         onClick={() => {
                           setShowUserMenu(false);
                           onOpenAdminAccess();
                         }}
-                        className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition my-1 ${
-                          isAppAdmin(user)
-                            ? 'text-emerald-300 hover:bg-emerald-950/40 border border-emerald-500/30'
-                            : 'text-amber-300 hover:bg-amber-950/40 border border-amber-500/35'
-                        }`}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-emerald-300 hover:bg-emerald-950/40 border border-emerald-500/30 flex items-center gap-2 transition my-1"
                       >
                         <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span>{isAppAdmin(user) ? 'Add App Admin by Mobile' : 'Admin Access & Setup'}</span>
+                        <span>Add App Admin by Mobile</span>
                       </button>
                     )}
 

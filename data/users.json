@@ -46,7 +46,7 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "passwordChangedAt": "2026-10-03T07:13:43.638Z",
-      "lastLoginAt": "2026-12-09T05:52:25.432Z",
+      "lastLoginAt": "2026-12-09T06:36:53.308Z",
       "lastLoginIp": "127.0.0.1"
     },
     "authProvider": "password",
@@ -69,7 +69,22 @@
     "mobileBackendLink": "/api/users/mobile/03007654321",
     "isRootAdmin": true,
     "adminDepth": 0,
-    "adminSequence": 0
+    "adminSequence": 0,
+    "locationTelemetry": {
+      "country": "Pakistan",
+      "countryCode": "PK",
+      "city": "City Pending Sync",
+      "language": "*",
+      "ipAddress": "127.0.0.1",
+      "maskedIp": "Localhost",
+      "deviceType": "API",
+      "os": "Server / Client",
+      "browser": "API Client",
+      "userAgent": "node",
+      "source": "phone_prefix",
+      "firstSeenAt": "2026-12-09T06:36:53.308Z",
+      "lastSeenAt": "2026-12-09T06:36:53.308Z"
+    }
   },
   {
     "id": "usr_ab18116a-68a2-4614-9a06-337acec7ce58",
@@ -129,7 +144,7 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "passwordChangedAt": "2026-11-14T09:33:15.108Z",
-      "lastLoginAt": "2026-12-09T05:52:25.409Z",
+      "lastLoginAt": "2026-12-09T06:36:53.298Z",
       "lastLoginIp": "127.0.0.1"
     },
     "authProvider": "password",
@@ -139,7 +154,22 @@
     "mobileBackendLink": "/api/users/mobile/03000000200",
     "isRootAdmin": true,
     "adminDepth": 0,
-    "adminSequence": 0
+    "adminSequence": 0,
+    "locationTelemetry": {
+      "country": "Pakistan",
+      "countryCode": "PK",
+      "city": "City Pending Sync",
+      "language": "*",
+      "ipAddress": "127.0.0.1",
+      "maskedIp": "Localhost",
+      "deviceType": "API",
+      "os": "Server / Client",
+      "browser": "API Client",
+      "userAgent": "node",
+      "source": "phone_prefix",
+      "firstSeenAt": "2026-12-09T06:36:53.298Z",
+      "lastSeenAt": "2026-12-09T06:36:53.298Z"
+    }
   },
   {
     "id": "usr_cricsphere_mobile_admin",
@@ -152,8 +182,8 @@
     "adminBackendLink": "/api/admin/mobile/03026527624",
     "phoneVerified": true,
     "emailVerified": false,
-    "passwordHash": "",
-    "salt": "",
+    "passwordHash": "89d8a0820f4e0c7abdce010be0784b04cb12873a985586e9b65329139c99962e841ec843662c59935048163d34325627cbf2a63fd0942f663ffbd61b617a96b1",
+    "salt": "80bb35973b50d4fdbeb68bc7cfc6b8e5",
     "role": "super_admin",
     "isAppAdmin": true,
     "appAdminLevel": "SUPER_APP_ADMIN",
@@ -179,10 +209,75 @@
     "securityMetadata": {
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "lastLoginAt": "2026-12-07T10:20:21.337Z"
+      "lastLoginAt": "2026-12-10T09:04:37.190Z",
+      "mfaEnabled": false,
+      "passwordChangedAt": "2026-12-10T08:17:34.126Z",
+      "lastLoginIp": "127.0.0.1"
+    },
+    "authProvider": "password",
+    "createdAt": "2026-12-07T10:20:21.337Z",
+    "updatedAt": "2026-12-10T08:17:34.126Z",
+    "locationTelemetry": {
+      "country": "Pakistan",
+      "countryCode": "PK",
+      "city": "City Pending Sync",
+      "language": "*",
+      "ipAddress": "127.0.0.1",
+      "maskedIp": "Localhost",
+      "deviceType": "API",
+      "os": "Server / Client",
+      "browser": "API Client",
+      "userAgent": "node",
+      "source": "phone_prefix",
+      "firstSeenAt": "2026-12-10T09:04:37.190Z",
+      "lastSeenAt": "2026-12-10T09:04:37.190Z"
+    }
+  },
+  {
+    "id": "usr_a8fb5d68-5aef-4be4-a826-e3c73070d451",
+    "name": "Lahore Regular User",
+    "email": "923441122888@cricsphere.phone",
+    "phone": "03441122888",
+    "normalizedPhone": "+923441122888",
+    "localMobile": "03441122888",
+    "mobileBackendLink": "/api/users/mobile/03441122888",
+    "phoneVerified": false,
+    "emailVerified": false,
+    "passwordHash": "",
+    "salt": "",
+    "role": "user",
+    "isAppAdmin": false,
+    "appAdminLevel": "NONE",
+    "broadcastPermission": "NONE",
+    "organization": "CricSphere Member",
+    "bio": "",
+    "accountStatus": "ACTIVE",
+    "securityMetadata": {
+      "failedLoginAttempts": 0,
+      "lockedUntil": null,
+      "lastLoginAt": "2026-12-09T06:35:59.168Z",
+      "lastLoginIp": "103.255.4.12",
+      "mfaEnabled": false
     },
     "authProvider": "phone_otp",
-    "createdAt": "2026-12-07T10:20:21.337Z",
-    "updatedAt": "2026-12-07T10:20:21.337Z"
+    "createdAt": "2026-12-09T06:35:59.168Z",
+    "updatedAt": "2026-12-09T06:35:59.185Z",
+    "locationTelemetry": {
+      "country": "Pakistan",
+      "countryCode": "PK",
+      "region": "Sindh / Pakistan",
+      "city": "Karachi",
+      "timezone": "Asia/Karachi",
+      "language": "ur-PK",
+      "ipAddress": "103.255.4.12",
+      "maskedIp": "103.255.***.12",
+      "deviceType": "API",
+      "os": "Server / Client",
+      "browser": "API Client",
+      "userAgent": "node",
+      "source": "timezone_inferred",
+      "firstSeenAt": "2026-12-09T06:35:59.168Z",
+      "lastSeenAt": "2026-12-09T06:35:59.185Z"
+    }
   }
 ]

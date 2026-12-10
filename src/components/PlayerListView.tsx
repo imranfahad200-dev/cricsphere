@@ -17,13 +17,15 @@ import { UniversalImageUploader } from './common/UniversalImageUploader';
 interface PlayerListViewProps {
   players: Player[];
   currentRole: UserRole;
+  canManagePlayers?: boolean;
   onSelectPlayer: (playerId: string) => void;
   onAddPlayer: (playerData: any) => void;
 }
 
 export const PlayerListView: React.FC<PlayerListViewProps> = ({
   players,
-  currentRole,
+  currentRole: _currentRole,
+  canManagePlayers = false,
   onSelectPlayer,
   onAddPlayer,
 }) => {
@@ -37,7 +39,7 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
     const matchesSearch =
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.phone.includes(searchQuery);
+      (canManagePlayers && Boolean(p.phone) && p.phone.includes(searchQuery));
 
     const matchesGroup = selectedGroup === 'All' || p.group === selectedGroup;
 
@@ -67,10 +69,14 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
               {players.length} Total
             </span>
           </h2>
-          <p className="text-xs text-slate-400">Manage development squads, ratings and technical profiles</p>
+          <p className="text-xs text-slate-400">
+            {canManagePlayers
+              ? 'Manage development squads, ratings and technical profiles'
+              : 'Read-only directory · Controlled by App Admin'}
+          </p>
         </div>
 
-        {currentRole !== 'player' && (
+        {canManagePlayers ? (
           <button
             onClick={() => setIsAddModalOpen(true)}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-950 transition active:scale-95"
@@ -78,6 +84,11 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
             <UserPlus className="w-4 h-4" />
             <span className="hidden xs:inline">Add Player</span>
           </button>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-semibold text-slate-400">
+            <Shield className="w-3.5 h-3.5 text-slate-500" />
+            <span>Read-Only</span>
+          </span>
         )}
       </div>
 
@@ -225,8 +236,8 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
         </div>
       )}
 
-      {/* Add Player Full Modal */}
-      {isAddModalOpen && (
+      {/* Add Player Full Modal (App Admin Only) */}
+      {canManagePlayers && isAddModalOpen && (
         <AddPlayerModal
           onClose={() => setIsAddModalOpen(false)}
           onSave={(data) => {

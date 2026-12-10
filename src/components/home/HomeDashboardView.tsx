@@ -25,16 +25,30 @@ import {
   Tv,
   Users,
 } from 'lucide-react';
-import { CricketMatch, League, Tournament, TournamentTeam, UserAccount } from '../../types';
+import {
+  BoardCompetition,
+  BoardOfficial,
+  CricketBoard,
+  CricketMatch,
+  League,
+  Player,
+  Tournament,
+  TournamentTeam,
+  UserAccount,
+} from '../../types';
 import { cricketEngine } from '../../services/cricketEngine';
 import { boardService } from '../../services/boardService';
 import { db } from '../../services/db';
 import { appFunctionsService } from '../../services/appFunctionsService';
 import { canAccessFunctionTarget, isAppAdmin } from '../../utils/rbac';
+import {
+  buildBoardShowcaseSlides,
+  buildOfficialShowcaseSlides,
+  buildTopPerformerShowcaseSlides,
+} from '../../utils/homeShowcase';
+import { HeroBoardsSlider, HomeShowcaseCarousels } from './HomeShowcaseCarousels';
 import heroStadiumImg from '../../assets/images/crickslab_hero_stadium_1796539309678.jpg';
 import scoringArtworkImg from '../../assets/images/crickslab_scoring_artwork_1796539310111.jpg';
-import appLogoImg from '../../assets/images/crickslab_style_app_logo_1796546344961.jpg';
-import { CricSphereLogo } from '../CricSphereLogo';
 
 type FunctionCategoryFilter = 'all' | 'matches' | 'leagues' | 'academy' | 'admin';
 
@@ -65,6 +79,7 @@ interface HomeDashboardViewProps {
   onNavigateToBoards: () => void;
   onSelectTournament: (tournamentId: string) => void;
   onSelectBoard: (boardId: string) => void;
+  onSelectPlayer?: (playerId: string) => void;
   onNavigateToAiCommand?: () => void;
   onNavigateToAppFunctions?: () => void;
   onNavigateToPlayers?: () => void;
@@ -77,7 +92,7 @@ interface HomeDashboardViewProps {
   onOpenThemeManager?: () => void;
   onOpenPayments?: () => void;
   onOpenAdminAccess?: () => void;
-  canClaimAdminSetup?: boolean;
+  onNavigateToAdminHub?: () => void;
 }
 
 export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
@@ -94,6 +109,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   onNavigateToBoards,
   onSelectTournament,
   onSelectBoard,
+  onSelectPlayer,
   onNavigateToAiCommand,
   onNavigateToAppFunctions,
   onNavigateToPlayers,
@@ -106,14 +122,19 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   onOpenThemeManager,
   onOpenPayments,
   onOpenAdminAccess,
-  canClaimAdminSetup = false,
+  onNavigateToAdminHub,
 }) => {
   const [matches, setMatches] = useState<CricketMatch[]>([]);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [leagues, setLeagues] = useState<League[]>([]);
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
-  const [boardsCount, setBoardsCount] = useState(0);
+  const [boardsList, setBoardsList] = useState<CricketBoard[]>([]);
+  const [boardTeams, setBoardTeams] = useState<TournamentTeam[]>([]);
+  const [boardPlayers, setBoardPlayers] = useState<Player[]>([]);
+  const [boardOfficials, setBoardOfficials] = useState<BoardOfficial[]>([]);
+  const [boardCompetitions, setBoardCompetitions] = useState<BoardCompetition[]>([]);
   const [playersCount, setPlayersCount] = useState(0);
+  const [selectedBoardFilter, setSelectedBoardFilter] = useState<string | 'ALL'>('ALL');
 
   const [functionCategory, setFunctionCategory] = useState<FunctionCategoryFilter>('all');
   const [scheduleTab, setScheduleTab] = useState<'upcoming' | 'results'>('upcoming');
@@ -122,7 +143,6 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
 
   const [heroImgError, setHeroImgError] = useState(false);
   const [scoringImgError, setScoringImgError] = useState(false);
-  const [trophyImgError, setTrophyImgError] = useState(false);
 
   const isTargetActive = (target: string) => appFunctionsService.isTargetEnabled(target).allowed;
   const userIsAdmin = isAppAdmin(user);
@@ -132,17 +152,26 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
     setTournaments(cricketEngine.getTournaments());
     setLeagues(cricketEngine.getLeagues());
     setTeams(cricketEngine.getTeams());
-    setBoardsCount(boardService.getAllBoards().length);
+
+    const currentBoards = boardService.getAllBoards();
+    setBoardsList(currentBoards);
+    setBoardTeams(boardService.getAllTeams());
+    setBoardPlayers(boardService.getAllPlayers());
+    setBoardOfficials(boardService.getAllOfficials());
+    setBoardCompetitions(boardService.getAllCompetitions());
     setPlayersCount((db.getState().players || []).length);
   };
 
   useEffect(() => {
     refreshData();
+    boardService.syncWithServer().catch(() => {});
     const unsub = cricketEngine.subscribe(refreshData);
+    const unsubBoards = boardService.subscribe(refreshData);
     const unsubDb = db.subscribe((next) => setPlayersCount((next.players || []).length));
     const unsubFn = appFunctionsService.subscribe(() => setFnRevision((v) => v + 1));
     return () => {
       unsub();
+      unsubBoards();
       unsubDb();
       unsubFn();
     };
@@ -163,7 +192,43 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
     .filter((m) => m.status === 'Completed' || m.status === 'Abandoned')
     .slice(0, 4);
   const activeCompetitions = tournaments.slice(0, 4);
-  const activeBoards = useMemo(() => boardService.getAllBoards().slice(0, 3), [boardsCount]);
+  const activeBoards = useMemo(() => boardsList.slice(0, 3), [boardsList]);
+
+  const boardSlides = useMemo(
+    () =>
+      buildBoardShowcaseSlides({
+        boards: boardsList,
+        teams: boardTeams,
+        players: boardPlayers,
+        officials: boardOfficials,
+        competitions: boardCompetitions,
+      }),
+    [boardsList, boardTeams, boardPlayers, boardOfficials, boardCompetitions],
+  );
+
+  const topPerformerSlides = useMemo(
+    () =>
+      buildTopPerformerShowcaseSlides({
+        boards: boardsList,
+        players: boardPlayers,
+        teams: boardTeams,
+        selectedBoardId: selectedBoardFilter,
+      }),
+    [boardsList, boardPlayers, boardTeams, selectedBoardFilter],
+  );
+
+  const officialSlides = useMemo(
+    () =>
+      buildOfficialShowcaseSlides({
+        boards: boardsList,
+        officials: boardOfficials,
+        selectedBoardId: selectedBoardFilter,
+      }),
+    [boardsList, boardOfficials, selectedBoardFilter],
+  );
+
+  const mergedBoardsCount = boardsList.length;
+  const mergedPlayersCount = Math.max(playersCount, boardPlayers.length);
 
   const handleCopyLink = (mId: string) => {
     const url = `${window.location.origin}${window.location.pathname}?view=live_match&matchId=${mId}&public=true`;
@@ -325,6 +390,18 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
       ...(userIsAdmin
         ? [
             {
+              id: 'admin_hub',
+              target: 'admin_hub',
+              category: 'admin' as const,
+              title: 'App Admin System',
+              subtitle: 'منظم ایپ ایڈمن سسٹم',
+              accentClass: 'hover:border-emerald-400/60',
+              iconBgClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
+              icon: <ShieldCheck className="w-5 h-5" />,
+              adminOnly: true,
+              onClick: onNavigateToAdminHub || onNavigateToAppFunctions || (() => {}),
+            },
+            {
               id: 'broadcast_center',
               target: 'broadcast_center',
               category: 'admin' as const,
@@ -441,6 +518,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
     onOpenSecurityCenter,
     onOpenPayments,
     onOpenThemeManager,
+    onNavigateToAdminHub,
   ]);
 
   const categoryTabs: { id: FunctionCategoryFilter; label: string }[] = [
@@ -477,8 +555,8 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
           }}
         />
 
-        <div className="relative z-10 p-5 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
+        <div className="relative z-10 p-5 sm:p-8 grid grid-cols-1 lg:grid-cols-12 items-center gap-6">
+          <div className="lg:col-span-7 space-y-3">
             <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-cyan-300">
               <span>{getGreeting()}</span>
               <span aria-hidden="true">·</span>
@@ -496,7 +574,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
             </h1>
 
             <p className="text-sm sm:text-base font-medium text-emerald-300 leading-relaxed" dir="rtl">
-              کرکٹ میچز کی لائیو اسکورنگ، ٹورنامنٹس، پوائنٹس ٹیبل اور کھلاڑیوں کا مکمل ریکارڈ ایک ہی خوبصورت اسکرین پر۔
+              کرکٹ بورڈز، ٹاپ پرفارمرز، بورڈز آفیشلز، لائیو اسکورنگ اور ٹورنامنٹس کی سلائیڈز ایک ہی خوبصورت ہوم اسکرین پر۔
             </p>
 
             <div className="pt-2 flex flex-wrap items-center gap-3">
@@ -511,42 +589,29 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                 </button>
               )}
 
-              {isTargetActive('matches') && (
+              {isTargetActive('boards') && (
                 <button
                   type="button"
-                  onClick={onNavigateToMatches}
+                  onClick={onNavigateToBoards}
                   className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-sm transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
-                  <span>Explore Matches</span>
+                  <span>Explore Boards</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               )}
             </div>
           </div>
 
-          {/* Right Crest Graphic Accent (Desktop) */}
-          <div className="hidden lg:flex items-center gap-4 p-4 rounded-2xl bg-[#071128]/85 border border-emerald-400/25 backdrop-blur-md shrink-0">
-            <div className="w-20 h-20 rounded-2xl overflow-hidden border border-emerald-400/45 bg-[#031418] shrink-0">
-              {!trophyImgError ? (
-                <img
-                  src={appLogoImg}
-                  alt="CricSphere App Logo Crest"
-                  referrerPolicy="no-referrer"
-                  onError={() => setTrophyImgError(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center">
-                  <CricSphereLogo variant="icon" size={56} />
-                </div>
-              )}
-            </div>
-            <div className="space-y-1 max-w-[180px]">
-              <div className="text-xs font-bold text-emerald-300">Crickslab-Style Hub</div>
-              <div className="text-xs text-slate-300 leading-relaxed">
-                Score live matches, track net run rates, and run clubs effortlessly.
-              </div>
-            </div>
+          {/* Right Crickslab-Style Cricket Boards Slideshow */}
+          <div className="lg:col-span-5 w-full">
+            <HeroBoardsSlider
+              boardSlides={boardSlides}
+              onSelectBoard={onSelectBoard}
+              onNavigateToBoards={onNavigateToBoards}
+              onNavigateToMatches={onNavigateToMatches}
+              canOpenBoards={isTargetActive('boards')}
+              canOpenMatches={isTargetActive('matches')}
+            />
           </div>
         </div>
 
@@ -588,7 +653,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
             <div>
               <div className="text-[11px] font-medium text-slate-400">Teams &amp; Clubs</div>
               <div className="text-xl sm:text-2xl font-extrabold text-emerald-400 tabular-nums mt-0.5">
-                {teams.length}
+                {Math.max(teams.length, boardTeams.length)}
               </div>
             </div>
             <Users className="w-4 h-4 text-emerald-400/80 shrink-0" />
@@ -602,13 +667,34 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
             <div>
               <div className="text-[11px] font-medium text-slate-400">Players &amp; Boards</div>
               <div className="text-xl sm:text-2xl font-extrabold text-cyan-400 tabular-nums mt-0.5">
-                {playersCount + boardsCount}
+                {mergedPlayersCount + mergedBoardsCount}
               </div>
             </div>
             <Award className="w-4 h-4 text-cyan-400/80 shrink-0" />
           </button>
         </div>
       </section>
+
+      {/* ==================== 2. CRICKSLAB SPOTLIGHT SLIDERS (TOP PERFORMERS & OFFICIALS) ==================== */}
+      <HomeShowcaseCarousels
+        boards={boardsList}
+        selectedBoardFilter={selectedBoardFilter}
+        onChangeBoardFilter={setSelectedBoardFilter}
+        topPerformerSlides={topPerformerSlides}
+        officialSlides={officialSlides}
+        onSelectBoard={onSelectBoard}
+        onSelectPlayer={onSelectPlayer}
+        onNavigateToBoards={onNavigateToBoards}
+        onNavigateToPlayers={onNavigateToPlayers || onNavigateToMyCricket}
+        onNavigateToCompetitions={onNavigateToCompetitions}
+        onNavigateToMatches={onNavigateToMatches}
+        onOpenCreateMatch={onOpenCreateMatch}
+        canOpenBoards={isTargetActive('boards')}
+        canOpenPlayers={isTargetActive('players') || isTargetActive('my_cricket')}
+        canOpenCompetitions={isTargetActive('tournaments')}
+        canOpenMatches={isTargetActive('matches')}
+        canOpenLiveMatch={isTargetActive('live_match')}
+      />
 
       {/* ==================== 2. ORGANIZED CRICKET FUNCTIONS & HUB GRID ==================== */}
       <section className="rounded-3xl border border-slate-800 bg-[#071128]/90 p-5 sm:p-6 space-y-5 shadow-xl">
@@ -673,29 +759,6 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                 <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-cyan-300 shrink-0 transition-colors" />
               </button>
             ))}
-          </div>
-        )}
-
-        {!userIsAdmin && canClaimAdminSetup && onOpenAdminAccess && (
-          <div className="pt-4 border-t border-slate-800/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start sm:items-center gap-2.5 text-xs text-slate-300">
-              <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
-              <div>
-                <span className="font-semibold text-white">App Admin Controls Hidden</span>
-                <span className="text-slate-400 mx-1.5">·</span>
-                <span className="text-amber-200/90" dir="rtl">
-                  ایڈمن فنکشنز دیکھنے یا اپنا ایپ ایڈمن اکاؤنٹ بنانے کے لیے کھولیں
-                </span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenAdminAccess}
-              className="min-h-[40px] px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 font-bold text-xs transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-              <span>Admin Access &amp; Setup</span>
-            </button>
           </div>
         )}
       </section>

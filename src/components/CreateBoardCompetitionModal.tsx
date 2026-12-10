@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CricketBoard, CompetitionType, MatchFormat, BallType, UserAccount, BoardCompetition } from '../types';
 import { boardService } from '../services/boardService';
+import { isAppAdmin } from '../utils/rbac';
 import { Trophy, Calendar, MapPin, X, Plus, AlertCircle, Shield } from 'lucide-react';
 
 interface CreateBoardCompetitionModalProps {
@@ -73,6 +74,11 @@ export const CreateBoardCompetitionModal: React.FC<CreateBoardCompetitionModalPr
     e.preventDefault();
     setError(null);
 
+    if (!isAppAdmin(user)) {
+      setError('Strict App Admin authorization required to create board competitions.');
+      return;
+    }
+
     if (!name.trim()) {
       setError('Competition name is required.');
       return;
@@ -138,6 +144,26 @@ export const CreateBoardCompetitionModal: React.FC<CreateBoardCompetitionModalPr
           </div>
         )}
 
+        {!isAppAdmin(user) ? (
+          <div className="p-6 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
+              <Shield className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-white">App Admin Access Required</h3>
+              <p className="text-xs text-slate-400" dir="rtl">
+                بورڈ ٹورنامنٹس اور مقابلے صرف ایپ ایڈمن بنا سکتا ہے۔
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-5 py-2 bg-slate-800 text-slate-200 text-sm font-semibold rounded-xl hover:bg-slate-700 transition"
+            >
+              Close
+            </button>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1">
@@ -405,6 +431,7 @@ export const CreateBoardCompetitionModal: React.FC<CreateBoardCompetitionModalPr
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

@@ -47,6 +47,7 @@ interface PlayerDetailViewProps {
   player: Player;
   state: AcademyState;
   currentRole: UserRole;
+  canManagePlayers?: boolean;
   onBack: () => void;
   onOpenAiCoachForPlayer: (player: Player) => void;
   onOpenBattingAssessment: (playerId: string) => void;
@@ -79,7 +80,8 @@ const safeFixed = (val: any, digits: number = 1): string => {
 export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
   player,
   state,
-  currentRole,
+  currentRole: _currentRole,
+  canManagePlayers = false,
   onBack,
   onOpenAiCoachForPlayer,
   onOpenBattingAssessment,
@@ -234,7 +236,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
             <span className="hidden sm:inline">Export Report</span>
           </button>
 
-          {currentRole !== 'player' && (
+          {canManagePlayers ? (
             <>
               <button
                 onClick={() => setIsEditModalOpen(true)}
@@ -262,6 +264,11 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
                 <span>AI Diagnosis</span>
               </button>
             </>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-semibold text-slate-400">
+              <Shield className="w-3.5 h-3.5 text-slate-500" />
+              <span>Read-Only</span>
+            </span>
           )}
         </div>
       </div>
@@ -329,7 +336,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
                   <span className="text-slate-300 font-medium">Board: {playerBoard.name}</span>
                 </>
               )}
-              {player.phone && (
+              {canManagePlayers && player.phone && (
                 <>
                   <span>•</span>
                   <span className="flex items-center gap-1">
@@ -626,7 +633,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
             <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-400">
               Batting Technique Assessments ({playerBattingAssessments.length})
             </h3>
-            {currentRole !== 'player' && (
+            {canManagePlayers && (
               <button
                 onClick={() => onOpenBattingAssessment(player.id)}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow transition"
@@ -640,7 +647,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
           {playerBattingAssessments.length === 0 ? (
             <div className="text-center py-10 border border-dashed border-slate-800 rounded-2xl p-6">
               <p className="text-xs text-slate-400">No batting assessments recorded for {player.name} yet.</p>
-              {currentRole !== 'player' && (
+              {canManagePlayers && (
                 <button
                   onClick={() => onOpenBattingAssessment(player.id)}
                   className="mt-2 text-xs text-emerald-400 font-bold hover:underline"
@@ -728,7 +735,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
                 </h3>
                 <p className="text-[11px] text-slate-400">Dedicated biomechanical flaw correction & drill milestones</p>
               </div>
-              {currentRole !== 'player' && (
+              {canManagePlayers && (
                 <button
                   onClick={() => onOpenAddBowlingPlan(player.id)}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-700 hover:bg-red-600 text-white text-xs font-bold shadow transition"
@@ -776,7 +783,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
                       </div>
                       <span className="text-xs font-black text-white">{plan.progress}%</span>
 
-                      {currentRole !== 'player' && plan.status !== 'Completed' && (
+                      {canManagePlayers && plan.status !== 'Completed' && (
                         <button
                           onClick={() => {
                             db.updateBowlingPlan(plan.id, {
@@ -801,7 +808,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
             <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-400">
               Bowling Mechanics Assessments ({playerBowlingAssessments.length})
             </h3>
-            {currentRole !== 'player' && (
+            {canManagePlayers && (
               <button
                 onClick={() => onOpenBowlingAssessment(player.id)}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow transition"
@@ -912,7 +919,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
             <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-400">
               Conditioning & Physical Tests ({playerFitness.length})
             </h3>
-            {currentRole !== 'player' && (
+            {canManagePlayers && (
               <button
                 onClick={() => onOpenAddFitness(player.id)}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow transition"
@@ -969,7 +976,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
             <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-400">
               SMART Targets Board ({playerTargets.length})
             </h3>
-            {currentRole !== 'player' && (
+            {canManagePlayers && (
               <button
                 onClick={() => onOpenAddTarget(player.id)}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold shadow transition"
@@ -1015,7 +1022,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
                   </div>
                   <span className="text-xs font-black text-white">{target.progress}%</span>
 
-                  {currentRole !== 'player' && target.status !== 'Completed' && (
+                  {canManagePlayers && target.status !== 'Completed' && (
                     <button
                       onClick={() => {
                         db.updateTarget(target.id, {
@@ -1140,7 +1147,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
               <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-400">
                 Match Performances & Scorecards ({playerMatches.length})
               </h3>
-              {currentRole !== 'player' && (
+              {canManagePlayers && (
                 <button
                   onClick={() => onOpenAddMatch(player.id)}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow transition"
@@ -1208,7 +1215,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
             <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-400">
               Video & Photo Biomechanical Analysis ({playerMedia.length})
             </h3>
-            {currentRole !== 'player' && (
+            {canManagePlayers && (
               <button
                 onClick={() => onOpenAddMedia(player.id)}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow transition"
@@ -1283,8 +1290,8 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
         </div>
       )}
 
-      {/* Edit Player Modal */}
-      {isEditModalOpen && (
+      {/* Edit Player Modal (App Admin Only) */}
+      {canManagePlayers && isEditModalOpen && (
         <EditPlayerModal
           player={player}
           onClose={() => setIsEditModalOpen(false)}
@@ -1295,8 +1302,8 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
         />
       )}
 
-      {/* Delete Confirmation Modal */}
-      {isDeleteConfirmOpen && (
+      {/* Delete Confirmation Modal (App Admin Only) */}
+      {canManagePlayers && isDeleteConfirmOpen && (
         <DeleteConfirmModal
           playerName={player.name}
           playerId={player.samplePlayerId || player.id}

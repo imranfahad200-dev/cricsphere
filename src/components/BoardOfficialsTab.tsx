@@ -257,86 +257,88 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
         )}
       </div>
 
-      {/* LIVE BROADCAST TARGET & ON-AIR CONTROL DECK */}
-      <div className="p-4 bg-slate-900/90 border border-indigo-500/30 rounded-3xl shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-2xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center flex-shrink-0">
-            <Tv className="w-5 h-5 text-rose-400" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-black uppercase tracking-wider text-slate-400">Live Broadcast Target</span>
-              {targetMatch?.status === 'Live' ? (
-                <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/30 text-[10px] font-black text-rose-400 uppercase animate-pulse">
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-400" /> On Air
-                </span>
+      {/* LIVE BROADCAST TARGET & ON-AIR CONTROL DECK (App Admin Only) */}
+      {isAuthorizedAdmin && (
+        <div className="p-4 bg-slate-900/90 border border-indigo-500/30 rounded-3xl shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center flex-shrink-0">
+              <Tv className="w-5 h-5 text-rose-400" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-400">Live Broadcast Target</span>
+                {targetMatch?.status === 'Live' ? (
+                  <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/30 text-[10px] font-black text-rose-400 uppercase animate-pulse">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-400" /> On Air
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-400">
+                    {targetMatch?.status || 'Active Match'}
+                  </span>
+                )}
+              </div>
+
+              {boardMatches.length > 1 ? (
+                <select
+                  value={selectedMatchId}
+                  onChange={(e) => setSelectedMatchId(e.target.value)}
+                  className="mt-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-white max-w-full focus:ring-1 focus:ring-indigo-500"
+                >
+                  {boardMatches.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.matchTitle} ({m.format} • {m.status})
+                    </option>
+                  ))}
+                </select>
               ) : (
-                <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-400">
-                  {targetMatch?.status || 'Active Match'}
-                </span>
+                <div className="text-xs font-black text-white truncate mt-0.5">
+                  {targetMatch?.matchTitle || `${board.name} Official Match Feed`}
+                </div>
               )}
             </div>
+          </div>
 
-            {boardMatches.length > 1 ? (
-              <select
-                value={selectedMatchId}
-                onChange={(e) => setSelectedMatchId(e.target.value)}
-                className="mt-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-white max-w-full focus:ring-1 focus:ring-indigo-500"
+          {/* BROADCAST ACTIONS: OPEN OVERLAY & COPY OBS URL */}
+          <div className="flex flex-wrap items-center gap-2">
+            {overlayUrl && (
+              <>
+                <button
+                  onClick={handleCopyObsUrl}
+                  title="Copy OBS / PRISM Browser Source link for this Board's broadcast"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-300 hover:text-white transition-all shadow-sm"
+                >
+                  {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
+                  <span>{copiedLink ? 'OBS URL Copied' : 'Copy OBS URL'}</span>
+                </button>
+
+                <a
+                  href={overlayUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/40 border border-indigo-500/40 text-xs font-bold text-indigo-300 hover:text-white transition-all shadow-sm"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>Open Live Overlay</span>
+                </a>
+              </>
+            )}
+
+            {broadcastingOfficialId && (
+              <button
+                onClick={handleDismissActiveGraphic}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-black text-white transition-all shadow-lg shadow-rose-600/30 animate-pulse"
+                title="Immediately dismiss official card back to scorebug"
               >
-                {boardMatches.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.matchTitle} ({m.format} • {m.status})
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <div className="text-xs font-black text-white truncate mt-0.5">
-                {targetMatch?.matchTitle || `${board.name} Official Match Feed`}
-              </div>
+                <X className="w-3.5 h-3.5" />
+                <span>Dismiss ({broadcastTimer}s)</span>
+              </button>
             )}
           </div>
         </div>
-
-        {/* BROADCAST ACTIONS: OPEN OVERLAY & COPY OBS URL */}
-        <div className="flex flex-wrap items-center gap-2">
-          {overlayUrl && (
-            <>
-              <button
-                onClick={handleCopyObsUrl}
-                title="Copy OBS / PRISM Browser Source link for this Board's broadcast"
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-300 hover:text-white transition-all shadow-sm"
-              >
-                {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
-                <span>{copiedLink ? 'OBS URL Copied' : 'Copy OBS URL'}</span>
-              </button>
-
-              <a
-                href={overlayUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/40 border border-indigo-500/40 text-xs font-bold text-indigo-300 hover:text-white transition-all shadow-sm"
-              >
-                <ExternalLink className="w-3.5 h-3.5 text-indigo-400" />
-                <span>Open Live Overlay</span>
-              </a>
-            </>
-          )}
-
-          {broadcastingOfficialId && (
-            <button
-              onClick={handleDismissActiveGraphic}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-black text-white transition-all shadow-lg shadow-rose-600/30 animate-pulse"
-              title="Immediately dismiss official card back to scorebug"
-            >
-              <X className="w-3.5 h-3.5" />
-              <span>Dismiss ({broadcastTimer}s)</span>
-            </button>
-          )}
-        </div>
-      </div>
+      )}
 
       {/* ACTIVE ON-AIR BROADCAST BANNER */}
-      {broadcastingOfficialId && (
+      {isAuthorizedAdmin && broadcastingOfficialId && (
         <div className="p-4 bg-gradient-to-r from-rose-950/80 via-slate-900 to-indigo-950/80 border border-rose-500/50 rounded-2xl shadow-xl flex items-center justify-between gap-3 animate-pulse">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-rose-600 flex items-center justify-center text-white font-black text-xs shadow-md shadow-rose-600/50">
@@ -536,27 +538,32 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
 
                 {/* BOTTOM ACTIONS BAR */}
                 <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
-                  {/* BROADCAST PUSH ACTION */}
-                  <button
-                    onClick={() => handleBroadcastOfficial(official)}
-                    title="Push official intro graphic to live television overlay"
-                    className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all shadow-sm ${
-                      broadcastingOfficialId === official.officialId
-                        ? 'bg-rose-600 text-white animate-pulse shadow-rose-600/30'
-                        : 'bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 hover:text-white'
-                    }`}
-                  >
-                    <Radio className={`w-3.5 h-3.5 ${broadcastingOfficialId === official.officialId ? 'text-white animate-spin' : 'text-indigo-400 animate-pulse'}`} />
-                    {broadcastingOfficialId === official.officialId ? `ON AIR (${broadcastTimer}s)` : 'Push to Broadcast'}
-                  </button>
+                  {/* BROADCAST PUSH ACTION (App Admin Only) */}
+                  {isAuthorizedAdmin && (
+                    <button
+                      onClick={() => handleBroadcastOfficial(official)}
+                      title="Push official intro graphic to live television overlay"
+                      className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all shadow-sm ${
+                        broadcastingOfficialId === official.officialId
+                          ? 'bg-rose-600 text-white animate-pulse shadow-rose-600/30'
+                          : 'bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 hover:text-white'
+                      }`}
+                    >
+                      <Radio className={`w-3.5 h-3.5 ${broadcastingOfficialId === official.officialId ? 'text-white animate-spin' : 'text-indigo-400 animate-pulse'}`} />
+                      {broadcastingOfficialId === official.officialId ? `ON AIR (${broadcastTimer}s)` : 'Push to Broadcast'}
+                    </button>
+                  )}
 
                   {/* PREVIEW BUTTON */}
                   <button
                     onClick={() => setPreviewOfficial(official)}
-                    title="Preview Television Graphic"
-                    className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-all"
+                    title="Preview Official Profile Graphic"
+                    className={`p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-all ${
+                      !isAuthorizedAdmin ? 'flex-1 flex items-center justify-center gap-1.5 text-xs font-bold' : ''
+                    }`}
                   >
                     <Eye className="w-3.5 h-3.5" />
+                    {!isAuthorizedAdmin && <span>View Official Card</span>}
                   </button>
 
                   {/* ADMIN EDIT / DELETE */}
@@ -601,11 +608,11 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
         </div>
       )}
 
-      {/* CREATE / EDIT MODAL */}
-      {isCreateModalOpen && (
+      {/* CREATE / EDIT MODAL (App Admin Only) */}
+      {isAuthorizedAdmin && isCreateModalOpen && user && (
         <CreateBoardOfficialModal
           board={board}
-          user={user!}
+          user={user}
           official={editingOfficial}
           isOpen={isCreateModalOpen}
           onClose={() => setIsCreateModalOpen(false)}
@@ -698,16 +705,18 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
                 >
                   Close
                 </button>
-                <button
-                  onClick={() => {
-                    handleBroadcastOfficial(previewOfficial);
-                    setPreviewOfficial(null);
-                  }}
-                  className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-black text-white shadow-lg shadow-indigo-600/30"
-                >
-                  <Radio className="w-3.5 h-3.5" />
-                  Push to Broadcast Now
-                </button>
+                {isAuthorizedAdmin && (
+                  <button
+                    onClick={() => {
+                      handleBroadcastOfficial(previewOfficial);
+                      setPreviewOfficial(null);
+                    }}
+                    className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-black text-white shadow-lg shadow-indigo-600/30"
+                  >
+                    <Radio className="w-3.5 h-3.5" />
+                    Push to Broadcast Now
+                  </button>
+                )}
               </div>
             </div>
           </div>

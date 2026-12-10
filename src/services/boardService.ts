@@ -33,24 +33,55 @@ import {
   DUPLICATE_ERROR_MESSAGE,
   normalizeName,
 } from '../utils/duplicatePrevention';
+import { isAppAdmin } from '../utils/rbac';
+import { authService } from './authService';
 
-export function checkOwnerAuthorization(
-  record: { ownerId?: string; createdBy?: string },
-  user: UserAccount,
+export interface BoardReachSummary {
+  boardId: string;
+  totalViews: number;
+  uniqueViewers: number;
+  loggedInViewers: number;
+  guestViewers: number;
+  todayViews: number;
+  lastViewedAt: string | null;
+}
+
+export interface BoardRealViewer {
+  viewerKey: string;
+  userId?: string;
+  isGuest: boolean;
+  name: string;
+  mobileMasked: string;
+  role: string;
+  city: string;
+  country: string;
+  viewCount: number;
+  firstViewedAt: string;
+  lastViewedAt: string;
+}
+
+export interface BoardReachResponse {
+  summary: BoardReachSummary;
+  recentViewers?: BoardRealViewer[];
+}
+
+export function checkBoardAdminAuthorization(
+  user: UserAccount | null | undefined,
   entityName: string
 ): void {
-  const isAuthorized =
-    user.isAppAdmin === true ||
-    user.role === 'admin' ||
-    user.role === 'super_admin' ||
-    user.id === record.ownerId ||
-    user.id === record.createdBy ||
-    user.id === 'usr_muhammad_imran' ||
-    user.id === 'user-imran';
-
-  if (!isAuthorized) {
-    throw new Error(`Unauthorized: Only the authenticated owner or administrator can modify or delete this ${entityName}.`);
+  if (!isAppAdmin(user || null)) {
+    throw new Error(
+      `Unauthorized: Only authorized App Administrators can manage or modify ${entityName} records.`
+    );
   }
+}
+
+export function checkOwnerAuthorization(
+  _record: { ownerId?: string; createdBy?: string },
+  user: UserAccount | null | undefined,
+  entityName: string
+): void {
+  checkBoardAdminAuthorization(user, entityName);
 }
 
 const STORAGE_KEY_BOARDS = 'cricsphere_cricket_boards_v1';
@@ -64,6 +95,7 @@ const STORAGE_KEY_POOLS = 'cricsphere_board_pools_v1';
 export function maskCnic(cnic?: string): string {
   if (!cnic || !cnic.trim()) return 'N/A';
   const trimmed = cnic.trim();
+  if (trimmed === 'Protected' || trimmed === 'Hidden') return trimmed;
   if (trimmed.includes('-')) {
     const parts = trimmed.split('-');
     if (parts.length === 3) {
@@ -76,6 +108,44 @@ export function maskCnic(cnic?: string): string {
   return '***-SENSITIVE-***';
 }
 
+export function sanitizeBoardForPublicDisplay(board: CricketBoard): CricketBoard {
+  return {
+    ...board,
+    mobile: '',
+    email: '',
+    address: '',
+  };
+}
+
+export function sanitizeTeamForPublicDisplay(team: TournamentTeam): TournamentTeam {
+  return {
+    ...team,
+    contactNumber: undefined,
+  };
+}
+
+export function sanitizePlayerForPublicDisplay(player: Player): Player {
+  return {
+    ...player,
+    cnic: 'Protected',
+    phone: 'Hidden',
+    guardianPhone: undefined,
+    emergencyContact: undefined,
+    address: 'Protected',
+  };
+}
+
+export interface PublicBoardBundle {
+  board: CricketBoard;
+  teams: TournamentTeam[];
+  players: Player[];
+  competitions: BoardCompetition[];
+  seasons: BoardSeason[];
+  officials: BoardOfficial[];
+  pools: BoardPool[];
+  matches: CricketMatch[];
+}
+
 class BoardService {
   private boards: CricketBoard[] = [];
   private teams: TournamentTeam[] = [];
@@ -85,6 +155,8 @@ class BoardService {
   private officials: BoardOfficial[] = [];
   private pools: BoardPool[] = [];
   private listeners: Set<() => void> = new Set();
+  private serverSyncTimer: ReturnType<typeof setTimeout> | null = null;
+  private isHydratingFromServer = false;
 
   constructor() {
     this.boards = this.loadBoards();
@@ -95,6 +167,11 @@ class BoardService {
     this.officials = this.loadOfficials();
     this.pools = this.loadPools();
     this.syncInitialToEngine();
+    if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
+      setTimeout(() => {
+        void this.syncWithServer();
+      }, 250);
+    }
   }
 
   private loadBoards(): CricketBoard[] {
@@ -227,6 +304,212 @@ class BoardService {
       console.warn('Failed to persist board service state', e);
     }
     this.notify();
+    if (!this.isHydratingFromServer) {
+      this.scheduleServerSync();
+    }
+  }
+
+  private scheduleServerSync() {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+    const currentUser = authService.getUser();
+    if (!isAppAdmin(currentUser)) return;
+    if (this.serverSyncTimer) {
+      clearTimeout(this.serverSyncTimer);
+    }
+    this.serverSyncTimer = setTimeout(() => {
+      this.serverSyncTimer = null;
+      void this.pushBoardsAndTeamsToServer();
+    }, 300);
+  }
+
+  public async pushBoardsAndTeamsToServer(): Promise<boolean> {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined') return false;
+    const currentUser = authService.getUser();
+    if (!isAppAdmin(currentUser)) return false;
+    try {
+      const res = await fetch('/api/boards/sync', {
+        method: 'POST',
+        credentials: 'include',
+        headers: authService.getAuthHeaders(true),
+        body: JSON.stringify({
+          boards: this.boards,
+          teams: this.teams,
+          players: this.players,
+          competitions: this.competitions,
+          seasons: this.seasons,
+          officials: this.officials,
+          pools: this.pools,
+        }),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  public async syncWithServer(): Promise<void> {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+    try {
+      const currentUser = authService.getUser();
+      if (isAppAdmin(currentUser)) {
+        const pushRes = await fetch('/api/boards/sync', {
+          method: 'POST',
+          credentials: 'include',
+          headers: authService.getAuthHeaders(true),
+          body: JSON.stringify({
+            boards: this.boards,
+            teams: this.teams,
+            players: this.players,
+            competitions: this.competitions,
+            seasons: this.seasons,
+            officials: this.officials,
+            pools: this.pools,
+          }),
+        });
+        if (pushRes.ok) {
+          const pushed = await pushRes.json();
+          this.mergeRemoteCollections({
+            boards: pushed?.boards,
+            teams: pushed?.teams,
+          });
+          return;
+        }
+      }
+
+      const showcaseRes = await fetch('/api/boards/home-showcase', {
+        credentials: 'include',
+        cache: 'no-store',
+      }).catch(() => null);
+      if (showcaseRes?.ok) {
+        const showcaseJson = await showcaseRes.json();
+        const data = showcaseJson?.data;
+        if (data) {
+          this.mergeRemoteCollections({
+            boards: data.boards,
+            teams: data.teams,
+            players: data.players,
+            officials: data.officials,
+            competitions: data.competitions,
+          });
+          return;
+        }
+      }
+
+      const [boardsRes, teamsRes] = await Promise.all([
+        fetch('/api/boards', { credentials: 'include', cache: 'no-store' }).catch(() => null),
+        fetch('/api/teams', { credentials: 'include', cache: 'no-store' }).catch(() => null),
+      ]);
+      const boardsJson = boardsRes?.ok ? await boardsRes.json() : null;
+      const teamsJson = teamsRes?.ok ? await teamsRes.json() : null;
+      this.mergeRemoteCollections({
+        boards: boardsJson?.data,
+        teams: teamsJson?.data,
+      });
+    } catch {
+      // Non-fatal offline fallback
+    }
+  }
+
+  private mergeRemoteCollections(remote: {
+    boards?: any[];
+    teams?: any[];
+    players?: any[];
+    officials?: any[];
+    competitions?: any[];
+  }) {
+    let changed = false;
+
+    if (Array.isArray(remote.boards) && remote.boards.length > 0) {
+      const map = new Map<string, CricketBoard>(this.boards.map((b) => [b.id, b]));
+      for (const rb of remote.boards) {
+        if (!rb?.id || !rb?.name) continue;
+        const local = map.get(rb.id);
+        if (!local || String(rb.updatedAt || '') > String(local.updatedAt || '')) {
+          map.set(rb.id, rb);
+          changed = true;
+        }
+      }
+      if (changed) {
+        this.boards = Array.from(map.values());
+      }
+    }
+
+    if (Array.isArray(remote.teams) && remote.teams.length > 0) {
+      const map = new Map<string, TournamentTeam>(this.teams.map((t) => [t.id, t]));
+      let teamChanged = false;
+      for (const rt of remote.teams) {
+        if (!rt?.id || !rt?.name) continue;
+        const local = map.get(rt.id);
+        if (!local || String(rt.updatedAt || '') > String(local.updatedAt || '')) {
+          map.set(rt.id, rt);
+          teamChanged = true;
+        }
+      }
+      if (teamChanged) {
+        this.teams = Array.from(map.values());
+        changed = true;
+      }
+    }
+
+    if (Array.isArray(remote.players) && remote.players.length > 0) {
+      const map = new Map<string, Player>(this.players.map((p) => [p.id, p]));
+      let playerChanged = false;
+      for (const rp of remote.players) {
+        if (!rp?.id || !rp?.name) continue;
+        const local = map.get(rp.id);
+        if (!local || String(rp.updatedAt || '') > String(local.updatedAt || '')) {
+          map.set(rp.id, rp);
+          playerChanged = true;
+        }
+      }
+      if (playerChanged) {
+        this.players = Array.from(map.values());
+        changed = true;
+      }
+    }
+
+    if (Array.isArray(remote.officials) && remote.officials.length > 0) {
+      const map = new Map<string, BoardOfficial>(this.officials.map((o) => [o.officialId, o]));
+      let offChanged = false;
+      for (const ro of remote.officials) {
+        if (!ro?.officialId || !ro?.fullName) continue;
+        const local = map.get(ro.officialId);
+        if (!local || String(ro.updatedAt || '') > String(local.updatedAt || '')) {
+          map.set(ro.officialId, ro);
+          offChanged = true;
+        }
+      }
+      if (offChanged) {
+        this.officials = Array.from(map.values());
+        changed = true;
+      }
+    }
+
+    if (Array.isArray(remote.competitions) && remote.competitions.length > 0) {
+      const map = new Map<string, BoardCompetition>(this.competitions.map((c) => [c.id, c]));
+      let compChanged = false;
+      for (const rc of remote.competitions) {
+        if (!rc?.id || !rc?.name) continue;
+        const local = map.get(rc.id);
+        if (!local || String(rc.updatedAt || '') > String(local.updatedAt || '')) {
+          map.set(rc.id, rc);
+          compChanged = true;
+        }
+      }
+      if (compChanged) {
+        this.competitions = Array.from(map.values());
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      this.isHydratingFromServer = true;
+      try {
+        this.persist();
+      } finally {
+        this.isHydratingFromServer = false;
+      }
+    }
   }
 
   private syncInitialToEngine() {
@@ -263,19 +546,10 @@ class BoardService {
   }
 
   public getUserBoards(user?: UserAccount | null): CricketBoard[] {
-    if (!user) {
-      return this.boards.filter((b) => b.status === 'ACTIVE');
+    if (isAppAdmin(user || null)) {
+      return [...this.boards];
     }
-    // Return boards owned or created by this user, plus all boards for App Admins
-    return this.boards.filter(
-      (b) =>
-        b.ownerId === user.id ||
-        b.createdBy === user.id ||
-        b.ownerId === 'user-imran' ||
-        user.role === 'admin' ||
-        user.role === 'super_admin' ||
-        user.isAppAdmin === true
-    );
+    return [];
   }
 
   public getBoardById(id: string): CricketBoard | undefined {
@@ -283,6 +557,7 @@ class BoardService {
   }
 
   public createBoard(data: Partial<CricketBoard>, user: UserAccount): CricketBoard {
+    checkBoardAdminAuthorization(user, 'Cricket Board');
     const candidateName = data.name?.trim() || 'New Cricket Board';
     if (isDuplicateBoardName(candidateName, this.boards)) {
       throw new Error(DUPLICATE_ERROR_MESSAGE);
@@ -367,6 +642,10 @@ class BoardService {
     return this.teams.filter((t) => t.boardId === boardId);
   }
 
+  public getAllTeams(): TournamentTeam[] {
+    return [...this.teams];
+  }
+
   public getTeamById(id: string): TournamentTeam | undefined {
     return this.teams.find((t) => t.id === id) || cricketEngine.getTeam(id);
   }
@@ -376,6 +655,7 @@ class BoardService {
     teamData: Partial<TournamentTeam>,
     user: UserAccount
   ): TournamentTeam {
+    checkBoardAdminAuthorization(user, 'Team');
     const board = this.getBoardById(boardId);
     if (!board) throw new Error('Board not found');
 
@@ -511,6 +791,149 @@ class BoardService {
     return this.updateTeam(teamId, { status: newStatus }, user);
   }
 
+  /**
+   * Atomically CUT & MOVE selected teams/clubs (preserving logos, details, stats, and linked players)
+   * from sourceBoardId to targetBoardId without creating duplicate copies.
+   * Strictly restricted to App Administrators.
+   */
+  public moveTeamsToBoard(
+    params: {
+      teamIds: string[];
+      sourceBoardId: string;
+      targetBoardId: string;
+    },
+    user: UserAccount
+  ): { movedTeams: TournamentTeam[]; playersMoved: number; sourceBoard: CricketBoard; targetBoard: CricketBoard } {
+    checkBoardAdminAuthorization(user, 'Team Transfer');
+
+    const { sourceBoardId, targetBoardId } = params;
+    const uniqueTeamIds = Array.from(new Set((params.teamIds || []).map((id) => id?.trim()).filter(Boolean)));
+    if (!sourceBoardId || !targetBoardId || uniqueTeamIds.length === 0) {
+      throw new Error('Select a source board, target board, and at least one club to move.');
+    }
+    if (sourceBoardId === targetBoardId) {
+      throw new Error('Source and target Cricket Boards must be different.');
+    }
+
+    const sourceIdx = this.boards.findIndex((b) => b.id === sourceBoardId);
+    const targetIdx = this.boards.findIndex((b) => b.id === targetBoardId);
+    if (sourceIdx === -1 || targetIdx === -1) {
+      throw new Error('Source or target Cricket Board was not found.');
+    }
+
+    const moveIdSet = new Set(uniqueTeamIds);
+    const teamsToMove = this.teams.filter((t) => moveIdSet.has(t.id) && t.boardId === sourceBoardId);
+    if (teamsToMove.length === 0) {
+      throw new Error('No matching clubs found in the selected source Cricket Board.');
+    }
+
+    // Prevent name collisions inside target board BEFORE mutating state
+    const targetExistingNames = new Set(
+      this.teams
+        .filter((t) => t.boardId === targetBoardId)
+        .map((t) => normalizeName(t.name))
+    );
+    const conflicting = teamsToMove.filter((t) => targetExistingNames.has(normalizeName(t.name)));
+    if (conflicting.length > 0) {
+      throw new Error(
+        `These clubs already exist in the target board: ${conflicting.map((c) => c.name).slice(0, 5).join(', ')}`
+      );
+    }
+
+    const now = new Date().toISOString();
+    const movedIds = new Set(teamsToMove.map((t) => t.id));
+    const movedTeams: TournamentTeam[] = [];
+
+    // 1. Cut & paste teams in place (zero copies created; logos & metadata preserved verbatim)
+    this.teams = this.teams.map((t) => {
+      if (!movedIds.has(t.id)) return t;
+      const updated: TournamentTeam = {
+        ...t,
+        boardId: targetBoardId,
+        updatedAt: now,
+      };
+      movedTeams.push(updated);
+      return updated;
+    });
+
+    // 2. Update teamIds arrays on both boards cleanly
+    const sourceBoard: CricketBoard = {
+      ...this.boards[sourceIdx],
+      teamIds: (this.boards[sourceIdx].teamIds || []).filter((id) => !movedIds.has(id)),
+      updatedAt: now,
+    };
+    const targetSet = new Set(this.boards[targetIdx].teamIds || []);
+    movedIds.forEach((id) => targetSet.add(id));
+    const targetBoard: CricketBoard = {
+      ...this.boards[targetIdx],
+      teamIds: Array.from(targetSet),
+      updatedAt: now,
+    };
+    this.boards[sourceIdx] = sourceBoard;
+    this.boards[targetIdx] = targetBoard;
+
+    // 3. Move linked players belonging to moved teams into targetBoardId
+    let playersMoved = 0;
+    this.players = this.players.map((p) => {
+      if (p.teamId && movedIds.has(p.teamId)) {
+        playersMoved++;
+        return { ...p, boardId: targetBoardId };
+      }
+      return p;
+    });
+
+    // 4. Clean up dangling references in source board competitions & pools
+    this.competitions = this.competitions.map((comp) => {
+      if (comp.boardId !== sourceBoardId || !Array.isArray(comp.participatingTeamIds)) return comp;
+      const filtered = comp.participatingTeamIds.filter((id) => !movedIds.has(id));
+      if (filtered.length === comp.participatingTeamIds.length) return comp;
+      return { ...comp, participatingTeamIds: filtered, updatedAt: now };
+    });
+
+    this.pools = this.pools.map((pool) => {
+      if (pool.boardId !== sourceBoardId || !Array.isArray(pool.teamIds)) return pool;
+      const filtered = pool.teamIds.filter((id) => !movedIds.has(id));
+      if (filtered.length === pool.teamIds.length) return pool;
+      return { ...pool, teamIds: filtered, updatedAt: now };
+    });
+
+    // 5. Update cricketEngine in-place without duplicating
+    for (const movedTeam of movedTeams) {
+      try {
+        if (cricketEngine.getTeam(movedTeam.id)) {
+          cricketEngine.updateTeam(movedTeam.id, { boardId: targetBoardId });
+        } else {
+          cricketEngine.registerTeam(movedTeam);
+        }
+      } catch (e) {
+        console.warn('Synced transferred team to cricket engine', e);
+      }
+    }
+
+    this.persist();
+
+    // Sync atomic transfer to server if running in browser
+    if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
+      void fetch('/api/boards/transfer-teams', {
+        method: 'POST',
+        credentials: 'include',
+        headers: authService.getAuthHeaders(true),
+        body: JSON.stringify({
+          sourceBoardId,
+          targetBoardId,
+          teamIds: Array.from(movedIds),
+        }),
+      }).catch(() => {});
+    }
+
+    return {
+      movedTeams,
+      playersMoved,
+      sourceBoard,
+      targetBoard,
+    };
+  }
+
   // ======================== REGISTERED PLAYERS ========================
   public getPlayersByTeamId(teamId: string): Player[] {
     return this.players.filter((p) => p.teamId === teamId);
@@ -534,6 +957,7 @@ class BoardService {
     playerData: Partial<Player>,
     user: UserAccount
   ): Player {
+    checkBoardAdminAuthorization(user, 'Player');
     const team = this.getTeamById(teamId);
     if (!team) throw new Error('Team not found');
 
@@ -760,6 +1184,7 @@ class BoardService {
     },
     user: UserAccount
   ): BoardCompetition {
+    checkBoardAdminAuthorization(user, 'Competition');
     const board = this.getBoardById(boardId);
     if (!board) throw new Error('Board not found');
 
@@ -878,7 +1303,7 @@ class BoardService {
   ): BoardPool {
     const board = this.getBoardById(boardId);
     if (!board) throw new Error('Cricket Board not found');
-    if (user) checkOwnerAuthorization(board, user, 'Pool');
+    checkBoardAdminAuthorization(user, 'Pool');
 
     const comp = this.getCompetitionById(competitionId);
     if (!comp) throw new Error('Competition not found');
@@ -929,7 +1354,7 @@ class BoardService {
     if (idx === -1) throw new Error('Pool not found');
     const current = this.pools[idx];
     const board = this.getBoardById(current.boardId);
-    if (board && user) checkOwnerAuthorization(board, user, 'Pool');
+    if (board) checkBoardAdminAuthorization(user, 'Pool');
 
     if (data.poolName) {
       const trimmed = data.poolName.trim();
@@ -966,7 +1391,7 @@ class BoardService {
     if (idx === -1) throw new Error('Pool not found');
     const pool = this.pools[idx];
     const board = this.getBoardById(pool.boardId);
-    if (board && user) checkOwnerAuthorization(board, user, 'Pool Team Allocation');
+    if (board) checkBoardAdminAuthorization(user, 'Pool Team Allocation');
 
     const team = this.getTeamById(teamId);
     if (!team) throw new Error('Team not found');
@@ -1009,7 +1434,7 @@ class BoardService {
     if (idx === -1) throw new Error('Pool not found');
     const pool = this.pools[idx];
     const board = this.getBoardById(pool.boardId);
-    if (board && user) checkOwnerAuthorization(board, user, 'Pool Team Allocation');
+    if (board) checkBoardAdminAuthorization(user, 'Pool Team Allocation');
 
     pool.teamIds = pool.teamIds.filter((id) => id !== teamId);
     pool.updatedAt = new Date().toISOString();
@@ -1023,7 +1448,7 @@ class BoardService {
     if (idx === -1) throw new Error('Pool not found');
     const pool = this.pools[idx];
     const board = this.getBoardById(pool.boardId);
-    if (board && user) checkOwnerAuthorization(board, user, 'Pool');
+    if (board) checkBoardAdminAuthorization(user, 'Pool');
 
     // SAFE SOFT DELETE
     pool.status = 'DELETED';
@@ -1042,7 +1467,7 @@ class BoardService {
     if (idx === -1) throw new Error('Pool not found');
     const pool = this.pools[idx];
     const board = this.getBoardById(pool.boardId);
-    if (board && user) checkOwnerAuthorization(board, user, 'Pool');
+    if (board) checkBoardAdminAuthorization(user, 'Pool');
 
     // Check if duplicate active pool name exists
     const activeSiblings = this.getPoolsByCompetitionId(pool.competitionId, false);
@@ -1123,6 +1548,7 @@ class BoardService {
     },
     user: UserAccount
   ): BoardSeason {
+    checkBoardAdminAuthorization(user, 'Season');
     const id = `season-${Date.now()}`;
     const newSeason: BoardSeason = {
       id,
@@ -1500,6 +1926,122 @@ class BoardService {
       }
     });
     this.persist();
+  }
+
+  // ======================== REAL BOARD VIEW & REACH TELEMETRY ========================
+  public async recordBoardView(boardId: string): Promise<BoardReachSummary | null> {
+    if (!boardId || typeof fetch === 'undefined') return null;
+    try {
+      const res = await fetch(`/api/boards/${encodeURIComponent(boardId)}/view`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: authService.getAuthHeaders(true),
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data?.summary || null;
+    } catch {
+      return null;
+    }
+  }
+
+  public async fetchBoardReach(boardId: string): Promise<BoardReachResponse | null> {
+    if (!boardId || typeof fetch === 'undefined') return null;
+    try {
+      const res = await fetch(`/api/boards/${encodeURIComponent(boardId)}/reach`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: authService.getAuthHeaders(false),
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (!data?.summary) return null;
+      return {
+        summary: data.summary,
+        recentViewers: Array.isArray(data.recentViewers) ? data.recentViewers : undefined,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  public async fetchAllBoardsReachSummary(): Promise<Record<string, BoardReachSummary>> {
+    if (typeof fetch === 'undefined') return {};
+    try {
+      const res = await fetch('/api/boards/reach/summary', {
+        method: 'GET',
+        credentials: 'include',
+        headers: authService.getAuthHeaders(false),
+        cache: 'no-store',
+      });
+      if (!res.ok) return {};
+      const data = await res.json();
+      return data?.summaries && typeof data.summaries === 'object' ? data.summaries : {};
+    } catch {
+      return {};
+    }
+  }
+
+  public async fetchPublicBoardBundle(boardId: string): Promise<PublicBoardBundle | null> {
+    if (!boardId || typeof fetch === 'undefined') return null;
+    try {
+      const res = await fetch(`/api/boards/${encodeURIComponent(boardId)}/public`, {
+        method: 'GET',
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      const data = json?.data;
+      if (!data?.board) return null;
+
+      const bundle: PublicBoardBundle = {
+        board: sanitizeBoardForPublicDisplay(data.board),
+        teams: Array.isArray(data.teams) ? data.teams.map(sanitizeTeamForPublicDisplay) : [],
+        players: Array.isArray(data.players) ? data.players.map(sanitizePlayerForPublicDisplay) : [],
+        competitions: Array.isArray(data.competitions) ? data.competitions : [],
+        seasons: Array.isArray(data.seasons) ? data.seasons : [],
+        officials: Array.isArray(data.officials) ? data.officials : [],
+        pools: Array.isArray(data.pools) ? data.pools : [],
+        matches: Array.isArray(data.matches) ? data.matches : [],
+      };
+
+      // In-memory hydration ONLY when this device doesn't already hold local records for the board
+      if (!this.boards.some((b) => b.id === bundle.board.id)) {
+        this.boards = [...this.boards, bundle.board];
+        const existingTeamIds = new Set(this.teams.map((t) => t.id));
+        const newTeams = bundle.teams.filter((t) => !existingTeamIds.has(t.id));
+        if (newTeams.length > 0) this.teams = [...this.teams, ...newTeams];
+
+        const existingPlayerIds = new Set(this.players.map((p) => p.id));
+        const newPlayers = bundle.players.filter((p) => !existingPlayerIds.has(p.id));
+        if (newPlayers.length > 0) this.players = [...this.players, ...newPlayers];
+
+        const existingCompIds = new Set(this.competitions.map((c) => c.id));
+        const newComps = bundle.competitions.filter((c) => !existingCompIds.has(c.id));
+        if (newComps.length > 0) this.competitions = [...this.competitions, ...newComps];
+
+        const existingSeasonIds = new Set(this.seasons.map((s) => s.id));
+        const newSeasons = bundle.seasons.filter((s) => !existingSeasonIds.has(s.id));
+        if (newSeasons.length > 0) this.seasons = [...this.seasons, ...newSeasons];
+
+        const existingOfficialIds = new Set(this.officials.map((o) => o.officialId));
+        const newOfficials = bundle.officials.filter((o) => !existingOfficialIds.has(o.officialId));
+        if (newOfficials.length > 0) this.officials = [...this.officials, ...newOfficials];
+
+        const existingPoolIds = new Set(this.pools.map((p) => p.id));
+        const newPools = bundle.pools.filter((p) => !existingPoolIds.has(p.id));
+        if (newPools.length > 0) this.pools = [...this.pools, ...newPools];
+
+        this.notify();
+      }
+
+      return bundle;
+    } catch {
+      return null;
+    }
   }
 }
 

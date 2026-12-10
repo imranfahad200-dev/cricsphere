@@ -308,7 +308,7 @@ export interface UserAccount {
   securityMetadata?: UserSecurityMetadata;
   avatar?: string;
   organization?: string;
-  authProvider?: 'password' | 'phone_otp' | 'google' | 'apple' | 'passkey';
+  authProvider?: 'password' | 'phone_otp' | 'name_signup' | 'google' | 'apple' | 'passkey';
   mfaEnabled?: boolean;
   totpConfigured?: boolean;
   passkeyConfigured?: boolean;

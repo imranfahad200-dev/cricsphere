@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { UserAccount } from '../../types';
 import {
+  canAccessAdminHub,
   canAccessAppFunctionsControl,
   canAccessBroadcast,
   canAccessAiCommand,
@@ -59,8 +60,8 @@ interface MoreDrawerModalProps {
   onNavigateToAdvertising?: () => void;
   onNavigateToAdminAdvertising?: () => void;
   onNavigateToAppFunctions?: () => void;
+  onNavigateToAdminHub?: () => void;
   onOpenAdminAccess?: () => void;
-  canClaimAdminSetup?: boolean;
 }
 
 export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
@@ -82,8 +83,8 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
   onNavigateToAdvertising,
   onNavigateToAdminAdvertising,
   onNavigateToAppFunctions,
+  onNavigateToAdminHub,
   onOpenAdminAccess,
-  canClaimAdminSetup = false,
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
   const [, setFnRevision] = useState(0);
@@ -295,27 +296,6 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               </button>
             )}
 
-            {!hasAppAdminAccess && canClaimAdminSetup && onOpenAdminAccess && (
-              <button
-                onClick={() => {
-                  onClose();
-                  onOpenAdminAccess();
-                }}
-                className="w-full p-2.5 rounded-xl bg-amber-950/35 hover:bg-amber-900/45 border border-amber-500/35 flex items-center justify-between text-xs text-amber-200 transition my-1"
-              >
-                <div className="flex items-center gap-2.5 text-left">
-                  <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
-                  <div>
-                    <span className="font-bold block">Admin Access &amp; Setup</span>
-                    <span className="text-[10px] text-amber-300/80 block" dir="rtl">
-                      ایپ ایڈمن بنائیں یا ایڈمن فنکشنز کھولیں
-                    </span>
-                  </div>
-                </div>
-                <ChevronRight className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              </button>
-            )}
-
             {onOpenPurchases && isTargetActive('modal:payments') && (
               <button
                 onClick={() => {
@@ -386,11 +366,32 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
 
           {/* Authorized Admin Services (Strictly Gated) */}
           {(hasBroadcastAccess || hasAiAccess || hasAppAdminAccess) && (
-            <div className="space-y-1 pt-3 border-t border-slate-800">
+            <div className="space-y-1.5 pt-3 border-t border-slate-800">
               <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2 mb-2 flex items-center gap-1.5">
                 <Lock className="w-3 h-3 text-cyan-400" />
                 Authorized Admin Systems
               </div>
+
+              {canAccessAdminHub(user) && onNavigateToAdminHub && (
+                <button
+                  onClick={() => {
+                    onClose();
+                    onNavigateToAdminHub();
+                  }}
+                  className="w-full p-3 rounded-xl bg-emerald-950/50 hover:bg-emerald-900/50 border border-emerald-500/45 flex items-center justify-between text-xs text-emerald-200 transition"
+                >
+                  <div className="flex items-center gap-2.5 text-left">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <div>
+                      <span className="font-bold block">App Admin Control System</span>
+                      <span className="text-[10px] text-emerald-300/80 block" dir="rtl">
+                        منظم ایپ ایڈمن سسٹم
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-emerald-300 shrink-0" />
+                </button>
+              )}
 
               {hasAppAdminAccess && onOpenSecurityCenter && (
                 <button

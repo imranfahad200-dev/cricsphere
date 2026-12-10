@@ -10,6 +10,7 @@ import {
   PrimaryRole,
 } from '../types';
 import { boardService } from '../services/boardService';
+import { isAppAdmin } from '../utils/rbac';
 import { X, UserPlus, Shield, AlertTriangle, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
 import { UniversalImageUploader } from './common/UniversalImageUploader';
 
@@ -117,8 +118,8 @@ export const RegisterBoardPlayerModal: React.FC<RegisterBoardPlayerModalProps> =
       return;
     }
 
-    if (!user) {
-      setError('Authenticated user required.');
+    if (!isAppAdmin(user)) {
+      setError('Strict App Admin authorization required to register or modify board players.');
       return;
     }
 
@@ -203,7 +204,27 @@ export const RegisterBoardPlayerModal: React.FC<RegisterBoardPlayerModalProps> =
           </button>
         </div>
 
-        {/* Form */}
+        {/* Form (App Admin Only) */}
+        {!isAppAdmin(user) ? (
+          <div className="p-6 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
+              <Shield className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <h4 className="text-base font-bold text-white">App Admin Access Required</h4>
+              <p className="text-xs text-slate-400" dir="rtl">
+                کھلاڑیوں کے ریکارڈ صرف ایپ ایڈمن کنٹرول کر سکتا ہے۔
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-5 py-2 rounded-xl text-sm font-bold text-slate-200 bg-slate-800 hover:bg-slate-700"
+            >
+              Close
+            </button>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[78vh] overflow-y-auto">
           {error && (
             <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-semibold">
@@ -478,6 +499,7 @@ export const RegisterBoardPlayerModal: React.FC<RegisterBoardPlayerModalProps> =
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

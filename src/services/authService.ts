@@ -120,6 +120,7 @@ class AuthService {
   private authInitialized = false;
   private deviceResumePromise: Promise<UserAccount | null> | null = null;
   private deviceBindPromise: Promise<boolean> | null = null;
+  private lastPresenceSentAt = 0;
   public lastResumeMethod: 'session' | 'trusted_device' | null = null;
   private listeners: Set<(user: UserAccount | null) => void> = new Set();
 
@@ -157,10 +158,38 @@ class AuthService {
     return this.authToken;
   }
 
+  private getClientTelemetryPayload(): {
+    timezone?: string;
+    language?: string;
+    platform?: string;
+    screen?: string;
+  } {
+    if (typeof window === 'undefined') return {};
+    try {
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+      const language = typeof navigator !== 'undefined' ? navigator.language || undefined : undefined;
+      const platform = typeof navigator !== 'undefined' ? navigator.platform || undefined : undefined;
+      const screenSize =
+        typeof window.screen !== 'undefined'
+          ? `${window.screen.width}x${window.screen.height}`
+          : undefined;
+      return { timezone, language, platform, screen: screenSize };
+    } catch {
+      return {};
+    }
+  }
+
   public getAuthHeaders(includeJsonContentType = true): Record<string, string> {
     const headers: Record<string, string> = {
       'X-Requested-With': 'XMLHttpRequest',
     };
+    const telemetry = this.getClientTelemetryPayload();
+    if (telemetry.timezone) {
+      headers['x-cricsphere-tz'] = telemetry.timezone;
+    }
+    if (telemetry.language) {
+      headers['x-client-language'] = telemetry.language;
+    }
     if (includeJsonContentType) {
       headers['Content-Type'] = 'application/json';
     }
@@ -176,12 +205,7 @@ class AuthService {
 
   public hasPermission(permission: string): boolean {
     if (!this.currentUser) return false;
-    if (
-      this.currentUser.isAppAdmin === true ||
-      this.currentUser.role === 'super_admin' ||
-      this.currentUser.role === 'admin' ||
-      this.currentUser.email?.toLowerCase() === 'imranfahad200@gmail.com'
-    ) {
+    if (isAppAdmin(this.currentUser)) {
       return true;
     }
     return this.currentUser.permissions?.includes(permission) ?? false;
@@ -211,6 +235,7 @@ class AuthService {
   private clearAuthSession() {
     this.currentUser = null;
     this.authToken = null;
+    this.lastPresenceSentAt = 0;
     this.authInitialized = true;
     this.purgeLegacyStorageTokens();
     this.notify();
@@ -302,11 +327,16 @@ class AuthService {
     expiresInSeconds?: number;
     message?: string;
   }> {
+    const telemetry = this.getClientTelemetryPayload();
     const res = await fetch('/api/auth/verify-otp', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+        ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
+      },
       credentials: 'same-origin',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, clientTelemetry: telemetry }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
@@ -342,11 +372,16 @@ class AuthService {
     },
     rememberDevice: boolean = true
   ): Promise<{ user: UserAccount; token: string }> {
+    const telemetry = this.getClientTelemetryPayload();
     const res = await fetch('/api/auth/register', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+        ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
+      },
       credentials: 'same-origin',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, clientTelemetry: telemetry }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
@@ -373,11 +408,16 @@ class AuthService {
     name?: string,
     rememberDevice: boolean = true
   ): Promise<{ success: boolean; isNewUser: boolean; user: UserAccount; token: string; message?: string }> {
+    const telemetry = this.getClientTelemetryPayload();
     const res = await fetch('/api/auth/mobile-quick', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+        ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
+      },
       credentials: 'same-origin',
-      body: JSON.stringify({ phone, name: name?.trim() || undefined }),
+      body: JSON.stringify({ phone, name: name?.trim() || undefined, clientTelemetry: telemetry }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
@@ -386,6 +426,52 @@ class AuthService {
       err.requiresPassword = !!data.requiresPassword || data.code === 'PASSWORD_LOGIN_REQUIRED';
       err.requiresAdminSetup = !!data.requiresAdminSetup || data.code === 'ADMIN_SETUP_REQUIRED';
       err.backendLink = data.backendLink;
+      throw err;
+    }
+
+    this.saveAuthSession(data.user, data.token);
+    if (rememberDevice && !isAppAdmin(data.user)) {
+      await this.bindTrustedDevice(data.user);
+    } else if (!rememberDevice) {
+      await clearTrustedDeviceIdentity();
+    }
+    return {
+      success: true,
+      isNewUser: !!data.isNewUser,
+      user: data.user,
+      token: data.token,
+      message: data.message,
+    };
+  }
+
+  /**
+   * 1-step name-only sign-up for general users (optional mobile number; remembers device automatically).
+   */
+  public async quickNameSignup(
+    name: string,
+    phone?: string,
+    rememberDevice: boolean = true
+  ): Promise<{ success: boolean; isNewUser: boolean; user: UserAccount; token: string; message?: string }> {
+    const telemetry = this.getClientTelemetryPayload();
+    const res = await fetch('/api/auth/quick-signup', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+        ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        name: name.trim(),
+        phone: phone?.trim() || undefined,
+        clientTelemetry: telemetry,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'Sign up failed.');
+      err.code = data.code;
+      err.requiresPassword = !!data.requiresPassword || data.code === 'PASSWORD_LOGIN_REQUIRED';
       throw err;
     }
 
@@ -481,11 +567,16 @@ class AuthService {
     backendLink?: string;
     message?: string;
   }> {
+    const telemetry = this.getClientTelemetryPayload();
     const res = await fetch('/api/auth/admin/setup', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+        ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
+      },
       credentials: 'same-origin',
-      body: JSON.stringify({ phone, password }),
+      body: JSON.stringify({ phone, password, clientTelemetry: telemetry }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
@@ -578,11 +669,16 @@ class AuthService {
     identifier?: string;
     password: string;
   }): Promise<{ user?: UserAccount; token?: string; mfaRequired?: boolean; tempToken?: string; message?: string }> {
+    const telemetry = this.getClientTelemetryPayload();
     const res = await fetch('/api/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+        ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
+      },
       credentials: 'same-origin',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, clientTelemetry: telemetry }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
@@ -719,17 +815,21 @@ class AuthService {
         const signature = await signDeviceChallengeNonce(existing.privateKey, chData.nonce);
         if (!signature) return null;
 
+        const telemetry = this.getClientTelemetryPayload();
         const resumeRes = await fetch('/api/auth/device/resume', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
+            ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+            ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
           },
           credentials: 'same-origin',
           body: JSON.stringify({
             deviceId: existing.deviceId,
             challengeId: chData.challengeId,
             signature,
+            clientTelemetry: telemetry,
           }),
         });
         const resumeData = await resumeRes.json().catch(() => ({}));
@@ -793,12 +893,7 @@ class AuthService {
    */
   public async validateSession(): Promise<UserAccount | null> {
     try {
-      const headers: Record<string, string> = {
-        'X-Requested-With': 'XMLHttpRequest',
-      };
-      if (this.authToken) {
-        headers.Authorization = `Bearer ${this.authToken}`;
-      }
+      const headers = this.getAuthHeaders(false);
       const res = await fetch('/api/auth/refresh', {
         method: 'POST',
         headers,
@@ -850,6 +945,28 @@ class AuthService {
 
   public async fetchCurrentUser(): Promise<UserAccount | null> {
     return this.validateSession();
+  }
+
+  /**
+   * Sends a lightweight presence & timezone heartbeat so App Admin live counts and locations stay accurate.
+   */
+  public async reportPresence(force: boolean = false): Promise<void> {
+    if (!this.currentUser) return;
+    const now = Date.now();
+    if (!force && now - this.lastPresenceSentAt < 45_000) {
+      return;
+    }
+    this.lastPresenceSentAt = now;
+    try {
+      await fetch('/api/auth/presence', {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        credentials: 'same-origin',
+        body: JSON.stringify(this.getClientTelemetryPayload()),
+      });
+    } catch {
+      // Non-blocking presence update
+    }
   }
 
   /**

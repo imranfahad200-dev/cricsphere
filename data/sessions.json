@@ -512,5 +512,32 @@
     "deviceInfo": "curl/7.88.1",
     "ipAddress": "127.0.0.1",
     "authMethod": "password"
+  },
+  "64f5ccfeb3310d05cec7cf264c4f3d3a85acaf2a1a94f7b42186c89142749039": {
+    "token": "64f5ccfeb3310d05cec7cf264c4f3d3a85acaf2a1a94f7b42186c89142749039",
+    "userId": "usr_a8fb5d68-5aef-4be4-a826-e3c73070d451",
+    "createdAt": "2026-12-09T06:35:59.168Z",
+    "lastActivityAt": "2026-12-09T06:35:59.191Z",
+    "expiresAt": 1828334159171,
+    "deviceInfo": "node",
+    "ipAddress": "103.255.4.12",
+    "locationTelemetry": {
+      "country": "Pakistan",
+      "countryCode": "PK",
+      "region": "Sindh / Pakistan",
+      "city": "Karachi",
+      "timezone": "Asia/Karachi",
+      "language": "ur-PK",
+      "ipAddress": "103.255.4.12",
+      "maskedIp": "103.255.***.12",
+      "deviceType": "API",
+      "os": "Server / Client",
+      "browser": "API Client",
+      "userAgent": "node",
+      "source": "timezone_inferred",
+      "firstSeenAt": "2026-12-09T06:35:59.168Z",
+      "lastSeenAt": "2026-12-09T06:35:59.185Z"
+    },
+    "authMethod": "phone_otp"
   }
 }

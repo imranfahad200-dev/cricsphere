@@ -20,9 +20,11 @@ import {
   Bell,
   Award,
   SlidersHorizontal,
+  ShieldCheck,
 } from 'lucide-react';
 import { UserAccount } from '../types';
 import {
+  canAccessAdminHub,
   canAccessAppFunctionsControl,
   canAccessBroadcast,
   canAccessAiCommand,
@@ -51,7 +53,8 @@ export type NavTab =
   | 'ai_coach'
   | 'public_scoreboard'
   | 'advertising'
-  | 'app_functions';
+  | 'app_functions'
+  | 'admin_hub';
 
 export type MainTab = NavTab;
 
@@ -371,6 +374,30 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   <Target className="w-4 h-4 text-cyan-400" />
                   <div className="font-bold text-white">Plans &amp; Targets</div>
                   <div className="text-[10px] text-slate-400">Skill Goals &amp; Metrics</div>
+                </button>
+              )}
+
+              {/* Unified App Admin Control System (App Admin Only) */}
+              {canAccessAdminHub(user) && (
+                <button
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    onTabChange('admin_hub');
+                  }}
+                  className="p-3 rounded-2xl bg-emerald-950/50 hover:bg-emerald-900/50 border border-emerald-500/45 text-left space-y-1 transition col-span-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                      <span className="font-bold text-emerald-200">App Admin Control System</span>
+                    </div>
+                    <span className="text-[10px] text-emerald-300" dir="rtl">
+                      منظم ایپ ایڈمن سسٹم
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    All App Admin controls in one organized place (Functions, Users, Payments, Themes, Security)
+                  </div>
                 </button>
               )}
 

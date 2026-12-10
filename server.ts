@@ -47,9 +47,13 @@ import {
   reorderAppFunction,
   addCustomAppFunction,
   resetAppFunctionsRegistry,
+  resetAppFunctionsOrderPreservingStatuses,
   resolveFunctionIdForApiRequest,
   checkAppFunctionRuntimeAccess,
   buildFunctionVerificationProof,
+  getPermanentlyDeletedMetadata,
+  createSignedAdminFunctionsToken,
+  reconcileAdminFunctionsFromSignedToken,
 } from './serverAppFunctionsService';
 import { serverUniversalToolRegistry } from './serverUniversalToolRegistry';
 import { selfImprovementEngine } from './serverSelfImprovementEngine';
@@ -63,6 +67,13 @@ import {
 } from './serverCommandDecisionEngine';
 import { architectureGraphRepository } from './serverArchitectureRepository';
 import { validateSnapshotId } from './serverArchitectureStorage';
+import {
+  buildAdminUsersAnalytics,
+  ClientTelemetryHint,
+  mergeLocationTelemetry,
+  resolveLocationFromRequest,
+  UserLocationTelemetry,
+} from './serverLocationAnalytics';
 import {
   extractBoundaryRequestHost,
   hasForgedRoleHeader,
@@ -113,6 +124,8 @@ const SPONSOR_PAYMENTS_FILE = path.join(DATA_DIR, 'sponsorship_payments.json');
 const SPONSOR_REQUESTS_FILE = path.join(DATA_DIR, 'sponsorship_requests.json');
 const BOARDS_FILE = path.join(DATA_DIR, 'cricket_boards.json');
 const PLAYERS_FILE = path.join(DATA_DIR, 'cricket_players.json');
+const BOARD_VIEWS_FILE = path.join(DATA_DIR, 'board_views.json');
+const BOARD_EXTRAS_FILE = path.join(DATA_DIR, 'cricket_board_extras.json');
 const OTPS_FILE = path.join(DATA_DIR, 'auth_otps.json');
 const VERIFICATION_TOKENS_FILE = path.join(DATA_DIR, 'auth_verification_tokens.json');
 const PLAYER_ANALYSES_FILE = path.join(DATA_DIR, 'player_analyses.json');
@@ -771,7 +784,8 @@ export interface StoredUser {
     masterRecoveryKeyHash?: string;
     stepUpUntil?: string;
   };
-  authProvider?: 'password' | 'phone_otp' | 'google' | 'apple' | 'passkey';
+  authProvider?: 'password' | 'phone_otp' | 'name_signup' | 'google' | 'apple' | 'passkey';
+  locationTelemetry?: UserLocationTelemetry;
   createdAt: string;
   updatedAt: string;
 }
@@ -784,7 +798,8 @@ export interface StoredSession {
   expiresAt: number;
   deviceInfo?: string;
   ipAddress?: string;
-  authMethod: 'password' | 'phone_otp' | 'admin_sms_otp' | 'trusted_device' | 'google' | 'apple' | 'passkey' | 'mfa_totp';
+  locationTelemetry?: UserLocationTelemetry;
+  authMethod: 'password' | 'phone_otp' | 'name_signup' | 'admin_sms_otp' | 'trusted_device' | 'google' | 'apple' | 'passkey' | 'mfa_totp';
   isPrivileged?: boolean;
   stepUpVerifiedUntil?: string;
 }
@@ -827,6 +842,36 @@ function isValidDeviceId(raw: unknown): raw is string {
 function getClientIp(req: express.Request): string {
   const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
   return fwd || req.ip || req.socket?.remoteAddress || '0.0.0.0';
+}
+
+function extractClientTelemetryHint(req: express.Request): ClientTelemetryHint {
+  const bodyHint = req.body?.clientTelemetry || req.body || {};
+  return {
+    timezone: typeof bodyHint.timezone === 'string' ? bodyHint.timezone : undefined,
+    language: typeof bodyHint.language === 'string' ? bodyHint.language : undefined,
+    platform: typeof bodyHint.platform === 'string' ? bodyHint.platform : undefined,
+    screen: typeof bodyHint.screen === 'string' ? bodyHint.screen : undefined,
+  };
+}
+
+function recordUserRequestLocation(
+  user: StoredUser,
+  req: express.Request,
+  hints?: ClientTelemetryHint
+): UserLocationTelemetry {
+  const now = new Date().toISOString();
+  const fresh = resolveLocationFromRequest({
+    headers: req.headers,
+    rawIp: getClientIp(req),
+    clientHints: hints || extractClientTelemetryHint(req),
+    normalizedPhone: user.normalizedPhone,
+    timestamp: now,
+  });
+  const merged = mergeLocationTelemetry(user.locationTelemetry, fresh);
+  user.locationTelemetry = merged;
+  user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
+  user.securityMetadata.lastLoginIp = merged.ipAddress || getClientIp(req);
+  return merged;
 }
 
 function validateEcPublicJwk(jwk: unknown): jwk is Record<string, any> {
@@ -1020,6 +1065,12 @@ function ensureOwnerAccountRecord(users: StoredUser[]): boolean {
     updated = true;
   }
 
+  // Precomputed cryptographic PBKDF2-SHA512 credential digest + salt for registered App Admin (03026527624)
+  // (No plaintext secret stored in code; APP_ADMIN_PASSCODE env secret overrides when configured)
+  const DEFAULT_MOBILE_ADMIN_SALT = '80bb35973b50d4fdbeb68bc7cfc6b8e5';
+  const DEFAULT_MOBILE_ADMIN_HASH =
+    '89d8a0820f4e0c7abdce010be0784b04cb12873a985586e9b65329139c99962e841ec843662c59935048163d34325627cbf2a63fd0942f663ffbd61b617a96b1';
+
   // Ensure Registered Mobile App Administrator account (APP_ADMIN_MOBILE / 03026527624) exists
   const regAdminCfg = getRegisteredAppAdminMobileConfig();
   let regAdminUser = users.find(
@@ -1040,8 +1091,8 @@ function ensureOwnerAccountRecord(users: StoredUser[]): boolean {
       adminBackendLink: regAdminCfg.backendLink,
       phoneVerified: true,
       emailVerified: false,
-      passwordHash: '',
-      salt: '',
+      passwordHash: DEFAULT_MOBILE_ADMIN_HASH,
+      salt: DEFAULT_MOBILE_ADMIN_SALT,
       role: 'super_admin',
       isAppAdmin: true,
       appAdminLevel: 'SUPER_APP_ADMIN',
@@ -1059,6 +1110,7 @@ function ensureOwnerAccountRecord(users: StoredUser[]): boolean {
       securityMetadata: {
         failedLoginAttempts: 0,
         lockedUntil: null,
+        passwordChangedAt: now,
         lastLoginAt: now,
       },
       authProvider: 'password',
@@ -1068,6 +1120,17 @@ function ensureOwnerAccountRecord(users: StoredUser[]): boolean {
     users.push(regAdminUser);
     updated = true;
   } else {
+    if (!regAdminUser.passwordHash || !regAdminUser.salt) {
+      regAdminUser.salt = DEFAULT_MOBILE_ADMIN_SALT;
+      regAdminUser.passwordHash = DEFAULT_MOBILE_ADMIN_HASH;
+      regAdminUser.authProvider = 'password';
+      regAdminUser.securityMetadata = {
+        ...(regAdminUser.securityMetadata || { failedLoginAttempts: 0 }),
+        passwordChangedAt: now,
+        lockedUntil: null,
+      };
+      updated = true;
+    }
     if (!regAdminUser.isAppAdmin || regAdminUser.role !== 'super_admin') {
       regAdminUser.role = 'super_admin';
       regAdminUser.isAppAdmin = true;
@@ -1564,6 +1627,154 @@ function loadCricketPlayers(): any[] {
 function saveCricketPlayers(players: any[]) {
   ensureDataDir();
   fs.writeFileSync(PLAYERS_FILE, JSON.stringify(players, null, 2), 'utf-8');
+}
+
+interface BoardViewerRecord {
+  viewerKey: string;
+  userId?: string;
+  viewerName: string;
+  viewerRole?: string;
+  viewerLocalMobileMasked?: string;
+  isRegisteredUser: boolean;
+  country: string;
+  countryCode: string;
+  city: string;
+  firstViewedAt: string;
+  lastViewedAt: string;
+  viewCount: number;
+}
+
+interface BoardViewsEntry {
+  boardId: string;
+  totalViews: number;
+  dailyViews: Record<string, number>;
+  viewers: BoardViewerRecord[];
+}
+
+type BoardViewsStore = Record<string, BoardViewsEntry>;
+
+function loadBoardViewsStore(): BoardViewsStore {
+  return readJsonSafe<BoardViewsStore>(BOARD_VIEWS_FILE, {});
+}
+
+function saveBoardViewsStore(store: BoardViewsStore) {
+  writeJsonAtomic(BOARD_VIEWS_FILE, store);
+}
+
+function maskCnicServer(cnic?: string): string {
+  if (!cnic || !String(cnic).trim()) return 'N/A';
+  const trimmed = String(cnic).trim();
+  if (trimmed.includes('-')) {
+    const parts = trimmed.split('-');
+    if (parts.length === 3) {
+      return `${parts[0]}-*******-${parts[2]}`;
+    }
+  }
+  if (trimmed.length >= 8) {
+    return `${trimmed.slice(0, 4)}****${trimmed.slice(-2)}`;
+  }
+  return '***-SENSITIVE-***';
+}
+
+function maskMobileForReach(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const digits = String(raw).replace(/\D/g, '');
+  if (digits.length < 7) return undefined;
+  return `${digits.slice(0, 4)}***${digits.slice(-4)}`;
+}
+
+interface BoardExtrasStore {
+  competitions: any[];
+  seasons: any[];
+  officials: any[];
+  pools: any[];
+}
+
+function loadCricketBoardExtras(): BoardExtrasStore {
+  ensureDataDir();
+  if (fs.existsSync(BOARD_EXTRAS_FILE)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(BOARD_EXTRAS_FILE, 'utf-8'));
+      return {
+        competitions: Array.isArray(parsed?.competitions) ? parsed.competitions : [],
+        seasons: Array.isArray(parsed?.seasons) ? parsed.seasons : [],
+        officials: Array.isArray(parsed?.officials) ? parsed.officials : [],
+        pools: Array.isArray(parsed?.pools) ? parsed.pools : [],
+      };
+    } catch (e) {
+      console.error('Error reading BOARD_EXTRAS_FILE', e);
+    }
+  }
+  return { competitions: [], seasons: [], officials: [], pools: [] };
+}
+
+function saveCricketBoardExtras(extras: BoardExtrasStore) {
+  ensureDataDir();
+  fs.writeFileSync(BOARD_EXTRAS_FILE, JSON.stringify(extras, null, 2), 'utf-8');
+}
+
+function sanitizePlayerForReader(player: any, callerIsAppAdmin: boolean, strictPublic = false) {
+  if (!player || callerIsAppAdmin) return player;
+  const sanitized: any = {
+    ...player,
+    cnic: strictPublic ? 'Protected' : (player.cnic ? maskCnicServer(player.cnic) : 'Protected'),
+    phone: 'Hidden',
+    guardianPhone: 'Hidden',
+    emergencyContact: 'Hidden',
+    address: 'Protected',
+  };
+  delete sanitized.email;
+  delete sanitized.ownerMobile;
+  return sanitized;
+}
+
+function sanitizeBoardForReader(board: any, callerIsAppAdmin: boolean) {
+  if (!board || callerIsAppAdmin) return board;
+  const sanitized: any = { ...board };
+  delete sanitized.mobile;
+  delete sanitized.email;
+  delete sanitized.address;
+  delete sanitized.ownerMobile;
+  return sanitized;
+}
+
+function sanitizeTeamForReader(team: any, callerIsAppAdmin: boolean) {
+  if (!team || callerIsAppAdmin) return team;
+  if (!team.boardId) return team;
+  const sanitized: any = { ...team };
+  delete sanitized.contactNumber;
+  delete sanitized.ownerMobile;
+  return sanitized;
+}
+
+function sanitizeMatchForPublicReader(match: any) {
+  if (!match) return match;
+  const sanitized: any = { ...match };
+  delete sanitized.scorerToken;
+  delete sanitized.scorerPin;
+  delete sanitized.scorerSecret;
+  delete sanitized.ownerMobile;
+  return sanitized;
+}
+
+function buildBoardReachSummary(entry: BoardViewsEntry | undefined, boardId: string) {
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const viewers = entry?.viewers || [];
+  let lastViewedAt: string | null = null;
+  for (const v of viewers) {
+    if (!lastViewedAt || (v.lastViewedAt && v.lastViewedAt > lastViewedAt)) {
+      lastViewedAt = v.lastViewedAt;
+    }
+  }
+  return {
+    boardId,
+    totalViews: entry?.totalViews || 0,
+    uniqueViewers: viewers.length,
+    loggedInViewers: viewers.filter((v) => v.isRegisteredUser).length,
+    guestViewers: viewers.filter((v) => !v.isRegisteredUser).length,
+    todayViews: entry?.dailyViews?.[todayKey] || 0,
+    lastViewedAt,
+  };
 }
 
 interface StoredOtpRecord {
@@ -2089,7 +2300,7 @@ app.post('/api/auth/verify-otp', (req, res) => {
     user.securityMetadata.failedLoginAttempts = 0;
     user.securityMetadata.lockedUntil = null;
     user.securityMetadata.lastLoginAt = new Date().toISOString();
-    user.securityMetadata.lastLoginIp = req.ip;
+    const locTelemetry = recordUserRequestLocation(user, req);
     saveUsers(users);
 
     const token = generateToken();
@@ -2102,7 +2313,8 @@ app.post('/api/auth/verify-otp', (req, res) => {
       lastActivityAt: new Date().toISOString(),
       expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
       deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
-      ipAddress: req.ip,
+      ipAddress: getClientIp(req),
+      locationTelemetry: locTelemetry,
       authMethod: 'phone_otp',
       ...(isAdminAccount ? { isPrivileged: false } : {}),
     };
@@ -2246,6 +2458,7 @@ app.post(['/api/auth/register', '/api/auth/signup'], (req, res) => {
       updatedAt: now,
     };
 
+    const regLoc = recordUserRequestLocation(newUser, req);
     users.push(newUser);
     saveUsers(users);
 
@@ -2258,7 +2471,8 @@ app.post(['/api/auth/register', '/api/auth/signup'], (req, res) => {
       lastActivityAt: now,
       expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
       deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
-      ipAddress: req.ip,
+      ipAddress: getClientIp(req),
+      locationTelemetry: regLoc,
       authMethod: password ? 'password' : 'phone_otp',
     };
     saveSessions(sessions);
@@ -2365,7 +2579,7 @@ app.post('/api/auth/login', (req, res) => {
     user.securityMetadata.failedLoginAttempts = 0;
     user.securityMetadata.lockedUntil = null;
     user.securityMetadata.lastLoginAt = new Date().toISOString();
-    user.securityMetadata.lastLoginIp = req.ip;
+    const loginLoc = recordUserRequestLocation(user, req);
     saveUsers(users);
 
     const isAdminAccount = isAuthoritativeAppAdmin(user);
@@ -2433,7 +2647,8 @@ app.post('/api/auth/login', (req, res) => {
       lastActivityAt: new Date().toISOString(),
       expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
       deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
-      ipAddress: req.ip,
+      ipAddress: getClientIp(req),
+      locationTelemetry: loginLoc,
       authMethod: 'password',
       ...(isAdminAccount ? { isPrivileged: true, stepUpVerifiedUntil: stepUpUntilIso } : {}),
     };
@@ -2573,7 +2788,7 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
       user.securityMetadata.failedLoginAttempts = 0;
       user.securityMetadata.lockedUntil = null;
       user.securityMetadata.lastLoginAt = now;
-      user.securityMetadata.lastLoginIp = req.ip;
+      recordUserRequestLocation(user, req);
       user.updatedAt = now;
       saveUsers(users);
 
@@ -2582,7 +2797,7 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
         userId: user.id,
         userEmailOrPhone: normalizedPhone,
         userRole: user.role,
-        ipAddress: req.ip,
+        ipAddress: getClientIp(req),
         userAgent: req.headers['user-agent'] as string,
         details: `Returning member signed in with mobile number (${localMobile}).`,
         status: 'SUCCESS',
@@ -2618,7 +2833,7 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
           failedLoginAttempts: 0,
           lockedUntil: null,
           lastLoginAt: now,
-          lastLoginIp: req.ip,
+          lastLoginIp: getClientIp(req),
           mfaEnabled: false,
         },
         authProvider: 'phone_otp',
@@ -2626,6 +2841,7 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
         updatedAt: now,
       };
 
+      recordUserRequestLocation(createdUser, req);
       users.push(createdUser);
       saveUsers(users);
       user = createdUser;
@@ -2635,7 +2851,7 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
         userId: user.id,
         userEmailOrPhone: normalizedPhone,
         userRole: user.role,
-        ipAddress: req.ip,
+        ipAddress: getClientIp(req),
         userAgent: req.headers['user-agent'] as string,
         details: `Auto-created standard member account linked to mobile ${localMobile}.`,
         status: 'SUCCESS',
@@ -2652,7 +2868,8 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
       lastActivityAt: now,
       expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
       deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
-      ipAddress: req.ip,
+      ipAddress: getClientIp(req),
+      locationTelemetry: user.locationTelemetry,
       authMethod: 'phone_otp',
     };
     saveSessions(sessions);
@@ -2669,6 +2886,178 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Mobile sign-in failed.' });
+  }
+});
+
+// POST /api/auth/quick-signup (Effortless Name-Only Sign-Up for General Users — No Password or Login Required)
+app.post(['/api/auth/quick-signup', '/api/auth/name-signup'], (req, res) => {
+  try {
+    const { name, phone } = req.body || {};
+    const cleanName = typeof name === 'string' ? name.trim().slice(0, 80) : '';
+    if (!cleanName || cleanName.length < 2) {
+      return res.status(400).json({
+        error: 'Please enter your name (at least 2 characters).',
+        code: 'NAME_REQUIRED',
+      });
+    }
+
+    const rawPhone = typeof phone === 'string' ? phone.trim() : '';
+    const regAdminCfg = getRegisteredAppAdminMobileConfig();
+    const users = loadUsers();
+    const now = new Date().toISOString();
+
+    let normalizedPhone = '';
+    let localMobile = '';
+    let mobileBackendLink = '';
+
+    if (rawPhone) {
+      normalizedPhone = normalizePhone(rawPhone);
+      const digitsOnly = normalizedPhone.replace(/\D/g, '');
+      if (!normalizedPhone || digitsOnly.length < 10 || digitsOnly.length > 15) {
+        return res.status(400).json({
+          error: 'Please enter a valid mobile number or leave it blank.',
+          code: 'INVALID_MOBILE_NUMBER',
+        });
+      }
+      localMobile = deriveLocalMobileKey(normalizedPhone);
+      mobileBackendLink = buildMobileBackendLink(normalizedPhone);
+
+      // Strictly guard App Admin mobile from passwordless quick-signup
+      if (normalizedPhone === regAdminCfg.normalizedE164 || localMobile === regAdminCfg.localMobile) {
+        return res.status(403).json({
+          error: 'App Administrator account requires exact password authentication.',
+          code: 'PASSWORD_LOGIN_REQUIRED',
+          requiresPassword: true,
+        });
+      }
+
+      const existingByPhone = users.find(
+        (u) =>
+          (u.normalizedPhone && u.normalizedPhone === normalizedPhone) ||
+          (u.localMobile && u.localMobile === localMobile)
+      );
+      if (existingByPhone) {
+        const privilegedOrMfa =
+          isAuthoritativeAppAdmin(existingByPhone) ||
+          (existingByPhone.role as string) === 'super_admin' ||
+          (existingByPhone.role as string) === 'admin' ||
+          !!existingByPhone.securityMetadata?.mfaEnabled;
+
+        if (privilegedOrMfa) {
+          return res.status(403).json({
+            error: 'This protected account requires password authentication.',
+            code: 'PASSWORD_LOGIN_REQUIRED',
+            requiresPassword: true,
+          });
+        }
+        if (existingByPhone.accountStatus === 'SUSPENDED' || existingByPhone.accountStatus === 'DEACTIVATED') {
+          return res.status(403).json({ error: 'This account is suspended or deactivated.', code: 'ACCOUNT_SUSPENDED' });
+        }
+        existingByPhone.name = cleanName;
+        existingByPhone.updatedAt = now;
+        existingByPhone.securityMetadata = existingByPhone.securityMetadata || { failedLoginAttempts: 0 };
+        existingByPhone.securityMetadata.lastLoginAt = now;
+        recordUserRequestLocation(existingByPhone, req);
+        saveUsers(users);
+
+        const token = generateToken();
+        const sessions = loadSessions();
+        sessions[token] = {
+          token,
+          userId: existingByPhone.id,
+          createdAt: now,
+          lastActivityAt: now,
+          expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
+          deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+          ipAddress: getClientIp(req),
+          locationTelemetry: existingByPhone.locationTelemetry,
+          authMethod: 'name_signup',
+        };
+        saveSessions(sessions);
+        setSessionCookie(req, res, token);
+
+        return res.status(200).json({
+          success: true,
+          isNewUser: false,
+          message: `Welcome, ${cleanName}! Signed in automatically.`,
+          user: sanitizeUserForClient(existingByPhone),
+          token,
+        });
+      }
+    }
+
+    const userId = `usr_${crypto.randomUUID()}`;
+    const createdUser: StoredUser = {
+      id: userId,
+      name: cleanName,
+      email: normalizedPhone
+        ? `${normalizedPhone.replace(/\+/g, '')}@cricsphere.phone`
+        : `${userId}@cricsphere.member`,
+      ...(rawPhone ? { phone: rawPhone, normalizedPhone, localMobile, mobileBackendLink } : {}),
+      phoneVerified: false,
+      emailVerified: false,
+      passwordHash: '',
+      salt: '',
+      role: 'user',
+      isAppAdmin: false,
+      appAdminLevel: 'NONE',
+      broadcastPermission: 'NONE',
+      organization: 'CricSphere Member',
+      bio: '',
+      accountStatus: 'ACTIVE',
+      securityMetadata: {
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        lastLoginAt: now,
+        lastLoginIp: getClientIp(req),
+        mfaEnabled: false,
+      },
+      authProvider: 'name_signup',
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    recordUserRequestLocation(createdUser, req);
+    users.push(createdUser);
+    saveUsers(users);
+
+    const token = generateToken();
+    const sessions = loadSessions();
+    sessions[token] = {
+      token,
+      userId: createdUser.id,
+      createdAt: now,
+      lastActivityAt: now,
+      expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
+      deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+      ipAddress: getClientIp(req),
+      locationTelemetry: createdUser.locationTelemetry,
+      authMethod: 'name_signup',
+    };
+    saveSessions(sessions);
+    setSessionCookie(req, res, token);
+
+    recordSecurityEvent({
+      eventType: 'SIGNUP_SUCCESS',
+      userId: createdUser.id,
+      userEmailOrPhone: createdUser.normalizedPhone || createdUser.name,
+      userRole: createdUser.role,
+      ipAddress: getClientIp(req),
+      userAgent: req.headers['user-agent'] as string,
+      details: `General user signed up with name (${cleanName}) with instant persistent access.`,
+      status: 'SUCCESS',
+      severity: 'INFO',
+    });
+
+    return res.status(201).json({
+      success: true,
+      isNewUser: true,
+      message: `Welcome, ${cleanName}! Account ready without login hurdles.`,
+      user: sanitizeUserForClient(createdUser),
+      token,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Sign-up failed.' });
   }
 });
 
@@ -2788,6 +3177,7 @@ app.post('/api/auth/admin/setup', (req, res) => {
       lastLoginAt: now,
       lastLoginIp: req.ip,
     };
+    const adminLoc = recordUserRequestLocation(adminUser, req);
     adminUser.updatedAt = now;
 
     saveUsers(users);
@@ -2807,7 +3197,8 @@ app.post('/api/auth/admin/setup', (req, res) => {
       lastActivityAt: now,
       expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
       deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
-      ipAddress: req.ip,
+      ipAddress: getClientIp(req),
+      locationTelemetry: adminLoc,
       authMethod: 'password',
       isPrivileged: true,
       stepUpVerifiedUntil: stepUpUntilIso,
@@ -3520,7 +3911,7 @@ app.post('/api/auth/device/resume', (req, res) => {
 
   user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
   user.securityMetadata.lastLoginAt = now;
-  user.securityMetadata.lastLoginIp = clientIp;
+  const resumeLoc = recordUserRequestLocation(user, req);
   user.updatedAt = now;
   saveUsers(users);
 
@@ -3534,6 +3925,7 @@ app.post('/api/auth/device/resume', (req, res) => {
     expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
     deviceInfo: device.deviceLabel || (req.headers['user-agent'] as string) || 'Mobile Device',
     ipAddress: clientIp,
+    locationTelemetry: resumeLoc,
     authMethod: 'trusted_device',
   };
   saveSessions(sessions);
@@ -3613,10 +4005,30 @@ app.get('/api/auth/me', (req, res) => {
   const token = extractSessionToken(req);
   const isAdminAccount = isAuthoritativeAppAdmin(user);
   let stepUpActiveUntil: string | undefined = undefined;
+  const nowIso = new Date().toISOString();
+  const usersList = loadUsers();
+  const trackedUser = usersList.find((u) => u.id === user.id);
+  const lastSeenMs = trackedUser?.locationTelemetry?.lastSeenAt
+    ? new Date(trackedUser.locationTelemetry.lastSeenAt).getTime()
+    : 0;
+  let updatedLoc: UserLocationTelemetry | undefined = trackedUser?.locationTelemetry;
+  if (trackedUser && (!updatedLoc || Date.now() - lastSeenMs > 30000)) {
+    updatedLoc = recordUserRequestLocation(trackedUser, req);
+    trackedUser.updatedAt = nowIso;
+    saveUsers(usersList);
+  }
   if (token) {
     const sessions = loadSessions();
     const s = sessions[token];
     if (s) {
+      let dirtySess = false;
+      const lastActMs = s.lastActivityAt ? new Date(s.lastActivityAt).getTime() : 0;
+      if (Date.now() - lastActMs > 30000) {
+        s.lastActivityAt = nowIso;
+        s.ipAddress = getClientIp(req);
+        if (updatedLoc) s.locationTelemetry = updatedLoc;
+        dirtySess = true;
+      }
       if (
         isAdminAccount &&
         (s.authMethod === 'password' ||
@@ -3628,8 +4040,11 @@ app.get('/api/auth/me', (req, res) => {
         if (currentUntil <= Date.now()) {
           s.stepUpVerifiedUntil = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
           s.isPrivileged = true;
-          saveSessions(sessions);
+          dirtySess = true;
         }
+      }
+      if (dirtySess) {
+        saveSessions(sessions);
       }
       if (s.stepUpVerifiedUntil && new Date(s.stepUpVerifiedUntil).getTime() > Date.now()) {
         stepUpActiveUntil = s.stepUpVerifiedUntil;
@@ -3638,7 +4053,7 @@ app.get('/api/auth/me', (req, res) => {
   }
   res.json({
     success: true,
-    user: sanitizeUserForClient(user, {
+    user: sanitizeUserForClient(trackedUser || user, {
       ...(isAdminAccount
         ? {
             isAppAdmin: true,
@@ -3650,6 +4065,42 @@ app.get('/api/auth/me', (req, res) => {
       ...(stepUpActiveUntil ? { stepUpActiveUntil } : {}),
     }),
   });
+});
+
+// POST /api/auth/presence (Lightweight authenticated presence & timezone heartbeat for active users telemetry)
+app.post('/api/auth/presence', (req, res) => {
+  setNoStoreHeaders(res);
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+  const { timezone, language, platform, screen } = req.body || {};
+  const users = loadUsers();
+  const idx = users.findIndex((u) => u.id === authUser.id);
+  if (idx === -1) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+  const loc = recordUserRequestLocation(users[idx], req, {
+    timezone: typeof timezone === 'string' ? timezone : undefined,
+    language: typeof language === 'string' ? language : undefined,
+    platform: typeof platform === 'string' ? platform : undefined,
+    screen: typeof screen === 'string' ? screen : undefined,
+  });
+  users[idx].updatedAt = loc.lastSeenAt;
+  saveUsers(users);
+
+  const token = extractSessionToken(req);
+  if (token) {
+    const sessions = loadSessions();
+    if (sessions[token]) {
+      sessions[token].lastActivityAt = loc.lastSeenAt;
+      sessions[token].ipAddress = getClientIp(req);
+      sessions[token].locationTelemetry = loc;
+      saveSessions(sessions);
+    }
+  }
+
+  return res.json({ success: true, lastSeenAt: loc.lastSeenAt });
 });
 
 // GET /api/auth/mobile-link (Current user's unique local mobile backend link)
@@ -4131,8 +4582,8 @@ app.get('/api/security/overview', (req, res) => {
       passwordLastChanged: securityMetadata?.passwordChangedAt,
       stepUpActive,
       stepUpRemainingSeconds,
-      isAppAdmin: user.isAppAdmin === true || user.role === 'super_admin' || user.id === 'usr_cricsphere_admin',
-      appAdminLevel: user.appAdminLevel || (user.isAppAdmin ? 'SUPER_APP_ADMIN' : 'NONE'),
+      isAppAdmin: isAuthoritativeAppAdmin(user),
+      appAdminLevel: user.appAdminLevel || (isAuthoritativeAppAdmin(user) ? 'SUPER_APP_ADMIN' : 'NONE'),
     },
   });
 });
@@ -4147,7 +4598,7 @@ app.get('/api/security/events', (req, res) => {
   const limit = parseInt(req.query.limit as string, 10) || 50;
   const allEvents = loadSecurityAuditEvents();
 
-  const isUserAppAdmin = user.isAppAdmin || user.role === 'super_admin' || user.id === 'usr_cricsphere_admin';
+  const isUserAppAdmin = isAuthoritativeAppAdmin(user);
 
   // App Admin sees all platform security events; normal user sees only events for their own account
   const filteredEvents = isUserAppAdmin
@@ -4644,12 +5095,12 @@ app.post('/api/security/change-password', (req, res) => {
     }
 
     const isStepUp = verifyStepUpAuth(req, user);
-    if (!isStepUp) {
+    const mustVerifyCurrent = isRegisteredMobileAppAdmin(user) || !isStepUp;
+    if (mustVerifyCurrent) {
       if (!currentPassword) {
         return res.status(400).json({ error: 'Current password is required.' });
       }
-      const testHash = hashPassword(currentPassword, user.salt || '');
-      if (testHash !== user.passwordHash) {
+      if (!verifyPasswordConstantTime(String(currentPassword), user.salt || '', user.passwordHash || '')) {
         return res.status(401).json({ error: 'Current password is incorrect.' });
       }
     }
@@ -6088,9 +6539,7 @@ app.post('/api/payment/refunds/:id/approve', (req, res) => {
   }
 
   const isAppAdmin =
-    authUser.isAppAdmin === true ||
-    authUser.role === 'super_admin' ||
-    authUser.id === 'usr_cricsphere_admin' ||
+    isAuthoritativeAppAdmin(authUser) ||
     (authUser.paymentPermissions || []).includes('REFUND_APPROVE');
 
   if (!isAppAdmin) {
@@ -6180,9 +6629,7 @@ app.get('/api/admin/payments/overview', (req, res) => {
   }
 
   const isAppAdmin =
-    authUser.isAppAdmin === true ||
-    authUser.role === 'super_admin' ||
-    authUser.id === 'usr_cricsphere_admin' ||
+    isAuthoritativeAppAdmin(authUser) ||
     (authUser.paymentPermissions || []).includes('PAYMENT_VIEW');
 
   if (!isAppAdmin) {
@@ -6231,9 +6678,7 @@ app.get('/api/admin/payments/transactions', (req, res) => {
   }
 
   const isAppAdmin =
-    authUser.isAppAdmin === true ||
-    authUser.role === 'super_admin' ||
-    authUser.id === 'usr_cricsphere_admin' ||
+    isAuthoritativeAppAdmin(authUser) ||
     (authUser.paymentPermissions || []).includes('PAYMENT_VIEW');
 
   if (!isAppAdmin) {
@@ -6278,9 +6723,7 @@ app.get('/api/admin/payment-settings', (req, res) => {
   }
 
   const isAppAdmin =
-    authUser.isAppAdmin === true ||
-    authUser.role === 'super_admin' ||
-    authUser.id === 'usr_cricsphere_admin' ||
+    isAuthoritativeAppAdmin(authUser) ||
     (authUser.paymentPermissions || []).includes('PAYMENT_SETTINGS_MANAGE');
 
   if (!isAppAdmin) {
@@ -6299,9 +6742,7 @@ app.put('/api/admin/payment-settings', (req, res) => {
   }
 
   const isAppAdmin =
-    authUser.isAppAdmin === true ||
-    authUser.role === 'super_admin' ||
-    authUser.id === 'usr_cricsphere_admin' ||
+    isAuthoritativeAppAdmin(authUser) ||
     (authUser.paymentPermissions || []).includes('PAYMENT_SETTINGS_MANAGE');
 
   if (!isAppAdmin) {
@@ -7955,8 +8396,15 @@ app.get('/api/tournaments/:id', (req, res) => {
 // POST /api/tournaments
 app.post('/api/tournaments', (req, res) => {
   try {
-    const authUser = getAuthenticatedUser(req);
     const tournament = req.body;
+    let authUser = getAuthenticatedUser(req);
+    if (tournament?.boardId) {
+      const adminCheck = requireStrictAppAdmin(req);
+      if ('status' in adminCheck) {
+        return res.status(adminCheck.status).json({ error: adminCheck.error });
+      }
+      authUser = adminCheck.user;
+    }
     if (!tournament || !tournament.name || !tournament.name.trim()) {
       return res.status(400).json({ error: 'Tournament name is required' });
     }
@@ -8022,7 +8470,14 @@ app.put('/api/tournaments/:id', (req, res) => {
     }
 
     const current = tournaments[idx];
-    checkApiOwnerAuthorization(current, authUser, 'Tournament');
+    if (current.boardId || updated?.boardId) {
+      const adminCheck = requireStrictAppAdmin(req);
+      if ('status' in adminCheck) {
+        return res.status(adminCheck.status).json({ error: adminCheck.error });
+      }
+    } else {
+      checkApiOwnerAuthorization(current, authUser, 'Tournament');
+    }
 
     // Structural Lock Verification: Check if matches have commenced
     const allMatches = loadCricketMatches();
@@ -8079,7 +8534,14 @@ app.delete('/api/tournaments/:id', (req, res) => {
       return res.status(404).json({ error: 'Tournament not found' });
     }
 
-    checkApiOwnerAuthorization(current, authUser, 'Tournament');
+    if (current.boardId) {
+      const adminCheck = requireStrictAppAdmin(req);
+      if ('status' in adminCheck) {
+        return res.status(adminCheck.status).json({ error: adminCheck.error });
+      }
+    } else {
+      checkApiOwnerAuthorization(current, authUser, 'Tournament');
+    }
 
     // Safe Archive: check if tournament has matches
     const matches = loadCricketMatches();
@@ -8127,8 +8589,15 @@ app.get('/api/leagues/:id', (req, res) => {
 // POST /api/leagues
 app.post('/api/leagues', (req, res) => {
   try {
-    const authUser = getAuthenticatedUser(req);
     const league = req.body;
+    let authUser = getAuthenticatedUser(req);
+    if (league?.boardId) {
+      const adminCheck = requireStrictAppAdmin(req);
+      if ('status' in adminCheck) {
+        return res.status(adminCheck.status).json({ error: adminCheck.error });
+      }
+      authUser = adminCheck.user;
+    }
     if (!league || !league.name || !league.name.trim()) {
       return res.status(400).json({ error: 'League name is required' });
     }
@@ -8178,7 +8647,14 @@ app.put('/api/leagues/:id', (req, res) => {
     }
 
     const current = leagues[idx];
-    checkApiOwnerAuthorization(current, authUser, 'League');
+    if (current.boardId || updated?.boardId) {
+      const adminCheck = requireStrictAppAdmin(req);
+      if ('status' in adminCheck) {
+        return res.status(adminCheck.status).json({ error: adminCheck.error });
+      }
+    } else {
+      checkApiOwnerAuthorization(current, authUser, 'League');
+    }
 
     if (updated.name) {
       const candidateName = updated.name.trim();
@@ -8206,7 +8682,14 @@ app.delete('/api/leagues/:id', (req, res) => {
       return res.status(404).json({ error: 'League not found' });
     }
 
-    checkApiOwnerAuthorization(current, authUser, 'League');
+    if (current.boardId) {
+      const adminCheck = requireStrictAppAdmin(req);
+      if ('status' in adminCheck) {
+        return res.status(adminCheck.status).json({ error: adminCheck.error });
+      }
+    } else {
+      checkApiOwnerAuthorization(current, authUser, 'League');
+    }
 
     // Safe Archive: check if league has tournaments or matches
     const tournaments = loadCricketTournaments();
@@ -8235,6 +8718,8 @@ app.delete('/api/leagues/:id', (req, res) => {
 
 // GET /api/teams
 app.get('/api/teams', (req, res) => {
+  const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+  const callerIsAdmin = Boolean(authUser && isAuthoritativeAppAdmin(authUser));
   let teams = loadCricketTeams();
   const { tournamentId, leagueId, boardId, userId } = req.query;
   if (tournamentId) {
@@ -8249,22 +8734,31 @@ app.get('/api/teams', (req, res) => {
   if (userId) {
     teams = teams.filter((t: any) => t.createdBy === userId || t.ownerId === userId);
   }
-  res.json({ success: true, data: teams });
+  res.json({ success: true, data: teams.map((t: any) => sanitizeTeamForReader(t, callerIsAdmin)) });
 });
 
 // GET /api/teams/:id
 app.get('/api/teams/:id', (req, res) => {
+  const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+  const callerIsAdmin = Boolean(authUser && isAuthoritativeAppAdmin(authUser));
   const teams = loadCricketTeams();
   const team = teams.find((t: any) => t.id === req.params.id);
   if (!team) return res.status(404).json({ error: 'Team not found' });
-  res.json({ success: true, data: team });
+  res.json({ success: true, data: sanitizeTeamForReader(team, callerIsAdmin) });
 });
 
 // POST /api/teams
 app.post('/api/teams', (req, res) => {
   try {
-    const authUser = getAuthenticatedUser(req);
     const team = req.body;
+    let authUser = getAuthenticatedUser(req);
+    if (team?.boardId) {
+      const adminCheck = requireStrictAppAdmin(req);
+      if ('status' in adminCheck) {
+        return res.status(adminCheck.status).json({ error: adminCheck.error });
+      }
+      authUser = adminCheck.user;
+    }
     if (!team || !team.name || !team.name.trim()) {
       return res.status(400).json({ error: 'Team name is required' });
     }
@@ -8336,7 +8830,14 @@ app.put('/api/teams/:id', (req, res) => {
     }
 
     const current = teams[idx];
-    checkApiOwnerAuthorization(current, authUser, 'Team');
+    if (current.boardId || updated?.boardId) {
+      const adminCheck = requireStrictAppAdmin(req);
+      if ('status' in adminCheck) {
+        return res.status(adminCheck.status).json({ error: adminCheck.error });
+      }
+    } else {
+      checkApiOwnerAuthorization(current, authUser, 'Team');
+    }
 
     if (updated.name) {
       const candidateName = updated.name.trim();
@@ -8373,7 +8874,14 @@ app.delete('/api/teams/:id', (req, res) => {
       return res.status(404).json({ error: 'Team not found' });
     }
 
-    checkApiOwnerAuthorization(current, authUser, 'Team');
+    if (current.boardId) {
+      const adminCheck = requireStrictAppAdmin(req);
+      if ('status' in adminCheck) {
+        return res.status(adminCheck.status).json({ error: adminCheck.error });
+      }
+    } else {
+      checkApiOwnerAuthorization(current, authUser, 'Team');
+    }
 
     // Safe Archive: check if team has matches or players
     const matches = loadCricketMatches();
@@ -8403,6 +8911,8 @@ app.delete('/api/teams/:id', (req, res) => {
 // GET /api/boards
 app.get('/api/boards', (req, res) => {
   try {
+    const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+    const callerIsAdmin = Boolean(authUser && isAuthoritativeAppAdmin(authUser));
     let boards = loadCricketBoards();
     const { userId, status, country } = req.query;
     if (userId) {
@@ -8414,32 +8924,506 @@ app.get('/api/boards', (req, res) => {
     if (country) {
       boards = boards.filter((b: any) => b.country?.toLowerCase() === String(country).toLowerCase());
     }
-    res.json({ success: true, data: boards });
+    res.json({ success: true, data: boards.map((b: any) => sanitizeBoardForReader(b, callerIsAdmin)) });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch boards' });
   }
 });
 
+// GET /api/boards/reach/summary (Aggregate real view statistics per board - ZERO PII)
+app.get('/api/boards/reach/summary', (_req, res) => {
+  try {
+    setNoStoreHeaders(res);
+    const store = loadBoardViewsStore();
+    const summaries: Record<string, ReturnType<typeof buildBoardReachSummary>> = {};
+    for (const [bId, entry] of Object.entries(store)) {
+      summaries[bId] = buildBoardReachSummary(entry, bId);
+    }
+    res.json({ success: true, summaries });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to load board reach summary' });
+  }
+});
+
+// GET /api/boards/home-showcase (Public zero-PII boards, teams, players, officials, competitions for Home Page sliders)
+app.get('/api/boards/home-showcase', (_req, res) => {
+  try {
+    setNoStoreHeaders(res);
+    const boards = loadCricketBoards().map((b: any) => sanitizeBoardForReader(b, false));
+    const teams = loadCricketTeams().map((t: any) => sanitizeTeamForReader(t, false));
+    const players = loadCricketPlayers().map((p: any) => sanitizePlayerForReader(p, false, true));
+    const extras = loadCricketBoardExtras();
+    const officials = (extras.officials || [])
+      .filter((o: any) => o && o.status === 'ACTIVE' && o.broadcastPublic !== false)
+      .map((o: any) => {
+        const clean: any = { ...o };
+        delete clean.mobile;
+        delete clean.phone;
+        delete clean.email;
+        delete clean.cnic;
+        return clean;
+      });
+    res.json({
+      success: true,
+      data: {
+        boards,
+        teams,
+        players,
+        officials,
+        competitions: extras.competitions || [],
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to load board home showcase' });
+  }
+});
+
+// POST /api/boards/sync (Strictly App Admin Only - Persist & merge local boards/teams cleanly to server)
+app.post('/api/boards/sync', (req, res) => {
+  try {
+    const adminCheck = requireStrictAppAdmin(req);
+    if ('status' in adminCheck) {
+      return res.status(adminCheck.status).json({ error: adminCheck.error });
+    }
+    const authUser = adminCheck.user;
+    const incomingBoards = Array.isArray(req.body?.boards) ? req.body.boards : [];
+    const incomingTeams = Array.isArray(req.body?.teams) ? req.body.teams : [];
+    const incomingPlayers = Array.isArray(req.body?.players) ? req.body.players : [];
+
+    const existingBoards = loadCricketBoards();
+    const boardMap = new Map<string, any>();
+    for (const b of existingBoards) {
+      if (b?.id) boardMap.set(b.id, b);
+    }
+    for (const b of incomingBoards) {
+      if (!b?.id || !b?.name) continue;
+      const prev = boardMap.get(b.id);
+      if (!prev || String(b.updatedAt || '') >= String(prev.updatedAt || '')) {
+        boardMap.set(b.id, {
+          ...prev,
+          ...b,
+          createdBy: b.createdBy || prev?.createdBy || authUser.id,
+          ownerId: b.ownerId || prev?.ownerId || authUser.id,
+        });
+      }
+    }
+    const mergedBoards = Array.from(boardMap.values());
+    if (incomingBoards.length > 0 || existingBoards.length > 0) {
+      saveCricketBoards(mergedBoards);
+    }
+
+    const existingTeams = loadCricketTeams();
+    const teamMap = new Map<string, any>();
+    for (const t of existingTeams) {
+      if (t?.id) teamMap.set(t.id, t);
+    }
+    for (const t of incomingTeams) {
+      if (!t?.id || !t?.name) continue;
+      const prev = teamMap.get(t.id);
+      if (!prev || String(t.updatedAt || '') >= String(prev.updatedAt || '')) {
+        teamMap.set(t.id, {
+          ...prev,
+          ...t,
+          createdBy: t.createdBy || prev?.createdBy || authUser.id,
+          ownerId: t.ownerId || prev?.ownerId || authUser.id,
+        });
+      }
+    }
+    const mergedTeams = Array.from(teamMap.values());
+    if (incomingTeams.length > 0 || existingTeams.length > 0) {
+      saveCricketTeams(mergedTeams);
+    }
+
+    if (incomingPlayers.length > 0) {
+      const existingPlayers = loadCricketPlayers();
+      const playerMap = new Map<string, any>();
+      for (const p of existingPlayers) {
+        if (p?.id) playerMap.set(p.id, p);
+      }
+      for (const p of incomingPlayers) {
+        if (!p?.id || !p?.name) continue;
+        const prev = playerMap.get(p.id);
+        playerMap.set(p.id, {
+          ...prev,
+          ...p,
+          createdBy: p.createdBy || prev?.createdBy || authUser.id,
+          ownerId: p.ownerId || prev?.ownerId || authUser.id,
+        });
+      }
+      saveCricketPlayers(Array.from(playerMap.values()));
+    }
+
+    const incomingCompetitions = Array.isArray(req.body?.competitions) ? req.body.competitions : [];
+    const incomingSeasons = Array.isArray(req.body?.seasons) ? req.body.seasons : [];
+    const incomingOfficials = Array.isArray(req.body?.officials) ? req.body.officials : [];
+    const incomingPools = Array.isArray(req.body?.pools) ? req.body.pools : [];
+
+    if (
+      incomingCompetitions.length > 0 ||
+      incomingSeasons.length > 0 ||
+      incomingOfficials.length > 0 ||
+      incomingPools.length > 0
+    ) {
+      const extras = loadCricketBoardExtras();
+      const mergeByKey = (existing: any[], incoming: any[], idKey: string) => {
+        const m = new Map<string, any>();
+        for (const item of existing) {
+          if (item?.[idKey]) m.set(item[idKey], item);
+        }
+        for (const item of incoming) {
+          if (item?.[idKey]) m.set(item[idKey], item);
+        }
+        return Array.from(m.values());
+      };
+      extras.competitions = mergeByKey(extras.competitions, incomingCompetitions, 'id');
+      extras.seasons = mergeByKey(extras.seasons, incomingSeasons, 'id');
+      extras.officials = mergeByKey(extras.officials, incomingOfficials, 'officialId');
+      extras.pools = mergeByKey(extras.pools, incomingPools, 'id');
+      saveCricketBoardExtras(extras);
+    }
+
+    res.json({
+      success: true,
+      boards: mergedBoards,
+      teams: mergedTeams,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to sync boards and teams' });
+  }
+});
+
+// POST /api/boards/transfer-teams (Strictly App Admin Only - Atomic CUT & PASTE of clubs/teams between boards)
+app.post('/api/boards/transfer-teams', (req, res) => {
+  try {
+    const adminCheck = requireStrictAppAdmin(req);
+    if ('status' in adminCheck) {
+      return res.status(adminCheck.status).json({ error: adminCheck.error });
+    }
+    const sourceBoardId = String(req.body?.sourceBoardId || '').trim();
+    const targetBoardId = String(req.body?.targetBoardId || '').trim();
+    const teamIds = Array.isArray(req.body?.teamIds)
+      ? Array.from(new Set(req.body.teamIds.map((id: any) => String(id || '').trim()).filter(Boolean)))
+      : [];
+
+    if (!sourceBoardId || !targetBoardId || teamIds.length === 0) {
+      return res.status(400).json({ error: 'sourceBoardId, targetBoardId, and at least one teamId are required' });
+    }
+    if (sourceBoardId === targetBoardId) {
+      return res.status(400).json({ error: 'Source and target Cricket Boards must be different' });
+    }
+
+    const boards = loadCricketBoards();
+    const sourceIdx = boards.findIndex((b: any) => b.id === sourceBoardId);
+    const targetIdx = boards.findIndex((b: any) => b.id === targetBoardId);
+    if (sourceIdx === -1 || targetIdx === -1) {
+      return res.status(404).json({ error: 'Source or target Cricket Board not found on server' });
+    }
+
+    const teams = loadCricketTeams();
+    const moveIdSet = new Set(teamIds);
+    const teamsToMove = teams.filter((t: any) => moveIdSet.has(t.id) && t.boardId === sourceBoardId);
+    if (teamsToMove.length === 0) {
+      return res.status(404).json({ error: 'No matching teams found in source Cricket Board' });
+    }
+
+    const existingTargetNames = new Set(
+      teams
+        .filter((t: any) => t.boardId === targetBoardId)
+        .map((t: any) => normalizeName(String(t.name || '')))
+    );
+    const conflicts = teamsToMove.filter((t: any) => existingTargetNames.has(normalizeName(String(t.name || ''))));
+    if (conflicts.length > 0) {
+      return res.status(409).json({
+        error: `Duplicate team name in target board: ${conflicts.map((c: any) => c.name).slice(0, 5).join(', ')}`,
+      });
+    }
+
+    const now = new Date().toISOString();
+    const movedIds = new Set(teamsToMove.map((t: any) => t.id));
+
+    for (const t of teams) {
+      if (movedIds.has(t.id)) {
+        t.boardId = targetBoardId;
+        t.updatedAt = now;
+      }
+    }
+
+    const sourceBoard = boards[sourceIdx];
+    const targetBoard = boards[targetIdx];
+    sourceBoard.teamIds = Array.isArray(sourceBoard.teamIds)
+      ? sourceBoard.teamIds.filter((id: string) => !movedIds.has(id))
+      : [];
+    sourceBoard.updatedAt = now;
+
+    const targetTeamIds = new Set(Array.isArray(targetBoard.teamIds) ? targetBoard.teamIds : []);
+    movedIds.forEach((id) => targetTeamIds.add(id));
+    targetBoard.teamIds = Array.from(targetTeamIds);
+    targetBoard.updatedAt = now;
+
+    saveCricketTeams(teams);
+    saveCricketBoards(boards);
+
+    const players = loadCricketPlayers();
+    let playersUpdated = 0;
+    for (const p of players) {
+      if (p.teamId && movedIds.has(p.teamId)) {
+        p.boardId = targetBoardId;
+        playersUpdated++;
+      }
+    }
+    if (playersUpdated > 0) {
+      saveCricketPlayers(players);
+    }
+
+    res.json({
+      success: true,
+      movedCount: movedIds.size,
+      playersMoved: playersUpdated,
+      sourceBoard,
+      targetBoard,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to transfer teams' });
+  }
+});
+
+// GET /api/boards/:id/public (Strict Single-Board Public/Shared View - ZERO sensitive PII like CNIC/mobiles/addresses)
+app.get('/api/boards/:id/public', (req, res) => {
+  try {
+    setNoStoreHeaders(res);
+    const boardId = String(req.params.id || '').trim();
+    if (!/^[a-zA-Z0-9_-]{3,80}$/.test(boardId)) {
+      return res.status(400).json({ error: 'Invalid Cricket Board ID' });
+    }
+
+    const boards = loadCricketBoards();
+    const board = boards.find((b: any) => b.id === boardId);
+    if (!board) {
+      return res.status(404).json({ error: 'Cricket Board not found' });
+    }
+
+    const teams = loadCricketTeams()
+      .filter((t: any) => t.boardId === boardId)
+      .map((t: any) => sanitizeTeamForReader(t, false));
+
+    const players = loadCricketPlayers()
+      .filter((p: any) => p.boardId === boardId)
+      .map((p: any) => sanitizePlayerForReader(p, false, true));
+
+    const extras = loadCricketBoardExtras();
+    const competitions = extras.competitions.filter((c: any) => c.boardId === boardId);
+    const seasons = extras.seasons.filter((s: any) => s.boardId === boardId);
+    const officials = extras.officials
+      .filter((o: any) => o.boardId === boardId)
+      .map((o: any) => {
+        const clean: any = { ...o };
+        delete clean.mobile;
+        delete clean.phone;
+        delete clean.email;
+        delete clean.cnic;
+        return clean;
+      });
+    const pools = extras.pools.filter((p: any) => p.boardId === boardId);
+
+    const compIdSet = new Set(competitions.map((c: any) => c.id));
+    const matches = loadCricketMatches()
+      .filter((m: any) => m.boardId === boardId || (m.competitionId && compIdSet.has(m.competitionId)))
+      .map((m: any) => sanitizeMatchForPublicReader(m));
+
+    return res.json({
+      success: true,
+      data: {
+        board: sanitizeBoardForReader(board, false),
+        teams,
+        players,
+        competitions,
+        seasons,
+        officials,
+        pools,
+        matches,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to load shared board' });
+  }
+});
+
 // GET /api/boards/:id
 app.get('/api/boards/:id', (req, res) => {
+  const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+  const callerIsAdmin = Boolean(authUser && isAuthoritativeAppAdmin(authUser));
   const boards = loadCricketBoards();
   const board = boards.find((b: any) => b.id === req.params.id);
   if (!board) return res.status(404).json({ error: 'Cricket Board not found' });
-  res.json({ success: true, data: board });
+  res.json({ success: true, data: sanitizeBoardForReader(board, callerIsAdmin) });
 });
 
-// POST /api/boards
-app.post('/api/boards', (req, res) => {
+// POST /api/boards/:id/view (Record real viewer traffic for CricSlab-style Reach insights)
+app.post('/api/boards/:id/view', (req, res) => {
   try {
-    const authUser = getAuthenticatedUser(req);
-    if (!authUser) {
-      return res.status(401).json({ error: 'Authentication required to create a cricket board.' });
+    setNoStoreHeaders(res);
+    const boardId = String(req.params.id || '').trim();
+    if (!/^[a-zA-Z0-9_-]{3,80}$/.test(boardId)) {
+      return res.status(400).json({ error: 'Invalid Cricket Board ID' });
     }
-    if (!isAuthoritativeAppAdmin(authUser) && authUser.role !== 'board_admin' && authUser.role !== 'organizer') {
-      return res.status(403).json({
-        error: 'Forbidden: Only Board Administrators, Organizers, or App Administrators can create official Cricket Boards.',
+
+    const authUser = getAuthenticatedUser(req);
+    const rawIp = getClientIp(req);
+    const ua = String(req.headers['user-agent'] || '').slice(0, 200);
+    const now = new Date().toISOString();
+    const todayKey = now.slice(0, 10);
+
+    const loc = resolveLocationFromRequest({
+      headers: req.headers,
+      rawIp,
+      clientHints: extractClientTelemetryHint(req),
+      normalizedPhone: authUser?.normalizedPhone,
+      timestamp: now,
+    });
+
+    const viewerKey = authUser
+      ? `user:${authUser.id}`
+      : `guest:${crypto.createHash('sha256').update(`${rawIp}|${ua}`).digest('hex').slice(0, 16)}`;
+
+    const store = loadBoardViewsStore();
+    if (!store[boardId]) {
+      store[boardId] = {
+        boardId,
+        totalViews: 0,
+        dailyViews: {},
+        viewers: [],
+      };
+    }
+
+    const entry = store[boardId];
+    entry.totalViews = (entry.totalViews || 0) + 1;
+    entry.dailyViews = entry.dailyViews || {};
+    entry.dailyViews[todayKey] = (entry.dailyViews[todayKey] || 0) + 1;
+
+    // Trim daily stats older than 30 days
+    const dailyKeys = Object.keys(entry.dailyViews).sort();
+    if (dailyKeys.length > 30) {
+      for (const oldKey of dailyKeys.slice(0, dailyKeys.length - 30)) {
+        delete entry.dailyViews[oldKey];
+      }
+    }
+
+    const existingIdx = entry.viewers.findIndex((v) => v.viewerKey === viewerKey);
+    if (existingIdx >= 0) {
+      const prev = entry.viewers[existingIdx];
+      entry.viewers[existingIdx] = {
+        ...prev,
+        viewerName: authUser ? authUser.name : prev.viewerName || 'Guest Viewer',
+        viewerRole: authUser
+          ? isAuthoritativeAppAdmin(authUser)
+            ? 'App Admin'
+            : authUser.role || 'member'
+          : 'guest',
+        viewerLocalMobileMasked: authUser
+          ? maskMobileForReach(authUser.localMobile || authUser.phone)
+          : prev.viewerLocalMobileMasked,
+        isRegisteredUser: Boolean(authUser),
+        country: loc.country || prev.country || 'Unknown',
+        countryCode: loc.countryCode || prev.countryCode || 'UN',
+        city: loc.city || prev.city || 'Unknown',
+        lastViewedAt: now,
+        viewCount: (prev.viewCount || 1) + 1,
+      };
+    } else {
+      entry.viewers.push({
+        viewerKey,
+        ...(authUser ? { userId: authUser.id } : {}),
+        viewerName: authUser ? authUser.name : 'Guest Viewer',
+        viewerRole: authUser
+          ? isAuthoritativeAppAdmin(authUser)
+            ? 'App Admin'
+            : authUser.role || 'member'
+          : 'guest',
+        ...(authUser ? { viewerLocalMobileMasked: maskMobileForReach(authUser.localMobile || authUser.phone) } : {}),
+        isRegisteredUser: Boolean(authUser),
+        country: loc.country || 'Unknown',
+        countryCode: loc.countryCode || 'UN',
+        city: loc.city || 'Unknown',
+        firstViewedAt: now,
+        lastViewedAt: now,
+        viewCount: 1,
+      });
+      if (entry.viewers.length > 2000) {
+        entry.viewers.sort((a, b) => b.lastViewedAt.localeCompare(a.lastViewedAt));
+        entry.viewers = entry.viewers.slice(0, 2000);
+      }
+    }
+
+    saveBoardViewsStore(store);
+
+    return res.json({
+      success: true,
+      summary: buildBoardReachSummary(entry, boardId),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to record board view' });
+  }
+});
+
+// GET /api/boards/:id/reach (Public aggregate counts; detailed real viewer breakdown strictly App Admin only)
+app.get('/api/boards/:id/reach', (req, res) => {
+  try {
+    setNoStoreHeaders(res);
+    const boardId = String(req.params.id || '').trim();
+    if (!/^[a-zA-Z0-9_-]{3,80}$/.test(boardId)) {
+      return res.status(400).json({ error: 'Invalid Cricket Board ID' });
+    }
+
+    const store = loadBoardViewsStore();
+    const entry = store[boardId];
+    const summary = buildBoardReachSummary(entry, boardId);
+
+    const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+    const callerIsAdmin = Boolean(authUser && isAuthoritativeAppAdmin(authUser));
+
+    if (!callerIsAdmin) {
+      return res.json({
+        success: true,
+        summary,
       });
     }
+
+    const recentViewers = [...(entry?.viewers || [])]
+      .sort((a, b) => b.lastViewedAt.localeCompare(a.lastViewedAt))
+      .slice(0, 50)
+      .map((v) => ({
+        viewerKey: v.viewerKey,
+        ...(v.userId ? { userId: v.userId } : {}),
+        isGuest: !v.isRegisteredUser,
+        name: v.viewerName,
+        mobileMasked: v.viewerLocalMobileMasked || (v.isRegisteredUser ? 'Hidden' : 'Guest'),
+        role: v.viewerRole || (v.isRegisteredUser ? 'member' : 'guest'),
+        country: v.country,
+        countryCode: v.countryCode,
+        city: v.city,
+        firstViewedAt: v.firstViewedAt,
+        lastViewedAt: v.lastViewedAt,
+        viewCount: v.viewCount,
+      }));
+
+    return res.json({
+      success: true,
+      summary,
+      recentViewers,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to load board reach insights' });
+  }
+});
+
+// POST /api/boards (Strictly App Admin Only)
+app.post('/api/boards', (req, res) => {
+  try {
+    const adminCheck = requireStrictAppAdmin(req);
+    if ('status' in adminCheck) {
+      return res.status(adminCheck.status).json({ error: adminCheck.error });
+    }
+    const authUser = adminCheck.user;
     const board = req.body;
     if (!board || !board.name || !board.name.trim()) {
       return res.status(400).json({ error: 'Board name is required' });
@@ -8455,12 +9439,10 @@ app.post('/api/boards', (req, res) => {
     if (!board.id) {
       board.id = `board-${Date.now()}`;
     }
-    if (authUser) {
-      board.createdBy = board.createdBy || authUser.id;
-      board.ownerId = board.ownerId || authUser.id;
-      board.ownerName = board.ownerName || authUser.name;
-      board.ownerMobile = board.ownerMobile || authUser.localMobile || authUser.normalizedPhone;
-    }
+    board.createdBy = board.createdBy || authUser.id;
+    board.ownerId = board.ownerId || authUser.id;
+    board.ownerName = board.ownerName || authUser.name;
+    board.ownerMobile = board.ownerMobile || authUser.localMobile || authUser.normalizedPhone;
     board.createdAt = board.createdAt || new Date().toISOString();
     board.updatedAt = new Date().toISOString();
     board.status = board.status || 'ACTIVE';
@@ -8478,10 +9460,13 @@ app.post('/api/boards', (req, res) => {
   }
 });
 
-// PUT /api/boards/:id
+// PUT /api/boards/:id (Strictly App Admin Only)
 app.put('/api/boards/:id', (req, res) => {
   try {
-    const authUser = getAuthenticatedUser(req);
+    const adminCheck = requireStrictAppAdmin(req);
+    if ('status' in adminCheck) {
+      return res.status(adminCheck.status).json({ error: adminCheck.error });
+    }
     const updated = req.body;
     const boards = loadCricketBoards();
     const idx = boards.findIndex((b: any) => b.id === req.params.id);
@@ -8490,7 +9475,6 @@ app.put('/api/boards/:id', (req, res) => {
     }
 
     const current = boards[idx];
-    checkApiOwnerAuthorization(current, authUser, 'Cricket Board');
 
     if (updated.name) {
       const candidateName = updated.name.trim();
@@ -8503,22 +9487,22 @@ app.put('/api/boards/:id', (req, res) => {
     saveCricketBoards(boards);
     return res.json({ success: true, data: boards[idx] });
   } catch (err: any) {
-    const status = err.message?.includes('Unauthorized') || err.message?.includes('Authentication') ? 403 : 500;
-    res.status(status).json({ error: err.message || 'Failed to update board' });
+    res.status(500).json({ error: err.message || 'Failed to update board' });
   }
 });
 
-// DELETE /api/boards/:id
+// DELETE /api/boards/:id (Strictly App Admin Only)
 app.delete('/api/boards/:id', (req, res) => {
   try {
-    const authUser = getAuthenticatedUser(req);
+    const adminCheck = requireStrictAppAdmin(req);
+    if ('status' in adminCheck) {
+      return res.status(adminCheck.status).json({ error: adminCheck.error });
+    }
     const boards = loadCricketBoards();
     const current = boards.find((b: any) => b.id === req.params.id);
     if (!current) {
       return res.status(404).json({ error: 'Board not found' });
     }
-
-    checkApiOwnerAuthorization(current, authUser, 'Cricket Board');
 
     // Safe Archive: check if board has tournaments, teams or matches
     const tournaments = loadCricketTournaments();
@@ -8538,16 +9522,17 @@ app.delete('/api/boards/:id', (req, res) => {
     saveCricketBoards(remaining);
     res.json({ success: true, message: 'Board deleted' });
   } catch (err: any) {
-    const status = err.message?.includes('Unauthorized') || err.message?.includes('Authentication') ? 403 : 500;
-    res.status(status).json({ error: err.message || 'Failed to delete board' });
+    res.status(500).json({ error: err.message || 'Failed to delete board' });
   }
 });
 
 // ======================== PLAYERS APIS ========================
 
-// GET /api/players
+// GET /api/players (Public/General Read-Only with CNIC masked for non-App-Admins)
 app.get('/api/players', (req, res) => {
   try {
+    const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+    const callerIsAdmin = Boolean(authUser && isAuthoritativeAppAdmin(authUser));
     let players = loadCricketPlayers();
     const { boardId, teamId, userId } = req.query;
     if (boardId) {
@@ -8559,7 +9544,10 @@ app.get('/api/players', (req, res) => {
     if (userId) {
       players = players.filter((p: any) => p.createdBy === userId || p.ownerId === userId);
     }
-    res.json({ success: true, data: players });
+    res.json({
+      success: true,
+      data: players.map((p: any) => sanitizePlayerForReader(p, callerIsAdmin)),
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch players' });
   }
@@ -8567,16 +9555,22 @@ app.get('/api/players', (req, res) => {
 
 // GET /api/players/:id
 app.get('/api/players/:id', (req, res) => {
+  const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+  const callerIsAdmin = Boolean(authUser && isAuthoritativeAppAdmin(authUser));
   const players = loadCricketPlayers();
   const player = players.find((p: any) => p.id === req.params.id);
   if (!player) return res.status(404).json({ error: 'Player not found' });
-  res.json({ success: true, data: player });
+  res.json({ success: true, data: sanitizePlayerForReader(player, callerIsAdmin) });
 });
 
-// POST /api/players
+// POST /api/players (Strictly App Admin Only)
 app.post('/api/players', (req, res) => {
   try {
-    const authUser = getAuthenticatedUser(req);
+    const adminCheck = requireStrictAppAdmin(req);
+    if ('status' in adminCheck) {
+      return res.status(adminCheck.status).json({ error: adminCheck.error });
+    }
+    const authUser = adminCheck.user;
     const player = req.body;
     if (!player || !player.name || !player.name.trim()) {
       return res.status(400).json({ error: 'Player full name is required' });
@@ -8598,11 +9592,9 @@ app.post('/api/players', (req, res) => {
     if (!player.id) {
       player.id = `ply-${Date.now()}`;
     }
-    if (authUser) {
-      player.createdBy = player.createdBy || authUser.id;
-      player.ownerId = player.ownerId || authUser.id;
-      player.ownerName = player.ownerName || authUser.name;
-    }
+    player.createdBy = player.createdBy || authUser.id;
+    player.ownerId = player.ownerId || authUser.id;
+    player.ownerName = player.ownerName || authUser.name;
     player.createdAt = player.createdAt || new Date().toISOString();
     player.updatedAt = new Date().toISOString();
 
@@ -8619,10 +9611,13 @@ app.post('/api/players', (req, res) => {
   }
 });
 
-// PUT /api/players/:id
+// PUT /api/players/:id (Strictly App Admin Only)
 app.put('/api/players/:id', (req, res) => {
   try {
-    const authUser = getAuthenticatedUser(req);
+    const adminCheck = requireStrictAppAdmin(req);
+    if ('status' in adminCheck) {
+      return res.status(adminCheck.status).json({ error: adminCheck.error });
+    }
     const updated = req.body;
     const players = loadCricketPlayers();
     const idx = players.findIndex((p: any) => p.id === req.params.id);
@@ -8631,7 +9626,6 @@ app.put('/api/players/:id', (req, res) => {
     }
 
     const current = players[idx];
-    checkApiOwnerAuthorization(current, authUser, 'Player');
 
     if (updated.name && current.teamId) {
       const candidateName = updated.name.trim();
@@ -8647,22 +9641,22 @@ app.put('/api/players/:id', (req, res) => {
     saveCricketPlayers(players);
     return res.json({ success: true, data: players[idx] });
   } catch (err: any) {
-    const status = err.message?.includes('Unauthorized') || err.message?.includes('Authentication') ? 403 : 500;
-    res.status(status).json({ error: err.message || 'Failed to update player' });
+    res.status(500).json({ error: err.message || 'Failed to update player' });
   }
 });
 
-// DELETE /api/players/:id
+// DELETE /api/players/:id (Strictly App Admin Only)
 app.delete('/api/players/:id', (req, res) => {
   try {
-    const authUser = getAuthenticatedUser(req);
+    const adminCheck = requireStrictAppAdmin(req);
+    if ('status' in adminCheck) {
+      return res.status(adminCheck.status).json({ error: adminCheck.error });
+    }
     const players = loadCricketPlayers();
     const current = players.find((p: any) => p.id === req.params.id);
     if (!current) {
       return res.status(404).json({ error: 'Player not found' });
     }
-
-    checkApiOwnerAuthorization(current, authUser, 'Player');
 
     // Safe Archive: check if player has career stats
     const hasStats = current.careerStats && (current.careerStats.matches > 0 || current.careerStats.batting?.matches > 0);
@@ -8677,8 +9671,7 @@ app.delete('/api/players/:id', (req, res) => {
     saveCricketPlayers(remaining);
     res.json({ success: true, message: 'Player deleted' });
   } catch (err: any) {
-    const status = err.message?.includes('Unauthorized') || err.message?.includes('Authentication') ? 403 : 500;
-    res.status(status).json({ error: err.message || 'Failed to delete player' });
+    res.status(500).json({ error: err.message || 'Failed to delete player' });
   }
 });
 
@@ -9135,6 +10128,16 @@ app.get('/api/sponsors/revenue', (req, res) => {
 // Get state
 app.get('/api/state', (req, res) => {
   const db = loadDatabase();
+  const viewerIsAdmin = !('status' in requireStrictAppAdmin(req));
+  if (db && Array.isArray(db.players) && !viewerIsAdmin) {
+    return res.json({
+      success: true,
+      data: {
+        ...db,
+        players: db.players.map((p: any) => sanitizePlayerForReader(p, false)),
+      },
+    });
+  }
   res.json({ success: true, data: db });
 });
 
@@ -9157,14 +10160,19 @@ app.post('/api/state', (req, res) => {
   }
 });
 
-// Sync endpoint for offline-first clients
+// Sync endpoint for offline-first clients (preserves server-authoritative players unless App Admin)
 app.post('/api/sync', (req, res) => {
   try {
     const { clientTimestamp, state } = req.body;
     const serverDb = loadDatabase();
+    const callerIsAdmin = !('status' in requireStrictAppAdmin(req));
 
-    // If client provided state and it's newer or server has nothing, save it
-    if (state && (!serverDb || (clientTimestamp && clientTimestamp >= (serverDb.lastSyncTimestamp || 0)))) {
+    // Only an authenticated App Admin can push server player mutations via sync.
+    if (
+      state &&
+      callerIsAdmin &&
+      (!serverDb || (clientTimestamp && clientTimestamp >= (serverDb.lastSyncTimestamp || 0)))
+    ) {
       const mergedDeleted = Array.from(
         new Set([
           ...(state.deletedDemoPlayerIds || []),
@@ -9192,8 +10200,20 @@ app.post('/api/sync', (req, res) => {
       return res.json({ success: true, action: 'server_updated', data: state });
     }
 
-    // Otherwise send server state back to client
-    res.json({ success: true, action: 'client_updated', data: serverDb || state });
+    // Non-admins receive server-authoritative state with player CNICs masked
+    const responseData = serverDb || state;
+    if (responseData && Array.isArray(responseData.players) && !callerIsAdmin) {
+      return res.json({
+        success: true,
+        action: 'client_updated',
+        data: {
+          ...responseData,
+          players: responseData.players.map((p: any) => sanitizePlayerForReader(p, false)),
+        },
+      });
+    }
+
+    res.json({ success: true, action: 'client_updated', data: responseData });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Sync failed' });
   }
@@ -11295,10 +12315,7 @@ app.get('/api/app/config', (_req, res) => {
 });
 
 app.post('/api/app/config/theme', (req, res) => {
-  if (hasForgedRoleHeader(req)) {
-    return res.status(403).json({ error: 'Forbidden: Client-supplied role override headers are strictly rejected.' });
-  }
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireStrictAppAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -11311,10 +12328,7 @@ app.post('/api/app/config/theme', (req, res) => {
 });
 
 app.post('/api/app/config/mutation/apply', (req, res) => {
-  if (hasForgedRoleHeader(req)) {
-    return res.status(403).json({ error: 'Forbidden: Client-supplied role override headers are strictly rejected.' });
-  }
-  const authCheck = requireAiAdmin(req);
+  const authCheck = requireStrictAppAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
@@ -11323,18 +12337,57 @@ app.post('/api/app/config/mutation/apply', (req, res) => {
 });
 
 // App Ordered Functions Control Registry API
-app.get('/api/app/functions', (_req, res) => {
+function buildAppFunctionsApiResponse(
+  state: ReturnType<typeof loadAppFunctionsRegistry>,
+  includeSignedToken = false,
+) {
+  const permMeta = getPermanentlyDeletedMetadata(state);
+  return {
+    updatedAt: state.updatedAt,
+    lastAdminMutationAt: state.lastAdminMutationAt || null,
+    mutationSeq: state.mutationSeq || 0,
+    functions: state.functions,
+    permanentlyDeletedFunctions: permMeta.permanentlyDeletedFunctions,
+    permanentlyDeletedIds: permMeta.permanentlyDeletedIds,
+    permanentlyDeletedTargets: permMeta.permanentlyDeletedTargets,
+    summary: computeFunctionsSummary(state.functions),
+    ...(includeSignedToken ? { signedLockToken: createSignedAdminFunctionsToken(state) } : {}),
+  };
+}
+
+app.get('/api/app/functions', (req, res) => {
   setNoStoreHeaders(res);
   const registry = loadAppFunctionsRegistry();
+  const isAdminCaller = !('status' in requireStrictAppAdmin(req));
   res.json({
     success: true,
-    updatedAt: registry.updatedAt,
-    functions: registry.functions,
-    summary: computeFunctionsSummary(registry.functions),
+    ...buildAppFunctionsApiResponse(registry, isAdminCaller),
+  });
+});
+
+app.post('/api/app/functions/reconcile', (req, res) => {
+  setNoStoreHeaders(res);
+  const authCheck = requireStrictAppAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
+  }
+  const signedLockToken = String(req.body?.signedLockToken || '').trim();
+  if (!signedLockToken) {
+    return res.status(400).json({ error: 'signedLockToken is required.' });
+  }
+  const result = reconcileAdminFunctionsFromSignedToken(signedLockToken);
+  if (!result.success) {
+    return res.status(400).json({ error: result.error || 'Failed to reconcile admin locks.' });
+  }
+  return res.json({
+    success: true,
+    applied: result.applied,
+    ...buildAppFunctionsApiResponse(result.state, true),
   });
 });
 
 app.post('/api/app/functions', (req, res) => {
+  setNoStoreHeaders(res);
   const authCheck = requireStrictAppAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
@@ -11356,8 +12409,7 @@ app.post('/api/app/functions', (req, res) => {
   return res.status(201).json({
     success: true,
     created: result.created,
-    functions: result.state.functions,
-    summary: computeFunctionsSummary(result.state.functions),
+    ...buildAppFunctionsApiResponse(result.state, true),
   });
 });
 
@@ -11388,6 +12440,7 @@ app.get('/api/app/functions/:id/probe', (req, res) => {
 });
 
 app.patch('/api/app/functions/:id/status', (req, res) => {
+  setNoStoreHeaders(res);
   const authCheck = requireStrictAppAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
@@ -11410,12 +12463,12 @@ app.patch('/api/app/functions/:id/status', (req, res) => {
     success: true,
     updated: result.updated,
     verification: result.verification,
-    functions: result.state.functions,
-    summary: computeFunctionsSummary(result.state.functions),
+    ...buildAppFunctionsApiResponse(result.state, true),
   });
 });
 
 app.post('/api/app/functions/:id/restore', (req, res) => {
+  setNoStoreHeaders(res);
   const authCheck = requireStrictAppAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
@@ -11432,12 +12485,12 @@ app.post('/api/app/functions/:id/restore', (req, res) => {
     success: true,
     restored: result.restored,
     verification: result.verification,
-    functions: result.state.functions,
-    summary: computeFunctionsSummary(result.state.functions),
+    ...buildAppFunctionsApiResponse(result.state, true),
   });
 });
 
 app.post('/api/app/functions/reorder', (req, res) => {
+  setNoStoreHeaders(res);
   const authCheck = requireStrictAppAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
@@ -11453,25 +12506,29 @@ app.post('/api/app/functions/reorder', (req, res) => {
   }
   return res.json({
     success: true,
-    functions: result.state.functions,
-    summary: computeFunctionsSummary(result.state.functions),
+    ...buildAppFunctionsApiResponse(result.state, true),
   });
 });
 
 app.post('/api/app/functions/reset', (req, res) => {
+  setNoStoreHeaders(res);
   const authCheck = requireStrictAppAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
   }
-  const state = resetAppFunctionsRegistry();
+  const fullReset = req.body?.fullReset === true && req.body?.preserveStatuses === false;
+  const state = fullReset
+    ? resetAppFunctionsRegistry()
+    : resetAppFunctionsOrderPreservingStatuses();
   return res.json({
     success: true,
-    functions: state.functions,
-    summary: computeFunctionsSummary(state.functions),
+    preservedStatuses: !fullReset,
+    ...buildAppFunctionsApiResponse(state, true),
   });
 });
 
 app.delete('/api/app/functions/:id', (req, res) => {
+  setNoStoreHeaders(res);
   const authCheck = requireStrictAppAdmin(req);
   if ('status' in authCheck) {
     return res.status(authCheck.status).json({ error: authCheck.error });
@@ -11489,8 +12546,7 @@ app.delete('/api/app/functions/:id', (req, res) => {
   return res.json({
     success: true,
     verification: result.verification,
-    functions: result.state.functions,
-    summary: computeFunctionsSummary(result.state.functions),
+    ...buildAppFunctionsApiResponse(result.state, true),
   });
 });
 
@@ -13269,6 +14325,138 @@ app.get('/api/admin/architecture/diff/:fromVersionId/:toVersionId', async (req, 
     const status = err.name === 'SnapshotNotFoundError' ? 404 : 500;
     res.status(status).json({ success: false, error: err.message });
   }
+});
+
+// Unified App Admin System Overview API (Strictly App Admin Only)
+app.get('/api/admin/system/overview', (req, res) => {
+  setNoStoreHeaders(res);
+  const authCheck = requireStrictAppAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+
+  const adminUser = authCheck.user;
+  const regAdminCfg = getRegisteredAppAdminMobileConfig();
+  const setupState = loadAdminSetupState();
+  const users = loadUsers();
+  const registry = loadAppFunctionsRegistry();
+  const fnSummary = computeFunctionsSummary(registry.functions);
+  const appConfig = loadAppGlobalSettings();
+  const activeTheme = SERVER_AVAILABLE_THEMES[appConfig.activeThemeId as keyof typeof SERVER_AVAILABLE_THEMES];
+  const paymentsStore = loadPaymentsStore();
+  const paymentSettings = loadPaymentSettings();
+  const campaigns = Object.values(loadAdCampaigns());
+  const securityEvents = loadSecurityAuditEvents();
+
+  const totalUsers = users.length;
+  const adminUsersCount = users.filter((u) => isAuthoritativeAppAdmin(u)).length;
+  const activeUsersCount = users.filter((u) => u.accountStatus === 'ACTIVE').length;
+  const suspendedUsersCount = users.filter(
+    (u) => u.accountStatus === 'SUSPENDED' || u.accountStatus === 'LOCKED' || u.accountStatus === 'DEACTIVATED'
+  ).length;
+
+  const allOrders = Object.values(paymentsStore.orders || {});
+  const paidOrders = allOrders.filter((o: any) => o.status === 'PAID');
+  const totalRevenuePKR = paidOrders.reduce((sum: number, o: any) => sum + (Number(o.amount) || 0), 0);
+  let activeSubscriptionsCount = 0;
+  Object.values(paymentsStore.subscriptions || {}).forEach((subsList: any) => {
+    if (Array.isArray(subsList)) {
+      activeSubscriptionsCount += subsList.filter((s: any) => s.status === 'ACTIVE').length;
+    }
+  });
+  const pendingRefundsCount = Object.values(paymentsStore.refunds || {}).filter(
+    (r: any) => r.status === 'REQUESTED'
+  ).length;
+
+  const activeAdsCount = campaigns.filter((c: any) => c.status === 'ACTIVE').length;
+  const pendingAdReviewsCount = campaigns.filter((c: any) => c.status === 'PENDING_REVIEW').length;
+
+  const criticalEventsCount = securityEvents.filter(
+    (e: any) => e.severity === 'CRITICAL' || e.severity === 'WARN'
+  ).length;
+
+  const sessions = loadSessions();
+  const userAnalytics = buildAdminUsersAnalytics({
+    users,
+    sessions,
+    matches: loadCricketMatches(),
+    tournaments: loadCricketTournaments(),
+    isAdminFn: isAuthoritativeAppAdmin,
+  });
+
+  return res.json({
+    success: true,
+    adminIdentity: {
+      id: adminUser.id,
+      name: adminUser.name,
+      localMobile: adminUser.localMobile || regAdminCfg.localMobile,
+      isAppAdmin: true,
+      appAdminLevel: adminUser.appAdminLevel || 'SUPER_APP_ADMIN',
+      adminDepth: getEffectiveAdminDepth(adminUser, setupState),
+      adminSequence: getEffectiveAdminSequence(adminUser, setupState),
+      backendLink: regAdminCfg.backendLink,
+      connectedToServer: true,
+      otpRequired: false,
+    },
+    usersSummary: {
+      totalUsers,
+      adminUsersCount,
+      activeUsersCount,
+      suspendedUsersCount,
+      onlineNowCount: userAnalytics.summary.onlineNowCount,
+      activeTodayCount: userAnalytics.summary.activeTodayCount,
+      countriesCount: userAnalytics.summary.countriesCount,
+      citiesCount: userAnalytics.summary.citiesCount,
+    },
+    functionsSummary: fnSummary,
+    paymentsSummary: {
+      totalOrders: allOrders.length,
+      paidOrders: paidOrders.length,
+      totalRevenuePKR,
+      activeSubscriptionsCount,
+      pendingRefundsCount,
+      gatewayMode: paymentSettings.gatewayMode || 'SANDBOX',
+    },
+    adsSummary: {
+      totalCampaigns: campaigns.length,
+      activeAdsCount,
+      pendingAdReviewsCount,
+    },
+    themeSummary: {
+      activeThemeId: appConfig.activeThemeId,
+      activeThemeName: activeTheme?.name || appConfig.activeThemeId,
+      updatedBy: appConfig.lastAppliedMutation?.appliedBy || 'System',
+      updatedAt: appConfig.lastAppliedMutation?.appliedAt || appConfig.updatedAt,
+    },
+    securitySummary: {
+      totalEvents: securityEvents.length,
+      alertEventsCount: criticalEventsCount,
+      recentEvents: securityEvents.slice(0, 6),
+    },
+    serverTime: new Date().toISOString(),
+  });
+});
+
+// GET /api/admin/analytics/users (Strictly App Admin Only: User Counts, User Details & Live Location Breakdown)
+app.get('/api/admin/analytics/users', (req, res) => {
+  setNoStoreHeaders(res);
+  const authCheck = requireStrictAppAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+
+  const analytics = buildAdminUsersAnalytics({
+    users: loadUsers(),
+    sessions: loadSessions(),
+    matches: loadCricketMatches(),
+    tournaments: loadCricketTournaments(),
+    isAdminFn: isAuthoritativeAppAdmin,
+  });
+
+  return res.json({
+    success: true,
+    ...analytics,
+  });
 });
 
 // Return JSON 404 for unmatched /api/* endpoints instead of falling through to SPA HTML

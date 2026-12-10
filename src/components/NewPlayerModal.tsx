@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
-import { Player, PlayerGroup, PrimaryRole, BattingStyle, BowlingStyle } from '../types';
+import { Player, PlayerGroup, PrimaryRole, BattingStyle, BowlingStyle, UserAccount } from '../types';
 import { db } from '../services/db';
-import { X, UserPlus } from 'lucide-react';
+import { isAppAdmin } from '../utils/rbac';
+import { X, UserPlus, Shield } from 'lucide-react';
 import { UniversalImageUploader } from './common/UniversalImageUploader';
 
 interface NewPlayerModalProps {
   onClose: () => void;
   onPlayerCreated?: (player: Player) => void;
+  user?: UserAccount | null;
 }
 
-export const NewPlayerModal: React.FC<NewPlayerModalProps> = ({ onClose, onPlayerCreated }) => {
+export const NewPlayerModal: React.FC<NewPlayerModalProps> = ({ onClose, onPlayerCreated, user }) => {
+  const authorized = user === undefined ? true : isAppAdmin(user);
   const [name, setName] = useState('');
   const [age, setAge] = useState(17);
   const [dob, setDob] = useState('2007-04-15');
@@ -32,6 +35,7 @@ export const NewPlayerModal: React.FC<NewPlayerModalProps> = ({ onClose, onPlaye
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!authorized) return;
     if (!name.trim()) return;
 
     const newP = db.addPlayer({
@@ -84,6 +88,26 @@ export const NewPlayerModal: React.FC<NewPlayerModalProps> = ({ onClose, onPlaye
           </button>
         </div>
 
+        {!authorized ? (
+          <div className="p-6 text-center space-y-4">
+            <div className="w-11 h-11 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
+              <Shield className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <h4 className="text-sm font-bold text-white">App Admin Access Required</h4>
+              <p className="text-xs text-slate-400" dir="rtl">
+                کھلاڑیوں کے اندراج کا اختیار صرف ایپ ایڈمن کے پاس ہے۔
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 font-semibold hover:bg-slate-700 transition"
+            >
+              Close
+            </button>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="overflow-y-auto pr-1 space-y-3.5 my-3 flex-1">
           {/* Player Photo Uploader */}
           <UniversalImageUploader
@@ -292,6 +316,7 @@ export const NewPlayerModal: React.FC<NewPlayerModalProps> = ({ onClose, onPlaye
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

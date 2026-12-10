@@ -201,6 +201,14 @@ export function canAccessAppFunctionsControl(user: UserAccount | null): boolean 
 }
 
 /**
+ * Checks if the user is authorized to access the unified App Admin Hub.
+ * Restricted strictly to App Administrators.
+ */
+export function canAccessAdminHub(user: UserAccount | null): boolean {
+  return isAppAdmin(user);
+}
+
+/**
  * Checks if the user is authorized to manage global application themes.
  * Global UI theming affects the entire application and is restricted to App Administrators.
  */
@@ -236,9 +244,17 @@ export function canAccessFunctionTarget(
   reasonEn: string;
   reasonUr: string;
 } {
-  const normalized = target === 'ai_command' ? 'ai_command_center' : target === 'broadcast' ? 'broadcast_center' : target;
+  const normalized =
+    target === 'ai_command'
+      ? 'ai_command_center'
+      : target === 'broadcast'
+      ? 'broadcast_center'
+      : target === 'admin'
+      ? 'admin_hub'
+      : target;
 
   if (
+    normalized === 'admin_hub' ||
     normalized === 'app_functions' ||
     normalized === 'ai_command_center' ||
     normalized === 'modal:themes' ||
@@ -288,12 +304,18 @@ export function canAccessFunctionTarget(
 
 /**
  * Checks if the user is authorized to manage cricket boards.
+ * STRICT GOVERNANCE: Board creation, configuration, teams, and officials are locked to App Admin only.
  */
 export function canManageBoards(user: UserAccount | null, _boardId?: string): boolean {
-  if (!user) return false;
-  if (isAppAdmin(user)) return true;
-  if (user.role === 'board_admin') return true;
-  return false;
+  return isAppAdmin(user);
+}
+
+/**
+ * Checks if the user is authorized to manage official Board & Academy player records.
+ * STRICT GOVERNANCE: Regular users & guests have read-only access to player profiles.
+ */
+export function canManageBoardPlayers(user: UserAccount | null): boolean {
+  return isAppAdmin(user);
 }
 
 /**
@@ -309,11 +331,13 @@ export function canScoreMatch(user: UserAccount | null, match?: any): boolean {
 
 /**
  * Checks if the user is authorized to manage competitions.
+ * Board-linked competitions are strictly App Admin only; non-board personal club events preserve owner control.
  */
 export function canManageCompetitions(user: UserAccount | null, resource?: any): boolean {
   if (!user) return false;
   if (isAppAdmin(user)) return true;
-  if (user.role === 'board_admin' || user.role === 'organizer') return true;
+  if (resource?.boardId) return false;
+  if (user.role === 'organizer') return true;
   if (resource && (resource.createdBy === user.id || resource.ownerId === user.id)) return true;
   return false;
 }

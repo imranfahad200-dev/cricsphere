@@ -37,6 +37,7 @@ export const AdminPaymentDashboardModal: React.FC<AdminPaymentDashboardModalProp
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [actionBanner, setActionBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Step-Up Modal State
   const [stepUpOpen, setStepUpOpen] = useState(false);
@@ -90,11 +91,11 @@ export const AdminPaymentDashboardModal: React.FC<AdminPaymentDashboardModalProp
       async (stepUpToken) => {
         try {
           await paymentService.approveRefund(refundId, stepUpToken);
-          alert('Refund executed successfully.');
+          setActionBanner({ type: 'success', text: 'Refund executed successfully.' });
           loadOverview();
           loadTransactions();
         } catch (err: any) {
-          alert(err.message || 'Refund approval failed.');
+          setActionBanner({ type: 'error', text: err.message || 'Refund approval failed.' });
         }
       }
     );
@@ -112,9 +113,10 @@ export const AdminPaymentDashboardModal: React.FC<AdminPaymentDashboardModalProp
             { mode: newMode as any },
             stepUpToken
           );
+          setActionBanner({ type: 'success', text: `Payment gateway switched to ${newMode}.` });
           loadOverview();
         } catch (err: any) {
-          alert(err.message || 'Failed to update gateway mode.');
+          setActionBanner({ type: 'error', text: err.message || 'Failed to update gateway mode.' });
         }
       }
     );
@@ -163,6 +165,33 @@ export const AdminPaymentDashboardModal: React.FC<AdminPaymentDashboardModalProp
 
         {/* Body */}
         <div className="p-4 sm:p-6 overflow-y-auto space-y-6">
+          {actionBanner && (
+            <div
+              className={`px-4 py-3 rounded-xl border text-xs font-medium flex items-center justify-between gap-3 ${
+                actionBanner.type === 'success'
+                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                  : 'bg-rose-950/60 border-rose-500/40 text-rose-200'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {actionBanner.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                )}
+                <span>{actionBanner.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActionBanner(null)}
+                className="text-slate-400 hover:text-white p-1 rounded"
+                aria-label="Dismiss notification"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* KPI Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">

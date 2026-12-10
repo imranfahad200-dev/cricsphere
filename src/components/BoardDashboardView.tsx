@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   CricketBoard,
   TournamentTeam,
@@ -9,13 +9,23 @@ import {
   CricketMatch,
   BoardCompetition,
   BoardSeason,
+  BoardPool,
   BoardOfficial,
 } from '../types';
-import { boardService, maskCnic } from '../services/boardService';
+import {
+  boardService,
+  maskCnic,
+  BoardReachResponse,
+  sanitizeBoardForPublicDisplay,
+  sanitizeTeamForPublicDisplay,
+  sanitizePlayerForPublicDisplay,
+} from '../services/boardService';
 import { isAppAdmin } from '../utils/rbac';
 import { cricketEngine } from '../services/cricketEngine';
 import { RegisterBoardTeamModal } from './RegisterBoardTeamModal';
 import { RegisterBoardPlayerModal } from './RegisterBoardPlayerModal';
+import { TransferBoardTeamsModal } from './TransferBoardTeamsModal';
+import { ShareBoardModal } from './ShareBoardModal';
 import { CreateBoardModal } from './CreateBoardModal';
 import { CreateBoardMatchModal } from './CreateBoardMatchModal';
 import { CreateBoardCompetitionModal } from './CreateBoardCompetitionModal';
@@ -25,6 +35,7 @@ import { BoardCompetitionsTab } from './BoardCompetitionsTab';
 import { BoardSeasonsTab } from './BoardSeasonsTab';
 import { BoardOfficialsTab } from './BoardOfficialsTab';
 import { BoardPoolsManager } from './BoardPoolsManager';
+import { BoardReachCard } from './BoardReachCard';
 import { ScorecardView } from './ScorecardView';
 import {
   Building,
@@ -54,11 +65,16 @@ import {
   Radio,
   Play,
   Layers,
+  Scissors,
+  Share2,
+  X,
 } from 'lucide-react';
 
 interface BoardDashboardViewProps {
   boardId: string;
   user: UserAccount | null;
+  isSharedView?: boolean;
+  onExitSharedView?: () => void;
   onBack: () => void;
   onSelectTeam?: (teamId: string) => void;
   onSelectPlayer?: (playerId: string) => void;
@@ -69,6 +85,8 @@ interface BoardDashboardViewProps {
 export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   boardId,
   user,
+  isSharedView = false,
+  onExitSharedView,
   onBack,
   onSelectTeam,
   onSelectPlayer,
@@ -81,7 +99,9 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   const [competitions, setCompetitions] = useState<BoardCompetition[]>(() => boardService.getCompetitionsByBoardId(boardId));
   const [seasons, setSeasons] = useState<BoardSeason[]>(() => boardService.getSeasonsByBoardId(boardId));
   const [officials, setOfficials] = useState<BoardOfficial[]>(() => boardService.getOfficialsByBoardId(boardId));
+  const [pools, setPools] = useState<BoardPool[]>(() => boardService.getPoolsByBoardId(boardId, false));
   const [matches, setMatches] = useState<CricketMatch[]>(() => cricketEngine.getMatchesByBoardId(boardId));
+  const [loadingPublicBundle, setLoadingPublicBundle] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<
     'matches' | 'competitions' | 'pools' | 'teams' | 'players' | 'officials' | 'stats' | 'seasons'
@@ -101,23 +121,43 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   const [isEditBoardOpen, setIsEditBoardOpen] = useState(false);
   const [isCreateMatchOpen, setIsCreateMatchOpen] = useState(false);
   const [isCreateCompetitionOpen, setIsCreateCompetitionOpen] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [sharedPlayerPreview, setSharedPlayerPreview] = useState<Player | null>(null);
   const [targetCompetitionIdForMatch, setTargetCompetitionIdForMatch] = useState<string | undefined>(undefined);
   const [selectedCompetitionForStandings, setSelectedCompetitionForStandings] = useState<string | null>(null);
   const [viewingScorecardMatch, setViewingScorecardMatch] = useState<CricketMatch | null>(null);
 
   const [editingTeam, setEditingTeam] = useState<TournamentTeam | undefined>(undefined);
   const [editingPlayer, setEditingPlayer] = useState<Player | undefined>(undefined);
+  const [isTransferTeamsOpen, setIsTransferTeamsOpen] = useState(false);
+  const [transferNotice, setTransferNotice] = useState<string | null>(null);
+  const [boardReach, setBoardReach] = useState<BoardReachResponse | null>(null);
+  const [loadingReach, setLoadingReach] = useState(false);
+  const lastRecordedBoardRef = useRef<string | null>(null);
+
+  const loadBoardReach = async () => {
+    setLoadingReach(true);
+    try {
+      const data = await boardService.fetchBoardReach(boardId);
+      if (data) setBoardReach(data);
+    } finally {
+      setLoadingReach(false);
+    }
+  };
 
   // Reload data on changes
   useEffect(() => {
-    const unsubBoard = boardService.subscribe(() => {
+    const syncLocalState = () => {
       setBoard(boardService.getBoardById(boardId));
       setTeams(boardService.getTeamsByBoardId(boardId));
       setPlayers(boardService.getPlayersByBoardId(boardId));
       setCompetitions(boardService.getCompetitionsByBoardId(boardId));
       setSeasons(boardService.getSeasonsByBoardId(boardId));
       setOfficials(boardService.getOfficialsByBoardId(boardId));
-    });
+      setPools(boardService.getPoolsByBoardId(boardId, false));
+    };
+    syncLocalState();
+    const unsubBoard = boardService.subscribe(syncLocalState);
     const unsubEngine = cricketEngine.subscribe(() => {
       setMatches(cricketEngine.getMatchesByBoardId(boardId));
     });
@@ -127,42 +167,91 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
     };
   }, [boardId]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const hydratePublicAndReach = async () => {
+      const localHasBoard = Boolean(boardService.getBoardById(boardId));
+      if (!localHasBoard || isSharedView) {
+        setLoadingPublicBundle(true);
+        try {
+          const bundle = await boardService.fetchPublicBoardBundle(boardId);
+          if (!cancelled && bundle) {
+            setBoard(bundle.board);
+            setTeams(bundle.teams);
+            setPlayers(bundle.players);
+            setCompetitions(bundle.competitions);
+            setSeasons(bundle.seasons);
+            setOfficials(bundle.officials);
+            setPools(bundle.pools.filter((p) => p.status === 'ACTIVE'));
+            if (bundle.matches.length > 0) {
+              setMatches(bundle.matches);
+            }
+          }
+        } finally {
+          if (!cancelled) setLoadingPublicBundle(false);
+        }
+      }
+
+      if (lastRecordedBoardRef.current !== boardId) {
+        lastRecordedBoardRef.current = boardId;
+        await boardService.recordBoardView(boardId);
+      }
+      if (!cancelled) {
+        await loadBoardReach();
+      }
+    };
+    hydratePublicAndReach();
+    return () => {
+      cancelled = true;
+    };
+  }, [boardId, user?.id, isSharedView]);
+
   if (!board) {
+    if (loadingPublicBundle) {
+      return (
+        <div className="p-8 text-center bg-slate-900 border border-slate-800 rounded-3xl">
+          <Building className="w-10 h-10 text-emerald-400 mx-auto mb-3 animate-pulse" />
+          <h2 className="text-lg font-bold text-white mb-1">Loading Cricket Board...</h2>
+          <p className="text-xs text-slate-400">Fetching official board teams, matches, and standings.</p>
+        </div>
+      );
+    }
     return (
       <div className="p-8 text-center bg-slate-900 border border-slate-800 rounded-3xl">
         <Building className="w-12 h-12 text-slate-500 mx-auto mb-3" />
         <h2 className="text-xl font-bold text-white mb-2">Cricket Board Not Found</h2>
         <p className="text-sm text-slate-400 mb-4">The requested Cricket Board could not be located.</p>
-        <button
-          onClick={onBack}
-          className="px-4 py-2 bg-emerald-500 text-slate-950 font-bold rounded-xl text-sm hover:bg-emerald-400"
-        >
-          Return to Boards
-        </button>
+        {!isSharedView && (
+          <button
+            onClick={onBack}
+            className="px-4 py-2 bg-emerald-500 text-slate-950 font-bold rounded-xl text-sm hover:bg-emerald-400"
+          >
+            Return to Boards
+          </button>
+        )}
       </div>
     );
   }
 
-  // Authorization check: Is user authorized administrator of this board?
-  const isAuthorizedAdmin =
-    user?.role === 'admin' ||
-    isAppAdmin(user) ||
-    user?.id === board.ownerId ||
-    user?.id === board.createdBy ||
-    user?.id === 'user-imran';
+  // STRICT GOVERNANCE: Only authoritative App Admins in non-shared mode can view/edit sensitive PII or manage board data
+  const isAuthorizedAdmin = isAppAdmin(user);
+  const canManageGovernance = isAuthorizedAdmin && !isSharedView;
+  const canViewSensitivePii = isAuthorizedAdmin && !isSharedView;
 
-  const activeTeamsCount = teams.filter((t) => t.status === 'ACTIVE').length;
-  const deactiveTeamsCount = teams.filter((t) => t.status === 'DEACTIVE').length;
-  const activePlayersCount = players.filter((p) => p.status === 'ACTIVE').length;
-  const deactivePlayersCount = players.filter((p) => p.status !== 'ACTIVE').length;
+  const displayBoard = canViewSensitivePii ? board : sanitizeBoardForPublicDisplay(board);
+  const displayTeams = canViewSensitivePii ? teams : teams.map(sanitizeTeamForPublicDisplay);
+  const displayPlayers = canViewSensitivePii ? players : players.map(sanitizePlayerForPublicDisplay);
 
-  const filteredTeams = teams.filter((t) => {
+  const activeTeamsCount = displayTeams.filter((t) => t.status === 'ACTIVE').length;
+  const activePlayersCount = displayPlayers.filter((p) => p.status === 'ACTIVE').length;
+
+  const filteredTeams = displayTeams.filter((t) => {
     if (teamFilter === 'ACTIVE') return t.status === 'ACTIVE';
     if (teamFilter === 'DEACTIVE') return t.status === 'DEACTIVE';
     return true;
   });
 
-  const filteredPlayers = players.filter((p) => {
+  const filteredPlayers = displayPlayers.filter((p) => {
     if (selectedTeamId !== 'ALL' && p.teamId !== selectedTeamId) return false;
     if (playerFilter !== 'ALL' && p.status !== playerFilter) return false;
     if (searchQuery.trim()) {
@@ -178,12 +267,12 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   });
 
   const handleToggleTeamStatus = (teamId: string) => {
-    if (!user) return;
+    if (!canManageGovernance || !user) return;
     boardService.toggleTeamStatus(teamId, user);
   };
 
   const handleUpdatePlayerStatus = (playerId: string, newStatus: PlayerRegistrationStatus) => {
-    if (!user) return;
+    if (!canManageGovernance || !user) return;
     boardService.updatePlayerStatus(playerId, newStatus, user);
   };
 
@@ -191,24 +280,39 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
     <div className="space-y-6 max-w-7xl mx-auto pb-12 animate-in fade-in duration-200">
       {/* Top Breadcrumb & Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 backdrop-blur border border-slate-800 p-4 rounded-2xl">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={onBack}
-            className="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-750 transition-colors flex items-center gap-1.5 text-xs font-bold"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>My Boards</span>
-          </button>
-          <div className="h-4 w-px bg-slate-800 hidden sm:block" />
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-slate-400">Cricket Board</span>
+        <div className="flex items-center gap-3 min-w-0">
+          {!isSharedView && (
+            <>
+              <button
+                onClick={onBack}
+                className="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-750 transition-colors flex items-center gap-1.5 text-xs font-bold shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>All Boards</span>
+              </button>
+              <div className="h-4 w-px bg-slate-800 hidden sm:block" />
+            </>
+          )}
+          <div className="flex items-center gap-2 text-xs min-w-0">
+            <span className="text-slate-400 shrink-0">
+              {isSharedView ? 'Shared Cricket Board' : 'Cricket Board'}
+            </span>
             <span className="text-slate-600">/</span>
-            <span className="font-bold text-white truncate max-w-xs">{board.name}</span>
+            <span className="font-bold text-white truncate max-w-xs">{displayBoard.name}</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {isAuthorizedAdmin && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsShareModalOpen(true)}
+            className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-bold flex items-center gap-1.5 transition-colors"
+            title="Share this Cricket Board"
+          >
+            <Share2 className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Share Board · شئیر</span>
+          </button>
+          {canManageGovernance ? (
             <button
               onClick={() => setIsEditBoardOpen(true)}
               className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors"
@@ -216,15 +320,29 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
               <Edit2 className="w-3.5 h-3.5 text-emerald-400" />
               <span>Edit Profile</span>
             </button>
+          ) : (
+            <span className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-300 text-xs font-semibold flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-emerald-400" />
+              <span>{isSharedView ? 'Single Board Public View' : 'Read-Only View'}</span>
+            </span>
+          )}
+          {isSharedView && isAuthorizedAdmin && onExitSharedView && (
+            <button
+              type="button"
+              onClick={onExitSharedView}
+              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"
+            >
+              Exit Preview
+            </button>
           )}
           <span
-            className={`px-3 py-1 rounded-full text-xs font-black tracking-wider uppercase ${
-              board.status === 'ACTIVE'
+            className={`px-3 py-1 rounded-lg text-xs font-black tracking-wider uppercase ${
+              displayBoard.status === 'ACTIVE'
                 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                 : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
             }`}
           >
-            {board.status}
+            {displayBoard.status}
           </span>
         </div>
       </div>
@@ -235,8 +353,8 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
             <div className="relative group">
               <img
-                src={board.logo || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=200&auto=format&fit=crop&q=80'}
-                alt={board.name}
+                src={displayBoard.logo || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=200&auto=format&fit=crop&q=80'}
+                alt={displayBoard.name}
                 className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-emerald-500/30 shadow-lg"
               />
               <div className="absolute -bottom-1 -right-1 p-1 rounded-lg bg-slate-950 border border-emerald-500/50 text-emerald-400">
@@ -247,17 +365,17 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
             <div>
               <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
                 <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-[11px] font-mono font-bold border border-emerald-500/30">
-                  {board.registrationNumber}
+                  {displayBoard.registrationNumber}
                 </span>
                 <span className="text-xs text-slate-400 flex items-center gap-1">
                   <MapPin className="w-3.5 h-3.5 text-emerald-400" />
-                  {board.city}, {board.region} • {board.country}
+                  {displayBoard.city}, {displayBoard.region} • {displayBoard.country}
                 </span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">{board.name}</h1>
-              {board.description && (
+              <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">{displayBoard.name}</h1>
+              {displayBoard.description && (
                 <p className="text-xs sm:text-sm text-slate-300 mt-2 max-w-2xl leading-relaxed">
-                  {board.description}
+                  {displayBoard.description}
                 </p>
               )}
             </div>
@@ -271,29 +389,36 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
               </div>
               <div>
                 <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
-                  Contact Person
+                  Board Governance
                 </span>
-                <span className="text-xs font-bold text-white">{board.contactPerson}</span>
+                <span className="text-xs font-bold text-white">{displayBoard.contactPerson || 'Board Office'}</span>
               </div>
             </div>
-            <div className="grid grid-cols-1 gap-1 text-[11px] text-slate-400">
-              <span className="flex items-center gap-1.5 truncate">
-                <Phone className="w-3 h-3 text-emerald-400" />
-                {board.mobile}
-              </span>
-              {board.email && (
+            {canViewSensitivePii ? (
+              <div className="grid grid-cols-1 gap-1 text-[11px] text-slate-400">
                 <span className="flex items-center gap-1.5 truncate">
-                  <Mail className="w-3 h-3 text-emerald-400" />
-                  {board.email}
+                  <Phone className="w-3 h-3 text-emerald-400" />
+                  {displayBoard.mobile}
                 </span>
-              )}
-              {board.address && (
-                <span className="flex items-center gap-1.5 truncate text-[10px] text-slate-400">
-                  <Building className="w-3 h-3 text-emerald-400" />
-                  {board.address}
-                </span>
-              )}
-            </div>
+                {displayBoard.email && (
+                  <span className="flex items-center gap-1.5 truncate">
+                    <Mail className="w-3 h-3 text-emerald-400" />
+                    {displayBoard.email}
+                  </span>
+                )}
+                {displayBoard.address && (
+                  <span className="flex items-center gap-1.5 truncate text-[10px] text-slate-400">
+                    <Building className="w-3 h-3 text-emerald-400" />
+                    {displayBoard.address}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 text-[11px] text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-2.5 py-1.5">
+                <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
+                <span>Private phone, email & address protected</span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -365,6 +490,15 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         </div>
       </div>
 
+      {/* CricSlab Real Board Reach & Viewership Box */}
+      <BoardReachCard
+        boardName={displayBoard.name}
+        reach={boardReach}
+        loading={loadingReach}
+        isAppAdmin={canManageGovernance}
+        onRefresh={loadBoardReach}
+      />
+
       {/* Tabs Navigation */}
       <div className="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto">
         <button
@@ -403,7 +537,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           }`}
         >
           <Layers className="w-4 h-4" />
-          <span>Pools / Groups ({boardService.getPoolsByBoardId(board.id, false).length})</span>
+          <span>Pools / Groups ({pools.length})</span>
         </button>
 
         <button
@@ -415,7 +549,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           }`}
         >
           <Users className="w-4 h-4" />
-          <span>Registered Teams ({teams.length})</span>
+          <span>Registered Teams ({displayTeams.length})</span>
         </button>
 
         <button
@@ -427,7 +561,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           }`}
         >
           <UserCheck className="w-4 h-4" />
-          <span>Players Registration ({players.length})</span>
+          <span>Players Registration ({displayPlayers.length})</span>
         </button>
 
         <button
@@ -490,34 +624,71 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
               </div>
             </div>
 
-            <button
-              onClick={() => {
-                setEditingTeam(undefined);
-                setIsRegisterTeamOpen(true);
-              }}
-              className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-md hover:from-emerald-400 hover:to-teal-400 transition-all"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Register Team</span>
-            </button>
+            {canManageGovernance && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => setIsTransferTeamsOpen(true)}
+                  className="px-3.5 py-2 bg-slate-800 hover:bg-slate-750 border border-emerald-500/30 text-emerald-300 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all"
+                >
+                  <Scissors className="w-3.5 h-3.5" />
+                  <span>Cut & Move Clubs</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setEditingTeam(undefined);
+                    setIsRegisterTeamOpen(true);
+                  }}
+                  className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-md hover:from-emerald-400 hover:to-teal-400 transition-all"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Register Team</span>
+                </button>
+              </div>
+            )}
           </div>
+
+          {transferNotice && (
+            <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{transferNotice}</span>
+              </div>
+              <button
+                onClick={() => setTransferNotice(null)}
+                className="text-slate-400 hover:text-white text-xs font-bold"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
 
           {filteredTeams.length === 0 ? (
             <div className="p-8 text-center bg-slate-900/60 border border-slate-800 rounded-3xl">
               <Users className="w-12 h-12 text-slate-500 mx-auto mb-3" />
               <h3 className="text-lg font-bold text-white mb-1">No Registered Teams</h3>
               <p className="text-xs text-slate-400 mb-4">
-                No teams registered under this filter. Register clubs or district teams to establish competitions.
+                No teams registered under this filter. Register clubs or move existing clubs from another Cricket Board.
               </p>
-              <button
-                onClick={() => {
-                  setEditingTeam(undefined);
-                  setIsRegisterTeamOpen(true);
-                }}
-                className="px-4 py-2 bg-emerald-500 text-slate-950 text-xs font-bold rounded-xl"
-              >
-                + Register First Team
-              </button>
+              {canManageGovernance && (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    onClick={() => setIsTransferTeamsOpen(true)}
+                    className="px-4 py-2 bg-slate-800 hover:bg-slate-750 border border-emerald-500/30 text-emerald-300 text-xs font-bold rounded-xl inline-flex items-center gap-1.5"
+                  >
+                    <Scissors className="w-3.5 h-3.5" />
+                    <span>Cut & Move Clubs Here</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setEditingTeam(undefined);
+                      setIsRegisterTeamOpen(true);
+                    }}
+                    className="px-4 py-2 bg-emerald-500 text-slate-950 text-xs font-bold rounded-xl"
+                  >
+                    + Register First Team
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -576,7 +747,14 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                         </div>
                         <div className="flex justify-between">
                           <span className="text-slate-400">Contact:</span>
-                          <span className="font-mono text-emerald-400">{team.contactNumber || 'N/A'}</span>
+                          {canViewSensitivePii ? (
+                            <span className="font-mono text-emerald-400">{team.contactNumber || 'N/A'}</span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
+                              <Lock className="w-2.5 h-2.5 text-emerald-400" />
+                              Protected
+                            </span>
+                          )}
                         </div>
                         <div className="flex justify-between">
                           <span className="text-slate-400">Registered Players:</span>
@@ -612,19 +790,21 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                         >
                           View Squad ({teamPlayers.length})
                         </button>
-                        <button
-                          onClick={() => {
-                            setEditingTeam(team);
-                            setIsRegisterTeamOpen(true);
-                          }}
-                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-400 hover:text-white transition-colors"
-                          title="Edit Team"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
+                        {canManageGovernance && (
+                          <button
+                            onClick={() => {
+                              setEditingTeam(team);
+                              setIsRegisterTeamOpen(true);
+                            }}
+                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-400 hover:text-white transition-colors"
+                            title="Edit Team"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
 
-                      {isAuthorizedAdmin && (
+                      {canManageGovernance && (
                         <button
                           onClick={() => handleToggleTeamStatus(team.id)}
                           className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
@@ -695,8 +875,8 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
 
               {/* Action Buttons */}
               <div className="flex items-center gap-2">
-                {/* Privacy CNIC Unmask Toggle */}
-                {isAuthorizedAdmin && (
+                {/* Privacy CNIC Unmask Toggle (Strictly App Admin in non-shared mode) */}
+                {canViewSensitivePii && (
                   <button
                     type="button"
                     onClick={() => setRevealSensitiveCnic(!revealSensitiveCnic)}
@@ -721,16 +901,18 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                   </button>
                 )}
 
-                <button
-                  onClick={() => {
-                    setEditingPlayer(undefined);
-                    setIsRegisterPlayerOpen(true);
-                  }}
-                  className="px-4 py-1.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 shadow hover:from-emerald-400 hover:to-teal-400 transition-all"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Register Player</span>
-                </button>
+                {canManageGovernance && (
+                  <button
+                    onClick={() => {
+                      setEditingPlayer(undefined);
+                      setIsRegisterPlayerOpen(true);
+                    }}
+                    className="px-4 py-1.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 shadow hover:from-emerald-400 hover:to-teal-400 transition-all"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Register Player</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -739,12 +921,11 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
               <div className="flex items-center gap-2">
                 <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span>
-                  <strong>National Identity Protection:</strong> CNIC / B-Form is masked in all player-facing views.
-                  Only authorized Board Administrators can unmask verified national records.
+                  <strong>Privacy Protection:</strong> CNIC / B-Form, mobile numbers, and personal contact details are strictly hidden in public &amp; shared views. Only authorized App Administrators can access sensitive registry data.
                 </span>
               </div>
               <span className="text-emerald-400 font-bold shrink-0">
-                {activePlayersCount} of {players.length} Players Eligible
+                {activePlayersCount} of {displayPlayers.length} Players Eligible
               </span>
             </div>
           </div>
@@ -754,17 +935,19 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
               <UserCheck className="w-12 h-12 text-slate-500 mx-auto mb-3" />
               <h3 className="text-lg font-bold text-white mb-1">No Players Found</h3>
               <p className="text-xs text-slate-400 mb-4">
-                No registered players match the active filters. Register players to individual team squads.
+                No registered players match the active filters.
               </p>
-              <button
-                onClick={() => {
-                  setEditingPlayer(undefined);
-                  setIsRegisterPlayerOpen(true);
-                }}
-                className="px-4 py-2 bg-emerald-500 text-slate-950 text-xs font-bold rounded-xl"
-              >
-                + Register New Player
-              </button>
+              {canManageGovernance && (
+                <button
+                  onClick={() => {
+                    setEditingPlayer(undefined);
+                    setIsRegisterPlayerOpen(true);
+                  }}
+                  className="px-4 py-2 bg-emerald-500 text-slate-950 text-xs font-bold rounded-xl"
+                >
+                  + Register New Player
+                </button>
+              )}
             </div>
           ) : (
             <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
@@ -776,15 +959,15 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                       <th className="py-3 px-4">Father's Name</th>
                       <th className="py-3 px-4">CNIC / B-Form</th>
                       <th className="py-3 px-4">Team</th>
-                      <th className="py-3 px-4">Role & Style</th>
+                      <th className="py-3 px-4">Role &amp; Style</th>
                       <th className="py-3 px-4">Contact</th>
-                      <th className="py-3 px-4">Status & Eligibility</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                      <th className="py-3 px-4">Status &amp; Eligibility</th>
+                      {canManageGovernance && <th className="py-3 px-4 text-right">Actions</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-850 text-xs">
                     {filteredPlayers.map((player) => {
-                      const playerTeam = teams.find((t) => t.id === player.teamId);
+                      const playerTeam = displayTeams.find((t) => t.id === player.teamId);
                       const isEligible = player.status === 'ACTIVE';
 
                       return (
@@ -792,8 +975,14 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                           {/* Player info */}
                           <td className="py-3 px-4">
                             <div
-                              onClick={() => onSelectPlayer && onSelectPlayer(player.id)}
-                              className={`flex items-center gap-3 ${onSelectPlayer ? 'cursor-pointer group' : ''}`}
+                              onClick={() => {
+                                if (isSharedView) {
+                                  setSharedPlayerPreview(player);
+                                } else if (onSelectPlayer) {
+                                  onSelectPlayer(player.id);
+                                }
+                              }}
+                              className={`flex items-center gap-3 ${(isSharedView || onSelectPlayer) ? 'cursor-pointer group' : ''}`}
                             >
                               <img
                                 src={player.photoUrl}
@@ -824,15 +1013,22 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                             {player.fatherName || player.guardianName || 'N/A'}
                           </td>
 
-                          {/* CNIC / B-Form with Masking */}
+                          {/* CNIC / B-Form strictly hidden for public & shared viewers */}
                           <td className="py-3 px-4 font-mono">
-                            {revealSensitiveCnic && isAuthorizedAdmin ? (
-                              <span className="text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
-                                {player.cnic || 'N/A'}
-                              </span>
+                            {canViewSensitivePii ? (
+                              revealSensitiveCnic ? (
+                                <span className="text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
+                                  {player.cnic || 'N/A'}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+                                  {maskCnic(player.cnic)}
+                                </span>
+                              )
                             ) : (
-                              <span className="text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
-                                {maskCnic(player.cnic)}
+                              <span className="inline-flex items-center gap-1 text-[10px] text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+                                <Lock className="w-2.5 h-2.5 text-emerald-400" />
+                                Protected
                               </span>
                             )}
                           </td>
@@ -852,31 +1048,54 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                             </span>
                           </td>
 
-                          {/* Contact */}
-                          <td className="py-3 px-4 text-slate-300 font-mono text-[11px]">{player.phone}</td>
+                          {/* Contact strictly hidden for public & shared viewers */}
+                          <td className="py-3 px-4 text-slate-300 font-mono text-[11px]">
+                            {canViewSensitivePii ? (
+                              player.phone
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[10px] text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+                                <Lock className="w-2.5 h-2.5 text-emerald-400" />
+                                Protected
+                              </span>
+                            )}
+                          </td>
 
                           {/* Status */}
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-2">
-                              <select
-                                value={player.status || 'ACTIVE'}
-                                onChange={(e) =>
-                                  handleUpdatePlayerStatus(player.id, e.target.value as PlayerRegistrationStatus)
-                                }
-                                className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
-                                  player.status === 'ACTIVE'
-                                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                                    : player.status === 'SUSPENDED'
-                                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                                    : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-                                }`}
-                              >
-                                <option value="ACTIVE">ACTIVE</option>
-                                <option value="DEACTIVE">DEACTIVE</option>
-                                <option value="SUSPENDED">SUSPENDED</option>
-                                <option value="TRANSFERRED">TRANSFERRED</option>
-                                <option value="RETIRED">RETIRED</option>
-                              </select>
+                              {canManageGovernance ? (
+                                <select
+                                  value={player.status || 'ACTIVE'}
+                                  onChange={(e) =>
+                                    handleUpdatePlayerStatus(player.id, e.target.value as PlayerRegistrationStatus)
+                                  }
+                                  className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
+                                    player.status === 'ACTIVE'
+                                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                      : player.status === 'SUSPENDED'
+                                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                      : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                                  }`}
+                                >
+                                  <option value="ACTIVE">ACTIVE</option>
+                                  <option value="DEACTIVE">DEACTIVE</option>
+                                  <option value="SUSPENDED">SUSPENDED</option>
+                                  <option value="TRANSFERRED">TRANSFERRED</option>
+                                  <option value="RETIRED">RETIRED</option>
+                                </select>
+                              ) : (
+                                <span
+                                  className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
+                                    player.status === 'ACTIVE'
+                                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                      : player.status === 'SUSPENDED'
+                                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                      : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                                  }`}
+                                >
+                                  {player.status || 'ACTIVE'}
+                                </span>
+                              )}
 
                               {isEligible ? (
                                 <span className="text-[10px] text-emerald-400 font-bold">Playing XI OK</span>
@@ -887,18 +1106,20 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                           </td>
 
                           {/* Actions */}
-                          <td className="py-3 px-4 text-right">
-                            <button
-                              onClick={() => {
-                                setEditingPlayer(player);
-                                setIsRegisterPlayerOpen(true);
-                              }}
-                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-300 hover:text-white transition-colors"
-                              title="Edit Player"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
+                          {canManageGovernance && (
+                            <td className="py-3 px-4 text-right">
+                              <button
+                                onClick={() => {
+                                  setEditingPlayer(player);
+                                  setIsRegisterPlayerOpen(true);
+                                }}
+                                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-300 hover:text-white transition-colors"
+                                title="Edit Player"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -914,11 +1135,13 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
       {activeTab === 'matches' && (
         <BoardMatchesTab
           matches={matches}
-          board={board}
+          board={displayBoard}
           competitions={competitions}
-          onOpenScoring={onOpenScoring}
+          isAuthorizedAdmin={canManageGovernance}
+          onOpenScoring={canManageGovernance ? onOpenScoring : undefined}
           onOpenScorecard={(m) => setViewingScorecardMatch(m)}
           onScheduleMatch={() => {
+            if (!canManageGovernance) return;
             setTargetCompetitionIdForMatch(undefined);
             setIsCreateMatchOpen(true);
           }}
@@ -944,12 +1167,17 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         ) : (
           <BoardCompetitionsTab
             competitions={competitions}
-            board={board}
+            board={displayBoard}
+            isAuthorizedAdmin={canManageGovernance}
             onScheduleMatchForCompetition={(compId) => {
+              if (!canManageGovernance) return;
               setTargetCompetitionIdForMatch(compId);
               setIsCreateMatchOpen(true);
             }}
-            onCreateCompetition={() => setIsCreateCompetitionOpen(true)}
+            onCreateCompetition={() => {
+              if (!canManageGovernance) return;
+              setIsCreateCompetitionOpen(true);
+            }}
             onViewStandings={(compId) => setSelectedCompetitionForStandings(compId)}
             onManagePools={(compId) => {
               setSelectedCompetitionIdForPools(compId);
@@ -962,15 +1190,16 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
       {/* TAB: COMPETITION POOLS / GROUPS */}
       {activeTab === 'pools' && (
         <BoardPoolsManager
-          boardId={board.id}
-          board={board}
+          boardId={displayBoard.id}
+          board={displayBoard}
           competitions={competitions}
-          teams={teams}
+          teams={displayTeams}
           user={user}
-          isAuthorizedAdmin={isAuthorizedAdmin}
+          isAuthorizedAdmin={canManageGovernance}
           initialCompetitionId={selectedCompetitionIdForPools}
           onSelectTeam={onSelectTeam}
           onScheduleMatch={(compId) => {
+            if (!canManageGovernance) return;
             setTargetCompetitionIdForMatch(compId);
             setIsCreateMatchOpen(true);
           }}
@@ -1028,15 +1257,110 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
       {/* TAB 5: BOARD OFFICIALS */}
       {activeTab === 'officials' && (
         <BoardOfficialsTab
-          board={board}
+          board={displayBoard}
           user={user}
-          isAuthorizedAdmin={isAuthorizedAdmin}
+          isAuthorizedAdmin={canManageGovernance}
         />
       )}
 
-      {/* MODALS */}
+      {/* SHARE BOARD MODAL (Available to all users) */}
+      <ShareBoardModal
+        isOpen={isShareModalOpen}
+        onClose={() => setIsShareModalOpen(false)}
+        board={displayBoard}
+        user={user}
+      />
+
+      {/* IN-BOARD READ-ONLY PLAYER PROFILE MODAL FOR SHARED VIEW (ZERO CNIC / ZERO PHONE) */}
+      {sharedPlayerPreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSharedPlayerPreview(null);
+          }}
+        >
+          <div className="bg-slate-900 border border-emerald-500/30 rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3.5">
+                <img
+                  src={sharedPlayerPreview.photoUrl}
+                  alt={sharedPlayerPreview.name}
+                  className="w-16 h-16 rounded-2xl object-cover border-2 border-emerald-500/40"
+                />
+                <div>
+                  <span className="text-[10px] font-mono text-emerald-400 font-bold">
+                    {sharedPlayerPreview.registrationNumber || sharedPlayerPreview.id}
+                  </span>
+                  <h3 className="text-lg font-black text-white">{sharedPlayerPreview.name}</h3>
+                  <p className="text-xs text-slate-300 font-semibold">
+                    {sharedPlayerPreview.primaryRole} • {sharedPlayerPreview.battingStyle}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSharedPlayerPreview(null)}
+                className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 bg-slate-950/70 p-3.5 rounded-2xl border border-slate-800 text-xs">
+              <div>
+                <span className="text-[10px] text-slate-400 uppercase block">Club / Team</span>
+                <span className="font-bold text-white">
+                  {displayTeams.find((t) => t.id === sharedPlayerPreview.teamId)?.name || 'Independent'}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] text-slate-400 uppercase block">Bowling Style</span>
+                <span className="font-bold text-white">{sharedPlayerPreview.bowlingStyle}</span>
+              </div>
+              <div>
+                <span className="text-[10px] text-slate-400 uppercase block">Status</span>
+                <span className="font-bold text-emerald-400">{sharedPlayerPreview.status || 'ACTIVE'}</span>
+              </div>
+              <div>
+                <span className="text-[10px] text-slate-400 uppercase block">Rating</span>
+                <span className="font-bold text-amber-400">{sharedPlayerPreview.overallRating || 82} / 100</span>
+              </div>
+            </div>
+
+            {sharedPlayerPreview.careerStats && (
+              <div className="grid grid-cols-3 gap-2 bg-slate-950/60 p-3 rounded-2xl border border-slate-800 text-center text-xs">
+                <div>
+                  <span className="text-[10px] text-slate-400 uppercase block">Matches</span>
+                  <strong className="text-sm font-black text-white">
+                    {sharedPlayerPreview.careerStats.batting?.matches ?? 0}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-400 uppercase block">Runs</span>
+                  <strong className="text-sm font-black text-emerald-400">
+                    {sharedPlayerPreview.careerStats.batting?.runs ?? 0}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-400 uppercase block">Wickets</span>
+                  <strong className="text-sm font-black text-teal-300">
+                    {sharedPlayerPreview.careerStats.bowling?.wickets ?? 0}
+                  </strong>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center gap-2 text-[11px] text-slate-400 bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2">
+              <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>CNIC, phone numbers, and personal address are hidden in shared view.</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODALS (App Admin Only) */}
       {/* SCHEDULE BOARD MATCH MODAL */}
-      {isCreateMatchOpen && (
+      {canManageGovernance && isCreateMatchOpen && (
         <CreateBoardMatchModal
           isOpen={isCreateMatchOpen}
           onClose={() => setIsCreateMatchOpen(false)}
@@ -1053,7 +1377,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
       )}
 
       {/* CREATE COMPETITION MODAL */}
-      {isCreateCompetitionOpen && (
+      {canManageGovernance && isCreateCompetitionOpen && user && (
         <CreateBoardCompetitionModal
           isOpen={isCreateCompetitionOpen}
           onClose={() => setIsCreateCompetitionOpen(false)}
@@ -1077,7 +1401,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                {onOpenScoring && (
+                {canManageGovernance && onOpenScoring && (
                   <button
                     onClick={() => {
                       const matchId = viewingScorecardMatch.id;
@@ -1104,7 +1428,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         </div>
       )}
 
-      {isRegisterTeamOpen && (
+      {canManageGovernance && isRegisterTeamOpen && (
         <RegisterBoardTeamModal
           isOpen={isRegisterTeamOpen}
           onClose={() => setIsRegisterTeamOpen(false)}
@@ -1117,7 +1441,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         />
       )}
 
-      {isRegisterPlayerOpen && (
+      {canManageGovernance && isRegisterPlayerOpen && (
         <RegisterBoardPlayerModal
           isOpen={isRegisterPlayerOpen}
           onClose={() => setIsRegisterPlayerOpen(false)}
@@ -1153,7 +1477,24 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         />
       )}
 
-      {isEditBoardOpen && (
+      {canManageGovernance && isTransferTeamsOpen && (
+        <TransferBoardTeamsModal
+          isOpen={isTransferTeamsOpen}
+          onClose={() => setIsTransferTeamsOpen(false)}
+          currentBoard={board}
+          user={user}
+          onTransferComplete={({ movedCount, playersMoved, sourceBoard, targetBoard }) => {
+            setBoard(boardService.getBoardById(board.id));
+            setTeams(boardService.getTeamsByBoardId(board.id));
+            setPlayers(boardService.getPlayersByBoardId(board.id));
+            setTransferNotice(
+              `${movedCount} club(s) and ${playersMoved} player record(s) moved cleanly from ${sourceBoard.name} to ${targetBoard.name} (no duplicate copies).`
+            );
+          }}
+        />
+      )}
+
+      {canManageGovernance && isEditBoardOpen && (
         <CreateBoardModal
           isOpen={isEditBoardOpen}
           onClose={() => setIsEditBoardOpen(false)}

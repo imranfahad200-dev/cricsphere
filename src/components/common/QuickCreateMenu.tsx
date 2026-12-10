@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Plus, Play, Trophy, Layers, Users, Building, UserPlus, ChevronDown } from 'lucide-react';
 import { UserAccount } from '../../types';
 import { appFunctionsService } from '../../services/appFunctionsService';
-import { canManageBoards } from '../../utils/rbac';
+import { canManageBoards, canManageBoardPlayers } from '../../utils/rbac';
 
 interface QuickCreateMenuProps {
   user: UserAccount | null;
@@ -44,6 +44,7 @@ export const QuickCreateMenu: React.FC<QuickCreateMenuProps> = ({
   }, []);
 
   const isBoardAdmin = canManageBoards(user);
+  const canEnrollPlayers = canManageBoardPlayers(user);
   const isTargetActive = (t: string) => appFunctionsService.isTargetEnabled(t).allowed;
 
   return (
@@ -154,7 +155,7 @@ export const QuickCreateMenu: React.FC<QuickCreateMenuProps> = ({
             </button>
           )}
 
-          {onOpenNewPlayer && isTargetActive('players') && (
+          {canEnrollPlayers && onOpenNewPlayer && isTargetActive('players') && (
             <button
               onClick={() => {
                 setIsOpen(false);

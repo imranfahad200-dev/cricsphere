@@ -104,11 +104,6 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
       setSummary(nextSummary);
     });
 
-    if (!hasAppAdminAccess) {
-      setIsLoading(false);
-      return unsub;
-    }
-
     const syncFromServer = () => {
       appFunctionsService
         .fetchFunctions()
@@ -118,9 +113,11 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
           setErrorBanner(null);
         })
         .catch((err) => {
-          setErrorBanner({
-            message: err?.message || 'Could not sync latest functions from server.',
-          });
+          if (hasAppAdminAccess) {
+            setErrorBanner({
+              message: err?.message || 'Could not sync latest functions from server.',
+            });
+          }
         })
         .finally(() => {
           setIsLoading(false);
@@ -128,6 +125,10 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
     };
 
     syncFromServer();
+
+    if (!hasAppAdminAccess) {
+      return unsub;
+    }
 
     authService
       .fetchAdminMobileBackendStatus(user?.localMobile || '03026527624')
@@ -374,7 +375,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
       setStatusFilter('ALL_NON_DELETED');
       setLastVerification(null);
       setRowVerifications({});
-      showFeedback('All default app functions restored to sequential order (01–17 Active).');
+      showFeedback('Function display order reset cleanly while keeping all disabled and deleted locks intact.');
     } catch (err) {
       const parsed = formatApiError(err, 'Failed to reset functions.');
       setModalError(parsed);
@@ -1243,7 +1244,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                   Reset Default Function Order
                 </h2>
                 <p className="text-xs text-slate-400 mt-1">
-                  This restores all 17 built-in CricSphere functions to their original sequential order (01–17) with every function set to Active.
+                  This restores the sequential display order (01–17) while strictly keeping every temporarily disabled or deleted function locked until you manually restore it.
                 </p>
               </div>
               <button

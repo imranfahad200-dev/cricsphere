@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type {
@@ -9,16 +10,47 @@ import type {
   AppFunctionsSummary,
   AppFunctionStatus,
   AppFunctionVerificationResult,
+  PermanentlyDeletedFunctionRecord,
 } from './src/types/appFunctions';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
-const REGISTRY_FILE = path.join(DATA_DIR, 'app_functions_registry.json');
-const REGISTRY_BACKUP_FILE = path.join(DATA_DIR, 'app_functions_registry.backup.json');
+export const REGISTRY_FILE = path.join(DATA_DIR, 'app_functions_registry.json');
+export const REGISTRY_BACKUP_FILE = path.join(DATA_DIR, 'app_functions_registry.backup.json');
+export const LOCKS_FILE = path.join(DATA_DIR, 'app_functions_locks.json');
+
+const SAFE_APPLET_KEY = (process.env.APPLET_ID || 'default').replace(/[^a-zA-Z0-9_-]/g, '_');
+export const TMP_LOCKS_FILE = path.join(os.tmpdir(), `cricsphere_fn_locks_${SAFE_APPLET_KEY}.json`);
+
+export interface AppFunctionLockEntry {
+  id: string;
+  status: 'DISABLED' | 'DELETED';
+  disabledReason?: string;
+  disabledAt?: string;
+  disabledBy?: string;
+  deletedAt?: string;
+  deletedBy?: string;
+  updatedAt: string;
+}
+
+export interface AppFunctionsLockLedger {
+  version: number;
+  lastAdminMutationAt: string;
+  mutationSeq: number;
+  locks: Record<string, AppFunctionLockEntry>;
+  permanentlyDeletedFunctions: PermanentlyDeletedFunctionRecord[];
+  customFunctions: AppFunctionRecord[];
+  orderIds: string[];
+}
 
 let inMemoryRegistryFallback: AppFunctionsRegistryState | null = null;
+let lastKnownMutationSeq = 0;
 
 function writeFileAtomic(filePath: string, content: string): void {
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  const dir = path.dirname(filePath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 7)}.tmp`;
   fs.writeFileSync(tmpPath, content, 'utf-8');
   fs.renameSync(tmpPath, filePath);
 }
@@ -266,6 +298,34 @@ function normalizeSequence(list: AppFunctionRecord[]): AppFunctionRecord[] {
   }));
 }
 
+function normalizePermanentlyDeleted(
+  raw: unknown,
+  activeIds: Set<string>,
+): PermanentlyDeletedFunctionRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const defaultsById = new Map(buildDefaultAppFunctions().map((d) => [d.id, d]));
+  const seen = new Set<string>();
+  const out: PermanentlyDeletedFunctionRecord[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Partial<PermanentlyDeletedFunctionRecord>;
+    if (!rec.id || typeof rec.id !== 'string' || !VALID_ID_REGEX.test(rec.id)) continue;
+    if (activeIds.has(rec.id) || seen.has(rec.id)) continue;
+    if (rec.id === 'fn_app_functions' || rec.id === 'fn_security_center') continue;
+    const def = defaultsById.get(rec.id);
+    seen.add(rec.id);
+    out.push({
+      id: rec.id,
+      name: rec.name || def?.name || rec.id,
+      nameUrdu: rec.nameUrdu || def?.nameUrdu || rec.id,
+      viewTarget: rec.viewTarget || def?.viewTarget,
+      deletedAt: rec.deletedAt || new Date().toISOString(),
+      deletedBy: rec.deletedBy,
+    });
+  }
+  return out;
+}
+
 export function computeFunctionsSummary(list: AppFunctionRecord[]): AppFunctionsSummary {
   let active = 0;
   let disabled = 0;
@@ -291,6 +351,197 @@ export function computeFunctionsSummary(list: AppFunctionRecord[]): AppFunctions
     adminOnly,
     generalUsers,
   };
+}
+
+export function getPermanentlyDeletedMetadata(state: AppFunctionsRegistryState): {
+  permanentlyDeletedFunctions: PermanentlyDeletedFunctionRecord[];
+  permanentlyDeletedIds: string[];
+  permanentlyDeletedTargets: string[];
+} {
+  const list = state.permanentlyDeletedFunctions || [];
+  const targets = Array.from(
+    new Set(
+      list
+        .map((item) => item.viewTarget)
+        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0),
+    ),
+  );
+  return {
+    permanentlyDeletedFunctions: list,
+    permanentlyDeletedIds: list.map((item) => item.id),
+    permanentlyDeletedTargets: targets,
+  };
+}
+
+function buildLockLedgerFromState(state: AppFunctionsRegistryState): AppFunctionsLockLedger {
+  const locks: Record<string, AppFunctionLockEntry> = {};
+  for (const fn of state.functions) {
+    if (fn.status === 'DISABLED' || fn.status === 'DELETED') {
+      locks[fn.id] = {
+        id: fn.id,
+        status: fn.status,
+        disabledReason: fn.disabledReason,
+        disabledAt: fn.disabledAt,
+        disabledBy: fn.disabledBy,
+        deletedAt: fn.deletedAt,
+        deletedBy: fn.deletedBy,
+        updatedAt: fn.updatedAt,
+      };
+    }
+  }
+  const activeIds = new Set(state.functions.map((f) => f.id));
+  const permanentlyDeletedFunctions = normalizePermanentlyDeleted(
+    state.permanentlyDeletedFunctions,
+    activeIds,
+  );
+  const customFunctions = state.functions.filter((f) => f.isCustom === true);
+  return {
+    version: 1,
+    lastAdminMutationAt: state.lastAdminMutationAt || state.updatedAt || new Date().toISOString(),
+    mutationSeq: state.mutationSeq || lastKnownMutationSeq || 1,
+    locks,
+    permanentlyDeletedFunctions,
+    customFunctions,
+    orderIds: normalizeSequence(state.functions).map((f) => f.id),
+  };
+}
+
+function parseLockLedgerFile(filePath: string): AppFunctionsLockLedger | null {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    if (!raw || !raw.trim()) return null;
+    const parsed = JSON.parse(raw) as Partial<AppFunctionsLockLedger>;
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.locks !== 'object' || parsed.locks === null) {
+      return null;
+    }
+    return {
+      version: typeof parsed.version === 'number' ? parsed.version : 1,
+      lastAdminMutationAt:
+        typeof parsed.lastAdminMutationAt === 'string' && parsed.lastAdminMutationAt
+          ? parsed.lastAdminMutationAt
+          : new Date().toISOString(),
+      mutationSeq: typeof parsed.mutationSeq === 'number' ? parsed.mutationSeq : 1,
+      locks: parsed.locks as Record<string, AppFunctionLockEntry>,
+      permanentlyDeletedFunctions: Array.isArray(parsed.permanentlyDeletedFunctions)
+        ? parsed.permanentlyDeletedFunctions
+        : [],
+      customFunctions: Array.isArray(parsed.customFunctions) ? parsed.customFunctions : [],
+      orderIds: Array.isArray(parsed.orderIds) ? parsed.orderIds : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function applyLedgerToState(
+  baseState: AppFunctionsRegistryState | null,
+  ledger: AppFunctionsLockLedger,
+): AppFunctionsRegistryState {
+  const defaults = buildDefaultAppFunctions();
+  const baseById = new Map<string, AppFunctionRecord>(
+    (baseState?.functions || defaults).map((f) => [f.id, f]),
+  );
+  const permDelIds = new Set((ledger.permanentlyDeletedFunctions || []).map((p) => p.id));
+
+  const combined = new Map<string, AppFunctionRecord>();
+
+  // Start from built-ins (unless explicitly permanently deleted in ledger)
+  for (const def of defaults) {
+    if (permDelIds.has(def.id) && def.id !== 'fn_app_functions' && def.id !== 'fn_security_center') {
+      continue;
+    }
+    const existing = baseById.get(def.id);
+    combined.set(def.id, {
+      ...def,
+      ...(existing || {}),
+      isProtectedCore: def.isProtectedCore,
+      status: 'ACTIVE',
+      disabledReason: undefined,
+      disabledAt: undefined,
+      disabledBy: undefined,
+      deletedAt: undefined,
+      deletedBy: undefined,
+    });
+  }
+
+  // Merge custom functions from ledger (or base if present and not perm-deleted)
+  for (const custom of ledger.customFunctions || []) {
+    if (!custom || !custom.id || permDelIds.has(custom.id)) continue;
+    combined.set(custom.id, {
+      ...custom,
+      isCustom: true,
+    });
+  }
+
+  // Apply explicit DISABLED/DELETED locks from ledger
+  for (const [id, lock] of Object.entries(ledger.locks || {})) {
+    const rec = combined.get(id);
+    if (!rec) continue;
+    if (id === 'fn_app_functions' || id === 'fn_security_center') continue;
+    if (lock.status === 'DISABLED') {
+      combined.set(id, {
+        ...rec,
+        status: 'DISABLED',
+        disabledReason: lock.disabledReason,
+        disabledAt: lock.disabledAt,
+        disabledBy: lock.disabledBy,
+        deletedAt: undefined,
+        deletedBy: undefined,
+        updatedAt: lock.updatedAt || rec.updatedAt,
+      });
+    } else if (lock.status === 'DELETED') {
+      combined.set(id, {
+        ...rec,
+        status: 'DELETED',
+        deletedAt: lock.deletedAt,
+        deletedBy: lock.deletedBy,
+        disabledReason: lock.disabledReason,
+        disabledAt: lock.disabledAt,
+        disabledBy: lock.disabledBy,
+        updatedAt: lock.updatedAt || rec.updatedAt,
+      });
+    }
+  }
+
+  // Reconstruct order using orderIds if available
+  const orderIndex = new Map<string, number>();
+  (ledger.orderIds || []).forEach((id, idx) => orderIndex.set(id, idx + 1));
+
+  const mergedList = Array.from(combined.values()).map((fn, idx) => ({
+    ...fn,
+    order: orderIndex.get(fn.id) ?? 1000 + idx,
+  }));
+
+  const normalizedList = normalizeSequence(mergedList);
+  const activeIds = new Set(normalizedList.map((f) => f.id));
+
+  return {
+    version: baseState?.version || 1,
+    updatedAt: new Date().toISOString(),
+    lastAdminMutationAt: ledger.lastAdminMutationAt,
+    mutationSeq: ledger.mutationSeq,
+    functions: normalizedList,
+    permanentlyDeletedFunctions: normalizePermanentlyDeleted(
+      ledger.permanentlyDeletedFunctions,
+      activeIds,
+    ),
+  };
+}
+
+function writeLockLedgers(state: AppFunctionsRegistryState): void {
+  const ledger = buildLockLedgerFromState(state);
+  const ledgerJson = JSON.stringify(ledger, null, 2);
+  try {
+    writeFileAtomic(LOCKS_FILE, ledgerJson);
+  } catch (err) {
+    console.error('Failed to write app_functions_locks.json:', err);
+  }
+  try {
+    writeFileAtomic(TMP_LOCKS_FILE, ledgerJson);
+  } catch {
+    // /tmp fallback best-effort
+  }
 }
 
 function parseRegistryFile(filePath: string): AppFunctionsRegistryState | null {
@@ -326,39 +577,130 @@ function parseRegistryFile(filePath: string): AppFunctionsRegistryState | null {
     }
   }
 
+  const normalizedFunctions = normalizeSequence(merged);
+  const activeIds = new Set(normalizedFunctions.map((f) => f.id));
+  const permanentlyDeletedFunctions = normalizePermanentlyDeleted(
+    parsed.permanentlyDeletedFunctions,
+    activeIds,
+  );
+
   return {
     version: typeof parsed.version === 'number' ? parsed.version : 1,
     updatedAt: parsed.updatedAt || new Date().toISOString(),
-    functions: normalizeSequence(merged),
+    lastAdminMutationAt:
+      typeof parsed.lastAdminMutationAt === 'string' && parsed.lastAdminMutationAt
+        ? parsed.lastAdminMutationAt
+        : undefined,
+    mutationSeq: typeof parsed.mutationSeq === 'number' ? parsed.mutationSeq : undefined,
+    functions: normalizedFunctions,
+    permanentlyDeletedFunctions,
   };
+}
+
+function getMutationTimestamp(ts?: string): number {
+  if (!ts) return 0;
+  const ms = Date.parse(ts);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function pickBestLedger(): AppFunctionsLockLedger | null {
+  const dataLedger = parseLockLedgerFile(LOCKS_FILE);
+  const tmpLedger = parseLockLedgerFile(TMP_LOCKS_FILE);
+  if (dataLedger && tmpLedger) {
+    const dataMs = getMutationTimestamp(dataLedger.lastAdminMutationAt);
+    const tmpMs = getMutationTimestamp(tmpLedger.lastAdminMutationAt);
+    if (tmpMs > dataMs || (tmpMs === dataMs && tmpLedger.mutationSeq > dataLedger.mutationSeq)) {
+      return tmpLedger;
+    }
+    return dataLedger;
+  }
+  return dataLedger || tmpLedger || null;
+}
+
+function stateHasNonDefaultCustomizations(state: AppFunctionsRegistryState): boolean {
+  if (state.permanentlyDeletedFunctions && state.permanentlyDeletedFunctions.length > 0) return true;
+  return state.functions.some(
+    (f) => f.status === 'DISABLED' || f.status === 'DELETED' || f.isCustom === true,
+  );
 }
 
 export function loadAppFunctionsRegistry(): AppFunctionsRegistryState {
   ensureDataDir();
+  let candidate: AppFunctionsRegistryState | null = null;
+  let recoveredFromBackupOrLedger = false;
+
   try {
     const primary = parseRegistryFile(REGISTRY_FILE);
     if (primary) {
-      inMemoryRegistryFallback = primary;
-      return primary;
+      candidate = primary;
     }
   } catch (err) {
     console.error('Failed to read primary app_functions_registry.json, checking backup:', err);
   }
 
-  // Attempt automatic recovery from mirror backup before ever touching defaults
-  try {
-    const backup = parseRegistryFile(REGISTRY_BACKUP_FILE);
-    if (backup) {
-      inMemoryRegistryFallback = backup;
-      try {
-        writeFileAtomic(REGISTRY_FILE, JSON.stringify(backup, null, 2));
-      } catch {
-        // Ignore write error during recovery read
+  if (!candidate) {
+    try {
+      const backup = parseRegistryFile(REGISTRY_BACKUP_FILE);
+      if (backup) {
+        candidate = backup;
+        recoveredFromBackupOrLedger = true;
       }
-      return backup;
+    } catch (err) {
+      console.error('Failed to read app_functions_registry.backup.json:', err);
     }
-  } catch (err) {
-    console.error('Failed to read app_functions_registry.backup.json:', err);
+  }
+
+  // Check authoritative lock ledger (in data/ or /tmp/) to protect against container seed resets
+  const bestLedger = pickBestLedger();
+  if (bestLedger) {
+    const candidateMs = getMutationTimestamp(candidate?.lastAdminMutationAt);
+    const candidateSeq = candidate?.mutationSeq || 0;
+    const ledgerMs = getMutationTimestamp(bestLedger.lastAdminMutationAt);
+
+    const candidateIsUntouchedSeed =
+      !candidate ||
+      (!candidate.lastAdminMutationAt && !stateHasNonDefaultCustomizations(candidate));
+
+    const ledgerIsNewer =
+      ledgerMs > candidateMs ||
+      (ledgerMs === candidateMs && bestLedger.mutationSeq > candidateSeq);
+
+    if (candidateIsUntouchedSeed || ledgerIsNewer) {
+      candidate = applyLedgerToState(candidate, bestLedger);
+      recoveredFromBackupOrLedger = true;
+    }
+  }
+
+  if (candidate) {
+    if (candidate.mutationSeq && candidate.mutationSeq > lastKnownMutationSeq) {
+      lastKnownMutationSeq = candidate.mutationSeq;
+    }
+    inMemoryRegistryFallback = candidate;
+
+    // Auto-heal missing backup, lock ledger, or recovered primary without touching updatedAt
+    if (recoveredFromBackupOrLedger) {
+      try {
+        const payload = JSON.stringify(candidate, null, 2);
+        writeFileAtomic(REGISTRY_FILE, payload);
+        writeFileAtomic(REGISTRY_BACKUP_FILE, payload);
+        writeLockLedgers(candidate);
+      } catch {
+        // Ignore recovery write failures
+      }
+    } else {
+      if (!fs.existsSync(REGISTRY_BACKUP_FILE)) {
+        try {
+          writeFileAtomic(REGISTRY_BACKUP_FILE, JSON.stringify(candidate, null, 2));
+        } catch {
+          // ignore
+        }
+      }
+      if (!fs.existsSync(LOCKS_FILE) && stateHasNonDefaultCustomizations(candidate)) {
+        writeLockLedgers(candidate);
+      }
+    }
+
+    return candidate;
   }
 
   // If in-memory state was already loaded in this process, never reset to defaults on transient FS glitch
@@ -370,18 +712,42 @@ export function loadAppFunctionsRegistry(): AppFunctionsRegistryState {
     version: 1,
     updatedAt: new Date().toISOString(),
     functions: buildDefaultAppFunctions(),
+    permanentlyDeletedFunctions: [],
   };
-  saveAppFunctionsRegistry(initialState);
-  return initialState;
+  return saveAppFunctionsRegistry(initialState, { isAdminMutation: false });
 }
 
-export function saveAppFunctionsRegistry(state: AppFunctionsRegistryState): AppFunctionsRegistryState {
+export function saveAppFunctionsRegistry(
+  state: AppFunctionsRegistryState,
+  options: { isAdminMutation?: boolean } = { isAdminMutation: true },
+): AppFunctionsRegistryState {
   ensureDataDir();
+  const isAdminMutation = options.isAdminMutation !== false;
+  const now = new Date().toISOString();
+  const normalizedFunctions = normalizeSequence(state.functions);
+  const activeIds = new Set(normalizedFunctions.map((f) => f.id));
+  const permanentlyDeletedFunctions = normalizePermanentlyDeleted(
+    state.permanentlyDeletedFunctions,
+    activeIds,
+  );
+
+  let nextSeq = state.mutationSeq || lastKnownMutationSeq || 0;
+  let lastAdminMutationAt = state.lastAdminMutationAt;
+  if (isAdminMutation) {
+    nextSeq = Math.max(nextSeq, lastKnownMutationSeq) + 1;
+    lastKnownMutationSeq = nextSeq;
+    lastAdminMutationAt = now;
+  }
+
   const normalized: AppFunctionsRegistryState = {
     version: state.version || 1,
-    updatedAt: new Date().toISOString(),
-    functions: normalizeSequence(state.functions),
+    updatedAt: now,
+    ...(lastAdminMutationAt ? { lastAdminMutationAt } : {}),
+    ...(nextSeq > 0 ? { mutationSeq: nextSeq } : {}),
+    functions: normalizedFunctions,
+    permanentlyDeletedFunctions,
   };
+
   const payload = JSON.stringify(normalized, null, 2);
   writeFileAtomic(REGISTRY_FILE, payload);
   try {
@@ -389,8 +755,135 @@ export function saveAppFunctionsRegistry(state: AppFunctionsRegistryState): AppF
   } catch (err) {
     console.error('Failed to write app_functions_registry.backup.json:', err);
   }
+  if (isAdminMutation || stateHasNonDefaultCustomizations(normalized)) {
+    writeLockLedgers(normalized);
+  }
   inMemoryRegistryFallback = normalized;
   return normalized;
+}
+
+// HMAC-signed compact vault token for Cloud Run cold-start self-healing by authenticated App Admin
+function getAdminLockHmacSecret(): string {
+  const envSeed =
+    process.env.APP_FUNCTIONS_HMAC_SECRET ||
+    process.env.APPLET_ID ||
+    'cricsphere-default-applet';
+  return crypto
+    .createHash('sha256')
+    .update(`cricsphere-fn-lock-v1:${envSeed}:03026527624-registry-seal`)
+    .digest('hex');
+}
+
+export function createSignedAdminFunctionsToken(state: AppFunctionsRegistryState): string {
+  const ledger = buildLockLedgerFromState(state);
+  const envelope = {
+    v: 1,
+    lastAdminMutationAt: state.lastAdminMutationAt || ledger.lastAdminMutationAt,
+    mutationSeq: state.mutationSeq || ledger.mutationSeq || 1,
+    ledger,
+  };
+  const payloadB64 = Buffer.from(JSON.stringify(envelope), 'utf-8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getAdminLockHmacSecret())
+    .update(payloadB64)
+    .digest('base64url');
+  return `${payloadB64}.${sig}`;
+}
+
+export function verifySignedAdminFunctionsToken(token: string): {
+  valid: boolean;
+  lastAdminMutationAt?: string;
+  mutationSeq?: number;
+  ledger?: AppFunctionsLockLedger;
+  error?: string;
+} {
+  if (!token || typeof token !== 'string' || !token.includes('.')) {
+    return { valid: false, error: 'Malformed signed lock token.' };
+  }
+  const parts = token.split('.');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    return { valid: false, error: 'Invalid signed lock token format.' };
+  }
+  const [payloadB64, providedSig] = parts;
+  const expectedSig = crypto
+    .createHmac('sha256', getAdminLockHmacSecret())
+    .update(payloadB64)
+    .digest('base64url');
+
+  const bufProvided = Buffer.from(providedSig, 'utf8');
+  const bufExpected = Buffer.from(expectedSig, 'utf8');
+  if (bufProvided.length !== bufExpected.length || !crypto.timingSafeEqual(bufProvided, bufExpected)) {
+    return { valid: false, error: 'Invalid admin lock token signature.' };
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf-8'));
+    if (
+      !parsed ||
+      parsed.v !== 1 ||
+      typeof parsed.lastAdminMutationAt !== 'string' ||
+      !parsed.ledger ||
+      typeof parsed.ledger.locks !== 'object'
+    ) {
+      return { valid: false, error: 'Invalid signed lock payload.' };
+    }
+    return {
+      valid: true,
+      lastAdminMutationAt: parsed.lastAdminMutationAt,
+      mutationSeq: typeof parsed.mutationSeq === 'number' ? parsed.mutationSeq : 1,
+      ledger: parsed.ledger as AppFunctionsLockLedger,
+    };
+  } catch {
+    return { valid: false, error: 'Corrupted signed lock payload.' };
+  }
+}
+
+export function reconcileAdminFunctionsFromSignedToken(signedToken: string): {
+  success: boolean;
+  applied: boolean;
+  state: AppFunctionsRegistryState;
+  error?: string;
+} {
+  const verified = verifySignedAdminFunctionsToken(signedToken);
+  const current = loadAppFunctionsRegistry();
+  if (!verified.valid || !verified.ledger || !verified.lastAdminMutationAt) {
+    return {
+      success: false,
+      applied: false,
+      state: current,
+      error: verified.error || 'Invalid signed admin lock token.',
+    };
+  }
+
+  const serverMs = getMutationTimestamp(current.lastAdminMutationAt);
+  const tokenMs = getMutationTimestamp(verified.lastAdminMutationAt);
+
+  // Never overwrite newer or equal authoritative server state
+  if (serverMs > 0 && tokenMs <= serverMs) {
+    return { success: true, applied: false, state: current };
+  }
+
+  const reconciled = applyLedgerToState(current, verified.ledger);
+  // Preserve token's monotonic mutation metadata so subsequent checks agree
+  const toSave: AppFunctionsRegistryState = {
+    ...reconciled,
+    lastAdminMutationAt: verified.lastAdminMutationAt,
+    mutationSeq: Math.max(verified.mutationSeq || 1, (current.mutationSeq || 0) + 1),
+  };
+
+  const payload = JSON.stringify(toSave, null, 2);
+  ensureDataDir();
+  writeFileAtomic(REGISTRY_FILE, payload);
+  try {
+    writeFileAtomic(REGISTRY_BACKUP_FILE, payload);
+  } catch {
+    // ignore
+  }
+  writeLockLedgers(toSave);
+  lastKnownMutationSeq = toSave.mutationSeq || lastKnownMutationSeq;
+  inMemoryRegistryFallback = toSave;
+
+  return { success: true, applied: true, state: toSave };
 }
 
 /**
@@ -510,16 +1003,18 @@ export function checkAppFunctionRuntimeAccess(functionId: string): {
   const state = loadAppFunctionsRegistry();
   const record = state.functions.find((f) => f.id === functionId);
   if (!record) {
-    // Unknown IDs fail closed on explicit probe checks, or if permanently deleted built-in
+    // Permanently deleted built-in OR recorded tombstone -> fail closed HTTP 410
+    const permDel = (state.permanentlyDeletedFunctions || []).find((p) => p.id === functionId);
     const builtIn = buildDefaultAppFunctions().find((d) => d.id === functionId);
-    if (builtIn) {
+    const targetInfo = permDel || builtIn;
+    if (targetInfo) {
       return {
         allowed: false,
         status: 'DELETED',
         httpStatus: 410,
         code: 'FUNCTION_DELETED',
-        error: `Function "${builtIn.name}" has been deleted and is unavailable.`,
-        errorUrdu: `فنکشن "${builtIn.nameUrdu}" حذف کر دیا گیا ہے اور اس کا بیک اینڈ بند ہے۔`,
+        error: `Function "${targetInfo.name}" has been deleted and is unavailable.`,
+        errorUrdu: `فنکشن "${targetInfo.nameUrdu}" حذف کر دیا گیا ہے اور اس کا بیک اینڈ بند ہے۔`,
       };
     }
     return { allowed: true, status: 'ACTIVE', httpStatus: 200 };
@@ -685,7 +1180,7 @@ export function updateAppFunctionStatus(params: {
         };
 
   state.functions[idx] = updated;
-  const saved = saveAppFunctionsRegistry(state);
+  const saved = saveAppFunctionsRegistry(state, { isAdminMutation: true });
   const verification = buildFunctionVerificationProof(params.id);
   return { success: true, state: saved, updated, verification };
 }
@@ -719,14 +1214,27 @@ export function softDeleteAppFunction(params: {
     };
   }
 
+  const now = new Date().toISOString();
+
   if (params.permanent) {
     state.functions.splice(idx, 1);
-    const saved = saveAppFunctionsRegistry(state);
+    const existingPerm = state.permanentlyDeletedFunctions || [];
+    if (!target.isCustom && !existingPerm.some((p) => p.id === target.id)) {
+      existingPerm.push({
+        id: target.id,
+        name: target.name,
+        nameUrdu: target.nameUrdu,
+        viewTarget: target.viewTarget,
+        deletedAt: now,
+        deletedBy: params.actor,
+      });
+    }
+    state.permanentlyDeletedFunctions = existingPerm;
+    const saved = saveAppFunctionsRegistry(state, { isAdminMutation: true });
     const verification = buildFunctionVerificationProof(params.id);
     return { success: true, state: saved, verification };
   }
 
-  const now = new Date().toISOString();
   state.functions[idx] = {
     ...target,
     status: 'DELETED',
@@ -734,7 +1242,7 @@ export function softDeleteAppFunction(params: {
     deletedBy: params.actor,
     updatedAt: now,
   };
-  const saved = saveAppFunctionsRegistry(state);
+  const saved = saveAppFunctionsRegistry(state, { isAdminMutation: true });
   const verification = buildFunctionVerificationProof(params.id);
   return { success: true, state: saved, verification };
 }
@@ -771,7 +1279,12 @@ export function restoreAppFunction(params: {
     updatedAt: now,
   };
   state.functions[idx] = restored;
-  const saved = saveAppFunctionsRegistry(state);
+  if (state.permanentlyDeletedFunctions) {
+    state.permanentlyDeletedFunctions = state.permanentlyDeletedFunctions.filter(
+      (p) => p.id !== params.id,
+    );
+  }
+  const saved = saveAppFunctionsRegistry(state, { isAdminMutation: true });
   const verification = buildFunctionVerificationProof(params.id);
   return { success: true, state: saved, restored, verification };
 }
@@ -807,7 +1320,7 @@ export function reorderAppFunction(params: {
     updatedAt: fn.id === params.id ? now : fn.updatedAt,
   }));
 
-  const saved = saveAppFunctionsRegistry(state);
+  const saved = saveAppFunctionsRegistry(state, { isAdminMutation: true });
   return { success: true, state: saved };
 }
 
@@ -890,15 +1403,69 @@ export function addCustomAppFunction(params: {
   };
 
   state.functions.push(created);
-  const saved = saveAppFunctionsRegistry(state);
+  const saved = saveAppFunctionsRegistry(state, { isAdminMutation: true });
   return { success: true, state: saved, created };
 }
 
+/**
+ * Resets display sequence order back to canonical built-in order (01..17)
+ * while STRICTLY preserving all disabled, soft-deleted, permanently deleted,
+ * and custom function states set by the App Admin.
+ */
+export function resetAppFunctionsOrderPreservingStatuses(): AppFunctionsRegistryState {
+  const current = loadAppFunctionsRegistry();
+  const currentById = new Map(current.functions.map((f) => [f.id, f]));
+  const permDelIds = new Set((current.permanentlyDeletedFunctions || []).map((p) => p.id));
+
+  const defaults = buildDefaultAppFunctions();
+  const reordered: AppFunctionRecord[] = [];
+  let seq = 1;
+
+  for (const def of defaults) {
+    if (permDelIds.has(def.id) && def.id !== 'fn_app_functions' && def.id !== 'fn_security_center') {
+      continue;
+    }
+    const existing = currentById.get(def.id);
+    if (existing) {
+      reordered.push({
+        ...existing,
+        order: seq++,
+      });
+    } else if (!permDelIds.has(def.id)) {
+      reordered.push({
+        ...def,
+        order: seq++,
+      });
+    }
+  }
+
+  for (const fn of current.functions) {
+    if (fn.isCustom) {
+      reordered.push({
+        ...fn,
+        order: seq++,
+      });
+    }
+  }
+
+  return saveAppFunctionsRegistry(
+    {
+      ...current,
+      functions: reordered,
+    },
+    { isAdminMutation: true },
+  );
+}
+
+/**
+ * Explicit full factory reset (restores all 17 built-in functions to ACTIVE and clears locks).
+ */
 export function resetAppFunctionsRegistry(): AppFunctionsRegistryState {
   const fresh: AppFunctionsRegistryState = {
     version: 1,
     updatedAt: new Date().toISOString(),
     functions: buildDefaultAppFunctions(),
+    permanentlyDeletedFunctions: [],
   };
-  return saveAppFunctionsRegistry(fresh);
+  return saveAppFunctionsRegistry(fresh, { isAdminMutation: true });
 }

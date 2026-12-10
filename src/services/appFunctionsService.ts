@@ -5,6 +5,7 @@ import {
   AppFunctionsSummary,
   AppFunctionStatus,
   AppFunctionVerificationResult,
+  PermanentlyDeletedFunctionRecord,
 } from '../types/appFunctions';
 import { authService } from './authService';
 import { safeStorage } from './storageUtils';
@@ -12,6 +13,22 @@ import { safeStorage } from './storageUtils';
 type FunctionsListener = (functions: AppFunctionRecord[], summary: AppFunctionsSummary) => void;
 
 const STORAGE_CACHE_KEY = 'cricsphere_app_functions_cache';
+const ADMIN_LOCK_VAULT_KEY = 'cricsphere_admin_fn_vault_v1';
+
+interface CachedRegistryPayload {
+  functions: AppFunctionRecord[];
+  permanentlyDeletedIds?: string[];
+  permanentlyDeletedTargets?: string[];
+  permanentlyDeletedFunctions?: PermanentlyDeletedFunctionRecord[];
+  lastAdminMutationAt?: string | null;
+  mutationSeq?: number;
+}
+
+interface AdminLockVault {
+  signedLockToken: string;
+  lastAdminMutationAt?: string | null;
+  mutationSeq?: number;
+}
 
 const DEFAULT_FALLBACK_FUNCTIONS: AppFunctionRecord[] = [
   {
@@ -284,6 +301,26 @@ export class AppFunctionsApiError extends Error {
   }
 }
 
+export function normalizeFunctionTarget(target: string): string {
+  return target === 'competitions'
+    ? 'tournaments'
+    : target === 'dashboard' || target === 'home'
+    ? 'workspace'
+    : target === 'ai_command'
+    ? 'ai_command_center'
+    : target === 'broadcast'
+    ? 'broadcast_center'
+    : target === 'plans'
+    ? 'sessions'
+    : target === 'my_cricket' || target === 'player_detail'
+    ? 'players'
+    : target === 'public_scoreboard'
+    ? 'matches'
+    : target === 'board_dashboard'
+    ? 'boards'
+    : target;
+}
+
 function buildAuthHeaders(includeToken = true): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -354,15 +391,24 @@ function summarize(list: AppFunctionRecord[]): AppFunctionsSummary {
     active: list.filter((f) => f.status === 'ACTIVE').length,
     disabled: list.filter((f) => f.status === 'DISABLED').length,
     deleted: list.filter((f) => f.status === 'DELETED').length,
-    adminOnly: list.filter((f) => f.sensitive || f.accessLevel === 'APP_ADMIN_ONLY' || f.accessLevel === 'ROLE_RESTRICTED').length,
-    generalUsers: list.filter((f) => !f.sensitive && f.accessLevel !== 'APP_ADMIN_ONLY' && f.accessLevel !== 'ROLE_RESTRICTED').length,
+    adminOnly: list.filter(
+      (f) => f.sensitive || f.accessLevel === 'APP_ADMIN_ONLY' || f.accessLevel === 'ROLE_RESTRICTED',
+    ).length,
+    generalUsers: list.filter(
+      (f) => !f.sensitive && f.accessLevel !== 'APP_ADMIN_ONLY' && f.accessLevel !== 'ROLE_RESTRICTED',
+    ).length,
   };
 }
 
 class AppFunctionsService {
   private functions: AppFunctionRecord[] = DEFAULT_FALLBACK_FUNCTIONS;
+  private permanentlyDeletedIds = new Set<string>();
+  private permanentlyDeletedTargets = new Set<string>();
+  private hasSyncedFromServer = false;
   private listeners: FunctionsListener[] = [];
   private inFlightFetch: Promise<AppFunctionRecord[]> | null = null;
+  private autoSyncTimer: ReturnType<typeof setInterval> | null = null;
+  private isReconciling = false;
 
   constructor() {
     this.loadCache();
@@ -372,22 +418,85 @@ class AppFunctionsService {
     if (typeof window === 'undefined') return;
     try {
       const cached = safeStorage.getItem(STORAGE_CACHE_KEY);
-      if (cached) {
-        const parsed = JSON.parse(cached) as AppFunctionRecord[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
+      if (!cached) return;
+      const parsed = JSON.parse(cached) as AppFunctionRecord[] | CachedRegistryPayload;
+      if (Array.isArray(parsed)) {
+        if (parsed.length > 0) {
           this.functions = [...parsed].sort((a, b) => a.order - b.order);
         }
+      } else if (parsed && typeof parsed === 'object' && Array.isArray(parsed.functions)) {
+        if (parsed.functions.length > 0) {
+          this.functions = [...parsed.functions].sort((a, b) => a.order - b.order);
+        }
+        this.permanentlyDeletedIds = new Set(parsed.permanentlyDeletedIds || []);
+        this.permanentlyDeletedTargets = new Set(parsed.permanentlyDeletedTargets || []);
       }
     } catch {
       // ignore invalid cache
     }
   }
 
-  private saveCache(list: AppFunctionRecord[]) {
-    this.functions = [...list].sort((a, b) => a.order - b.order);
-    if (typeof window !== 'undefined') {
-      safeStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(this.functions));
+  private readAdminVault(): AdminLockVault | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = safeStorage.getItem(ADMIN_LOCK_VAULT_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as AdminLockVault;
+      if (parsed && typeof parsed.signedLockToken === 'string' && parsed.signedLockToken.includes('.')) {
+        return parsed;
+      }
+    } catch {
+      // ignore invalid vault
     }
+    return null;
+  }
+
+  private writeAdminVaultFromResponse(json: any) {
+    if (typeof window === 'undefined') return;
+    if (typeof json?.signedLockToken !== 'string' || !json.signedLockToken.includes('.')) return;
+
+    const vault: AdminLockVault = {
+      signedLockToken: json.signedLockToken,
+      lastAdminMutationAt: json.lastAdminMutationAt || null,
+      mutationSeq: typeof json.mutationSeq === 'number' ? json.mutationSeq : 0,
+    };
+    safeStorage.setItem(ADMIN_LOCK_VAULT_KEY, JSON.stringify(vault));
+  }
+
+  private saveRegistryPayload(json: {
+    functions: AppFunctionRecord[];
+    permanentlyDeletedIds?: string[];
+    permanentlyDeletedTargets?: string[];
+    permanentlyDeletedFunctions?: PermanentlyDeletedFunctionRecord[];
+    lastAdminMutationAt?: string | null;
+    mutationSeq?: number;
+    signedLockToken?: string;
+  }) {
+    const sorted = [...(json.functions || [])].sort((a, b) => a.order - b.order);
+    this.functions = sorted;
+
+    const permIds = new Set<string>(json.permanentlyDeletedIds || []);
+    const permTargets = new Set<string>(json.permanentlyDeletedTargets || []);
+    for (const p of json.permanentlyDeletedFunctions || []) {
+      if (p?.id) permIds.add(p.id);
+      if (p?.viewTarget) permTargets.add(p.viewTarget);
+    }
+    this.permanentlyDeletedIds = permIds;
+    this.permanentlyDeletedTargets = permTargets;
+
+    if (typeof window !== 'undefined') {
+      const payload: CachedRegistryPayload = {
+        functions: sorted,
+        permanentlyDeletedIds: Array.from(permIds),
+        permanentlyDeletedTargets: Array.from(permTargets),
+        permanentlyDeletedFunctions: json.permanentlyDeletedFunctions || [],
+        lastAdminMutationAt: json.lastAdminMutationAt ?? null,
+        mutationSeq: json.mutationSeq ?? 0,
+      };
+      safeStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(payload));
+      this.writeAdminVaultFromResponse(json);
+    }
+
     this.notify();
   }
 
@@ -412,17 +521,12 @@ class AppFunctionsService {
     return summarize(this.functions);
   }
 
-  public getFunctionByViewTarget(target: string): AppFunctionRecord | undefined {
-    const normalizedTarget = target === 'competitions' ? 'tournaments'
-      : target === 'dashboard' || target === 'home' ? 'workspace'
-      : target === 'ai_command' ? 'ai_command_center'
-      : target === 'broadcast' ? 'broadcast_center'
-      : target === 'plans' ? 'sessions'
-      : target === 'my_cricket' || target === 'player_detail' ? 'players'
-      : target === 'public_scoreboard' ? 'matches'
-      : target === 'board_dashboard' ? 'boards'
-      : target;
+  public getPermanentlyDeletedIds(): string[] {
+    return Array.from(this.permanentlyDeletedIds);
+  }
 
+  public getFunctionByViewTarget(target: string): AppFunctionRecord | undefined {
+    const normalizedTarget = normalizeFunctionTarget(target);
     return this.functions.find(
       (f) => f.viewTarget === normalizedTarget || f.viewTarget === target,
     );
@@ -437,10 +541,32 @@ class AppFunctionsService {
       const rec = this.getFunctionByViewTarget(target);
       return { allowed: true, status: 'ACTIVE', record: rec };
     }
+
+    const normalizedTarget = normalizeFunctionTarget(target);
+
+    if (
+      this.permanentlyDeletedTargets.has(normalizedTarget) ||
+      this.permanentlyDeletedTargets.has(target)
+    ) {
+      return { allowed: false, status: 'DELETED' };
+    }
+
+    const matchingBuiltIn = DEFAULT_FALLBACK_FUNCTIONS.find(
+      (f) => f.viewTarget === normalizedTarget || f.viewTarget === target,
+    );
+    if (matchingBuiltIn && this.permanentlyDeletedIds.has(matchingBuiltIn.id)) {
+      return { allowed: false, status: 'DELETED' };
+    }
+
     const rec = this.getFunctionByViewTarget(target);
     if (!rec) {
+      // If a built-in target was permanently removed from the server registry, never treat it as ACTIVE
+      if (this.hasSyncedFromServer && matchingBuiltIn) {
+        return { allowed: false, status: 'DELETED' };
+      }
       return { allowed: true, status: 'ACTIVE' };
     }
+
     return {
       allowed: rec.status === 'ACTIVE',
       status: rec.status,
@@ -448,26 +574,77 @@ class AppFunctionsService {
     };
   }
 
-  public async fetchFunctions(): Promise<AppFunctionRecord[]> {
+  private async maybeReconcileAdminVault(serverJson: any): Promise<any | null> {
+    if (typeof window === 'undefined' || this.isReconciling) return null;
+    const currentUser = authService.getUser();
+    const isAdminUser = Boolean(currentUser?.isAppAdmin || currentUser?.role === 'super_admin');
+    if (!isAdminUser) return null;
+
+    const vault = this.readAdminVault();
+    if (!vault || !vault.signedLockToken) return null;
+
+    const serverMutationAt = serverJson?.lastAdminMutationAt
+      ? Date.parse(serverJson.lastAdminMutationAt)
+      : 0;
+    const vaultMutationAt = vault.lastAdminMutationAt ? Date.parse(vault.lastAdminMutationAt) : 0;
+
+    const shouldReconcile =
+      (serverMutationAt === 0 && Boolean(vault.lastAdminMutationAt)) ||
+      (vaultMutationAt > 0 && vaultMutationAt > serverMutationAt);
+
+    if (!shouldReconcile) return null;
+
+    this.isReconciling = true;
+    try {
+      const reconciled = await requestWithSessionRecovery('/api/app/functions/reconcile', {
+        method: 'POST',
+        body: JSON.stringify({ signedLockToken: vault.signedLockToken }),
+      });
+      if (reconciled?.success && Array.isArray(reconciled.functions)) {
+        return reconciled;
+      }
+    } catch {
+      // Ignore if admin token rejected or offline; will retry on next sync
+    } finally {
+      this.isReconciling = false;
+    }
+    return null;
+  }
+
+  public async fetchFunctions(retries = 2): Promise<AppFunctionRecord[]> {
     if (this.inFlightFetch) {
       return this.inFlightFetch;
     }
 
     this.inFlightFetch = (async () => {
-      const res = await fetch('/api/app/functions', {
-        cache: 'no-store',
-        credentials: 'same-origin',
-        headers: {
-          Accept: 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-      });
-      const json = await parseJsonResponse(res);
-      if (!res.ok || !json.success) {
-        throw new AppFunctionsApiError(json.error || 'Failed to load app functions registry', res.status);
+      let lastError: unknown = null;
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+          const res = await fetch(`/api/app/functions?_t=${Date.now()}`, {
+            cache: 'no-store',
+            credentials: 'same-origin',
+            headers: buildAuthHeaders(true),
+          });
+          const json = await parseJsonResponse(res);
+          if (!res.ok || !json.success) {
+            throw new AppFunctionsApiError(
+              json.error || 'Failed to load app functions registry',
+              res.status,
+            );
+          }
+
+          this.hasSyncedFromServer = true;
+          const reconciled = await this.maybeReconcileAdminVault(json);
+          this.saveRegistryPayload(reconciled || json);
+          return this.getFunctions();
+        } catch (err) {
+          lastError = err;
+          if (attempt < retries) {
+            await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+          }
+        }
       }
-      this.saveCache(json.functions);
-      return this.getFunctions();
+      throw lastError;
     })();
 
     try {
@@ -475,6 +652,24 @@ class AppFunctionsService {
     } finally {
       this.inFlightFetch = null;
     }
+  }
+
+  public startAutoSync(intervalMs = 15000): () => void {
+    if (typeof window === 'undefined') return () => {};
+    if (this.autoSyncTimer) {
+      clearInterval(this.autoSyncTimer);
+    }
+    this.autoSyncTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      this.fetchFunctions(0).catch(() => {});
+    }, intervalMs);
+
+    return () => {
+      if (this.autoSyncTimer) {
+        clearInterval(this.autoSyncTimer);
+        this.autoSyncTimer = null;
+      }
+    };
   }
 
   public async verifyFunctionLive(
@@ -490,7 +685,7 @@ class AppFunctionsService {
     const domainJson = await parseJsonResponse(domainRes);
 
     // Re-read backend registry to verify actual persisted disk status too
-    const probeRes = await fetch(`/api/app/functions/${encodeURIComponent(fn.id)}/probe`, {
+    const probeRes = await fetch(`/api/app/functions/${encodeURIComponent(fn.id)}/probe?_t=${Date.now()}`, {
       method: 'GET',
       credentials: 'same-origin',
       cache: 'no-store',
@@ -522,14 +717,12 @@ class AppFunctionsService {
         ? `تصدیق مکمل: "${fn.nameUrdu}" حذف ہو چکا ہے اور اصل API (${probeEndpoint}) نے HTTP ${domainRes.status} سے سروس بند کر دی۔`
         : `سرور پر حذف شدہ محفوظ ہو گیا (HTTP ${domainRes.status})۔`;
     } else {
-      verdictEn =
-        domainRes.ok
-          ? `Confirmed Active: "${fn.name}" is persisted ACTIVE and real API (${probeEndpoint}) responded HTTP ${domainRes.status} OK.`
-          : `Function is ACTIVE in registry; API (${probeEndpoint}) responded HTTP ${domainRes.status}.`;
-      verdictUr =
-        domainRes.ok
-          ? `تصدیق مکمل: "${fn.nameUrdu}" فعال ہے اور اصل API (${probeEndpoint}) HTTP ${domainRes.status} پر کام کر رہا ہے۔`
-          : `فنکشن فعال ہے، API جواب: HTTP ${domainRes.status}`;
+      verdictEn = domainRes.ok
+        ? `Confirmed Active: "${fn.name}" is persisted ACTIVE and real API (${probeEndpoint}) responded HTTP ${domainRes.status} OK.`
+        : `Function is ACTIVE in registry; API (${probeEndpoint}) responded HTTP ${domainRes.status}.`;
+      verdictUr = domainRes.ok
+        ? `تصدیق مکمل: "${fn.nameUrdu}" فعال ہے اور اصل API (${probeEndpoint}) HTTP ${domainRes.status} پر کام کر رہا ہے۔`
+        : `فنکشن فعال ہے، API جواب: HTTP ${domainRes.status}`;
     }
 
     return {
@@ -559,7 +752,8 @@ class AppFunctionsService {
         body: JSON.stringify({ status, reason }),
       },
     );
-    this.saveCache(json.functions);
+    this.hasSyncedFromServer = true;
+    this.saveRegistryPayload(json);
     const updatedFn = (json.functions as AppFunctionRecord[]).find((f) => f.id === id);
     let verification: AppFunctionVerificationResult | undefined = json.verification;
     if (updatedFn) {
@@ -581,9 +775,11 @@ class AppFunctionsService {
       ? `/api/app/functions/${encodeURIComponent(id)}?permanent=true`
       : `/api/app/functions/${encodeURIComponent(id)}`;
     const json = await requestWithSessionRecovery(url, { method: 'DELETE' });
-    this.saveCache(json.functions);
+    this.hasSyncedFromServer = true;
+    this.saveRegistryPayload(json);
 
-    const updatedFn = (json.functions as AppFunctionRecord[]).find((f) => f.id === id) ||
+    const updatedFn =
+      (json.functions as AppFunctionRecord[]).find((f) => f.id === id) ||
       (targetBefore ? { ...targetBefore, status: 'DELETED' as const } : undefined);
     let verification: AppFunctionVerificationResult | undefined = json.verification;
     if (updatedFn) {
@@ -603,7 +799,8 @@ class AppFunctionsService {
       `/api/app/functions/${encodeURIComponent(id)}/restore`,
       { method: 'POST' },
     );
-    this.saveCache(json.functions);
+    this.hasSyncedFromServer = true;
+    this.saveRegistryPayload(json);
     const restoredFn = (json.functions as AppFunctionRecord[]).find((f) => f.id === id);
     let verification: AppFunctionVerificationResult | undefined = json.verification;
     if (restoredFn) {
@@ -621,7 +818,8 @@ class AppFunctionsService {
       method: 'POST',
       body: JSON.stringify({ id, direction }),
     });
-    this.saveCache(json.functions);
+    this.hasSyncedFromServer = true;
+    this.saveRegistryPayload(json);
     return this.getFunctions();
   }
 
@@ -639,15 +837,18 @@ class AppFunctionsService {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    this.saveCache(json.functions);
+    this.hasSyncedFromServer = true;
+    this.saveRegistryPayload(json);
     return this.getFunctions();
   }
 
   public async resetToDefaults(): Promise<AppFunctionRecord[]> {
     const json = await requestWithSessionRecovery('/api/app/functions/reset', {
       method: 'POST',
+      body: JSON.stringify({ preserveStatuses: true }),
     });
-    this.saveCache(json.functions);
+    this.hasSyncedFromServer = true;
+    this.saveRegistryPayload(json);
     return this.getFunctions();
   }
 }

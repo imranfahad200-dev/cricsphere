@@ -36,8 +36,10 @@ import { BroadcastCenterView } from './components/broadcast/BroadcastCenterView'
 import { GroundScreenDisplay } from './components/broadcast/GroundScreenDisplay';
 import { LiveAdMarketplaceView } from './components/advertising/LiveAdMarketplaceView';
 import { AppFunctionsDashboardView } from './components/AppFunctionsDashboardView';
+import { AppAdminHubView } from './components/admin/AppAdminHubView';
 import { appFunctionsService } from './services/appFunctionsService';
 import {
+  canAccessAdminHub,
   canAccessFunctionTarget,
   canAccessSecurityCenter,
   canManageThemes,
@@ -95,6 +97,18 @@ export default function App() {
     return null;
   });
 
+  const [isSharedBoardMode, setIsSharedBoardMode] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return (
+        params.get('view') === 'board_dashboard' &&
+        Boolean(params.get('boardId')) &&
+        (params.get('shareBoard') === 'true' || params.get('share') === 'true')
+      );
+    }
+    return false;
+  });
+
   const [broadcastToken] = useState<string | null>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -124,10 +138,13 @@ export default function App() {
   });
 
   const [currentView, setCurrentView] = useState<
-    NavTab | 'player_detail' | 'tournaments' | 'public_scoreboard' | 'workspace' | 'boards' | 'board_dashboard' | 'ai_command_center' | 'broadcast_overlay' | 'broadcast_center' | 'app_functions'
+    NavTab | 'player_detail' | 'tournaments' | 'public_scoreboard' | 'workspace' | 'boards' | 'board_dashboard' | 'ai_command_center' | 'broadcast_overlay' | 'broadcast_center' | 'app_functions' | 'admin_hub'
   >(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      if (params.get('view') === 'admin' || params.get('view') === 'admin_hub') {
+        return 'admin_hub';
+      }
       if (params.get('view') === 'app_functions' || params.get('view') === 'functions_control') {
         return 'app_functions';
       }
@@ -183,7 +200,13 @@ export default function App() {
   const [showStartupSplash, setShowStartupSplash] = useState(() => {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('view') === 'ground_screen' || params.get('ground_screen') === 'true') {
+    if (
+      params.get('view') === 'ground_screen' ||
+      params.get('ground_screen') === 'true' ||
+      (params.get('view') === 'board_dashboard' &&
+        Boolean(params.get('boardId')) &&
+        (params.get('shareBoard') === 'true' || params.get('share') === 'true'))
+    ) {
       return false;
     }
     return true;
@@ -191,7 +214,6 @@ export default function App() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
   const [isAdminAccessModalOpen, setIsAdminAccessModalOpen] = useState(false);
-  const [canClaimAdminSetup, setCanClaimAdminSetup] = useState(false);
   const [isCreateMatchModalOpen, setIsCreateMatchModalOpen] = useState(false);
   const [isCreateTournamentModalOpen, setIsCreateTournamentModalOpen] = useState(false);
   const [isCreateLeagueModalOpen, setIsCreateLeagueModalOpen] = useState(false);
@@ -299,10 +321,14 @@ export default function App() {
     // Hydrate persisted Function Control & Global Theme immediately on app launch (even before login)
     appFunctionsService.fetchFunctions().catch(() => {});
     themeService.fetchServerConfig().catch(() => {});
+    const stopFunctionsAutoSync = appFunctionsService.startAutoSync(15000);
 
     const syncGlobalSettings = () => {
       appFunctionsService.fetchFunctions().catch(() => {});
       themeService.fetchServerConfig().catch(() => {});
+      if (authService.isAuthenticated()) {
+        authService.reportPresence(false).catch(() => {});
+      }
     };
 
     const handleVisibilityChange = () => {
@@ -316,6 +342,7 @@ export default function App() {
 
     return () => {
       clearTimeout(splashTimer);
+      stopFunctionsAutoSync();
       window.removeEventListener('focus', syncGlobalSettings);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       unsubAuth();
@@ -327,6 +354,8 @@ export default function App() {
   // Cloud Sync, User Account Workspace Hydration & Module Registry sync strictly after user is authenticated
   useEffect(() => {
     if (!currentUser) return;
+
+    authService.reportPresence(true).catch(() => {});
 
     setSyncStatus('SYNCING');
     cricketEngine
@@ -341,14 +370,6 @@ export default function App() {
 
     appFunctionsService.fetchFunctions().catch(() => {});
     themeService.fetchServerConfig().catch(() => {});
-    authService
-      .fetchAdminSetupStatus()
-      .then((status) => {
-        setCanClaimAdminSetup(Boolean(!status.claimed && status.canClaimOpenSetup));
-      })
-      .catch(() => {
-        setCanClaimAdminSetup(false);
-      });
   }, [currentUser?.id, currentUser?.localMobile, isOnline]);
 
   const handleOpenAuth = (mode: 'login' | 'signup' = 'login') => {
@@ -429,6 +450,45 @@ export default function App() {
   // Public Read-Only Broadcast Overlay (OBS / vMix Token Source Only)
   if (broadcastToken !== null) {
     return <PublicBroadcastOverlay token={broadcastToken} />;
+  }
+
+  // Isolated Single-Board Shared View (bypasses login wall & hides global navigation/other boards)
+  if (isSharedBoardMode && selectedBoardId) {
+    const boardFeatureCheck = appFunctionsService.isTargetEnabled('board_dashboard');
+    return (
+      <div className={`min-h-screen min-h-[100dvh] bg-slate-950 text-slate-100 font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-emerald-turf'}`}>
+        <main className="max-w-6xl mx-auto px-3.5 py-5">
+          {!boardFeatureCheck.allowed ? (
+            <div className="p-8 text-center bg-slate-900 border border-slate-800 rounded-3xl">
+              <h2 className="text-lg font-bold text-white mb-1">Shared Cricket Board Unavailable</h2>
+              <p className="text-xs text-slate-400">{boardFeatureCheck.record?.disabledReason || 'This board module is currently disabled.'}</p>
+            </div>
+          ) : (
+            <BoardDashboardView
+              boardId={selectedBoardId}
+              user={currentUser}
+              isSharedView={true}
+              onBack={() => {}}
+              onExitSharedView={
+                isAppAdmin(currentUser)
+                  ? () => {
+                      setIsSharedBoardMode(false);
+                      setCurrentView('boards');
+                      if (typeof window !== 'undefined') {
+                        window.history.replaceState({}, '', window.location.pathname);
+                      }
+                    }
+                  : undefined
+              }
+              onSelectTeam={undefined}
+              onSelectPlayer={undefined}
+              onOpenScoring={undefined}
+              onOpenPublicScorecard={undefined}
+            />
+          )}
+        </main>
+      </div>
+    );
   }
 
   // Colorful Crickslab-style startup splash on initial launch while checking session
@@ -573,20 +633,19 @@ export default function App() {
               setIsRegisterTeamModalOpen(true);
             }
           }}
-          onOpenCreateBoard={() => {
-            if (!currentUser) {
-              handleOpenAuth('login');
-            } else {
-              setIsCreateBoardModalOpen(true);
-            }
-          }}
+          onOpenCreateBoard={
+            isAppAdmin(currentUser)
+              ? () => {
+                  setIsCreateBoardModalOpen(true);
+                }
+              : undefined
+          }
           onOpenMoreDrawer={() => setIsMoreDrawerOpen(true)}
           onOpenAdminAccess={
-            isAppAdmin(currentUser) || canClaimAdminSetup
+            isAppAdmin(currentUser)
               ? () => setIsAdminAccessModalOpen(true)
               : undefined
           }
-          canClaimAdminSetup={canClaimAdminSetup}
           syncStatus={!isOnline ? 'OFFLINE' : syncStatus}
         />
       )}
@@ -657,19 +716,13 @@ export default function App() {
                   {roleAccess.reasonUr}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                  {(!currentUser || canClaimAdminSetup) && (
+                  {!currentUser && (
                     <button
                       type="button"
-                      onClick={() =>
-                        roleAccess.requiresAdmin && canClaimAdminSetup
-                          ? setIsAdminAccessModalOpen(true)
-                          : handleOpenAuth('login')
-                      }
+                      onClick={() => handleOpenAuth('login')}
                       className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
                     >
-                      {roleAccess.requiresAdmin && canClaimAdminSetup
-                        ? 'Admin Access & Setup · ایڈمن رسائی'
-                        : 'Sign In · لاگ اِن کریں'}
+                      Sign In · لاگ اِن کریں
                     </button>
                   )}
                   {currentView !== 'workspace' && (
@@ -759,6 +812,7 @@ export default function App() {
               setCurrentView('board_dashboard');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
+            onSelectPlayer={handleSelectPlayer}
             onNavigateToAiCommand={() => {
               setCurrentView('ai_command_center');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -798,11 +852,62 @@ export default function App() {
             onOpenThemeManager={() => setIsThemeModalOpen(true)}
             onOpenPayments={() => setIsUserPurchasesModalOpen(true)}
             onOpenAdminAccess={
-              isAppAdmin(currentUser) || canClaimAdminSetup
+              isAppAdmin(currentUser)
                 ? () => setIsAdminAccessModalOpen(true)
                 : undefined
             }
-            canClaimAdminSetup={canClaimAdminSetup}
+            onNavigateToAdminHub={
+              canAccessAdminHub(currentUser)
+                ? () => {
+                    setCurrentView('admin_hub');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                : undefined
+            }
+          />
+        )}
+
+        {/* VIEW 0A: UNIFIED APP ADMIN CONTROL SYSTEM (Strictly App Admin Only) */}
+        {currentView === 'admin_hub' && canAccessAdminHub(currentUser) && (
+          <AppAdminHubView
+            user={currentUser}
+            onBackHome={() => {
+              setCurrentView('workspace');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onRequireAuth={() => handleOpenAuth('login')}
+            onOpenTarget={(target) => {
+              if (target === 'modal:register_team') {
+                setIsRegisterTeamModalOpen(true);
+              } else if (target === 'modal:payments') {
+                setIsUserPurchasesModalOpen(true);
+              } else if (target === 'modal:notifications') {
+                setIsNotificationsModalOpen(true);
+              } else if (target === 'modal:themes') {
+                setIsThemeModalOpen(true);
+              } else if (target === 'modal:security') {
+                setSecurityCenterTab('overview');
+                setIsSecurityCenterOpen(true);
+              } else {
+                setCurrentView(target as any);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
+            onOpenAdminPayments={() => setIsAdminPaymentModalOpen(true)}
+            onOpenAdminAdvertising={() => setIsAdminAdvertisingModalOpen(true)}
+            onOpenThemeManager={() => setIsThemeModalOpen(true)}
+            onOpenBroadcastCenter={() => {
+              setCurrentView('broadcast_center');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenAiCommandCenter={() => {
+              setCurrentView('ai_command_center');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenSecurityCenter={(tab) => {
+              setSecurityCenterTab(tab || 'admin');
+              setIsSecurityCenterOpen(true);
+            }}
           />
         )}
 
@@ -1055,7 +1160,7 @@ export default function App() {
               onCreateBoardClick={() => {
                 if (!currentUser) {
                   handleOpenAuth('login');
-                } else {
+                } else if (isAppAdmin(currentUser)) {
                   setIsCreateBoardModalOpen(true);
                 }
               }}
@@ -1126,9 +1231,12 @@ export default function App() {
         {appFunctionsService.isTargetEnabled('players').allowed && currentView === 'players' && (
           <PlayerListView
             players={state.players}
-            currentRole={currentUser?.role || 'coach'}
+            currentRole={currentUser?.role || 'player'}
+            canManagePlayers={isAppAdmin(currentUser)}
             onSelectPlayer={handleSelectPlayer}
-            onAddPlayer={() => setIsNewPlayerModalOpen(true)}
+            onAddPlayer={() => {
+              if (isAppAdmin(currentUser)) setIsNewPlayerModalOpen(true);
+            }}
           />
         )}
 
@@ -1138,7 +1246,8 @@ export default function App() {
             <PlayerDetailView
               player={selectedPlayer}
               state={state}
-              currentRole={currentUser?.role || 'coach'}
+              currentRole={currentUser?.role || 'player'}
+              canManagePlayers={isAppAdmin(currentUser)}
               onBack={() => {
                 if (previousView && previousView !== 'player_detail') {
                   setCurrentView(previousView as any);
@@ -1154,30 +1263,37 @@ export default function App() {
                 )
               }
               onOpenBattingAssessment={(pid) => {
+                if (!isAppAdmin(currentUser)) return;
                 setModalPlayerId(pid);
                 setIsBattingModalOpen(true);
               }}
               onOpenBowlingAssessment={(pid) => {
+                if (!isAppAdmin(currentUser)) return;
                 setModalPlayerId(pid);
                 setIsBowlingModalOpen(true);
               }}
               onOpenAddTarget={(pid) => {
+                if (!isAppAdmin(currentUser)) return;
                 setModalPlayerId(pid);
                 setIsSmartTargetModalOpen(true);
               }}
               onOpenAddBowlingPlan={(pid) => {
+                if (!isAppAdmin(currentUser)) return;
                 setModalPlayerId(pid);
                 setIsBowlingPlanModalOpen(true);
               }}
               onOpenAddFitness={(pid) => {
+                if (!isAppAdmin(currentUser)) return;
                 setModalPlayerId(pid);
                 setIsLogFitnessModalOpen(true);
               }}
               onOpenAddMatch={(pid) => {
+                if (!isAppAdmin(currentUser)) return;
                 setModalPlayerId(pid);
                 setIsLogMatchModalOpen(true);
               }}
               onOpenAddMedia={(pid) => {
+                if (!isAppAdmin(currentUser)) return;
                 setModalPlayerId(pid);
                 setIsMediaModalOpen(true);
               }}
@@ -1215,7 +1331,7 @@ export default function App() {
           <TrainingSessionsView
             sessions={state.sessions}
             players={state.players}
-            currentRole={currentUser?.role || 'coach'}
+            currentRole={currentUser?.role || 'player'}
             onOpenCreateSession={() => setIsCreateSessionModalOpen(true)}
             onSelectPlayer={handleSelectPlayer}
           />
@@ -1227,7 +1343,7 @@ export default function App() {
             targets={state.targets}
             bowlingPlans={state.bowlingPlans}
             players={state.players}
-            currentRole={currentUser?.role || 'coach'}
+            currentRole={currentUser?.role || 'player'}
             onOpenAddTarget={() => {
               setModalPlayerId(state.players[0]?.id || '');
               setIsSmartTargetModalOpen(true);
@@ -1308,14 +1424,13 @@ export default function App() {
         }}
       />
 
-      {/* Easy App Admin Access / Creation Modal */}
+      {/* App Admin Access / Add Mobile Admin Modal (Strictly App Admin Only) */}
       <AdminAccessModal
-        isOpen={isAdminAccessModalOpen && (isAppAdmin(currentUser) || canClaimAdminSetup)}
+        isOpen={isAdminAccessModalOpen && isAppAdmin(currentUser)}
         onClose={() => setIsAdminAccessModalOpen(false)}
         currentUser={currentUser}
         onSuccess={(user) => {
           setCurrentUser(user);
-          setCanClaimAdminSetup(false);
         }}
       />
 
@@ -1356,9 +1471,10 @@ export default function App() {
         }}
       />
 
-      {/* Existing Training & Assessment Modals */}
-      {isNewPlayerModalOpen && appFunctionsService.isTargetEnabled('players').allowed && (
+      {/* Existing Training & Assessment Modals (Player Mutations Strictly App Admin Only) */}
+      {isNewPlayerModalOpen && isAppAdmin(currentUser) && appFunctionsService.isTargetEnabled('players').allowed && (
         <NewPlayerModal
+          user={currentUser}
           onClose={() => setIsNewPlayerModalOpen(false)}
           onPlayerCreated={(p) => {
             setSelectedPlayerId(p.id);
@@ -1382,7 +1498,7 @@ export default function App() {
         />
       )}
 
-      {isBattingModalOpen && (
+      {isBattingModalOpen && isAppAdmin(currentUser) && (
         <BattingAssessmentModal
           players={state.players}
           preSelectedPlayerId={modalPlayerId}
@@ -1394,7 +1510,7 @@ export default function App() {
         />
       )}
 
-      {isBowlingModalOpen && (
+      {isBowlingModalOpen && isAppAdmin(currentUser) && (
         <BowlingAssessmentModal
           players={state.players}
           preSelectedPlayerId={modalPlayerId}
@@ -1411,7 +1527,7 @@ export default function App() {
         />
       )}
 
-      {isBowlingPlanModalOpen && (
+      {isBowlingPlanModalOpen && isAppAdmin(currentUser) && (
         <BowlingCorrectionPlanModal
           players={state.players}
           preSelectedPlayerId={modalPlayerId}
@@ -1419,7 +1535,7 @@ export default function App() {
         />
       )}
 
-      {isSmartTargetModalOpen && (
+      {isSmartTargetModalOpen && isAppAdmin(currentUser) && (
         <SmartTargetModal
           players={state.players}
           preSelectedPlayerId={modalPlayerId}
@@ -1427,7 +1543,7 @@ export default function App() {
         />
       )}
 
-      {isLogMatchModalOpen && (
+      {isLogMatchModalOpen && isAppAdmin(currentUser) && (
         <LogMatchModal
           players={state.players}
           preSelectedPlayerId={modalPlayerId}
@@ -1435,7 +1551,7 @@ export default function App() {
         />
       )}
 
-      {isLogFitnessModalOpen && (
+      {isLogFitnessModalOpen && isAppAdmin(currentUser) && (
         <LogFitnessModal
           players={state.players}
           preSelectedPlayerId={modalPlayerId}
@@ -1443,7 +1559,7 @@ export default function App() {
         />
       )}
 
-      {isMediaModalOpen && (
+      {isMediaModalOpen && isAppAdmin(currentUser) && (
         <MediaUploadModal
           players={state.players}
           preSelectedPlayerId={modalPlayerId}
@@ -1459,7 +1575,7 @@ export default function App() {
         />
       )}
 
-      {isCreateBoardModalOpen && appFunctionsService.isTargetEnabled('boards').allowed && (
+      {isCreateBoardModalOpen && isAppAdmin(currentUser) && appFunctionsService.isTargetEnabled('boards').allowed && (
         <CreateBoardModal
           isOpen={isCreateBoardModalOpen}
           onClose={() => setIsCreateBoardModalOpen(false)}
@@ -1530,12 +1646,19 @@ export default function App() {
           setCurrentView('app_functions');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
+        onNavigateToAdminHub={
+          canAccessAdminHub(currentUser)
+            ? () => {
+                setCurrentView('admin_hub');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            : undefined
+        }
         onOpenAdminAccess={
-          isAppAdmin(currentUser) || canClaimAdminSetup
+          isAppAdmin(currentUser)
             ? () => setIsAdminAccessModalOpen(true)
             : undefined
         }
-        canClaimAdminSetup={canClaimAdminSetup}
       />
 
       {/* CricSphere Central Security Center & App Admin Master Modal */}

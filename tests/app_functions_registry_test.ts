@@ -6,12 +6,18 @@ import {
   buildFunctionVerificationProof,
   checkAppFunctionRuntimeAccess,
   computeFunctionsSummary,
+  createSignedAdminFunctionsToken,
+  getPermanentlyDeletedMetadata,
   loadAppFunctionsRegistry,
+  LOCKS_FILE,
+  reconcileAdminFunctionsFromSignedToken,
   reorderAppFunction,
+  resetAppFunctionsOrderPreservingStatuses,
   resetAppFunctionsRegistry,
   resolveFunctionIdForApiRequest,
   restoreAppFunction,
   softDeleteAppFunction,
+  TMP_LOCKS_FILE,
   updateAppFunctionStatus,
 } from '../serverAppFunctionsService';
 import {
@@ -46,6 +52,10 @@ const hadPreviousFile = fs.existsSync(REGISTRY_PATH);
 const previousContent = hadPreviousFile ? fs.readFileSync(REGISTRY_PATH, 'utf-8') : null;
 const hadPreviousBackup = fs.existsSync(REGISTRY_BACKUP_PATH);
 const previousBackupContent = hadPreviousBackup ? fs.readFileSync(REGISTRY_BACKUP_PATH, 'utf-8') : null;
+const hadPreviousLocks = fs.existsSync(LOCKS_FILE);
+const previousLocksContent = hadPreviousLocks ? fs.readFileSync(LOCKS_FILE, 'utf-8') : null;
+const hadPreviousTmpLocks = fs.existsSync(TMP_LOCKS_FILE);
+const previousTmpLocksContent = hadPreviousTmpLocks ? fs.readFileSync(TMP_LOCKS_FILE, 'utf-8') : null;
 
 try {
   // Start tests from a clean default state
@@ -386,6 +396,75 @@ try {
     assert.equal(recovered.functions.find((f) => f.id === 'fn_ai_coach')?.status, 'DELETED');
     assert.ok(recovered.functions.find((f) => f.id === customId));
   });
+
+  runTest('Case 14: Reset Order preserves DISABLED, soft-DELETED, and permanently deleted locks', () => {
+    resetAppFunctionsRegistry();
+    updateAppFunctionStatus({ id: 'fn_live_advertising', status: 'DISABLED', actor: 'Admin', reason: 'Keep disabled' });
+    softDeleteAppFunction({ id: 'fn_ai_coach', actor: 'Admin', permanent: false });
+    softDeleteAppFunction({ id: 'fn_broadcast_center', actor: 'Admin', permanent: true });
+    reorderAppFunction({ id: 'fn_tournaments', direction: 'UP' });
+
+    const ordered = resetAppFunctionsOrderPreservingStatuses();
+    assert.equal(ordered.functions.find((f) => f.id === 'fn_tournaments')?.order, 4);
+    assert.equal(ordered.functions.find((f) => f.id === 'fn_live_advertising')?.status, 'DISABLED');
+    assert.equal(ordered.functions.find((f) => f.id === 'fn_live_advertising')?.disabledReason, 'Keep disabled');
+    assert.equal(ordered.functions.find((f) => f.id === 'fn_ai_coach')?.status, 'DELETED');
+    assert.equal(ordered.functions.some((f) => f.id === 'fn_broadcast_center'), false);
+    const meta = getPermanentlyDeletedMetadata(ordered);
+    assert.ok(meta.permanentlyDeletedIds.includes('fn_broadcast_center'));
+    assert.ok(meta.permanentlyDeletedTargets.includes('broadcast_center'));
+    assert.equal(checkAppFunctionRuntimeAccess('fn_broadcast_center').httpStatus, 410);
+  });
+
+  runTest('Case 15: Lock ledger protects against container seed overwrites back to all-ACTIVE defaults', () => {
+    resetAppFunctionsRegistry();
+    updateAppFunctionStatus({ id: 'fn_live_advertising', status: 'DISABLED', actor: 'Admin', reason: 'Locked down' });
+    softDeleteAppFunction({ id: 'fn_tournaments', actor: 'Admin', permanent: true });
+
+    // Simulate container image reset overwriting primary registry with untouched all-ACTIVE seed (no lastAdminMutationAt)
+    const untouchedSeed = {
+      version: 1,
+      updatedAt: '2026-12-04T15:18:18.234Z',
+      functions: loadAppFunctionsRegistry().functions.map((f) => ({ ...f, status: 'ACTIVE' })),
+    };
+    fs.writeFileSync(REGISTRY_PATH, JSON.stringify(untouchedSeed, null, 2), 'utf-8');
+    if (fs.existsSync(REGISTRY_BACKUP_PATH)) fs.unlinkSync(REGISTRY_BACKUP_PATH);
+
+    const healed = loadAppFunctionsRegistry();
+    assert.equal(healed.functions.find((f) => f.id === 'fn_live_advertising')?.status, 'DISABLED');
+    assert.equal(healed.functions.some((f) => f.id === 'fn_tournaments'), false);
+    assert.equal(checkAppFunctionRuntimeAccess('fn_tournaments').httpStatus, 410);
+  });
+
+  runTest('Case 16: HMAC-signed admin lock token reconciles full reset and rejects forged or stale tokens', () => {
+    resetAppFunctionsRegistry();
+    const paused = updateAppFunctionStatus({ id: 'fn_live_advertising', status: 'DISABLED', actor: 'Admin', reason: 'HMAC sealed' });
+    const signedToken = createSignedAdminFunctionsToken(paused.state);
+
+    // Tampered token must be rejected
+    const badRes = reconcileAdminFunctionsFromSignedToken(signedToken.slice(0, -4) + 'XXXX');
+    assert.equal(badRes.success, false);
+    assert.equal(badRes.applied, false);
+
+    // Wipe disk back to untouched baked seed with no locks & no mutation timestamp
+    const untouchedSeed = {
+      version: 1,
+      updatedAt: '2026-12-04T15:18:18.234Z',
+      functions: resetAppFunctionsRegistry().functions,
+    };
+    // Remove lastAdminMutationAt & delete locks files to simulate fresh container start
+    delete (untouchedSeed as any).lastAdminMutationAt;
+    fs.writeFileSync(REGISTRY_PATH, JSON.stringify(untouchedSeed, null, 2), 'utf-8');
+    if (fs.existsSync(REGISTRY_BACKUP_PATH)) fs.unlinkSync(REGISTRY_BACKUP_PATH);
+    if (fs.existsSync(LOCKS_FILE)) fs.unlinkSync(LOCKS_FILE);
+    if (fs.existsSync(TMP_LOCKS_FILE)) fs.unlinkSync(TMP_LOCKS_FILE);
+
+    const reconciled = reconcileAdminFunctionsFromSignedToken(signedToken);
+    assert.equal(reconciled.success, true);
+    assert.equal(reconciled.applied, true);
+    assert.equal(reconciled.state.functions.find((f) => f.id === 'fn_live_advertising')?.status, 'DISABLED');
+    assert.equal(reconciled.state.functions.find((f) => f.id === 'fn_live_advertising')?.disabledReason, 'HMAC sealed');
+  });
 } finally {
   if (hadPreviousFile && previousContent !== null) {
     fs.writeFileSync(REGISTRY_PATH, previousContent, 'utf-8');
@@ -396,6 +475,16 @@ try {
     fs.writeFileSync(REGISTRY_BACKUP_PATH, previousBackupContent, 'utf-8');
   } else if (!hadPreviousBackup && fs.existsSync(REGISTRY_BACKUP_PATH)) {
     fs.unlinkSync(REGISTRY_BACKUP_PATH);
+  }
+  if (hadPreviousLocks && previousLocksContent !== null) {
+    fs.writeFileSync(LOCKS_FILE, previousLocksContent, 'utf-8');
+  } else if (!hadPreviousLocks && fs.existsSync(LOCKS_FILE)) {
+    fs.unlinkSync(LOCKS_FILE);
+  }
+  if (hadPreviousTmpLocks && previousTmpLocksContent !== null) {
+    fs.writeFileSync(TMP_LOCKS_FILE, previousTmpLocksContent, 'utf-8');
+  } else if (!hadPreviousTmpLocks && fs.existsSync(TMP_LOCKS_FILE)) {
+    fs.unlinkSync(TMP_LOCKS_FILE);
   }
 }
 

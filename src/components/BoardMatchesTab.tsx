@@ -21,6 +21,7 @@ interface BoardMatchesTabProps {
   matches: CricketMatch[];
   board: CricketBoard;
   competitions: BoardCompetition[];
+  isAuthorizedAdmin?: boolean;
   onOpenScoring?: (matchId: string) => void;
   onOpenScorecard?: (match: CricketMatch) => void;
   onScheduleMatch: () => void;
@@ -30,6 +31,7 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
   matches,
   board,
   competitions,
+  isAuthorizedAdmin = false,
   onOpenScoring,
   onOpenScorecard,
   onScheduleMatch,
@@ -113,14 +115,16 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
             </button>
           </div>
 
-          {/* Schedule Match Button */}
-          <button
-            onClick={onScheduleMatch}
-            className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-md hover:from-emerald-400 hover:to-teal-400 transition transform active:scale-95"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Schedule Board Match</span>
-          </button>
+          {/* Schedule Match Button (App Admin Only) */}
+          {isAuthorizedAdmin && (
+            <button
+              onClick={onScheduleMatch}
+              className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-md hover:from-emerald-400 hover:to-teal-400 transition transform active:scale-95"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Schedule Board Match</span>
+            </button>
+          )}
         </div>
 
         {/* Secondary Filters & Search */}
@@ -175,13 +179,15 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
               ? 'No matches have been scheduled under this Board yet. Click below to create your first sanctioned match fixture.'
               : 'No matches match your active filter criteria.'}
           </p>
-          <button
-            onClick={onScheduleMatch}
-            className="mt-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs font-black inline-flex items-center gap-1.5 shadow"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Create Board Match Now</span>
-          </button>
+          {isAuthorizedAdmin && (
+            <button
+              onClick={onScheduleMatch}
+              className="mt-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs font-black inline-flex items-center gap-1.5 shadow"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Create Board Match Now</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -367,8 +373,8 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
 
                 {/* Action Buttons */}
                 <div className="flex items-center gap-2 pt-2 border-t border-slate-800/60">
-                  {/* Start Scoring / Live Console */}
-                  {onOpenScoring && (
+                  {/* Start Scoring / Live Console (App Admin Only) */}
+                  {isAuthorizedAdmin && onOpenScoring && (
                     <button
                       onClick={() => onOpenScoring(m.id)}
                       className="flex-1 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow transition"
@@ -382,7 +388,9 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
                   {onOpenScorecard && (
                     <button
                       onClick={() => onOpenScorecard(m)}
-                      className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 font-bold text-xs flex items-center gap-1.5 border border-slate-700 transition"
+                      className={`px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 border border-slate-700 transition ${
+                        !(isAuthorizedAdmin && onOpenScoring) ? 'flex-1' : ''
+                      }`}
                       title="View Official Scorecard"
                     >
                       <FileText className="w-3.5 h-3.5 text-slate-400" />
