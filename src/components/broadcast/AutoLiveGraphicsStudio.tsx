@@ -937,7 +937,7 @@ export const AutoLiveGraphicsStudio: React.FC<AutoLiveGraphicsStudioProps> = ({
                   <option value="BOUNDARY_FOUR">Boundary 4 Flash</option>
                   <option value="BOUNDARY_SIX">Maximum 6 Flash</option>
                   <option value="DRS_REVIEW">DRS Review Pending</option>
-                  <option value="SPONSOR_SPOTLIGHT">Sponsor Spotlight</option>
+                  <option value="SPONSOR_SPOTLIGHT">Sponsor Card</option>
                 </optgroup>
               </select>
             </div>

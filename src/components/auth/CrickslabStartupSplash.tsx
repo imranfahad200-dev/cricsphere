@@ -30,7 +30,7 @@ export const CrickslabStartupSplash: React.FC<CrickslabStartupSplashProps> = ({ 
         />
       ) : null}
 
-      {/* Crickslab-inspired energetic multi-color stadium light wash */}
+      {/* Stadium floodlight wash */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
@@ -72,7 +72,7 @@ export const CrickslabStartupSplash: React.FC<CrickslabStartupSplashProps> = ({ 
       <div className="relative z-10 flex items-center justify-between px-5 sm:px-8 pt-6">
         <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider uppercase text-cyan-300">
           <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-          <span>Global Cricket Hub</span>
+          <span>CricSphere</span>
         </div>
         {onSkip && (
           <button
@@ -121,7 +121,7 @@ export const CrickslabStartupSplash: React.FC<CrickslabStartupSplashProps> = ({ 
           Live Ball-by-Ball Scoring, Tournaments &amp; Broadcast Graphics
         </p>
         <p className="mt-1.5 text-sm sm:text-base font-semibold text-emerald-300" dir="rtl">
-          کرکٹ اسکورنگ، ٹورنامنٹس اور اسٹیڈیم گرافکس کا نیا انداز
+          لائیو اسکورنگ، ٹورنامنٹس اور کرکٹ بورڈز
         </p>
 
         {/* Highlight Icons Row (clean flat icons, zero telemetry pills) */}
@@ -153,7 +153,7 @@ export const CrickslabStartupSplash: React.FC<CrickslabStartupSplashProps> = ({ 
           <div className="anim-splash-progress h-full w-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400" />
         </div>
         <p className="text-[11px] font-medium text-slate-300">
-          Opening Stadium Workspace...
+          Loading CricSphere...
         </p>
       </div>
     </div>

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { CurrentOverDisplay, CurrentOverDisplayPreset } from '../broadcast/graphics/CurrentOverDisplay';
 import { cricketEngine } from '../../services/cricketEngine';
+import { Back3DButton } from '../common/Back3DButton';
 
 export type ExtraType = 'wide' | 'noBall' | 'noball' | 'bye' | 'legBye' | 'legbye' | 'penalty';
 
@@ -88,7 +89,7 @@ export const SCORING_THEMES: Record<ScoringThemeId, ScoringThemeDefinition> = {
   broadcast: {
     id: 'broadcast',
     name: 'CricSphere Broadcast',
-    tagline: 'Television broadcast HUD inspired by Star Sports and Crickslab TV',
+    tagline: 'Television broadcast HUD scoring layout',
     badge: 'TV 4K',
     bgClass: 'bg-[#060B18] text-slate-100',
     navClass: 'bg-[#0D152A] border-sky-900/60 text-slate-100 shadow-lg shadow-sky-950/40',
@@ -228,7 +229,7 @@ export const SCORING_THEMES: Record<ScoringThemeId, ScoringThemeDefinition> = {
   international: {
     id: 'international',
     name: 'CricSphere International',
-    tagline: 'World-class ICC / Sky Sports bilateral series graphics hierarchy',
+    tagline: 'International bilateral series graphics layout',
     badge: 'ICC PRO',
     bgClass: 'bg-[#080C1E] text-slate-100',
     navClass: 'bg-[#0F1738] border-indigo-700/60 text-indigo-100 shadow-md',
@@ -393,14 +394,11 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
       <div className={`flex items-center justify-between gap-1.5 sm:gap-2 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl border shadow-sm flex-shrink-0 text-xs ${currentTheme.navClass}`}>
         <div className="flex items-center gap-1.5 sm:gap-2 truncate">
           {onBackToDashboard && (
-            <button
+            <Back3DButton
               onClick={onBackToDashboard}
-              className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-300 font-bold transition text-[11px] flex items-center gap-1 active:scale-95 flex-shrink-0"
-              title="Exit Scoring Console to Workspace"
-            >
-              <ArrowLeft className="w-3 h-3" />
-              <span>Exit</span>
-            </button>
+              label="Back"
+              size="sm"
+            />
           )}
           {onMinimizeScoring && (
             <button
@@ -1050,7 +1048,7 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
                     Select Scoring Console Theme
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    Switch between 10 Crickslab-inspired professional styles
+                    Switch between 10 professional scoring console styles
                   </p>
                 </div>
               </div>

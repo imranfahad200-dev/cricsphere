@@ -42,17 +42,20 @@ import { SponsorAdSlot } from './sponsors/SponsorAdSlot';
 import { SponsorRequestModal } from './sponsors/SponsorRequestModal';
 import { sponsorshipService } from '../services/sponsorshipService';
 import { CustomPoolAndKnockoutBuilder } from './tournament/CustomPoolAndKnockoutBuilder';
+import { Back3DButton } from './common/Back3DButton';
 
 interface TournamentHubViewProps {
   currentRole?: UserRole;
   onOpenLiveScoring: (matchId: string) => void;
   onOpenPublicMatch: (matchId: string) => void;
+  onBack?: () => void;
 }
 
 export const TournamentHubView: React.FC<TournamentHubViewProps> = ({
   currentRole = 'coach',
   onOpenLiveScoring,
   onOpenPublicMatch,
+  onBack,
 }) => {
   const [activeTab, setActiveTab] = useState<
     'live' | 'fixtures' | 'tournaments' | 'points' | 'pools' | 'leaderboards' | 'sponsors'
@@ -171,7 +174,12 @@ export const TournamentHubView: React.FC<TournamentHubViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {onBack && (
+        <div className="flex items-center">
+          <Back3DButton onClick={onBack} label="Back" />
+        </div>
+      )}
       {/* Header Banner */}
       <div className="p-6 rounded-2xl bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-900 border border-slate-800 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>

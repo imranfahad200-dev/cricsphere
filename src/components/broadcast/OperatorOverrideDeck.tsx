@@ -834,7 +834,7 @@ export const OperatorOverrideDeck: React.FC<OperatorOverrideDeckProps> = ({
                 <option value="RAIN_DELAY">RAIN DELAY</option>
                 <option value="DRINKS_BREAK">DRINKS BREAK</option>
                 <option value="STRATEGIC_TIMEOUT">STRATEGIC TIMEOUT</option>
-                <option value="SPONSOR_SPOTLIGHT">SPONSOR SPOTLIGHT</option>
+                <option value="SPONSOR_SPOTLIGHT">SPONSOR CARD</option>
                 <option value="OFFICIAL_PROFILE">BOARD OFFICIAL ANNOUNCEMENT</option>
               </select>
             </div>
@@ -1523,7 +1523,7 @@ export const OperatorOverrideDeck: React.FC<OperatorOverrideDeckProps> = ({
           {/* 6. SPONSORS CATEGORY TILES */}
           {(activeCategory === 'ALL' || activeCategory === 'SPONSORS') && (
             <>
-              {/* SPONSOR SPOTLIGHT */}
+              {/* SPONSOR CARD */}
               <div className="p-3.5 rounded-2xl bg-slate-900 border border-amber-500/40 hover:border-amber-400 transition-all flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between text-amber-400 mb-1">
@@ -1532,24 +1532,24 @@ export const OperatorOverrideDeck: React.FC<OperatorOverrideDeckProps> = ({
                       COMMERCIAL
                     </span>
                   </div>
-                  <div className="text-xs font-black text-white">SPONSOR SPOTLIGHT</div>
-                  <div className="text-[10px] text-slate-400">Prominent Brand Takeover Card</div>
+                  <div className="text-xs font-black text-white">SPONSOR CARD</div>
+                  <div className="text-[10px] text-slate-400">Prominent Brand Card</div>
                 </div>
                 <div className="flex items-center gap-1.5 mt-2 pt-2 border-t border-slate-800">
                   <button
-                    onClick={() => triggerGraphic('SPONSOR_SPOTLIGHT', 'Commercial Partner Spotlight')}
+                    onClick={() => triggerGraphic('SPONSOR_SPOTLIGHT', 'Commercial Partner Card')}
                     className="flex-1 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-black text-[11px] flex items-center justify-center gap-1"
                   >
                     <Play className="w-3 h-3 fill-white" /> Take Live
                   </button>
                   <button
-                    onClick={() => handleAddToQueue('SPONSOR_SPOTLIGHT', 'Commercial Partner Spotlight')}
+                    onClick={() => handleAddToQueue('SPONSOR_SPOTLIGHT', 'Commercial Partner Card')}
                     className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold"
                   >
                     <Plus className="w-3.5 h-3.5" /> Queue
                   </button>
                   <button
-                    onClick={() => handleCueToPreview('SPONSOR_SPOTLIGHT', 'Commercial Partner Spotlight')}
+                    onClick={() => handleCueToPreview('SPONSOR_SPOTLIGHT', 'Commercial Partner Card')}
                     className="p-1.5 rounded-lg bg-slate-800 hover:bg-amber-600/30 text-amber-300"
                   >
                     <Eye className="w-3.5 h-3.5" />

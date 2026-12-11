@@ -43,6 +43,7 @@ import { PostDeploymentTab } from './PostDeploymentTab';
 import { MultiModelOsDashboard } from './MultiModelOsDashboard';
 import { LiveResearchMonitor } from './LiveResearchMonitor';
 import { FullResearchActivityModal } from './FullResearchActivityModal';
+import { Back3DButton } from '../common/Back3DButton';
 import { ThemeResearchCard } from './ThemeResearchCard';
 import { UniversalAppControlCard } from './UniversalAppControlCard';
 import { UniversalToolRegistryTab } from './UniversalToolRegistryTab';
@@ -582,13 +583,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
                 Sign In with Authorized Account · لاگ اِن کریں
               </button>
             )}
-            <button
-              type="button"
-              onClick={onBackToDashboard}
-              className="px-4 py-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-200 font-semibold text-xs transition"
-            >
-              Return to Workspace
-            </button>
+            <Back3DButton onClick={onBackToDashboard} label="Back" />
           </div>
         </div>
       </div>
@@ -695,13 +690,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
             <strong className="font-bold">{pendingApprovalsCount} Required</strong>
           </button>
 
-          <button
-            type="button"
-            onClick={onBackToDashboard}
-            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1 transition cursor-pointer"
-          >
-            <span>← Return to Workspace</span>
-          </button>
+          <Back3DButton onClick={onBackToDashboard} label="Back" />
         </div>
       </div>
 

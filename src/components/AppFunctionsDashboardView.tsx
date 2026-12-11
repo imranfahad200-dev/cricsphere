@@ -30,6 +30,7 @@ import type {
 import { AppFunctionsApiError, appFunctionsService } from '../services/appFunctionsService';
 import { type AdminMobileConnectedState, authService } from '../services/authService';
 import { isAppAdmin } from '../utils/rbac';
+import { Back3DButton } from './common/Back3DButton';
 
 interface AppFunctionsDashboardViewProps {
   user: UserAccount | null;
@@ -415,13 +416,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                 Sign In with Authorized Account · لاگ اِن کریں
               </button>
             )}
-            <button
-              type="button"
-              onClick={onBackHome}
-              className="px-4 py-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-200 font-semibold text-xs transition"
-            >
-              Return to Home
-            </button>
+            <Back3DButton onClick={onBackHome} label="Back" />
           </div>
         </div>
       </div>
@@ -432,19 +427,14 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
       {/* Contextual Top Header */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-800">
-        <div className="space-y-1">
-          <div className="text-xs text-slate-400 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onBackHome}
-              className="hover:text-white transition-colors"
-            >
-              CricSphere
-            </button>
-            <span aria-hidden="true">/</span>
-            <span>System Control</span>
-            <span aria-hidden="true">/</span>
-            <span className="text-slate-200 font-medium">App Functions Registry</span>
+        <div className="space-y-2">
+          <div className="flex items-center gap-3 flex-wrap">
+            <Back3DButton onClick={onBackHome} label="Back" />
+            <div className="text-xs text-slate-400 flex items-center gap-2">
+              <span>System Control</span>
+              <span aria-hidden="true">/</span>
+              <span className="text-slate-200 font-medium">App Functions Registry</span>
+            </div>
           </div>
           <h1
             className="text-2xl sm:text-3xl font-bold tracking-tight text-white"

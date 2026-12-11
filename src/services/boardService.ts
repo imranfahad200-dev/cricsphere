@@ -35,6 +35,7 @@ import {
 } from '../utils/duplicatePrevention';
 import { isAppAdmin } from '../utils/rbac';
 import { authService } from './authService';
+import { syncService } from './syncService';
 
 export interface BoardReachSummary {
   boardId: string;
@@ -313,6 +314,18 @@ class BoardService {
     if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
     const currentUser = authService.getUser();
     if (!isAppAdmin(currentUser)) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      syncService.queueBoardsSync({
+        boards: this.boards,
+        teams: this.teams,
+        players: this.players,
+        competitions: this.competitions,
+        seasons: this.seasons,
+        officials: this.officials,
+        pools: this.pools,
+      });
+      return;
+    }
     if (this.serverSyncTimer) {
       clearTimeout(this.serverSyncTimer);
     }
@@ -326,23 +339,32 @@ class BoardService {
     if (typeof window === 'undefined' || typeof fetch === 'undefined') return false;
     const currentUser = authService.getUser();
     if (!isAppAdmin(currentUser)) return false;
+    const payload = {
+      boards: this.boards,
+      teams: this.teams,
+      players: this.players,
+      competitions: this.competitions,
+      seasons: this.seasons,
+      officials: this.officials,
+      pools: this.pools,
+    };
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      syncService.queueBoardsSync(payload);
+      return false;
+    }
     try {
       const res = await fetch('/api/boards/sync', {
         method: 'POST',
         credentials: 'include',
         headers: authService.getAuthHeaders(true),
-        body: JSON.stringify({
-          boards: this.boards,
-          teams: this.teams,
-          players: this.players,
-          competitions: this.competitions,
-          seasons: this.seasons,
-          officials: this.officials,
-          pools: this.pools,
-        }),
+        body: JSON.stringify(payload),
       });
+      if (!res.ok && (res.status >= 500 || res.status === 401)) {
+        syncService.queueBoardsSync(payload);
+      }
       return res.ok;
     } catch {
+      syncService.queueBoardsSync(payload);
       return false;
     }
   }
@@ -912,18 +934,46 @@ class BoardService {
 
     this.persist();
 
-    // Sync atomic transfer to server if running in browser
+    // Sync atomic transfer to server if running in browser, or queue when offline
     if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
-      void fetch('/api/boards/transfer-teams', {
-        method: 'POST',
-        credentials: 'include',
-        headers: authService.getAuthHeaders(true),
-        body: JSON.stringify({
-          sourceBoardId,
-          targetBoardId,
-          teamIds: Array.from(movedIds),
-        }),
-      }).catch(() => {});
+      const transferBody = {
+        sourceBoardId,
+        targetBoardId,
+        teamIds: Array.from(movedIds),
+      };
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        syncService.queueApiMutation({
+          method: 'POST',
+          url: '/api/boards/transfer-teams',
+          body: transferBody,
+          dedupeKey: `board_transfer_${sourceBoardId}_${targetBoardId}`,
+        });
+      } else {
+        void fetch('/api/boards/transfer-teams', {
+          method: 'POST',
+          credentials: 'include',
+          headers: authService.getAuthHeaders(true),
+          body: JSON.stringify(transferBody),
+        })
+          .then((res) => {
+            if (!res.ok && res.status >= 500) {
+              syncService.queueApiMutation({
+                method: 'POST',
+                url: '/api/boards/transfer-teams',
+                body: transferBody,
+                dedupeKey: `board_transfer_${sourceBoardId}_${targetBoardId}`,
+              });
+            }
+          })
+          .catch(() => {
+            syncService.queueApiMutation({
+              method: 'POST',
+              url: '/api/boards/transfer-teams',
+              body: transferBody,
+              dedupeKey: `board_transfer_${sourceBoardId}_${targetBoardId}`,
+            });
+          });
+      }
     }
 
     return {

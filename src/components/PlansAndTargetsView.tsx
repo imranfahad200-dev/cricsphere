@@ -12,6 +12,7 @@ import {
   ChevronRight,
   TrendingUp,
 } from 'lucide-react';
+import { Back3DButton } from './common/Back3DButton';
 
 interface PlansAndTargetsViewProps {
   targets: SmartTarget[];
@@ -21,6 +22,7 @@ interface PlansAndTargetsViewProps {
   onOpenAddTarget: () => void;
   onOpenAddBowlingPlan: () => void;
   onSelectPlayer: (playerId: string) => void;
+  onBack?: () => void;
 }
 
 export const PlansAndTargetsView: React.FC<PlansAndTargetsViewProps> = ({
@@ -31,6 +33,7 @@ export const PlansAndTargetsView: React.FC<PlansAndTargetsViewProps> = ({
   onOpenAddTarget,
   onOpenAddBowlingPlan,
   onSelectPlayer,
+  onBack,
 }) => {
   const safePlayers = players || [];
   const safeTargets = targets || [];
@@ -55,13 +58,16 @@ export const PlansAndTargetsView: React.FC<PlansAndTargetsViewProps> = ({
     <div className="space-y-4 pb-4 px-3 pt-3 max-w-5xl mx-auto">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-black text-white flex items-center gap-2">
-            Correction Plans & SMART Targets
-          </h2>
-          <p className="text-xs text-slate-400">
-            Biomechanical flaw eradication and measurable developmental milestones
-          </p>
+        <div className="flex items-start sm:items-center gap-3">
+          {onBack && <Back3DButton onClick={onBack} label="Back" />}
+          <div>
+            <h2 className="text-lg font-black text-white flex items-center gap-2">
+              Correction Plans & SMART Targets
+            </h2>
+            <p className="text-xs text-slate-400">
+              Biomechanical flaw eradication and measurable developmental milestones
+            </p>
+          </div>
         </div>
 
         {currentRole !== 'player' && (

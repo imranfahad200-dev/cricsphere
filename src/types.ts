@@ -314,6 +314,8 @@ export interface UserAccount {
   passkeyConfigured?: boolean;
   backupCodesRemaining?: number;
   stepUpActiveUntil?: string;
+  offlinePendingSync?: boolean;
+  offlineSession?: boolean;
   createdAt: string;
   updatedAt?: string;
   lastLoginAt?: string;

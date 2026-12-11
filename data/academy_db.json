@@ -291,6 +291,17 @@
           "coachObservations": "Level 17.5. Good improvement from last month (16.8)."
         }
       ]
+    },
+    {
+      "id": "sess_offline_test_1",
+      "date": "2026-12-11",
+      "playerId": "player-1",
+      "playerName": "Demo",
+      "category": "Batting",
+      "drillName": "Offline Net Drill",
+      "durationMinutes": 30,
+      "intensity": "High",
+      "coachNotes": "Merged from offline"
     }
   ],
   "targets": [
@@ -1093,7 +1104,8 @@
     "disciplineConduct": 10,
     "academyResponsibilities": 15
   },
-  "lastSyncTimestamp": 1790926955004,
+  "lastSyncTimestamp": 1796981140156,
   "deletedDemoPlayerIds": [],
-  "seedInitialized": true
+  "seedInitialized": true,
+  "matchRecords": []
 }

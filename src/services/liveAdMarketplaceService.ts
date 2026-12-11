@@ -259,8 +259,8 @@ export const INITIAL_CREATIVE_TEMPLATES: CreativeTemplate[] = [
   },
   {
     id: 'tmpl_biz_restaurant_spotlight',
-    name: 'Restaurant & Cafe Spotlight',
-    nameUrdu: 'ریسٹورنٹ اور کیفے اسپاٹ لائٹ',
+    name: 'Restaurant & Cafe Card',
+    nameUrdu: 'ریسٹورنٹ اور کیفے کارڈ',
     purpose: 'BUSINESS',
     category: 'MY_RESTAURANT',
     categoryLabel: 'My Restaurant',
@@ -268,7 +268,7 @@ export const INITIAL_CREATIVE_TEMPLATES: CreativeTemplate[] = [
     recommendedUse: 'Show delicious food photos, deals, and delivery WhatsApp during live cricket breaks.',
     recommendedUseUrdu: 'کھانوں کی تصاویر، ڈیلز اور واٹس ایپ ڈیلیوری کے لیے',
     placement: 'OVER_BREAK_SPOTLIGHT',
-    placementLabel: 'Over-Break Broadcast Spotlight',
+    placementLabel: 'Over-Break Broadcast Card',
     placementLabelUrdu: 'اوور کے وقفے میں مکمل اسکرین کارڈ',
     specs: {
       canvasWidth: 1080,

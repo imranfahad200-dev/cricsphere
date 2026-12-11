@@ -23,6 +23,7 @@ import {
   Plus,
   Edit3,
 } from 'lucide-react';
+import { Back3DButton } from '../common/Back3DButton';
 
 interface MyCricketViewProps {
   user: UserAccount | null;
@@ -36,6 +37,7 @@ interface MyCricketViewProps {
   onSelectPlayer: (playerId: string) => void;
   onOpenAuth: (mode?: 'login' | 'signup') => void;
   onOpenAiCoach?: () => void;
+  onBack?: () => void;
 }
 
 export type MyCricketTab =
@@ -59,6 +61,7 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
   onSelectPlayer,
   onOpenAuth,
   onOpenAiCoach,
+  onBack,
 }) => {
   const [activeTab, setActiveTab] = useState<MyCricketTab>('matches');
   const [matches, setMatches] = useState<CricketMatch[]>([]);
@@ -116,8 +119,13 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
     !user;
 
   return (
-    <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-5 space-y-6">
-      {/* 1. Profile Banner Card (Inspired by CricHeroes My Cricket) */}
+    <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-5 space-y-5">
+      {onBack && (
+        <div className="flex items-center">
+          <Back3DButton onClick={onBack} label="Back" />
+        </div>
+      )}
+      {/* 1. Profile Banner Card */}
       <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-[#111A4D] border border-cyan-500/30 p-5 sm:p-7 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="flex items-center gap-4">

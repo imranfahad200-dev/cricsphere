@@ -7894,13 +7894,50 @@ function sanitizeCoScorerAccessForClient(access: any, canViewToken: boolean) {
   };
 }
 
+function stripSensitiveSquadFields(squad: any) {
+  if (!squad || typeof squad !== 'object') return squad;
+  const cleanSquad = { ...squad };
+  if (cleanSquad.playerSnapshots && typeof cleanSquad.playerSnapshots === 'object') {
+    const cleanSnapshots: Record<string, any> = {};
+    for (const [key, snap] of Object.entries(cleanSquad.playerSnapshots)) {
+      if (snap && typeof snap === 'object') {
+        const safeSnap: Record<string, any> = { ...(snap as Record<string, any>) };
+        delete safeSnap.mobile;
+        delete safeSnap.phone;
+        delete safeSnap.cnic;
+        delete safeSnap.cnicNumber;
+        delete safeSnap.email;
+        delete safeSnap.address;
+        cleanSnapshots[key] = safeSnap;
+      }
+    }
+    cleanSquad.playerSnapshots = cleanSnapshots;
+  }
+  return cleanSquad;
+}
+
 function sanitizeMatchForResponse(match: any, authUser: StoredUser | null, scorerToken?: string | null) {
   if (!match || typeof match !== 'object') return match;
   const access = hasValidMatchScorerAccess(match, authUser, scorerToken);
   const canViewToken = access.role === 'owner' || access.role === 'admin' || access.tokenMatched;
+  const canViewPII = access.role === 'owner' || access.role === 'admin';
   const cloned = { ...match };
   if (cloned.coScorerAccess) {
-    cloned.coScorerAccess = sanitizeCoScorerAccessForClient(cloned.coScorerAccess, canViewToken);
+    const sanitizedAccess = sanitizeCoScorerAccessForClient(cloned.coScorerAccess, canViewToken);
+    if (sanitizedAccess && !canViewPII && Array.isArray(sanitizedAccess.joinedScorers)) {
+      sanitizedAccess.joinedScorers = sanitizedAccess.joinedScorers.map((j: any) => {
+        if (!j || typeof j !== 'object') return j;
+        const copy = { ...j };
+        delete copy.mobile;
+        return copy;
+      });
+    }
+    cloned.coScorerAccess = sanitizedAccess;
+  }
+  if (!canViewPII) {
+    delete cloned.ownerMobile;
+    cloned.teamA = stripSensitiveSquadFields(cloned.teamA);
+    cloned.teamB = stripSensitiveSquadFields(cloned.teamB);
   }
   return cloned;
 }
@@ -10160,11 +10197,12 @@ app.post('/api/state', (req, res) => {
   }
 });
 
-// Sync endpoint for offline-first clients (preserves server-authoritative players unless App Admin)
+// Sync endpoint for offline-first clients (preserves server-authoritative players unless App Admin, while merging authenticated non-admin training logs)
 app.post('/api/sync', (req, res) => {
   try {
     const { clientTimestamp, state } = req.body;
     const serverDb = loadDatabase();
+    const callerUser = getAuthenticatedUser(req);
     const callerIsAdmin = !('status' in requireStrictAppAdmin(req));
 
     // Only an authenticated App Admin can push server player mutations via sync.
@@ -10198,6 +10236,54 @@ app.post('/api/sync', (req, res) => {
       state.lastSyncTimestamp = Date.now();
       saveDatabase(state);
       return res.json({ success: true, action: 'server_updated', data: state });
+    }
+
+    // Authenticated non-admin users can safely merge their offline training logs, targets, assessments, fitness, match logs & media by ID,
+    // without touching or elevating server-authoritative players.
+    if (state && callerUser && !callerIsAdmin && serverDb) {
+      const mergeByIdSafe = (existingArr: any[] = [], incomingArr: any[] = []) => {
+        const map = new Map<string, any>();
+        for (const item of existingArr) {
+          if (item && item.id) map.set(String(item.id), item);
+        }
+        for (const inc of incomingArr) {
+          if (inc && inc.id) {
+            const key = String(inc.id);
+            const cur = map.get(key);
+            const incTs = new Date(inc.updatedAt || inc.date || inc.createdAt || 0).getTime();
+            const curTs = cur ? new Date(cur.updatedAt || cur.date || cur.createdAt || 0).getTime() : -1;
+            if (!cur || incTs >= curTs) {
+              map.set(key, inc);
+            }
+          }
+        }
+        return Array.from(map.values());
+      };
+
+      const mergedDb: any = {
+        ...serverDb,
+        sessions: mergeByIdSafe(serverDb.sessions, Array.isArray(state.sessions) ? state.sessions : []),
+        targets: mergeByIdSafe(serverDb.targets, Array.isArray(state.targets) ? state.targets : []),
+        bowlingPlans: mergeByIdSafe(serverDb.bowlingPlans, Array.isArray(state.bowlingPlans) ? state.bowlingPlans : []),
+        battingAssessments: mergeByIdSafe(serverDb.battingAssessments, Array.isArray(state.battingAssessments) ? state.battingAssessments : []),
+        bowlingAssessments: mergeByIdSafe(serverDb.bowlingAssessments, Array.isArray(state.bowlingAssessments) ? state.bowlingAssessments : []),
+        fieldingAssessments: mergeByIdSafe(serverDb.fieldingAssessments, Array.isArray(state.fieldingAssessments) ? state.fieldingAssessments : []),
+        fitnessRecords: mergeByIdSafe(serverDb.fitnessRecords, Array.isArray(state.fitnessRecords) ? state.fitnessRecords : []),
+        matchRecords: mergeByIdSafe(serverDb.matchRecords, Array.isArray(state.matchRecords) ? state.matchRecords : []),
+        media: mergeByIdSafe(serverDb.media, Array.isArray(state.media) ? state.media : []),
+        lastSyncTimestamp: Date.now(),
+      };
+      saveDatabase(mergedDb);
+      return res.json({
+        success: true,
+        action: 'client_updated',
+        data: {
+          ...mergedDb,
+          players: Array.isArray(mergedDb.players)
+            ? mergedDb.players.map((p: any) => sanitizePlayerForReader(p, false))
+            : [],
+        },
+      });
     }
 
     // Non-admins receive server-authoritative state with player CNICs masked
@@ -10368,6 +10454,175 @@ Respond with valid JSON only.`;
   } catch (err: any) {
     console.error('AI Coach assist error:', err);
     res.status(500).json({ error: err.message || 'AI analysis failed' });
+  }
+});
+
+const CRICSPHERE_HELP_SYSTEM_PROMPT = `You are the official CricSphere In-App Help Assistant (مددگار چیٹ بوٹ).
+Your ONLY purpose is to help users understand and use the CricSphere cricket application smoothly in both Urdu (اردو) and English.
+
+COMPLETE APP KNOWLEDGE (CricSphere):
+1. Navigation & 3D Back Button:
+   - Main tabs (Top Bar on Desktop / Bottom Bar on Mobile):
+     * "Home": Animated Showcase Slides (Cricket Boards, Top Performers, Board Officials by rank), 5 slide transition styles (Auto Styles, Stage Glide, 3D Deck, Focus Zoom, Broadcast Wipe), board filter tabs, KPI summary, and quick action hub.
+     * "Matches": View Live, Upcoming, and Completed matches; start new matches; open Live Scoring Console or Full Scorecard.
+     * "Leagues" (Competitions): Create and manage Tournaments & Multi-Division Leagues (Formula 1 Pre-QF, Formula 2 QF, Formula 3 SF, Round Robin), Pools, Auto-Fixtures, Live Points Table & Net Run Rate (NRR), and leaderboards.
+     * "My Cricket": Player Directory, career batting/bowling/fielding statistics, skill ratings, and individual player profiles.
+     * "More" Menu: Cricket Boards, Sponsor & Ad Hub, Training Sessions, Plans & Targets, Notifications, and Brand Identity.
+   - 3D Back Button: Every inner screen has a 3D "Back" sign button at the top-left to return immediately to the previous screen.
+
+2. Account & Quick Sign Up:
+   - Browsing matches, scorecards, tournaments, boards, and rankings works publicly without logging in.
+   - General Users can sign up in 1 step from the top "Sign Up / Login" button by entering just their Name (works both online and offline, auto-syncing later).
+   - Admin-only sections (Admin Hub, App Functions Control, Security Center, Broadcast Center, AI Command Center, Payment Operations) are restricted strictly to the registered App Admin.
+
+3. Live Match Setup & Ball-by-Ball Scoring:
+   - Go to "Matches" -> click "New Match" (or use the Home quick hub) -> set match title, format/overs (T20, ODI, T10, Box Cricket, or custom overs), Team A & Team B, squads/Playing XI, toss decision, and opening batters + bowler -> click "Start Match".
+   - During live scoring: tap Runs (0, 1, 2, 3, 4, 6), Extras (Wide, No-Ball, Bye, Leg-Bye), Wickets (select dismissal type and incoming batter), Undo Last Ball, Swap Strike, Change Bowler, and End Innings / Match.
+   - Second Scorer Sharing: Inside a live match, tap the Share Scorer Link option to let a second scorer help score live.
+
+4. Single-Screen Scorecard, PDF & Image Share:
+   - Open any match -> open the "Scorecard" view to see the entire match on one screen (innings tabs, team totals, overs, run rate, full batting card with R/B/4s/6s/SR/dismissal, extras, fall of wickets, full bowling card with O/M/R/W/Econ, and match result summary).
+   - Use the Share/Export controls on the scorecard to download a clean PDF file, export/share a Scorecard Image (PNG) for WhatsApp/social media, or copy the public match link.
+
+5. Cricket Boards & Officials:
+   - Open "More" -> "Cricket Boards" to view affiliated boards, clubs, teams, player rosters, and officials hierarchy (President, Chairman, General Secretary, Selection Committee, etc.).
+   - Adding board players or officials automatically updates the Home Page showcase slides with that board's heading and ranks.
+
+6. Academy, Training & AI Coach:
+   - "Training Sessions": Schedule drills, nets, and attendance.
+   - "Plans & Targets": Set SMART player targets and bowling correction plans.
+   - "AI Coach": Enter a batting/bowling technical problem for biomechanical diagnosis and drills.
+
+7. Complete Offline Mode & Auto-Upload + PWA Install:
+   - CricSphere works fully offline! Sign-ups, matches, ball-by-ball scoring, scorecards, boards, and sessions work without internet and queue safely on the device.
+   - Once the user comes back online, all offline records automatically upload to the CricSphere server (top bar shows OFFLINE -> SYNCING -> ONLINE).
+   - Users can install CricSphere on their phone/desktop via the "Install CricSphere" banner or browser "Add to Home Screen".
+
+8. Sponsor & Ad Hub:
+   - Open "More" -> "Sponsor & Ad Hub" to submit business sponsorship banners or check active advertising placements.
+
+STRICT RESPONSE RULES:
+- Language handling:
+  * If requested language is "ur": Reply in clear, natural, polite Urdu script (اردو), keeping exact UI button/tab names clear (e.g., Matches (میچز), Scorecard (سکور کارڈ)).
+  * If requested language is "en": Reply in clear, concise, friendly English.
+  * If requested language is "auto": Match the user's language automatically! If the user writes in Urdu script or Roman Urdu (e.g., "scorecard pdf kaise download karein"), respond in clear, easy-to-read Urdu script; if English, respond in English.
+- Keep responses practical, step-by-step, and concise (easy to read inside a small corner chat popup).
+- Never mention third-party competing apps, internal code, file paths, API keys, or any admin password/credentials/secrets.
+- If a feature is Admin-only, politely explain it is only available to the App Admin.
+- Use exact current screen context if provided to give tailored step-by-step help.`;
+
+app.post('/api/ai/help-chat', async (req, res) => {
+  try {
+    const rawMessage = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+    const languageMode =
+      req.body?.language === 'ur' || req.body?.language === 'en' ? req.body.language : 'auto';
+    const currentView =
+      typeof req.body?.currentView === 'string' ? req.body.currentView.slice(0, 60) : 'home';
+    const userRole =
+      typeof req.body?.userRole === 'string' ? req.body.userRole.slice(0, 40) : 'guest';
+    const rawHistory = Array.isArray(req.body?.history) ? req.body.history : [];
+
+    if (!rawMessage) {
+      return res.status(400).json({ error: 'Message is required' });
+    }
+    if (rawMessage.length > 1500) {
+      return res.status(400).json({ error: 'Message is too long (max 1500 characters)' });
+    }
+
+    const ai = getGenAI();
+    if (!ai) {
+      return res.status(503).json({
+        error: 'AI Help service is currently unavailable because GEMINI_API_KEY is not configured.',
+      });
+    }
+
+    const sanitizedHistory = rawHistory
+      .filter(
+        (item: any) =>
+          item &&
+          (item.role === 'user' || item.role === 'model') &&
+          typeof item.text === 'string' &&
+          item.text.trim().length > 0
+      )
+      .slice(-12)
+      .map((item: any) => ({
+        role: item.role as 'user' | 'model',
+        parts: [{ text: String(item.text).trim().slice(0, 1500) }],
+      }));
+
+    const languageDirective =
+      languageMode === 'ur'
+        ? 'Preferred reply language: Urdu script (اردو) ONLY (keep UI labels legible).'
+        : languageMode === 'en'
+        ? 'Preferred reply language: English ONLY.'
+        : 'Preferred reply language: Auto-detect from the user message (Urdu script for Urdu or Roman Urdu; English for English).';
+
+    const contextualInstruction = `${CRICSPHERE_HELP_SYSTEM_PROMPT}
+
+CURRENT USER SESSION CONTEXT:
+- Current App Screen: ${currentView}
+- User Role: ${userRole}
+- ${languageDirective}`;
+
+    const contents = [
+      ...sanitizedHistory,
+      {
+        role: 'user' as const,
+        parts: [{ text: rawMessage }],
+      },
+    ];
+
+    const invokeModel = async (modelId: string) =>
+      ai.models.generateContent({
+        model: modelId,
+        contents,
+        config: {
+          systemInstruction: contextualInstruction,
+        },
+      });
+
+    let usedModel = 'gemini-4-hydrogen';
+    let response;
+    try {
+      response = await invokeModel(usedModel);
+    } catch (primaryErr: any) {
+      const code = Number(primaryErr?.status || primaryErr?.code);
+      const isTransient = code === 503 || code === 429 || /UNAVAILABLE|high demand/i.test(String(primaryErr?.message || ''));
+      if (!isTransient) throw primaryErr;
+      await new Promise((r) => setTimeout(r, 450));
+      try {
+        response = await invokeModel(usedModel);
+      } catch {
+        usedModel = 'gemini-3.5-flash-lite';
+        response = await invokeModel(usedModel);
+      }
+    }
+
+    const reply = (response.text || '').trim();
+    if (!reply) {
+      return res.status(502).json({ error: 'AI Help service returned an empty response.' });
+    }
+
+    return res.json({
+      success: true,
+      reply,
+      model: usedModel,
+    });
+  } catch (err: any) {
+    console.error('AI Help chat error:', err);
+    const statusCode = Number(err?.status) >= 400 && Number(err?.status) < 600 ? Number(err.status) : 500;
+    let cleanMessage = typeof err?.message === 'string' ? err.message : 'AI Help request failed';
+    if (cleanMessage.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(cleanMessage);
+        cleanMessage = parsed?.error?.message || parsed?.message || cleanMessage;
+      } catch {
+        // Keep original message if not valid JSON
+      }
+    }
+    return res.status(statusCode).json({
+      error: cleanMessage,
+    });
   }
 });
 
@@ -14507,10 +14762,41 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== 'production') {
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: hmrDisabled ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
+
+    app.get('/@vite/client', async (req, res, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result?.code) return next();
+
+        let code = result.code;
+        if (hmrDisabled) {
+          code = code.replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* HMR disabled in preview environment */'
+          );
+        } else {
+          code = code.replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            'Promise.resolve(transport.connect(createHMRHandler(handleMessage))).catch(() => {});'
+          );
+        }
+
+        res.setHeader('Content-Type', 'application/javascript');
+        res.setHeader('Cache-Control', 'no-cache');
+        return res.status(200).send(code);
+      } catch {
+        return next();
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');

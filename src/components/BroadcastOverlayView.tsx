@@ -4,6 +4,7 @@ import { cricketEngine } from '../services/cricketEngine';
 import { broadcastService } from '../services/broadcastService';
 import { AlertCircle, Shield } from 'lucide-react';
 import { BroadcastGraphicRenderer } from './broadcast/graphics/BroadcastGraphicRenderer';
+import { Back3DButton } from './common/Back3DButton';
 
 interface BroadcastOverlayViewProps {
   matchId?: string;
@@ -68,12 +69,9 @@ export const BroadcastOverlayView: React.FC<BroadcastOverlayViewProps> = ({
           Please check the Match ID or broadcast URL token provided in the streaming configuration.
         </p>
         {onBack && (
-          <button
-            onClick={onBack}
-            className="mt-5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white"
-          >
-            Return to App
-          </button>
+          <div className="mt-5">
+            <Back3DButton onClick={onBack} label="Back" />
+          </div>
         )}
       </div>
     );
@@ -93,6 +91,11 @@ export const BroadcastOverlayView: React.FC<BroadcastOverlayViewProps> = ({
           <p className="text-xs text-slate-400 mt-1.5">
             This live stream overlay has been disabled or paused by the match administrator.
           </p>
+          {onBack && (
+            <div className="mt-4 flex justify-center">
+              <Back3DButton onClick={onBack} label="Back" />
+            </div>
+          )}
         </div>
       </div>
     );
@@ -107,6 +110,11 @@ export const BroadcastOverlayView: React.FC<BroadcastOverlayViewProps> = ({
           <p className="text-xs text-slate-400 mt-1.5">
             The security token for this overlay URL is expired or invalid. Please obtain a fresh broadcast URL from the CricSphere match console.
           </p>
+          {onBack && (
+            <div className="mt-4 flex justify-center">
+              <Back3DButton onClick={onBack} label="Back" />
+            </div>
+          )}
         </div>
       </div>
     );

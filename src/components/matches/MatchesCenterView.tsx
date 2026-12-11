@@ -19,6 +19,7 @@ import {
   ChevronRight,
   TrendingUp,
 } from 'lucide-react';
+import { Back3DButton } from '../common/Back3DButton';
 
 interface MatchesCenterViewProps {
   user: UserAccount | null;
@@ -26,6 +27,7 @@ interface MatchesCenterViewProps {
   onOpenCreateMatch: () => void;
   onScoreMatch: (matchId: string) => void;
   onViewPublicScoreboard: (matchId: string) => void;
+  onBack?: () => void;
 }
 
 export type MatchFilterTab = 'live' | 'upcoming' | 'my_matches' | 'completed';
@@ -35,6 +37,7 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
   onOpenCreateMatch,
   onScoreMatch,
   onViewPublicScoreboard,
+  onBack,
 }) => {
   const [activeTab, setActiveTab] = useState<MatchFilterTab>('live');
   const [formatFilter, setFormatFilter] = useState<string>('ALL');
@@ -105,14 +108,17 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
     <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-5 space-y-6">
       {/* Top Header & Fast Match Creation */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2">
-            <Radio className="w-6 h-6 text-red-500 animate-pulse" />
-            Match Center
-          </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Real-time live cricket fixtures, scoring consoles, and international scorecards
-          </p>
+        <div className="flex items-start sm:items-center gap-3">
+          {onBack && <Back3DButton onClick={onBack} label="Back" />}
+          <div>
+            <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2">
+              <Radio className="w-6 h-6 text-red-500" />
+              Match Center
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Real-time live cricket fixtures, scoring consoles, and international scorecards
+            </p>
+          </div>
         </div>
 
         <button

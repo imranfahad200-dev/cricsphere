@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { ErrorBoundary, saveDiagnosticError } from './components/common/ErrorBoundary';
+import { registerSW } from 'virtual:pwa-register';
 
 // Catch unhandled runtime promise rejections and window errors gracefully
 if (typeof window !== 'undefined') {
@@ -38,47 +39,27 @@ if (typeof window !== 'undefined') {
     console.warn('[CricSphere] Window runtime error observed:', event.message || event.error);
   });
 
-  // Environment-aware Service Worker lifecycle:
-  // Only register SW in genuine production; in Development/Preview, purge stale SWs & caches
-  // so mobile preview sessions never remain trapped on old bundles.
-  const syncServiceWorkerForEnvironment = async () => {
-    if (!('serviceWorker' in navigator)) return;
-    try {
-      const resp = await fetch('/api/health', { cache: 'no-store' });
-      if (!resp.ok) return;
-      const data = await resp.json();
-
-      const isVerifiedProduction = data.serviceWorkerAllowed === true && data.runtimeEnvironment === 'production';
-      if (isVerifiedProduction) {
-        await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-        return;
-      }
-
-      if (data.runtimeEnvironment && data.runtimeEnvironment !== 'production') {
-        const hadController = Boolean(navigator.serviceWorker.controller);
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((reg) => reg.unregister()));
-
-        if ('caches' in window) {
-          const cacheKeys = await caches.keys();
-          await Promise.all(
-            cacheKeys
-              .filter((k) => k.includes('workbox') || k.includes('html-navigation') || k.includes('precache'))
-              .map((k) => caches.delete(k))
-          );
-        }
-
-        if (hadController && !sessionStorage.getItem('cricsphere_sw_cleaned_once')) {
-          sessionStorage.setItem('cricsphere_sw_cleaned_once', '1');
-          window.location.reload();
-        }
-      }
-    } catch {
-      // Ignore SW cleanup failure on offline/transient state
+  try {
+    if ('serviceWorker' in navigator) {
+      registerSW({
+        immediate: true,
+        onRegisteredSW(_swUrl, registration) {
+          if (registration) {
+            setInterval(() => {
+              if (navigator.onLine) {
+                registration.update().catch(() => {});
+              }
+            }, 30 * 60 * 1000);
+          }
+        },
+        onRegisterError() {
+          // Graceful non-fatal fallback if SW unsupported in sandbox
+        },
+      });
     }
-  };
-
-  void syncServiceWorkerForEnvironment();
+  } catch {
+    // Graceful non-fatal fallback
+  }
 }
 
 createRoot(document.getElementById('root')!).render(

@@ -46,7 +46,12 @@ import {
   buildOfficialShowcaseSlides,
   buildTopPerformerShowcaseSlides,
 } from '../../utils/homeShowcase';
-import { HeroBoardsSlider, HomeShowcaseCarousels } from './HomeShowcaseCarousels';
+import {
+  HeroBoardsSlider,
+  HomeShowcaseCarousels,
+  loadSavedSlidePreset,
+  SlideDesignPreset,
+} from './HomeShowcaseCarousels';
 import heroStadiumImg from '../../assets/images/crickslab_hero_stadium_1796539309678.jpg';
 import scoringArtworkImg from '../../assets/images/crickslab_scoring_artwork_1796539310111.jpg';
 
@@ -135,6 +140,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   const [boardCompetitions, setBoardCompetitions] = useState<BoardCompetition[]>([]);
   const [playersCount, setPlayersCount] = useState(0);
   const [selectedBoardFilter, setSelectedBoardFilter] = useState<string | 'ALL'>('ALL');
+  const [slidePreset, setSlidePreset] = useState<SlideDesignPreset>(loadSavedSlidePreset);
 
   const [functionCategory, setFunctionCategory] = useState<FunctionCategoryFilter>('all');
   const [scheduleTab, setScheduleTab] = useState<'upcoming' | 'results'>('upcoming');
@@ -237,7 +243,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
     setTimeout(() => setCopiedMatchId(null), 2000);
   };
 
-  // Organized Crickslab-style Functions Catalog — filtered by AppFunctions state AND RBAC role separation
+  // Organized Functions Catalog — filtered by AppFunctions state AND RBAC role separation
   const organizedFunctions = useMemo(() => {
     const catalog: HomeFunctionCard[] = [
       // 1. Matches & Live Scoring
@@ -533,7 +539,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-5 sm:py-6 space-y-7">
-      {/* ==================== 1. CRICKSLAB COLORFUL STADIUM HERO + KPI STRIP ==================== */}
+      {/* ==================== 1. STADIUM HERO + KPI STRIP ==================== */}
       <section className="relative overflow-hidden rounded-3xl border border-cyan-500/25 bg-[#04091A] shadow-2xl">
         {/* Background Stadium Visual */}
         {!heroImgError ? (
@@ -560,7 +566,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
             <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-cyan-300">
               <span>{getGreeting()}</span>
               <span aria-hidden="true">·</span>
-              <span>{user?.organization || 'CricSphere Stadium Hub'}</span>
+              <span>{user?.organization || 'CricSphere'}</span>
               {user?.localMobile && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -570,11 +576,11 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
             </div>
 
             <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-white tracking-tight text-balance">
-              Welcome to the Pitch, {firstName}
+              Welcome, {firstName}
             </h1>
 
             <p className="text-sm sm:text-base font-medium text-emerald-300 leading-relaxed" dir="rtl">
-              کرکٹ بورڈز، ٹاپ پرفارمرز، بورڈز آفیشلز، لائیو اسکورنگ اور ٹورنامنٹس کی سلائیڈز ایک ہی خوبصورت ہوم اسکرین پر۔
+              کرکٹ بورڈز، ٹاپ پرفارمرز، بورڈز آفیشلز، لائیو اسکورنگ اور ٹورنامنٹس
             </p>
 
             <div className="pt-2 flex flex-wrap items-center gap-3">
@@ -602,7 +608,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
             </div>
           </div>
 
-          {/* Right Crickslab-Style Cricket Boards Slideshow */}
+          {/* Right Cricket Boards Slideshow */}
           <div className="lg:col-span-5 w-full">
             <HeroBoardsSlider
               boardSlides={boardSlides}
@@ -611,6 +617,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               onNavigateToMatches={onNavigateToMatches}
               canOpenBoards={isTargetActive('boards')}
               canOpenMatches={isTargetActive('matches')}
+              slidePreset={slidePreset}
             />
           </div>
         </div>
@@ -675,7 +682,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         </div>
       </section>
 
-      {/* ==================== 2. CRICKSLAB SPOTLIGHT SLIDERS (TOP PERFORMERS & OFFICIALS) ==================== */}
+      {/* ==================== 2. TOP PERFORMERS & OFFICIALS SLIDERS ==================== */}
       <HomeShowcaseCarousels
         boards={boardsList}
         selectedBoardFilter={selectedBoardFilter}
@@ -694,9 +701,11 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         canOpenCompetitions={isTargetActive('tournaments')}
         canOpenMatches={isTargetActive('matches')}
         canOpenLiveMatch={isTargetActive('live_match')}
+        slidePreset={slidePreset}
+        onChangeSlidePreset={setSlidePreset}
       />
 
-      {/* ==================== 2. ORGANIZED CRICKET FUNCTIONS & HUB GRID ==================== */}
+      {/* ==================== 3. ORGANIZED CRICKET FUNCTIONS & HUB GRID ==================== */}
       <section className="rounded-3xl border border-slate-800 bg-[#071128]/90 p-5 sm:p-6 space-y-5 shadow-xl">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-slate-800/90">
           <div>
@@ -704,7 +713,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               Cricket Modules &amp; Functions
             </h2>
             <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
-              Organised cricket controls — scoring, leagues, teams, player stats &amp; governance
+              Scoring, leagues, teams, player stats &amp; boards
             </p>
           </div>
 
@@ -892,7 +901,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
             </div>
 
             <div className="md:col-span-7 p-6 sm:p-7 flex flex-col justify-center space-y-3">
-              <div className="text-xs font-bold text-emerald-400">Matchday Scoring Engine</div>
+              <div className="text-xs font-bold text-emerald-400">Live Scoring</div>
               <h3 className="font-display text-xl sm:text-2xl font-bold text-white">
                 No Match Live Right Now
               </h3>

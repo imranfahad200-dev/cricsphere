@@ -17,6 +17,7 @@ import {
   X,
   Check,
 } from 'lucide-react';
+import { Back3DButton } from './common/Back3DButton';
 
 interface TrainingSessionsViewProps {
   sessions: TrainingSession[];
@@ -24,6 +25,7 @@ interface TrainingSessionsViewProps {
   currentRole: UserRole;
   onOpenCreateSession: () => void;
   onSelectPlayer: (playerId: string) => void;
+  onBack?: () => void;
 }
 
 export const TrainingSessionsView: React.FC<TrainingSessionsViewProps> = ({
@@ -32,6 +34,7 @@ export const TrainingSessionsView: React.FC<TrainingSessionsViewProps> = ({
   currentRole,
   onOpenCreateSession,
   onSelectPlayer,
+  onBack,
 }) => {
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(sessions[0]?.id || null);
   const [activeFilter, setActiveFilter] = useState<'all' | 'today' | 'upcoming'>('all');
@@ -97,15 +100,18 @@ export const TrainingSessionsView: React.FC<TrainingSessionsViewProps> = ({
   return (
     <div className="space-y-4 pb-4 px-3 pt-3 max-w-5xl mx-auto">
       {/* Header bar */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-black text-white flex items-center gap-2">
-            Training & Practice Sessions
-            <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
-              {sessions.length}
-            </span>
-          </h2>
-          <p className="text-xs text-slate-400">Schedule, objectives, player attendance and performance feedback</p>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-start sm:items-center gap-3">
+          {onBack && <Back3DButton onClick={onBack} label="Back" />}
+          <div>
+            <h2 className="text-lg font-black text-white flex items-center gap-2">
+              Training & Practice Sessions
+              <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
+                {sessions.length}
+              </span>
+            </h2>
+            <p className="text-xs text-slate-400">Schedule, objectives, player attendance and performance feedback</p>
+          </div>
         </div>
 
         {currentRole !== 'player' && (

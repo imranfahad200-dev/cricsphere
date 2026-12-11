@@ -185,7 +185,7 @@ export const CricSphereGraphicsStudio: React.FC<CricSphereGraphicsStudioProps> =
               </span>
             </h2>
             <p className="text-xs text-slate-400">
-              Professional alpha-transparent graphics engine • Star Sports & Sky Cricket broadcast standard
+              Alpha-transparent live broadcast graphics overlay
             </p>
           </div>
         </div>

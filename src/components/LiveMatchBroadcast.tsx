@@ -18,6 +18,7 @@ import { MatchWorkflowModal } from './MatchWorkflowModal';
 import { ProScoringConsole } from './scoring/ProScoringConsole';
 import { formatDeliveryBadge } from '../utils/deliveryNotation';
 import { CricSphereGraphicsStudio } from './broadcast/CricSphereGraphicsStudio';
+import { Back3DButton } from './common/Back3DButton';
 import {
   Radio,
   Share2,
@@ -447,12 +448,9 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
             : 'Please return to the Match Hub to select or schedule a fixture.'}
         </p>
         {!isHydratingMatch && onBackToDashboard && (
-          <button
-            onClick={onBackToDashboard}
-            className="mt-4 px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs"
-          >
-            Go to Match Hub
-          </button>
+          <div className="mt-4 flex justify-center">
+            <Back3DButton onClick={onBackToDashboard} label="Back" />
+          </div>
         )}
       </div>
     );
@@ -1001,12 +999,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
       <div className="flex items-center justify-between flex-wrap gap-3 pb-2 border-b border-slate-800">
         <div className="flex items-center gap-2 flex-wrap">
           {onBackToDashboard && (
-            <button
-              onClick={onBackToDashboard}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition"
-            >
-              ← Home
-            </button>
+            <Back3DButton onClick={onBackToDashboard} label="Back" />
           )}
           {match.boardId && onBackToBoard && (
             <button

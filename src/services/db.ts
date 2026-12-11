@@ -21,6 +21,8 @@ import {
 } from '../types';
 import { INITIAL_STATE } from '../data/initialData';
 import { INITIAL_LIVE_MATCH } from '../data/initialLiveMatch';
+import { authService } from './authService';
+import { syncService } from './syncService';
 
 const STORAGE_KEY = 'imran_fahad_cric_coach_state_v1';
 const LIVE_MATCH_STORAGE_KEY = 'imran_fahad_cric_coach_live_match_v1';
@@ -135,13 +137,17 @@ class AcademyDatabase {
 
   public async syncWithServer() {
     if (this.isSyncing) return;
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      syncService.queueAcademyStateSync(this.state);
+      return;
+    }
 
     this.isSyncing = true;
     try {
       const res = await fetch('/api/sync', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authService.getAuthHeaders(true),
+        credentials: 'same-origin',
         body: JSON.stringify({
           clientTimestamp: this.state.lastSyncTimestamp,
           state: this.state,
@@ -185,9 +191,12 @@ class AcademyDatabase {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
           this.listeners.forEach((l) => l(this.state));
         }
+      } else if (res.status >= 500 || res.status === 401) {
+        syncService.queueAcademyStateSync(this.state);
       }
     } catch (e) {
-      // Server might be starting or offline, keep local state
+      // Queue for auto-upload as soon as connection returns
+      syncService.queueAcademyStateSync(this.state);
     } finally {
       this.isSyncing = false;
     }
@@ -1050,14 +1059,22 @@ class AcademyDatabase {
   }
 
   public async syncLiveMatchToRemote(match: LiveMatch): Promise<void> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      syncService.queueLiveMatchSync(match);
+      return;
+    }
     try {
-      await fetch('/api/live-match', {
+      const res = await fetch('/api/live-match', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authService.getAuthHeaders(true),
+        credentials: 'same-origin',
         body: JSON.stringify(match),
       });
+      if (!res.ok && res.status >= 500) {
+        syncService.queueLiveMatchSync(match);
+      }
     } catch (e) {
-      // Offline fallback
+      syncService.queueLiveMatchSync(match);
     }
   }
 }

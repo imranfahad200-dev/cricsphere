@@ -23,6 +23,7 @@ import { AdminTemplateManagerModal } from './AdminTemplateManagerModal';
 import { AdminOffersPromotionsModal } from './AdminOffersPromotionsModal';
 import { UserCampaignAnalyticsModal } from './UserCampaignAnalyticsModal';
 import { AdminAdvertisingControlCenterModal } from './AdminAdvertisingControlCenterModal';
+import { Back3DButton } from '../common/Back3DButton';
 import {
   ArrowLeft,
   Sparkles,
@@ -386,14 +387,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
       <div className="sticky top-0 z-40 bg-slate-950/90 backdrop-blur-md border-b border-slate-800">
         <div className="max-w-6xl mx-auto px-3.5 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onBack}
-              className="p-2 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-300 transition"
-              title="Back"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
+            <Back3DButton onClick={onBack} label="Back" />
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="font-extrabold text-sm sm:text-base text-white flex items-center gap-1.5">

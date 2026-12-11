@@ -35,6 +35,7 @@ import { isAppAdmin } from '../../utils/rbac';
 import { AppFunctionsDashboardView } from '../AppFunctionsDashboardView';
 import { StepUpAuthModal } from '../security/StepUpAuthModal';
 import { UsersAnalyticsSection } from './UsersAnalyticsSection';
+import { Back3DButton } from '../common/Back3DButton';
 
 export type AdminHubSection =
   | 'overview'
@@ -400,13 +401,7 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                 Sign In · لاگ اِن کریں
               </button>
             )}
-            <button
-              type="button"
-              onClick={onBackHome}
-              className="px-4 py-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-200 font-semibold text-xs transition whitespace-nowrap shrink-0"
-            >
-              Return to Home
-            </button>
+            <Back3DButton onClick={onBackHome} label="Back" />
           </div>
         </div>
       </div>
@@ -459,13 +454,7 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
             <RefreshCw className={`w-3.5 h-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
-          <button
-            type="button"
-            onClick={onBackHome}
-            className="min-h-[40px] px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition whitespace-nowrap shrink-0"
-          >
-            Exit Admin
-          </button>
+          <Back3DButton onClick={onBackHome} label="Back" />
         </div>
       </header>
 

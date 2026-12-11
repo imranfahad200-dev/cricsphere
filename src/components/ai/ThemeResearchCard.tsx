@@ -89,7 +89,7 @@ export const ThemeResearchCard: React.FC<ThemeResearchCardProps> = ({
             <span>Research Synthesis: 2026 Cricket Digital Broadcast & Scoring UI Standards</span>
           </div>
           <p className="text-slate-300 leading-relaxed text-[11px]">
-            ICC Digital App, ESPNcricinfo, Sky Sports, and Willow TV UI benchmarks indicate that cricket apps require maximum contrast under outdoor sunlight while minimizing battery drain during 8-hour live matches.
+            Broadcast and outdoor scoring UI benchmarks show that cricket apps require maximum contrast under direct sunlight while minimizing battery drain during full-day matches.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
             <div className="p-2 rounded-lg bg-slate-950/70 border border-slate-800 flex items-center gap-2">

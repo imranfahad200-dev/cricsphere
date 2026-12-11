@@ -1,5 +1,29 @@
 [
   {
+    "id": "sec_evt_1796981140145_1lei",
+    "timestamp": "2026-12-11T09:25:40.145Z",
+    "eventType": "SIGNUP_SUCCESS",
+    "userId": "usr_5f3a364f-718e-442d-bf55-f92c6c6c664a",
+    "userEmailOrPhone": "Offline Sync Tester",
+    "userRole": "user",
+    "ipAddress": "127.0.0.1",
+    "details": "General user signed up with name (Offline Sync Tester) with instant persistent access.",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  },
+  {
+    "id": "sec_evt_1796981060662_xpcf",
+    "timestamp": "2026-12-11T09:24:20.662Z",
+    "eventType": "SIGNUP_SUCCESS",
+    "userId": "usr_8308bb41-806f-4d30-9f81-bb47fad57588",
+    "userEmailOrPhone": "Offline Sync Tester",
+    "userRole": "user",
+    "ipAddress": "127.0.0.1",
+    "details": "General user signed up with name (Offline Sync Tester) with instant persistent access.",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  },
+  {
     "id": "sec_evt_1796798213402_gudi",
     "timestamp": "2026-12-09T06:36:53.402Z",
     "eventType": "BLOCKED_ACCESS",

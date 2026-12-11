@@ -121,7 +121,7 @@ export const ExpandedBroadcastGraphic: React.FC<ExpandedGraphicProps> = ({
     else if (type === 'BATTER_150') titleLabel = '150 RUN LANDMARK';
     else if (type === 'BATTER_200') titleLabel = 'DOUBLE CENTURY (200)';
     else if (type === 'BATTER_25') titleLabel = 'QUICKFIRE 25';
-    else if (type === 'BATTER_STRIKE_RATE') titleLabel = 'STRIKE RATE SPOTLIGHT';
+    else if (type === 'BATTER_STRIKE_RATE') titleLabel = 'STRIKE RATE STATS';
     else if (type === 'BATTER_BOUNDARY_STATS') titleLabel = 'BOUNDARY ATTACK METRICS';
     else if (type === 'BATTER_CAREER_RECORD') titleLabel = 'CAREER PROFILE';
     else if (type === 'BATTER_TOURNAMENT_STATS') titleLabel = 'TOURNAMENT PERFORMANCE';
@@ -236,7 +236,7 @@ export const ExpandedBroadcastGraphic: React.FC<ExpandedGraphicProps> = ({
     let titleLabel = 'BOWLER SPELL';
     if (type === 'BOWLER_INTRO') titleLabel = 'INCOMING BOWLER';
     else if (type === 'BOWLER_FIGURES') titleLabel = 'BOWLING FIGURES';
-    else if (type === 'BOWLER_ECONOMY') titleLabel = 'ECONOMY SPOTLIGHT';
+    else if (type === 'BOWLER_ECONOMY') titleLabel = 'BOWLING ECONOMY';
     else if (type === 'BOWLER_2_WICKETS') titleLabel = 'DOUBLE STRIKE';
     else if (type === 'BOWLER_3_WICKETS') titleLabel = '3-WICKET HAUL';
     else if (type === 'BOWLER_4_WICKETS') titleLabel = '4-WICKET MASTERCLASS';
@@ -473,7 +473,7 @@ export const ExpandedBroadcastGraphic: React.FC<ExpandedGraphicProps> = ({
     type === 'TEAM_MILESTONE' ||
     type === 'MATCH_RECORD'
   ) {
-    let titleLabel = 'SPOTLIGHT';
+    let titleLabel = 'PLAYER CARD';
     if (type === 'CAPTAIN_CARD') titleLabel = 'TEAM CAPTAIN';
     else if (type === 'VICE_CAPTAIN_CARD') titleLabel = 'VICE CAPTAIN';
     else if (type === 'WICKETKEEPER_CARD') titleLabel = 'WICKET KEEPER';

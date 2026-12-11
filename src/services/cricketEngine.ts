@@ -1104,7 +1104,11 @@ class CricketMatchEngine {
           headers: postHeaders,
           credentials: 'same-origin',
           body: JSON.stringify(m),
-        }).catch(() => {});
+        })
+          .then((res) => {
+            if (!res.ok && res.status >= 500) syncService.queueMatchSync(m);
+          })
+          .catch(() => syncService.queueMatchSync(m));
       }
       for (const t of this.tournaments.filter(isOwnedByCurrentUser)) {
         fetch('/api/tournaments', {
@@ -1112,7 +1116,11 @@ class CricketMatchEngine {
           headers: postHeaders,
           credentials: 'same-origin',
           body: JSON.stringify(t),
-        }).catch(() => {});
+        })
+          .then((res) => {
+            if (!res.ok && res.status >= 500) syncService.queueTournamentSync(t, 'create');
+          })
+          .catch(() => syncService.queueTournamentSync(t, 'create'));
       }
       for (const l of this.leagues.filter(isOwnedByCurrentUser)) {
         fetch('/api/leagues', {
@@ -1120,7 +1128,11 @@ class CricketMatchEngine {
           headers: postHeaders,
           credentials: 'same-origin',
           body: JSON.stringify(l),
-        }).catch(() => {});
+        })
+          .then((res) => {
+            if (!res.ok && res.status >= 500) syncService.queueLeagueSync(l, 'create');
+          })
+          .catch(() => syncService.queueLeagueSync(l, 'create'));
       }
 
       this.persist({ immediate: true });
@@ -1916,7 +1928,17 @@ class CricketMatchEngine {
         headers: authService.getAuthHeaders(true),
         credentials: 'same-origin',
         body: JSON.stringify(newTournament),
-      }).catch(console.warn);
+      })
+        .then((res) => {
+          if (!res.ok && (res.status >= 500 || res.status === 401)) {
+            syncService.queueTournamentSync(newTournament, 'create');
+          }
+        })
+        .catch(() => {
+          syncService.queueTournamentSync(newTournament, 'create');
+        });
+    } else {
+      syncService.queueTournamentSync(newTournament, 'create');
     }
 
     return newTournament;
@@ -1950,12 +1972,20 @@ class CricketMatchEngine {
     if (this.isOnline) {
       fetch(`/api/tournaments/${tournamentId}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authService.getToken() ? { Authorization: `Bearer ${authService.getToken()}` } : {}),
-        },
+        headers: authService.getAuthHeaders(true),
+        credentials: 'same-origin',
         body: JSON.stringify(updated),
-      }).catch(console.warn);
+      })
+        .then((res) => {
+          if (!res.ok && (res.status >= 500 || res.status === 401 || res.status === 404)) {
+            syncService.queueTournamentSync(updated, 'update');
+          }
+        })
+        .catch(() => {
+          syncService.queueTournamentSync(updated, 'update');
+        });
+    } else {
+      syncService.queueTournamentSync(updated, 'update');
     }
 
     return updated;
@@ -2009,7 +2039,17 @@ class CricketMatchEngine {
         headers: authService.getAuthHeaders(true),
         credentials: 'same-origin',
         body: JSON.stringify(newLeague),
-      }).catch(console.warn);
+      })
+        .then((res) => {
+          if (!res.ok && (res.status >= 500 || res.status === 401)) {
+            syncService.queueLeagueSync(newLeague, 'create');
+          }
+        })
+        .catch(() => {
+          syncService.queueLeagueSync(newLeague, 'create');
+        });
+    } else {
+      syncService.queueLeagueSync(newLeague, 'create');
     }
 
     return newLeague;
@@ -2043,12 +2083,20 @@ class CricketMatchEngine {
     if (this.isOnline) {
       fetch(`/api/leagues/${leagueId}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authService.getToken() ? { Authorization: `Bearer ${authService.getToken()}` } : {}),
-        },
+        headers: authService.getAuthHeaders(true),
+        credentials: 'same-origin',
         body: JSON.stringify(updated),
-      }).catch(console.warn);
+      })
+        .then((res) => {
+          if (!res.ok && (res.status >= 500 || res.status === 401 || res.status === 404)) {
+            syncService.queueLeagueSync(updated, 'update');
+          }
+        })
+        .catch(() => {
+          syncService.queueLeagueSync(updated, 'update');
+        });
+    } else {
+      syncService.queueLeagueSync(updated, 'update');
     }
 
     return updated;
@@ -2077,6 +2125,24 @@ class CricketMatchEngine {
         };
         this.teams[existingIdx] = merged;
         this.writeMetadataToStorage();
+        if (this.isOnline) {
+          fetch(`/api/teams/${encodeURIComponent(merged.id)}`, {
+            method: 'PUT',
+            headers: authService.getAuthHeaders(true),
+            credentials: 'same-origin',
+            body: JSON.stringify(merged),
+          })
+            .then((res) => {
+              if (!res.ok && (res.status >= 500 || res.status === 401 || res.status === 404)) {
+                syncService.queueTeamSync(merged, 'update');
+              }
+            })
+            .catch(() => {
+              syncService.queueTeamSync(merged, 'update');
+            });
+        } else {
+          syncService.queueTeamSync(merged, 'update');
+        }
         return merged;
       }
     }
@@ -2156,7 +2222,17 @@ class CricketMatchEngine {
         headers: authService.getAuthHeaders(true),
         credentials: 'same-origin',
         body: JSON.stringify(newTeam),
-      }).catch(console.warn);
+      })
+        .then((res) => {
+          if (!res.ok && (res.status >= 500 || res.status === 401)) {
+            syncService.queueTeamSync(newTeam, 'create');
+          }
+        })
+        .catch(() => {
+          syncService.queueTeamSync(newTeam, 'create');
+        });
+    } else {
+      syncService.queueTeamSync(newTeam, 'create');
     }
 
     return newTeam;
@@ -2194,12 +2270,20 @@ class CricketMatchEngine {
     if (this.isOnline) {
       fetch(`/api/teams/${teamId}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authService.getToken() ? { Authorization: `Bearer ${authService.getToken()}` } : {}),
-        },
+        headers: authService.getAuthHeaders(true),
+        credentials: 'same-origin',
         body: JSON.stringify(updated),
-      }).catch(console.warn);
+      })
+        .then((res) => {
+          if (!res.ok && (res.status >= 500 || res.status === 401 || res.status === 404)) {
+            syncService.queueTeamSync(updated, 'update');
+          }
+        })
+        .catch(() => {
+          syncService.queueTeamSync(updated, 'update');
+        });
+    } else {
+      syncService.queueTeamSync(updated, 'update');
     }
 
     return updated;
@@ -2224,6 +2308,7 @@ class CricketMatchEngine {
       current.isArchived = true;
       current.updatedAt = new Date().toISOString();
       this.persist();
+      syncService.queueTeamSync(current, 'update');
       return true;
     }
 
@@ -2233,8 +2318,31 @@ class CricketMatchEngine {
     if (this.isOnline) {
       fetch(`/api/teams/${teamId}`, {
         method: 'DELETE',
-        headers: { ...(authService.getToken() ? { Authorization: `Bearer ${authService.getToken()}` } : {}) },
-      }).catch(console.warn);
+        headers: authService.getAuthHeaders(false),
+        credentials: 'same-origin',
+      })
+        .then((res) => {
+          if (!res.ok && (res.status >= 500 || res.status === 401)) {
+            syncService.queueApiMutation({
+              method: 'DELETE',
+              url: `/api/teams/${encodeURIComponent(teamId)}`,
+              dedupeKey: `delete_team_${teamId}`,
+            });
+          }
+        })
+        .catch(() => {
+          syncService.queueApiMutation({
+            method: 'DELETE',
+            url: `/api/teams/${encodeURIComponent(teamId)}`,
+            dedupeKey: `delete_team_${teamId}`,
+          });
+        });
+    } else {
+      syncService.queueApiMutation({
+        method: 'DELETE',
+        url: `/api/teams/${encodeURIComponent(teamId)}`,
+        dedupeKey: `delete_team_${teamId}`,
+      });
     }
 
     return true;
@@ -2332,12 +2440,20 @@ class CricketMatchEngine {
     if (this.isOnline) {
       fetch(`/api/tournaments/${tournamentId}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authService.getToken() ? { Authorization: `Bearer ${authService.getToken()}` } : {}),
-        },
+        headers: authService.getAuthHeaders(true),
+        credentials: 'same-origin',
         body: JSON.stringify({ competitionStructure: structure, pools, qualifiersPerPool }),
-      }).catch(console.warn);
+      })
+        .then((res) => {
+          if (!res.ok && (res.status >= 500 || res.status === 401 || res.status === 404)) {
+            syncService.queueTournamentSync(tournament, 'update');
+          }
+        })
+        .catch(() => {
+          syncService.queueTournamentSync(tournament, 'update');
+        });
+    } else {
+      syncService.queueTournamentSync(tournament, 'update');
     }
     return tournament;
   }
@@ -2995,8 +3111,31 @@ class CricketMatchEngine {
     if (this.isOnline) {
       fetch(`/api/matches/${matchId}`, {
         method: 'DELETE',
-        headers: { ...(authService.getToken() ? { Authorization: `Bearer ${authService.getToken()}` } : {}) },
-      }).catch(console.warn);
+        headers: authService.getAuthHeaders(false),
+        credentials: 'same-origin',
+      })
+        .then((res) => {
+          if (!res.ok && (res.status >= 500 || res.status === 401)) {
+            syncService.queueApiMutation({
+              method: 'DELETE',
+              url: `/api/matches/${encodeURIComponent(matchId)}`,
+              dedupeKey: `delete_match_${matchId}`,
+            });
+          }
+        })
+        .catch(() => {
+          syncService.queueApiMutation({
+            method: 'DELETE',
+            url: `/api/matches/${encodeURIComponent(matchId)}`,
+            dedupeKey: `delete_match_${matchId}`,
+          });
+        });
+    } else {
+      syncService.queueApiMutation({
+        method: 'DELETE',
+        url: `/api/matches/${encodeURIComponent(matchId)}`,
+        dedupeKey: `delete_match_${matchId}`,
+      });
     }
   }
 
@@ -3015,6 +3154,7 @@ class CricketMatchEngine {
       current.status = 'Archived' as any;
       current.isArchived = true;
       this.persist();
+      syncService.queueTournamentSync(current, 'update');
       return;
     }
 
@@ -3023,8 +3163,31 @@ class CricketMatchEngine {
     if (this.isOnline) {
       fetch(`/api/tournaments/${tournamentId}`, {
         method: 'DELETE',
-        headers: { ...(authService.getToken() ? { Authorization: `Bearer ${authService.getToken()}` } : {}) },
-      }).catch(console.warn);
+        headers: authService.getAuthHeaders(false),
+        credentials: 'same-origin',
+      })
+        .then((res) => {
+          if (!res.ok && (res.status >= 500 || res.status === 401)) {
+            syncService.queueApiMutation({
+              method: 'DELETE',
+              url: `/api/tournaments/${encodeURIComponent(tournamentId)}`,
+              dedupeKey: `delete_tournament_${tournamentId}`,
+            });
+          }
+        })
+        .catch(() => {
+          syncService.queueApiMutation({
+            method: 'DELETE',
+            url: `/api/tournaments/${encodeURIComponent(tournamentId)}`,
+            dedupeKey: `delete_tournament_${tournamentId}`,
+          });
+        });
+    } else {
+      syncService.queueApiMutation({
+        method: 'DELETE',
+        url: `/api/tournaments/${encodeURIComponent(tournamentId)}`,
+        dedupeKey: `delete_tournament_${tournamentId}`,
+      });
     }
   }
 
@@ -3044,6 +3207,7 @@ class CricketMatchEngine {
       current.status = 'Archived' as any;
       current.isArchived = true;
       this.persist();
+      syncService.queueLeagueSync(current, 'update');
       return;
     }
 
@@ -3052,8 +3216,31 @@ class CricketMatchEngine {
     if (this.isOnline) {
       fetch(`/api/leagues/${leagueId}`, {
         method: 'DELETE',
-        headers: { ...(authService.getToken() ? { Authorization: `Bearer ${authService.getToken()}` } : {}) },
-      }).catch(console.warn);
+        headers: authService.getAuthHeaders(false),
+        credentials: 'same-origin',
+      })
+        .then((res) => {
+          if (!res.ok && (res.status >= 500 || res.status === 401)) {
+            syncService.queueApiMutation({
+              method: 'DELETE',
+              url: `/api/leagues/${encodeURIComponent(leagueId)}`,
+              dedupeKey: `delete_league_${leagueId}`,
+            });
+          }
+        })
+        .catch(() => {
+          syncService.queueApiMutation({
+            method: 'DELETE',
+            url: `/api/leagues/${encodeURIComponent(leagueId)}`,
+            dedupeKey: `delete_league_${leagueId}`,
+          });
+        });
+    } else {
+      syncService.queueApiMutation({
+        method: 'DELETE',
+        url: `/api/leagues/${encodeURIComponent(leagueId)}`,
+        dedupeKey: `delete_league_${leagueId}`,
+      });
     }
   }
 

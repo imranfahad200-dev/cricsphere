@@ -37,6 +37,7 @@ import { BoardOfficialsTab } from './BoardOfficialsTab';
 import { BoardPoolsManager } from './BoardPoolsManager';
 import { BoardReachCard } from './BoardReachCard';
 import { ScorecardView } from './ScorecardView';
+import { Back3DButton } from './common/Back3DButton';
 import {
   Building,
   Shield,
@@ -222,12 +223,9 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         <h2 className="text-xl font-bold text-white mb-2">Cricket Board Not Found</h2>
         <p className="text-sm text-slate-400 mb-4">The requested Cricket Board could not be located.</p>
         {!isSharedView && (
-          <button
-            onClick={onBack}
-            className="px-4 py-2 bg-emerald-500 text-slate-950 font-bold rounded-xl text-sm hover:bg-emerald-400"
-          >
-            Return to Boards
-          </button>
+          <div className="flex justify-center">
+            <Back3DButton onClick={onBack} label="Back" />
+          </div>
         )}
       </div>
     );
@@ -283,13 +281,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         <div className="flex items-center gap-3 min-w-0">
           {!isSharedView && (
             <>
-              <button
-                onClick={onBack}
-                className="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-750 transition-colors flex items-center gap-1.5 text-xs font-bold shrink-0"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>All Boards</span>
-              </button>
+              <Back3DButton onClick={onBack} label="Back" />
               <div className="h-4 w-px bg-slate-800 hidden sm:block" />
             </>
           )}
@@ -1152,13 +1144,10 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
       {activeTab === 'competitions' && (
         selectedCompetitionForStandings ? (
           <div className="space-y-4">
-            <button
+            <Back3DButton
               onClick={() => setSelectedCompetitionForStandings(null)}
-              className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 flex items-center gap-1.5 transition"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Sanctioned Competitions</span>
-            </button>
+              label="Back to Competitions"
+            />
             <BoardStandingsTable
               competitionId={selectedCompetitionForStandings}
               onSelectTeam={onSelectTeam}
@@ -1414,12 +1403,11 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                     <span>Open Scoring Console</span>
                   </button>
                 )}
-                <button
+                <Back3DButton
                   onClick={() => setViewingScorecardMatch(null)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
-                >
-                  Close
-                </button>
+                  label="Back"
+                  size="sm"
+                />
               </div>
             </div>
 

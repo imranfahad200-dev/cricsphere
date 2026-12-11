@@ -1,26 +1,143 @@
-import { CricketMatch, DetailedBall } from '../types';
+import {
+  CricketMatch,
+  DetailedBall,
+  Tournament,
+  League,
+  TournamentTeam,
+  AcademyState,
+  LiveMatch,
+} from '../types';
 import { authService } from './authService';
+import { idbGet, idbSet } from '../utils/offlineStorage';
 
 export type SyncStatus = 'SYNCED' | 'OFFLINE' | 'SYNCING' | 'SYNC ERROR';
 
-type SyncListener = (status: SyncStatus) => void;
+export type SyncQueueItem =
+  | {
+      type: 'match';
+      id: string;
+      data: CricketMatch;
+      timestamp: number;
+    }
+  | {
+      type: 'delivery';
+      id: string;
+      matchId: string;
+      data: DetailedBall;
+      timestamp: number;
+    }
+  | {
+      type: 'tournament';
+      id: string;
+      action: 'create' | 'update';
+      data: Tournament;
+      timestamp: number;
+    }
+  | {
+      type: 'league';
+      id: string;
+      action: 'create' | 'update';
+      data: League;
+      timestamp: number;
+    }
+  | {
+      type: 'team';
+      id: string;
+      action: 'create' | 'update';
+      data: TournamentTeam;
+      timestamp: number;
+    }
+  | {
+      type: 'boards_sync';
+      id: 'sync_boards_bundle';
+      data: {
+        boards: any[];
+        teams: any[];
+        players: any[];
+        competitions: any[];
+        seasons: any[];
+        officials: any[];
+        pools: any[];
+      };
+      timestamp: number;
+    }
+  | {
+      type: 'academy_state';
+      id: 'sync_academy_state';
+      data: AcademyState;
+      timestamp: number;
+    }
+  | {
+      type: 'live_match_legacy';
+      id: 'sync_live_match_legacy';
+      data: LiveMatch;
+      timestamp: number;
+    }
+  | {
+      type: 'api_mutation';
+      id: string;
+      method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+      url: string;
+      body?: any;
+      timestamp: number;
+    };
+
+type SyncListener = (status: SyncStatus, pendingCount?: number) => void;
 
 class SyncService {
   private status: SyncStatus = 'SYNCED';
   private listeners: SyncListener[] = [];
   private syncQueueKey = 'criccoach_sync_queue_v1';
+  private memoryQueue: SyncQueueItem[] = [];
   private isSyncing = false;
+  private retryTimer: ReturnType<typeof setInterval> | null = null;
+  private hydrated = false;
 
   constructor() {
+    this.memoryQueue = this.readSyncStorage();
+
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => this.handleNetworkChange(true));
       window.addEventListener('offline', () => this.handleNetworkChange(false));
-      this.status = navigator.onLine ? 'SYNCED' : 'OFFLINE';
-      
-      // Auto-trigger sync on startup if online
-      if (navigator.onLine) {
-        setTimeout(() => this.processQueue(), 1500);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && navigator.onLine) {
+          void this.processQueue();
+        }
+      });
+
+      this.status = navigator.onLine
+        ? this.memoryQueue.length > 0
+          ? 'SYNCING'
+          : 'SYNCED'
+        : 'OFFLINE';
+
+      // Hydrate from IndexedDB vault in case large offline payloads exceeded localStorage limits
+      void this.hydrateFromVault();
+
+      // Periodic auto-upload retry every 25s when back online with pending offline changes
+      this.retryTimer = setInterval(() => {
+        if (typeof navigator !== 'undefined' && navigator.onLine && this.memoryQueue.length > 0) {
+          void this.processQueue();
+        }
+      }, 25000);
+    }
+  }
+
+  private async hydrateFromVault() {
+    try {
+      const idbQueue = await idbGet<SyncQueueItem[]>(this.syncQueueKey);
+      if (Array.isArray(idbQueue) && idbQueue.length > this.memoryQueue.length) {
+        this.memoryQueue = idbQueue;
+        this.saveQueue(this.memoryQueue);
       }
+      this.hydrated = true;
+      if (typeof navigator !== 'undefined' && navigator.onLine && this.memoryQueue.length > 0) {
+        setTimeout(() => void this.processQueue(), 1200);
+      } else if (typeof navigator !== 'undefined' && navigator.onLine && this.memoryQueue.length === 0) {
+        this.setStatus('SYNCED');
+      }
+    } catch {
+      this.hydrated = true;
     }
   }
 
@@ -29,90 +146,183 @@ class SyncService {
       this.setStatus('OFFLINE');
     } else {
       this.setStatus('SYNCING');
-      this.processQueue();
+      void this.processQueue();
     }
   }
 
   public setStatus(newStatus: SyncStatus) {
     this.status = newStatus;
-    this.listeners.forEach((l) => l(newStatus));
+    const count = this.memoryQueue.length;
+    this.listeners.forEach((l) => l(newStatus, count));
   }
 
   public getStatus(): SyncStatus {
     return this.status;
   }
 
+  public getPendingCount(): number {
+    return this.getQueue().length;
+  }
+
   public subscribe(listener: SyncListener): () => void {
     this.listeners.push(listener);
-    listener(this.status);
+    listener(this.status, this.memoryQueue.length);
     return () => {
       this.listeners = this.listeners.filter((l) => l !== listener);
     };
   }
 
-  // Queue a match update to be synced
-  public queueMatchSync(match: CricketMatch) {
-    try {
-      const queue = this.getQueue();
-      const existingIdx = queue.findIndex((item) => item.type === 'match' && item.data.id === match.id);
-      if (existingIdx >= 0) {
-        queue[existingIdx].data = match;
-        queue[existingIdx].timestamp = Date.now();
-      } else {
-        queue.push({
-          type: 'match',
-          id: `sync_match_${match.id}`,
-          data: match,
-          timestamp: Date.now(),
-        });
-      }
-      this.saveQueue(queue);
-
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
-        this.processQueue();
-      } else {
-        this.setStatus('OFFLINE');
-      }
-    } catch (e) {
-      console.error('Failed to queue match sync', e);
-    }
-  }
-
-  // Queue deliveries for granular audit sync
-  public queueDeliverySync(matchId: string, delivery: DetailedBall) {
-    try {
-      const queue = this.getQueue();
-      queue.push({
-        type: 'delivery',
-        id: `sync_ball_${delivery.id}`,
-        matchId,
-        data: delivery,
-        timestamp: Date.now(),
-      });
-      this.saveQueue(queue);
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
-        this.processQueue();
-      }
-    } catch (e) {
-      console.error('Failed to queue delivery sync', e);
-    }
-  }
-
-  public async processQueue() {
-    if (this.isSyncing || typeof navigator === 'undefined' || !navigator.onLine) return;
+  private upsertQueueItem(item: SyncQueueItem, dedupeById = true) {
     const queue = this.getQueue();
-    if (queue.length === 0) {
+    if (dedupeById) {
+      const idx = queue.findIndex((q) => q.id === item.id);
+      if (idx >= 0) {
+        queue[idx] = item;
+      } else {
+        queue.push(item);
+      }
+    } else {
+      queue.push(item);
+    }
+    this.saveQueue(queue);
+
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      void this.processQueue();
+    } else {
+      this.setStatus('OFFLINE');
+    }
+  }
+
+  // Match upsert sync
+  public queueMatchSync(match: CricketMatch) {
+    this.upsertQueueItem({
+      type: 'match',
+      id: `sync_match_${match.id}`,
+      data: match,
+      timestamp: Date.now(),
+    });
+  }
+
+  // Ball-by-ball audit delivery sync
+  public queueDeliverySync(matchId: string, delivery: DetailedBall) {
+    this.upsertQueueItem({
+      type: 'delivery',
+      id: `sync_ball_${delivery.id}`,
+      matchId,
+      data: delivery,
+      timestamp: Date.now(),
+    });
+  }
+
+  public queueTournamentSync(tournament: Tournament, action: 'create' | 'update' = 'update') {
+    this.upsertQueueItem({
+      type: 'tournament',
+      id: `sync_tournament_${tournament.id}`,
+      action,
+      data: tournament,
+      timestamp: Date.now(),
+    });
+  }
+
+  public queueLeagueSync(league: League, action: 'create' | 'update' = 'update') {
+    this.upsertQueueItem({
+      type: 'league',
+      id: `sync_league_${league.id}`,
+      action,
+      data: league,
+      timestamp: Date.now(),
+    });
+  }
+
+  public queueTeamSync(team: TournamentTeam, action: 'create' | 'update' = 'update') {
+    this.upsertQueueItem({
+      type: 'team',
+      id: `sync_team_${team.id}`,
+      action,
+      data: team,
+      timestamp: Date.now(),
+    });
+  }
+
+  public queueBoardsSync(payload: {
+    boards: any[];
+    teams: any[];
+    players: any[];
+    competitions: any[];
+    seasons: any[];
+    officials: any[];
+    pools: any[];
+  }) {
+    this.upsertQueueItem({
+      type: 'boards_sync',
+      id: 'sync_boards_bundle',
+      data: payload,
+      timestamp: Date.now(),
+    });
+  }
+
+  public queueAcademyStateSync(state: AcademyState) {
+    this.upsertQueueItem({
+      type: 'academy_state',
+      id: 'sync_academy_state',
+      data: state,
+      timestamp: Date.now(),
+    });
+  }
+
+  public queueLiveMatchSync(liveMatch: LiveMatch) {
+    this.upsertQueueItem({
+      type: 'live_match_legacy',
+      id: 'sync_live_match_legacy',
+      data: liveMatch,
+      timestamp: Date.now(),
+    });
+  }
+
+  public queueApiMutation(params: {
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    url: string;
+    body?: any;
+    dedupeKey?: string;
+  }) {
+    const id =
+      params.dedupeKey ||
+      `api_${params.method}_${params.url}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    this.upsertQueueItem({
+      type: 'api_mutation',
+      id,
+      method: params.method,
+      url: params.url,
+      body: params.body,
+      timestamp: Date.now(),
+    });
+  }
+
+  public async processQueue(): Promise<{ uploaded: number; remaining: number }> {
+    if (this.isSyncing) {
+      return { uploaded: 0, remaining: this.memoryQueue.length };
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      this.setStatus('OFFLINE');
+      return { uploaded: 0, remaining: this.memoryQueue.length };
+    }
+
+    const queue = this.getQueue();
+    if (queue.length === 0 && !authService.getUser()?.offlinePendingSync) {
       this.setStatus('SYNCED');
-      return;
+      return { uploaded: 0, remaining: 0 };
     }
 
     this.isSyncing = true;
     this.setStatus('SYNCING');
 
-    const user = authService.getUser();
+    // Step 1: If the user created an account offline, register/sync their profile on the server FIRST
+    const syncedUser = await authService.syncPendingOfflineProfile().catch(() => null);
+    const user = syncedUser || authService.getUser();
     const headers = authService.getAuthHeaders(true);
 
-    const remainingQueue: any[] = [];
+    const remainingQueue: SyncQueueItem[] = [];
+    let uploaded = 0;
 
     for (const item of queue) {
       try {
@@ -127,12 +337,18 @@ class SyncService {
           };
           const match: CricketMatch = {
             ...item.data,
-            createdBy: item.data.createdBy || user?.id,
-            ownerId: item.data.ownerId || user?.id,
+            createdBy:
+              !item.data.createdBy || String(item.data.createdBy).startsWith('offline_')
+                ? user?.id
+                : item.data.createdBy,
+            ownerId:
+              !item.data.ownerId || String(item.data.ownerId).startsWith('offline_')
+                ? user?.id
+                : item.data.ownerId,
             ownerName: item.data.ownerName || user?.name,
             ownerMobile: item.data.ownerMobile || user?.localMobile || user?.normalizedPhone,
           };
-          const res = await fetch(`/api/matches/${match.id}`, {
+          const res = await fetch(`/api/matches/${encodeURIComponent(match.id)}`, {
             method: 'PUT',
             headers: reqHeaders,
             credentials: 'same-origin',
@@ -146,14 +362,15 @@ class SyncService {
                 credentials: 'same-origin',
                 body: JSON.stringify(match),
               });
-              if (!postRes.ok) {
-                remainingQueue.push(item);
-              }
+              if (postRes.ok) uploaded++;
+              else if (postRes.status >= 500) remainingQueue.push(item);
             } else if (res.status === 409) {
-              // Drop stale conflict item cleanly so newer remote balls aren't overwritten
-            } else {
+              // Stale conflict ignored safely
+            } else if (res.status >= 500 || res.status === 401) {
               remainingQueue.push(item);
             }
+          } else {
+            uploaded++;
           }
         } else if (item.type === 'delivery') {
           const scorerToken =
@@ -164,18 +381,156 @@ class SyncService {
             ...headers,
             ...(scorerToken ? { 'X-Scorer-Token': scorerToken } : {}),
           };
-          const res = await fetch(`/api/matches/${item.matchId}/deliveries`, {
+          const res = await fetch(`/api/matches/${encodeURIComponent(item.matchId)}/deliveries`, {
             method: 'POST',
             headers: reqHeaders,
             credentials: 'same-origin',
             body: JSON.stringify({ deliveries: [item.data] }),
           });
-          if (!res.ok) {
-            remainingQueue.push(item);
+          if (res.ok) uploaded++;
+          else if (res.status >= 500 || res.status === 401) remainingQueue.push(item);
+        } else if (item.type === 'tournament') {
+          const payload = {
+            ...item.data,
+            createdBy:
+              !item.data.createdBy || String(item.data.createdBy).startsWith('offline_')
+                ? user?.id
+                : item.data.createdBy,
+            ownerId:
+              !item.data.ownerId || String(item.data.ownerId).startsWith('offline_')
+                ? user?.id
+                : item.data.ownerId,
+            ownerName: item.data.ownerName || user?.name,
+            ownerMobile: item.data.ownerMobile || user?.localMobile || user?.normalizedPhone,
+          };
+          const targetUrl =
+            item.action === 'create'
+              ? '/api/tournaments'
+              : `/api/tournaments/${encodeURIComponent(payload.id)}`;
+          let res = await fetch(targetUrl, {
+            method: item.action === 'create' ? 'POST' : 'PUT',
+            headers,
+            credentials: 'same-origin',
+            body: JSON.stringify(payload),
+          });
+          if (item.action === 'update' && res.status === 404) {
+            res = await fetch('/api/tournaments', {
+              method: 'POST',
+              headers,
+              credentials: 'same-origin',
+              body: JSON.stringify(payload),
+            });
           }
+          if (res.ok) uploaded++;
+          else if (res.status >= 500 || res.status === 401) remainingQueue.push(item);
+        } else if (item.type === 'league') {
+          const payload = {
+            ...item.data,
+            createdBy:
+              !item.data.createdBy || String(item.data.createdBy).startsWith('offline_')
+                ? user?.id
+                : item.data.createdBy,
+            ownerId:
+              !item.data.ownerId || String(item.data.ownerId).startsWith('offline_')
+                ? user?.id
+                : item.data.ownerId,
+            ownerName: item.data.ownerName || user?.name,
+            ownerMobile: item.data.ownerMobile || user?.localMobile || user?.normalizedPhone,
+          };
+          const targetUrl =
+            item.action === 'create'
+              ? '/api/leagues'
+              : `/api/leagues/${encodeURIComponent(payload.id)}`;
+          let res = await fetch(targetUrl, {
+            method: item.action === 'create' ? 'POST' : 'PUT',
+            headers,
+            credentials: 'same-origin',
+            body: JSON.stringify(payload),
+          });
+          if (item.action === 'update' && res.status === 404) {
+            res = await fetch('/api/leagues', {
+              method: 'POST',
+              headers,
+              credentials: 'same-origin',
+              body: JSON.stringify(payload),
+            });
+          }
+          if (res.ok) uploaded++;
+          else if (res.status >= 500 || res.status === 401) remainingQueue.push(item);
+        } else if (item.type === 'team') {
+          const payload = {
+            ...item.data,
+            createdBy:
+              !item.data.createdBy || String(item.data.createdBy).startsWith('offline_')
+                ? user?.id
+                : item.data.createdBy,
+            ownerId:
+              !item.data.ownerId || String(item.data.ownerId).startsWith('offline_')
+                ? user?.id
+                : item.data.ownerId,
+            ownerMobile: item.data.ownerMobile || user?.localMobile || user?.normalizedPhone,
+          };
+          const targetUrl =
+            item.action === 'create' ? '/api/teams' : `/api/teams/${encodeURIComponent(payload.id)}`;
+          let res = await fetch(targetUrl, {
+            method: item.action === 'create' ? 'POST' : 'PUT',
+            headers,
+            credentials: 'same-origin',
+            body: JSON.stringify(payload),
+          });
+          if (item.action === 'update' && res.status === 404) {
+            res = await fetch('/api/teams', {
+              method: 'POST',
+              headers,
+              credentials: 'same-origin',
+              body: JSON.stringify(payload),
+            });
+          }
+          if (res.ok) uploaded++;
+          else if (res.status >= 500 || res.status === 401) remainingQueue.push(item);
+        } else if (item.type === 'boards_sync') {
+          const res = await fetch('/api/boards/sync', {
+            method: 'POST',
+            headers,
+            credentials: 'same-origin',
+            body: JSON.stringify(item.data),
+          });
+          if (res.ok) uploaded++;
+          else if (res.status >= 500) remainingQueue.push(item);
+        } else if (item.type === 'academy_state') {
+          const res = await fetch('/api/sync', {
+            method: 'POST',
+            headers,
+            credentials: 'same-origin',
+            body: JSON.stringify({
+              clientTimestamp: item.data.lastSyncTimestamp || item.timestamp,
+              state: item.data,
+            }),
+          });
+          if (res.ok) uploaded++;
+          else if (res.status >= 500 || res.status === 401) remainingQueue.push(item);
+        } else if (item.type === 'live_match_legacy') {
+          const res = await fetch('/api/live-match', {
+            method: 'POST',
+            headers,
+            credentials: 'same-origin',
+            body: JSON.stringify(item.data),
+          });
+          if (res.ok) uploaded++;
+          else if (res.status >= 500) remainingQueue.push(item);
+        } else if (item.type === 'api_mutation') {
+          const res = await fetch(item.url, {
+            method: item.method,
+            headers,
+            credentials: 'same-origin',
+            ...(item.body !== undefined && item.method !== 'DELETE'
+              ? { body: JSON.stringify(item.body) }
+              : {}),
+          });
+          if (res.ok) uploaded++;
+          else if (res.status >= 500 || res.status === 401) remainingQueue.push(item);
         }
-      } catch (err) {
-        console.warn('Network sync item failed, retaining in queue', item.id);
+      } catch {
         remainingQueue.push(item);
       }
     }
@@ -183,27 +538,52 @@ class SyncService {
     this.saveQueue(remainingQueue);
     this.isSyncing = false;
 
-    if (remainingQueue.length === 0) {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      this.setStatus('OFFLINE');
+    } else if (remainingQueue.length === 0) {
       this.setStatus('SYNCED');
     } else {
       this.setStatus('SYNC ERROR');
     }
+
+    return { uploaded, remaining: remainingQueue.length };
   }
 
-  private getQueue(): any[] {
+  public clearQueueForTests() {
+    this.memoryQueue = [];
+    this.saveQueue([]);
+  }
+
+  private readSyncStorage(): SyncQueueItem[] {
+    if (this.memoryQueue.length > 0) {
+      return this.memoryQueue;
+    }
     try {
-      const q = localStorage.getItem(this.syncQueueKey);
-      return q ? JSON.parse(q) : [];
+      if (typeof localStorage !== 'undefined') {
+        const q = localStorage.getItem(this.syncQueueKey);
+        return q ? JSON.parse(q) : [];
+      }
     } catch {
       return [];
     }
+    return [];
   }
 
-  private saveQueue(queue: any[]) {
+  private getQueue(): SyncQueueItem[] {
+    if (this.hydrated || this.memoryQueue.length > 0) {
+      return [...this.memoryQueue];
+    }
+    const parsed = this.readSyncStorage();
+    this.memoryQueue = parsed;
+    return [...parsed];
+  }
+
+  private saveQueue(queue: SyncQueueItem[]) {
+    this.memoryQueue = queue;
     try {
-      localStorage.setItem(this.syncQueueKey, JSON.stringify(queue));
+      void idbSet(this.syncQueueKey, queue);
     } catch (e) {
-      console.warn('Failed to save sync queue', e);
+      console.warn('Failed to persist sync queue', e);
     }
   }
 }

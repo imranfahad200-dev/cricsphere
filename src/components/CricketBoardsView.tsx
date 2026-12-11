@@ -14,16 +14,19 @@ import {
   Lock,
   Share2,
 } from 'lucide-react';
+import { Back3DButton } from './common/Back3DButton';
 
 interface CricketBoardsViewProps {
   user: UserAccount | null;
   onSelectBoard: (boardId: string) => void;
   onCreateBoardClick?: () => void;
+  onBack?: () => void;
 }
 
 export const CricketBoardsView: React.FC<CricketBoardsViewProps> = ({
   user,
   onSelectBoard,
+  onBack,
 }) => {
   const isUserAppAdmin = isAppAdmin(user);
   const [boards, setBoards] = useState<CricketBoard[]>(() => boardService.getAllBoards());
@@ -65,7 +68,12 @@ export const CricketBoardsView: React.FC<CricketBoardsViewProps> = ({
   const allCountries = Array.from(new Set(boards.map((b) => b.country)));
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12 animate-in fade-in duration-200">
+    <div className="space-y-5 max-w-7xl mx-auto pb-12 animate-in fade-in duration-200">
+      {onBack && (
+        <div className="flex items-center">
+          <Back3DButton onClick={onBack} label="Back" />
+        </div>
+      )}
       {/* Header Banner */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-900 border border-emerald-500/30 p-6 sm:p-8 shadow-2xl">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">

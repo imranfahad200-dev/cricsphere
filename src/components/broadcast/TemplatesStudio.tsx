@@ -446,7 +446,7 @@ export const TemplatesStudio: React.FC<TemplatesStudioProps> = ({
                   <option value="BATTER_50">Half-Century (50 Landmark)</option>
                   <option value="BATTER_100">Century (100 Masterclass)</option>
                   <option value="BATTER_25">Quickfire 25 Runs</option>
-                  <option value="BATTER_STRIKE_RATE">Strike Rate Spotlight</option>
+                  <option value="BATTER_STRIKE_RATE">Strike Rate Card</option>
                   <option value="BATTER_BOUNDARY_STATS">Boundary Attack Stats</option>
                 </optgroup>
                 <optgroup label="Bowler Spells & Hauls">
@@ -454,7 +454,7 @@ export const TemplatesStudio: React.FC<TemplatesStudioProps> = ({
                   <option value="BOWLER_INTRO">Bowler Intro Card</option>
                   <option value="BOWLER_3_WICKETS">3-Wicket Haul</option>
                   <option value="BOWLER_5_WICKETS">Fifer (5-Wicket Haul)</option>
-                  <option value="BOWLER_HAT_TRICK">Hat-Trick Spotlight</option>
+                  <option value="BOWLER_HAT_TRICK">Hat-Trick Card</option>
                 </optgroup>
                 <optgroup label="Boundaries & Fireworks">
                   <option value="BOUNDARY_FOUR">Boundary Four Flash</option>

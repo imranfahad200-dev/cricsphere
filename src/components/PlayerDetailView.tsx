@@ -19,6 +19,7 @@ import {
 import { db } from '../services/db';
 import { cricketEngine } from '../services/cricketEngine';
 import { boardService } from '../services/boardService';
+import { Back3DButton } from './common/Back3DButton';
 import {
   ArrowLeft,
   Award,
@@ -217,14 +218,8 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
   return (
     <div className="space-y-4 pb-4 px-3 pt-3 max-w-5xl mx-auto">
       {/* Top navigation row */}
-      <div className="flex items-center justify-between">
-        <button
-          onClick={onBack}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300 hover:text-white transition"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>All Players</span>
-        </button>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <Back3DButton onClick={onBack} label="Back" />
 
         <div className="flex items-center gap-2">
           <button

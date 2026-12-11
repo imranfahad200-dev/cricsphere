@@ -45,12 +45,14 @@ import {
   Split,
   ChevronDown,
 } from 'lucide-react';
+import { Back3DButton } from './common/Back3DButton';
 
 interface AiCoachViewProps {
   players: Player[];
   selectedPlayer?: Player;
   initialProblem?: string;
   onPlanCreated?: () => void;
+  onBack?: () => void;
 }
 
 type ActiveTab =
@@ -66,6 +68,7 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
   selectedPlayer,
   initialProblem = '',
   onPlanCreated,
+  onBack,
 }) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('analyze');
   const [playerId, setPlayerId] = useState<string>(selectedPlayer?.id || players?.[0]?.id || '');
@@ -294,6 +297,11 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
 
   return (
     <div className="space-y-4 pb-4 px-3 pt-3 max-w-5xl mx-auto text-xs text-white">
+      {onBack && (
+        <div className="flex items-center">
+          <Back3DButton onClick={onBack} label="Back" />
+        </div>
+      )}
       {/* Header Banner */}
       <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-teal-950 p-4 rounded-3xl border border-emerald-500/30 shadow-2xl relative overflow-hidden">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

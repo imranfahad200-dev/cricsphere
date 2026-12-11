@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { UniversalImageUploader } from './common/UniversalImageUploader';
+import { Back3DButton } from './common/Back3DButton';
 
 interface PlayerListViewProps {
   players: Player[];
@@ -20,6 +21,7 @@ interface PlayerListViewProps {
   canManagePlayers?: boolean;
   onSelectPlayer: (playerId: string) => void;
   onAddPlayer: (playerData: any) => void;
+  onBack?: () => void;
 }
 
 export const PlayerListView: React.FC<PlayerListViewProps> = ({
@@ -28,6 +30,7 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
   canManagePlayers = false,
   onSelectPlayer,
   onAddPlayer,
+  onBack,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<string>('All');
@@ -61,19 +64,22 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
   return (
     <div className="space-y-4 pb-4 px-3 pt-3 max-w-5xl mx-auto">
       {/* Header bar */}
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-black text-white flex items-center gap-2">
-            Academy Players
-            <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
-              {players.length} Total
-            </span>
-          </h2>
-          <p className="text-xs text-slate-400">
-            {canManagePlayers
-              ? 'Manage development squads, ratings and technical profiles'
-              : 'Read-only directory · Controlled by App Admin'}
-          </p>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-start sm:items-center gap-3">
+          {onBack && <Back3DButton onClick={onBack} label="Back" />}
+          <div>
+            <h2 className="text-lg font-black text-white flex items-center gap-2">
+              Academy Players
+              <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
+                {players.length} Total
+              </span>
+            </h2>
+            <p className="text-xs text-slate-400">
+              {canManagePlayers
+                ? 'Manage development squads, ratings and technical profiles'
+                : 'Read-only directory · Controlled by App Admin'}
+            </p>
+          </div>
         </div>
 
         {canManagePlayers ? (

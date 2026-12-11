@@ -1177,11 +1177,10 @@ export const LeagueVersusMatchupGraphic: React.FC<GraphicSubProps> = ({
         </div>
       </div>
 
-      {/* 6. BOTTOM RIGHT BRANDING WATERMARK (CricksLab Style) */}
+      {/* 6. BOTTOM RIGHT BRANDING WATERMARK */}
       <div className="absolute bottom-4 right-6 z-20 flex items-center gap-1 opacity-90 hover:opacity-100 transition-opacity">
-        <span className="text-white font-extrabold text-base md:text-lg tracking-tight">Cricks</span>
-        <span className="text-[#22C55E] font-extrabold text-base md:text-lg tracking-tight">Lab</span>
-        <div className="w-2 h-2 rounded-full bg-[#22C55E] ml-0.5 animate-pulse" />
+        <span className="text-white font-extrabold text-base md:text-lg tracking-tight">Cric</span>
+        <span className="text-[#22C55E] font-extrabold text-base md:text-lg tracking-tight">Sphere</span>
       </div>
     </div>
   );

@@ -264,20 +264,20 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
 
   const portalContent = (
     <div className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 rounded-3xl border border-cyan-500/25 bg-[#071128]/95 shadow-2xl overflow-hidden backdrop-blur-xl">
-      {/* ==================== COLORFUL CRICKSLAB VISUAL SHOWCASE ==================== */}
+      {/* ==================== STADIUM VISUAL SHOWCASE ==================== */}
       <div className="lg:col-span-6 relative min-h-[250px] sm:min-h-[300px] lg:min-h-[600px] flex flex-col justify-between overflow-hidden bg-[#04091A]">
         {/* Stadium Night Key Visual */}
         {!heroImgError ? (
           <img
             src={heroStadiumImg}
-            alt="Colorful night cricket stadium under floodlights"
+            alt="Night cricket stadium under floodlights"
             referrerPolicy="no-referrer"
             onError={() => setHeroImgError(true)}
             className="absolute inset-0 w-full h-full object-cover object-center"
           />
         ) : null}
 
-        {/* Energetic Crickslab Floodlight Color Overlay */}
+        {/* Stadium Floodlight Overlay */}
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
@@ -349,17 +349,17 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>Next-Gen Cricket Matchday Experience</span>
+                <span>Live Cricket Platform</span>
               </div>
               <p className="text-xs text-slate-200/90 mt-1 leading-relaxed">
-                Vibrant ball-by-ball live scoring, tournament tables, and studio-grade broadcast overlays ready the moment you step in.
+                Ball-by-ball live scoring, tournament tables, and cricket board management.
               </p>
             </div>
           </div>
 
           <div className="space-y-2">
             <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight">
-              Step Onto the Pitch in One Tap
+              Quick Sign In
             </h2>
             <p className="text-sm sm:text-base font-medium text-emerald-300 leading-relaxed" dir="rtl">
               صرف اپنا نام درج کریں اور فوراً ایپ استعمال کریں — عام یوزرز کے لیے کسی پاسورڈ یا دوبارہ لاگ اِن کی ضرورت نہیں۔

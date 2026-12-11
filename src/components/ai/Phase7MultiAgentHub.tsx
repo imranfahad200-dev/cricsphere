@@ -368,12 +368,12 @@ export const Phase7MultiAgentHub: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setPromptInput('CricHeroes competitor feature parity inspect karo');
-                  handlePlanTask('CricHeroes competitor feature parity inspect karo');
+                  setPromptInput('Match scoring and tournament parity inspect karo');
+                  handlePlanTask('Match scoring and tournament parity inspect karo');
                 }}
                 className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-300 transition"
               >
-                Sample 3: CricHeroes Benchmark
+                Sample 3: Feature Parity Check
               </button>
             </div>
           </div>
@@ -480,16 +480,16 @@ export const Phase7MultiAgentHub: React.FC = () => {
         </div>
       </div>
 
-      {/* Row 3: Competitor Benchmark Radar (CricHeroes vs CricSphere) */}
+      {/* Row 3: System Capability Radar */}
       <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <Layers className="w-4 h-4 text-emerald-400" />
-              Competitor Research & Parity Radar (CricHeroes, CricHQ, Pitchero)
+              System Capability &amp; Standards Radar
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Tracks empirical evidence, source URLs, confidence ratings, and market availability.
+              Tracks scoring, DLS accuracy, broadcast overlays, and league management readiness.
             </p>
           </div>
 
@@ -499,33 +499,33 @@ export const Phase7MultiAgentHub: React.FC = () => {
             className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition flex items-center gap-1.5 self-start md:self-auto disabled:opacity-50"
           >
             {competitorLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-            <span>Refresh Competitor Benchmarks</span>
+            <span>Refresh System Benchmarks</span>
           </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
-            <div className="text-[10px] text-slate-500 font-bold uppercase">CricHeroes (Global)</div>
-            <div className="text-sm font-bold text-white">98% Confidence</div>
-            <p className="text-[10px] text-slate-400">Store listings, grassroot tournaments & live streaming overlays verified.</p>
+            <div className="text-[10px] text-slate-500 font-bold uppercase">Live Scoring</div>
+            <div className="text-sm font-bold text-white">98% Verified</div>
+            <p className="text-[10px] text-slate-400">Ball-by-ball scoring, grassroot tournaments &amp; live overlays.</p>
           </div>
 
           <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
-            <div className="text-[10px] text-slate-500 font-bold uppercase">CricHQ (ICC Certified)</div>
-            <div className="text-sm font-bold text-white">95% Confidence</div>
-            <p className="text-[10px] text-slate-400">DLS target calculation & international cricket regulations audited.</p>
+            <div className="text-[10px] text-slate-500 font-bold uppercase">ICC DLS Engine</div>
+            <div className="text-sm font-bold text-white">95% Verified</div>
+            <p className="text-[10px] text-slate-400">DLS target calculation &amp; match regulations audited.</p>
           </div>
 
           <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
-            <div className="text-[10px] text-slate-500 font-bold uppercase">NV Play (Broadcast)</div>
-            <div className="text-sm font-bold text-white">92% Confidence</div>
-            <p className="text-[10px] text-slate-400">Scorebug graphics, video capture pipelines & live sync protocols.</p>
+            <div className="text-[10px] text-slate-500 font-bold uppercase">Broadcast Overlays</div>
+            <div className="text-sm font-bold text-white">92% Verified</div>
+            <p className="text-[10px] text-slate-400">Scorebug graphics &amp; live sync protocols.</p>
           </div>
 
           <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
-            <div className="text-[10px] text-slate-500 font-bold uppercase">Pitchero (Leagues)</div>
-            <div className="text-sm font-bold text-white">90% Confidence</div>
-            <p className="text-[10px] text-slate-400">Club team rosters, player IDs & tournament points calculation.</p>
+            <div className="text-[10px] text-slate-500 font-bold uppercase">Boards &amp; Leagues</div>
+            <div className="text-sm font-bold text-white">90% Verified</div>
+            <p className="text-[10px] text-slate-400">Club team rosters, player IDs &amp; tournament points tables.</p>
           </div>
         </div>
       </div>

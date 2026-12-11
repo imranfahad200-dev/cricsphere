@@ -10,6 +10,7 @@ import {
 } from '../utils/trustedDeviceVault';
 
 const LEGACY_TOKEN_KEYS = ['cricsphere_auth_token_v1', 'cricsphere_auth_user_v1'];
+const OFFLINE_PROFILE_CACHE_KEY = 'cricsphere_offline_profile_v1';
 
 export function normalizePhone(rawPhone: string): string {
   if (!rawPhone) return '';
@@ -223,21 +224,76 @@ class AuthService {
     this.listeners.forEach((l) => l(this.currentUser));
   }
 
+  private cacheOfflineProfile(user: UserAccount) {
+    if (typeof window === 'undefined') return;
+    try {
+      // Never persist bearer tokens, secrets, or elevated admin privileges in localStorage.
+      const safeOfflineProfile: UserAccount = {
+        id: user.id,
+        name: user.name,
+        email: user.email || '',
+        role: isAppAdmin(user) ? 'user' : user.role,
+        phone: user.phone,
+        normalizedPhone: user.normalizedPhone,
+        localMobile: user.localMobile,
+        avatar: user.avatar,
+        organization: user.organization,
+        authProvider: user.authProvider || 'name_signup',
+        offlinePendingSync: Boolean(user.offlinePendingSync),
+        createdAt: user.createdAt || new Date().toISOString(),
+      };
+      localStorage.setItem(OFFLINE_PROFILE_CACHE_KEY, JSON.stringify(safeOfflineProfile));
+    } catch {
+      // Ignore storage quota restrictions
+    }
+  }
+
+  private loadCachedOfflineProfile(): UserAccount | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = localStorage.getItem(OFFLINE_PROFILE_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as UserAccount;
+      if (!parsed || !parsed.id || !parsed.name) return null;
+      return {
+        ...parsed,
+        role: parsed.role === 'admin' || parsed.role === 'super_admin' ? 'user' : parsed.role,
+        isAppAdmin: false,
+        offlineSession: true,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private clearCachedOfflineProfile() {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.removeItem(OFFLINE_PROFILE_CACHE_KEY);
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+
   private saveAuthSession(user: UserAccount, token?: string | null) {
     this.currentUser = user;
     if (token) {
       this.authToken = token;
     }
     this.authInitialized = true;
+    this.cacheOfflineProfile(user);
     this.notify();
   }
 
-  private clearAuthSession() {
+  private clearAuthSession(clearCachedProfile = false) {
     this.currentUser = null;
     this.authToken = null;
     this.lastPresenceSentAt = 0;
     this.authInitialized = true;
     this.purgeLegacyStorageTokens();
+    if (clearCachedProfile) {
+      this.clearCachedOfflineProfile();
+    }
     this.notify();
   }
 
@@ -446,48 +502,142 @@ class AuthService {
 
   /**
    * 1-step name-only sign-up for general users (optional mobile number; remembers device automatically).
+   * Seamlessly creates a temporary offline profile when offline and syncs automatically on reconnect.
    */
   public async quickNameSignup(
     name: string,
     phone?: string,
     rememberDevice: boolean = true
   ): Promise<{ success: boolean; isNewUser: boolean; user: UserAccount; token: string; message?: string }> {
-    const telemetry = this.getClientTelemetryPayload();
-    const res = await fetch('/api/auth/quick-signup', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
-        ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
-      },
-      credentials: 'same-origin',
-      body: JSON.stringify({
-        name: name.trim(),
-        phone: phone?.trim() || undefined,
-        clientTelemetry: telemetry,
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.success) {
-      const err: any = new Error(data.error || 'Sign up failed.');
-      err.code = data.code;
-      err.requiresPassword = !!data.requiresPassword || data.code === 'PASSWORD_LOGIN_REQUIRED';
-      throw err;
+    const trimmedName = name.trim();
+    const cleanedPhone = phone?.trim() || undefined;
+    const normalizedCandidate = cleanedPhone ? normalizePhone(cleanedPhone) : undefined;
+    const digitsOnly = cleanedPhone ? cleanedPhone.replace(/\D/g, '') : '';
+    const isAdminMobileCandidate =
+      digitsOnly.endsWith('3026527624') || normalizedCandidate === '+923026527624';
+
+    const createOfflineProfileResult = () => {
+      if (isAdminMobileCandidate) {
+        const err: any = new Error('App Admin login requires the registered password and network verification.');
+        err.code = 'PASSWORD_LOGIN_REQUIRED';
+        err.requiresPassword = true;
+        throw err;
+      }
+      const offlineUser: UserAccount = {
+        id: `offline_user_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: trimmedName,
+        email: '',
+        role: 'user',
+        phone: cleanedPhone,
+        normalizedPhone: normalizedCandidate,
+        localMobile: digitsOnly.length >= 10 ? `0${digitsOnly.slice(-10)}` : undefined,
+        authProvider: 'name_signup',
+        offlinePendingSync: true,
+        offlineSession: true,
+        createdAt: new Date().toISOString(),
+      };
+      this.saveAuthSession(offlineUser);
+      return {
+        success: true,
+        isNewUser: true,
+        user: offlineUser,
+        token: '',
+        message: 'Saved offline — will sync to server automatically when online.',
+      };
+    };
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return createOfflineProfileResult();
     }
 
-    this.saveAuthSession(data.user, data.token);
-    if (rememberDevice && !isAppAdmin(data.user)) {
-      await this.bindTrustedDevice(data.user);
-    } else if (!rememberDevice) {
-      await clearTrustedDeviceIdentity();
+    const telemetry = this.getClientTelemetryPayload();
+    try {
+      const res = await fetch('/api/auth/quick-signup', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+          ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          name: trimmedName,
+          phone: cleanedPhone,
+          clientTelemetry: telemetry,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        const err: any = new Error(data.error || 'Sign up failed.');
+        err.code = data.code;
+        err.requiresPassword = !!data.requiresPassword || data.code === 'PASSWORD_LOGIN_REQUIRED';
+        throw err;
+      }
+
+      this.saveAuthSession(data.user, data.token);
+      if (rememberDevice && !isAppAdmin(data.user)) {
+        await this.bindTrustedDevice(data.user);
+      } else if (!rememberDevice) {
+        await clearTrustedDeviceIdentity();
+      }
+      return {
+        success: true,
+        isNewUser: !!data.isNewUser,
+        user: data.user,
+        token: data.token,
+        message: data.message,
+      };
+    } catch (err: any) {
+      if (err?.requiresPassword || err?.code === 'PASSWORD_LOGIN_REQUIRED') {
+        throw err;
+      }
+      if (err instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        return createOfflineProfileResult();
+      }
+      throw err;
     }
-    return {
-      success: true,
-      isNewUser: !!data.isNewUser,
-      user: data.user,
-      token: data.token,
-      message: data.message,
-    };
+  }
+
+  /**
+   * Registers an offline-created name-only profile onto the server once internet reconnects.
+   */
+  public async syncPendingOfflineProfile(): Promise<UserAccount | null> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+    const candidate = this.currentUser?.offlinePendingSync
+      ? this.currentUser
+      : this.loadCachedOfflineProfile();
+    if (!candidate || !candidate.offlinePendingSync) {
+      return null;
+    }
+    try {
+      const telemetry = this.getClientTelemetryPayload();
+      const res = await fetch('/api/auth/quick-signup', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+          ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          name: candidate.name,
+          phone: candidate.phone || candidate.localMobile || undefined,
+          clientTelemetry: telemetry,
+        }),
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => ({}));
+      if (data.success && data.user) {
+        this.saveAuthSession({ ...data.user, offlinePendingSync: false, offlineSession: false }, data.token);
+        if (!isAppAdmin(data.user)) {
+          void this.bindTrustedDevice(data.user);
+        }
+        return data.user;
+      }
+    } catch {
+      // Remain offline-pending until network stabilizes
+    }
+    return null;
   }
 
   /**
@@ -892,6 +1042,19 @@ class AuthService {
    * or cryptographic trusted-device challenge-response fallback.
    */
   public async validateSession(): Promise<UserAccount | null> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      if (!this.currentUser) {
+        const offlineProfile = this.loadCachedOfflineProfile();
+        if (offlineProfile) {
+          this.saveAuthSession(offlineProfile);
+          return offlineProfile;
+        }
+      }
+      this.authInitialized = true;
+      this.notify();
+      return this.currentUser;
+    }
+
     try {
       const headers = this.getAuthHeaders(false);
       const res = await fetch('/api/auth/refresh', {
@@ -905,7 +1068,12 @@ class AuthService {
           if (resumed) {
             return resumed;
           }
-          this.clearAuthSession();
+          const pendingOffline = this.loadCachedOfflineProfile();
+          if (pendingOffline?.offlinePendingSync) {
+            const synced = await this.syncPendingOfflineProfile();
+            if (synced) return synced;
+          }
+          this.clearAuthSession(res.status === 401 || res.status === 403);
           return null;
         }
         this.authInitialized = true;
@@ -936,6 +1104,13 @@ class AuthService {
       const resumed = await this.resumeWithTrustedDevice();
       if (resumed) {
         return resumed;
+      }
+      if (!this.currentUser) {
+        const offlineProfile = this.loadCachedOfflineProfile();
+        if (offlineProfile) {
+          this.saveAuthSession(offlineProfile);
+          return offlineProfile;
+        }
       }
       this.authInitialized = true;
       this.notify();
@@ -1024,7 +1199,7 @@ class AuthService {
     }
     await clearTrustedDeviceIdentity().catch(() => {});
     this.lastResumeMethod = null;
-    this.clearAuthSession();
+    this.clearAuthSession(true);
   }
 
   public async logout(): Promise<void> {
@@ -1041,7 +1216,7 @@ class AuthService {
     }
     await clearTrustedDeviceIdentity().catch(() => {});
     this.lastResumeMethod = null;
-    this.clearAuthSession();
+    this.clearAuthSession(true);
   }
 
   public async loginWithGoogle(googlePayload: {

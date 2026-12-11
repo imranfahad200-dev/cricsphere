@@ -530,7 +530,7 @@ export const TournamentAndTeamGraphic: React.FC<TournamentAndTeamGraphicProps> =
             <div className="flex items-center gap-2">
               <Star className="w-5 h-5 text-amber-400" />
               <span className="font-black text-sm uppercase tracking-wider" style={{ color: template.primaryColor }}>
-                {type === 'PLAYER_CAREER' ? 'CAREER MILESTONE SPOTLIGHT' : 'PLAYER SPOTLIGHT & BIOGRAPHY'}
+                {type === 'PLAYER_CAREER' ? 'CAREER MILESTONE' : 'PLAYER PROFILE & BIOGRAPHY'}
               </span>
             </div>
             <span className="text-xs font-mono text-slate-300">{data.teamName || matchState.battingTeamName}</span>

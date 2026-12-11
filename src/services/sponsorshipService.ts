@@ -13,6 +13,8 @@ import {
   INITIAL_SPONSORSHIP_PAYMENTS,
   INITIAL_SPONSORSHIP_REQUESTS,
 } from '../data/initialSponsorData';
+import { authService } from './authService';
+import { syncService } from './syncService';
 
 const STORAGE_SPONSORS = 'ifcc_sponsors_v1';
 const STORAGE_PACKAGES = 'ifcc_sponsor_packages_v1';
@@ -33,6 +35,38 @@ class SponsorshipService {
     this.loadFromStorage();
     this.checkExpirations();
     this.syncWithBackend();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => {
+        void this.syncWithBackend();
+      });
+    }
+  }
+
+  private sendOrQueue(
+    method: 'POST' | 'PUT' | 'DELETE',
+    url: string,
+    body?: any,
+    dedupeKey?: string
+  ) {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      syncService.queueApiMutation({ method, url, body, dedupeKey });
+      return;
+    }
+    fetch(url, {
+      method,
+      headers: authService.getAuthHeaders(Boolean(body)),
+      credentials: 'same-origin',
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    })
+      .then((res) => {
+        if (!res.ok && (res.status >= 500 || res.status === 401)) {
+          syncService.queueApiMutation({ method, url, body, dedupeKey });
+        }
+      })
+      .catch(() => {
+        syncService.queueApiMutation({ method, url, body, dedupeKey });
+      });
   }
 
   public subscribe(listener: Listener): () => void {
@@ -251,12 +285,8 @@ class SponsorshipService {
     this.sponsors.unshift(newSponsor);
     this.notify();
 
-    // Async backend post
-    fetch('/api/sponsors', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newSponsor),
-    }).catch((e) => console.warn('Offline sponsor creation', e));
+    // Async backend post or queue offline
+    this.sendOrQueue('POST', '/api/sponsors', newSponsor, `sponsor_create_${newSponsor.id}`);
 
     return newSponsor;
   }
@@ -274,11 +304,7 @@ class SponsorshipService {
     const updated = this.sponsors[idx];
     this.notify();
 
-    fetch(`/api/sponsors/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updated),
-    }).catch((e) => console.warn('Offline sponsor update', e));
+    this.sendOrQueue('PUT', `/api/sponsors/${id}`, updated, `sponsor_update_${id}`);
 
     return updated;
   }
@@ -288,9 +314,7 @@ class SponsorshipService {
     this.sponsors = this.sponsors.filter((s) => s.id !== id);
     if (this.sponsors.length !== initialLen) {
       this.notify();
-      fetch(`/api/sponsors/${id}`, { method: 'DELETE' }).catch((e) =>
-        console.warn('Offline sponsor delete', e)
-      );
+      this.sendOrQueue('DELETE', `/api/sponsors/${id}`, undefined, `sponsor_delete_${id}`);
       return true;
     }
     return false;
@@ -312,7 +336,7 @@ class SponsorshipService {
     if (sponsor) {
       sponsor.impressions = (sponsor.impressions || 0) + 1;
       this.saveToStorage();
-      fetch(`/api/sponsors/${id}/impression`, { method: 'POST' }).catch(() => {});
+      this.sendOrQueue('POST', `/api/sponsors/${id}/impression`);
     }
   }
 
@@ -321,7 +345,7 @@ class SponsorshipService {
     if (sponsor) {
       sponsor.clicks = (sponsor.clicks || 0) + 1;
       this.saveToStorage();
-      fetch(`/api/sponsors/${id}/click`, { method: 'POST' }).catch(() => {});
+      this.sendOrQueue('POST', `/api/sponsors/${id}/click`);
     }
   }
 
@@ -335,11 +359,7 @@ class SponsorshipService {
     }
     this.notify();
 
-    fetch('/api/sponsors/packages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(pkg),
-    }).catch(() => {});
+    this.sendOrQueue('POST', '/api/sponsors/packages', pkg, `sponsor_pkg_${pkg.id}`);
 
     return pkg;
   }
@@ -356,11 +376,7 @@ class SponsorshipService {
     this.requests.unshift(newReq);
     this.notify();
 
-    fetch('/api/sponsors/requests', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newReq),
-    }).catch(() => {});
+    this.sendOrQueue('POST', '/api/sponsors/requests', newReq, `sponsor_req_${newReq.id}`);
 
     return newReq;
   }
@@ -407,11 +423,12 @@ class SponsorshipService {
       }
     }
 
-    fetch(`/api/sponsors/requests/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status, adminNotes: notes }),
-    }).catch(() => {});
+    this.sendOrQueue(
+      'PUT',
+      `/api/sponsors/requests/${id}`,
+      { status, adminNotes: notes },
+      `sponsor_req_status_${id}`
+    );
 
     return req;
   }
@@ -436,11 +453,7 @@ class SponsorshipService {
 
     this.notify();
 
-    fetch('/api/sponsors/payments', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newPayment),
-    }).catch(() => {});
+    this.sendOrQueue('POST', '/api/sponsors/payments', newPayment, `sponsor_pay_${newPayment.id}`);
 
     return newPayment;
   }
@@ -466,11 +479,12 @@ class SponsorshipService {
 
     this.notify();
 
-    fetch(`/api/sponsors/payments/${paymentId}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payment),
-    }).catch(() => {});
+    this.sendOrQueue(
+      'PUT',
+      `/api/sponsors/payments/${paymentId}`,
+      payment,
+      `sponsor_pay_verify_${paymentId}`
+    );
 
     return payment;
   }

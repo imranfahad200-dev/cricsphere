@@ -45,6 +45,13 @@ import {
   canManageThemes,
   isAppAdmin,
 } from './utils/rbac';
+import { Back3DButton } from './components/common/Back3DButton';
+import { AppHelpChatbot } from './components/common/AppHelpChatbot';
+import {
+  ViewHistorySnapshot,
+  pushViewHistory,
+  popViewHistory,
+} from './utils/navigationHistory';
 
 // Modals
 import { AuthModal } from './components/AuthModal';
@@ -104,6 +111,18 @@ export default function App() {
         params.get('view') === 'board_dashboard' &&
         Boolean(params.get('boardId')) &&
         (params.get('shareBoard') === 'true' || params.get('share') === 'true')
+      );
+    }
+    return false;
+  });
+
+  const [isSharedMatchMode, setIsSharedMatchMode] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return (
+        Boolean(params.get('matchId')) &&
+        !params.get('scorerToken') &&
+        (params.get('view') === 'public_scoreboard' || params.get('public') === 'true')
       );
     }
     return false;
@@ -189,6 +208,7 @@ export default function App() {
 
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [previousView, setPreviousView] = useState<string>('workspace');
+  const [viewHistory, setViewHistory] = useState<ViewHistorySnapshot[]>([]);
 
   // Online & PWA Install hooks
   const isOnline = useOnlineStatus();
@@ -205,7 +225,10 @@ export default function App() {
       params.get('ground_screen') === 'true' ||
       (params.get('view') === 'board_dashboard' &&
         Boolean(params.get('boardId')) &&
-        (params.get('shareBoard') === 'true' || params.get('share') === 'true'))
+        (params.get('shareBoard') === 'true' || params.get('share') === 'true')) ||
+      (Boolean(params.get('matchId')) &&
+        !params.get('scorerToken') &&
+        (params.get('view') === 'public_scoreboard' || params.get('public') === 'true'))
     ) {
       return false;
     }
@@ -318,6 +341,16 @@ export default function App() {
       setAppFunctionsRevision((rev) => rev + 1);
     });
 
+    const unsubSync = syncService.subscribe((nextStatus) => {
+      if (nextStatus === 'OFFLINE') {
+        setSyncStatus('OFFLINE');
+      } else if (nextStatus === 'SYNCING') {
+        setSyncStatus('SYNCING');
+      } else if (nextStatus === 'SYNCED') {
+        setSyncStatus('SYNCED');
+      }
+    });
+
     // Hydrate persisted Function Control & Global Theme immediately on app launch (even before login)
     appFunctionsService.fetchFunctions().catch(() => {});
     themeService.fetchServerConfig().catch(() => {});
@@ -334,6 +367,9 @@ export default function App() {
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         syncGlobalSettings();
+        if (typeof navigator !== 'undefined' && navigator.onLine) {
+          void syncService.processQueue();
+        }
       }
     };
 
@@ -348,29 +384,48 @@ export default function App() {
       unsubAuth();
       unsubDb();
       unsubFunctions();
+      unsubSync();
     };
   }, []);
 
-  // Cloud Sync, User Account Workspace Hydration & Module Registry sync strictly after user is authenticated
+  // Cloud Sync, User Account Workspace Hydration & Auto-Upload on Online Reconnect
   useEffect(() => {
-    if (!currentUser) return;
-
-    authService.reportPresence(true).catch(() => {});
+    if (!isOnline) {
+      setSyncStatus('OFFLINE');
+      return;
+    }
 
     setSyncStatus('SYNCING');
-    cricketEngine
-      .syncForAuthenticatedUser(currentUser)
-      .then(() => syncService.processQueue())
-      .then(() => {
-        setSyncStatus('SYNCED');
-      })
-      .catch(() => {
-        setSyncStatus('OFFLINE');
-      });
 
+    const runReconnectUpload = async () => {
+      try {
+        if (currentUser?.offlinePendingSync) {
+          await authService.syncPendingOfflineProfile();
+        } else if (currentUser) {
+          await authService.validateSession();
+        }
+
+        const activeUser = authService.getUser() || currentUser;
+        if (activeUser) {
+          authService.reportPresence(true).catch(() => {});
+          await cricketEngine.syncForAuthenticatedUser(activeUser);
+        }
+
+        await syncService.processQueue();
+        await db.syncWithServer();
+        await db.fetchRemoteLiveMatch();
+        await boardService.syncWithServer();
+
+        setSyncStatus(syncService.getPendingCount() > 0 ? 'SYNCING' : 'SYNCED');
+      } catch {
+        setSyncStatus(typeof navigator !== 'undefined' && !navigator.onLine ? 'OFFLINE' : 'SYNCED');
+      }
+    };
+
+    void runReconnectUpload();
     appFunctionsService.fetchFunctions().catch(() => {});
     themeService.fetchServerConfig().catch(() => {});
-  }, [currentUser?.id, currentUser?.localMobile, isOnline]);
+  }, [currentUser?.id, currentUser?.localMobile, currentUser?.offlinePendingSync, isOnline]);
 
   const handleOpenAuth = (mode: 'login' | 'signup' = 'login') => {
     setAuthModalMode(mode);
@@ -386,19 +441,96 @@ export default function App() {
     themeService.fetchServerConfig().catch(() => {});
   };
 
+  // Universal view navigation & back-stack handlers
+  const navigateTo = (
+    nextView:
+      | NavTab
+      | 'player_detail'
+      | 'tournaments'
+      | 'public_scoreboard'
+      | 'workspace'
+      | 'boards'
+      | 'board_dashboard'
+      | 'ai_command_center'
+      | 'broadcast_overlay'
+      | 'broadcast_center'
+      | 'app_functions'
+      | 'admin_hub',
+    opts?: {
+      matchId?: string | null;
+      boardId?: string | null;
+      playerId?: string | null;
+      scrollTop?: boolean;
+    }
+  ) => {
+    const currentSnapshot: ViewHistorySnapshot = {
+      view: currentView,
+      matchId: selectedMatchId,
+      boardId: selectedBoardId,
+      playerId: selectedPlayerId,
+    };
+    const nextMatchId = opts?.matchId !== undefined ? opts.matchId : selectedMatchId;
+    const nextBoardId = opts?.boardId !== undefined ? opts.boardId : selectedBoardId;
+    const nextPlayerId = opts?.playerId !== undefined ? opts.playerId : selectedPlayerId;
+
+    setPreviousView(currentView);
+    setViewHistory((prev) =>
+      pushViewHistory(prev, currentSnapshot, {
+        view: nextView,
+        matchId: nextMatchId,
+        boardId: nextBoardId,
+        playerId: nextPlayerId,
+      })
+    );
+
+    if (opts?.matchId !== undefined) setSelectedMatchId(opts.matchId);
+    if (opts?.boardId !== undefined) setSelectedBoardId(opts.boardId);
+    if (opts?.playerId !== undefined) setSelectedPlayerId(opts.playerId);
+
+    setCurrentView(nextView);
+    if (opts?.scrollTop !== false && typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const goBack = () => {
+    const currentSnapshot: ViewHistorySnapshot = {
+      view: currentView,
+      matchId: selectedMatchId,
+      boardId: selectedBoardId,
+      playerId: selectedPlayerId,
+    };
+
+    const { target, remainingHistory } = popViewHistory(viewHistory, currentSnapshot);
+    setViewHistory(remainingHistory);
+
+    if (currentView === 'live_match') {
+      setIsLiveScoringActive(false);
+      setSharedScorerToken(null);
+      if (typeof window !== 'undefined' && window.location.search.includes('scorerToken')) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    }
+
+    if (target.matchId !== undefined) setSelectedMatchId(target.matchId);
+    if (target.boardId !== undefined) setSelectedBoardId(target.boardId);
+    if (target.playerId !== undefined) setSelectedPlayerId(target.playerId);
+
+    setCurrentView(target.view as any);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   // Quick navigation helpers
   const handleSelectPlayer = (playerId: string) => {
-    setPreviousView(currentView);
-    setSelectedPlayerId(playerId);
-    setCurrentView('player_detail');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateTo('player_detail', { playerId });
   };
 
   const handleOpenAiCoachWithContext = (prob: string, player?: Player) => {
     setAiCoachProblem(prob);
     setAiCoachTargetPlayer(player);
-    setCurrentView('ai_coach');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateTo('ai_coach');
   };
 
   // Robust universal player resolution across Academy DB, Board Registry, and Authoritative Engine
@@ -491,6 +623,56 @@ export default function App() {
     );
   }
 
+  // Standalone Public Shared Match Scorecard View (bypasses login wall so shared links open immediately)
+  if (isSharedMatchMode && selectedMatchId) {
+    const publicScoreboardCheck = appFunctionsService.isTargetEnabled('public_scoreboard');
+    return (
+      <div className={`min-h-screen min-h-[100dvh] bg-slate-950 text-slate-100 font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-emerald-turf'}`}>
+        <main className="max-w-5xl mx-auto px-3.5 py-5">
+          {!publicScoreboardCheck.allowed ? (
+            <div className="p-8 text-center bg-slate-900 border border-slate-800 rounded-3xl">
+              <h2 className="text-lg font-bold text-white mb-1">Shared Match Scorecard Unavailable</h2>
+              <p className="text-xs text-slate-400">
+                {publicScoreboardCheck.record?.disabledReason || 'Match scorecards are currently unavailable.'}
+              </p>
+            </div>
+          ) : (
+            <PublicScoreboardView
+              matchId={selectedMatchId}
+              onBack={() => {
+                setIsSharedMatchMode(false);
+                if (typeof window !== 'undefined') {
+                  window.history.replaceState({}, '', window.location.pathname);
+                }
+                setCurrentView('workspace');
+              }}
+              onOpenScoring={
+                currentUser
+                  ? () => {
+                      setIsSharedMatchMode(false);
+                      setCurrentView('live_match');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                  : undefined
+              }
+              onOpenAdvertising={
+                currentUser
+                  ? (mId) => {
+                      setIsSharedMatchMode(false);
+                      if (mId) setSelectedMatchId(mId);
+                      setCurrentView('advertising');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                  : undefined
+              }
+              canScore={!!currentUser}
+            />
+          )}
+        </main>
+      </div>
+    );
+  }
+
   // Colorful Crickslab-style startup splash on initial launch while checking session
   if (!authChecked || (showStartupSplash && !minSplashDone)) {
     return (
@@ -530,9 +712,7 @@ export default function App() {
     return (
       <BroadcastOverlayView
         matchId={selectedMatchId || undefined}
-        onBack={() => {
-          setCurrentView('live_match');
-        }}
+        onBack={goBack}
       />
     );
   }
@@ -549,8 +729,7 @@ export default function App() {
           </div>
           <button
             onClick={() => {
-              setCurrentView('ai_command_center');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateTo('ai_command_center');
             }}
             className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] transition shrink-0 shadow"
           >
@@ -565,8 +744,7 @@ export default function App() {
           user={currentUser}
           activeNav={currentView}
           onNavigate={(nav) => {
-            setCurrentView(nav as any);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateTo(nav as any);
           }}
           unreadNotificationsCount={(state.notifications || []).filter((n) => !n.isRead).length}
           onOpenAuth={handleOpenAuth}
@@ -586,25 +764,15 @@ export default function App() {
           onOpenThemeManager={() => setIsThemeModalOpen(true)}
           onOpenBrandIdentity={() => setIsBrandIdentityModalOpen(true)}
           onSelectMatch={(mId) => {
-            setSelectedMatchId(mId);
-            setCurrentView('live_match');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateTo('live_match', { matchId: mId });
           }}
           onSelectTournament={(_tournId) => {
-            setCurrentView('tournaments');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateTo('tournaments');
           }}
           onSelectBoard={(bId) => {
-            setSelectedBoardId(bId);
-            setCurrentView('board_dashboard');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateTo('board_dashboard', { boardId: bId });
           }}
-          onSelectPlayer={(pId) => {
-            setPreviousView(currentView);
-            setSelectedPlayerId(pId);
-            setCurrentView('player_detail');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
+          onSelectPlayer={handleSelectPlayer}
           onOpenCreateMatch={() => {
             if (!currentUser) {
               handleOpenAuth('login');
@@ -677,26 +845,14 @@ export default function App() {
                   {isAppAdmin(currentUser) && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setCurrentView('app_functions');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
+                      onClick={() => navigateTo('app_functions')}
                       className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition"
                     >
                       Open App Functions Control
                     </button>
                   )}
                   {currentView !== 'workspace' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCurrentView('workspace');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="px-4 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 font-semibold text-xs transition"
-                    >
-                      Return to Home
-                    </button>
+                    <Back3DButton onClick={goBack} label="Go Back" />
                   )}
                 </div>
               </div>
@@ -726,16 +882,7 @@ export default function App() {
                     </button>
                   )}
                   {currentView !== 'workspace' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCurrentView('workspace');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="px-4 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 font-semibold text-xs transition"
-                    >
-                      Return to Home
-                    </button>
+                    <Back3DButton onClick={goBack} label="Go Back" />
                   )}
                 </div>
               </div>
@@ -777,74 +924,23 @@ export default function App() {
                 setIsRegisterTeamModalOpen(true);
               }
             }}
-            onScoreMatch={(mId) => {
-              setSelectedMatchId(mId);
-              setCurrentView('live_match');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onViewPublicScoreboard={(mId) => {
-              setSelectedMatchId(mId);
-              setCurrentView('public_scoreboard');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onNavigateToMatches={() => {
-              setCurrentView('matches');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onNavigateToCompetitions={() => {
-              setCurrentView('competitions');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onNavigateToMyCricket={() => {
-              setCurrentView('my_cricket');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onNavigateToBoards={() => {
-              setCurrentView('boards');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onSelectTournament={(_tournId) => {
-              setCurrentView('competitions');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onSelectBoard={(bId) => {
-              setSelectedBoardId(bId);
-              setCurrentView('board_dashboard');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onScoreMatch={(mId) => navigateTo('live_match', { matchId: mId })}
+            onViewPublicScoreboard={(mId) => navigateTo('public_scoreboard', { matchId: mId })}
+            onNavigateToMatches={() => navigateTo('matches')}
+            onNavigateToCompetitions={() => navigateTo('competitions')}
+            onNavigateToMyCricket={() => navigateTo('my_cricket')}
+            onNavigateToBoards={() => navigateTo('boards')}
+            onSelectTournament={(_tournId) => navigateTo('competitions')}
+            onSelectBoard={(bId) => navigateTo('board_dashboard', { boardId: bId })}
             onSelectPlayer={handleSelectPlayer}
-            onNavigateToAiCommand={() => {
-              setCurrentView('ai_command_center');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onNavigateToAppFunctions={() => {
-              setCurrentView('app_functions');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onNavigateToPlayers={() => {
-              setCurrentView('players');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onNavigateToSessions={() => {
-              setCurrentView('sessions');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onNavigateToPlans={() => {
-              setCurrentView('plans');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onNavigateToAiCoach={() => {
-              setCurrentView('ai_coach');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onNavigateToAdvertising={() => {
-              setCurrentView('advertising');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onNavigateToBroadcast={() => {
-              setCurrentView('broadcast_center');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onNavigateToAiCommand={() => navigateTo('ai_command_center')}
+            onNavigateToAppFunctions={() => navigateTo('app_functions')}
+            onNavigateToPlayers={() => navigateTo('players')}
+            onNavigateToSessions={() => navigateTo('sessions')}
+            onNavigateToPlans={() => navigateTo('plans')}
+            onNavigateToAiCoach={() => navigateTo('ai_coach')}
+            onNavigateToAdvertising={() => navigateTo('advertising')}
+            onNavigateToBroadcast={() => navigateTo('broadcast_center')}
             onOpenSecurityCenter={() => {
               setSecurityCenterTab('overview');
               setIsSecurityCenterOpen(true);
@@ -858,10 +954,7 @@ export default function App() {
             }
             onNavigateToAdminHub={
               canAccessAdminHub(currentUser)
-                ? () => {
-                    setCurrentView('admin_hub');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }
+                ? () => navigateTo('admin_hub')
                 : undefined
             }
           />
@@ -871,10 +964,7 @@ export default function App() {
         {currentView === 'admin_hub' && canAccessAdminHub(currentUser) && (
           <AppAdminHubView
             user={currentUser}
-            onBackHome={() => {
-              setCurrentView('workspace');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onBackHome={goBack}
             onRequireAuth={() => handleOpenAuth('login')}
             onOpenTarget={(target) => {
               if (target === 'modal:register_team') {
@@ -889,21 +979,14 @@ export default function App() {
                 setSecurityCenterTab('overview');
                 setIsSecurityCenterOpen(true);
               } else {
-                setCurrentView(target as any);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                navigateTo(target as any);
               }
             }}
             onOpenAdminPayments={() => setIsAdminPaymentModalOpen(true)}
             onOpenAdminAdvertising={() => setIsAdminAdvertisingModalOpen(true)}
             onOpenThemeManager={() => setIsThemeModalOpen(true)}
-            onOpenBroadcastCenter={() => {
-              setCurrentView('broadcast_center');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onOpenAiCommandCenter={() => {
-              setCurrentView('ai_command_center');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onOpenBroadcastCenter={() => navigateTo('broadcast_center')}
+            onOpenAiCommandCenter={() => navigateTo('ai_command_center')}
             onOpenSecurityCenter={(tab) => {
               setSecurityCenterTab(tab || 'admin');
               setIsSecurityCenterOpen(true);
@@ -915,10 +998,7 @@ export default function App() {
         {currentView === 'app_functions' && canAccessFunctionTarget(currentUser, 'app_functions').allowed && (
           <AppFunctionsDashboardView
             user={currentUser}
-            onBackHome={() => {
-              setCurrentView('workspace');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onBackHome={goBack}
             onRequireAuth={() => handleOpenAuth('login')}
             onOpenTarget={(target) => {
               if (target === 'modal:register_team') {
@@ -933,8 +1013,7 @@ export default function App() {
                 setSecurityCenterTab('overview');
                 setIsSecurityCenterOpen(true);
               } else {
-                setCurrentView(target as any);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                navigateTo(target as any);
               }
             }}
           />
@@ -945,6 +1024,7 @@ export default function App() {
           <MatchesCenterView
             user={currentUser}
             selectedMatchId={selectedMatchId}
+            onBack={goBack}
             onOpenCreateMatch={() => {
               if (!currentUser) {
                 handleOpenAuth('login');
@@ -952,16 +1032,8 @@ export default function App() {
                 setIsCreateMatchModalOpen(true);
               }
             }}
-            onScoreMatch={(mId) => {
-              setSelectedMatchId(mId);
-              setCurrentView('live_match');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onViewPublicScoreboard={(mId) => {
-              setSelectedMatchId(mId);
-              setCurrentView('public_scoreboard');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onScoreMatch={(mId) => navigateTo('live_match', { matchId: mId })}
+            onViewPublicScoreboard={(mId) => navigateTo('public_scoreboard', { matchId: mId })}
           />
         )}
 
@@ -969,6 +1041,7 @@ export default function App() {
         {appFunctionsService.isTargetEnabled('my_cricket').allowed && currentView === 'my_cricket' && (
           <MyCricketView
             user={currentUser}
+            onBack={goBack}
             onOpenCreateMatch={() => {
               if (!currentUser) {
                 handleOpenAuth('login');
@@ -997,31 +1070,12 @@ export default function App() {
                 setIsRegisterTeamModalOpen(true);
               }
             }}
-            onScoreMatch={(mId) => {
-              setSelectedMatchId(mId);
-              setCurrentView('live_match');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onViewPublicScoreboard={(mId) => {
-              setSelectedMatchId(mId);
-              setCurrentView('public_scoreboard');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onSelectTournament={(_tournId) => {
-              setCurrentView('competitions');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onSelectPlayer={(pId) => {
-              setPreviousView(currentView);
-              setSelectedPlayerId(pId);
-              setCurrentView('player_detail');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onScoreMatch={(mId) => navigateTo('live_match', { matchId: mId })}
+            onViewPublicScoreboard={(mId) => navigateTo('public_scoreboard', { matchId: mId })}
+            onSelectTournament={(_tournId) => navigateTo('competitions')}
+            onSelectPlayer={handleSelectPlayer}
             onOpenAuth={handleOpenAuth}
-            onOpenAiCoach={() => {
-              setCurrentView('ai_coach');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onOpenAiCoach={() => navigateTo('ai_coach')}
           />
         )}
 
@@ -1030,19 +1084,9 @@ export default function App() {
           <div className="max-w-5xl mx-auto px-3.5 py-5">
             <PublicScoreboardView
               matchId={selectedMatchId}
-              onBack={() => {
-                setCurrentView('workspace');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              onOpenScoring={() => {
-                setCurrentView('live_match');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              onOpenAdvertising={(mId) => {
-                if (mId) setSelectedMatchId(mId);
-                setCurrentView('advertising');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onBack={goBack}
+              onOpenScoring={() => navigateTo('live_match')}
+              onOpenAdvertising={(mId) => navigateTo('advertising', { matchId: mId || selectedMatchId })}
               canScore={!!currentUser}
             />
           </div>
@@ -1056,30 +1100,15 @@ export default function App() {
             isPublicView={false}
             currentRole={currentUser?.role || 'user'}
             onScoringModeChange={setIsLiveScoringActive}
-            onOpenAdvertising={(mId) => {
-              if (mId) setSelectedMatchId(mId);
-              setCurrentView('advertising');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onBackToDashboard={() => {
-              setIsLiveScoringActive(false);
-              setSharedScorerToken(null);
-              if (typeof window !== 'undefined' && window.location.search.includes('scorerToken')) {
-                window.history.replaceState({}, '', window.location.pathname);
-              }
-              setCurrentView('workspace');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onOpenAdvertising={(mId) => navigateTo('advertising', { matchId: mId || selectedMatchId })}
+            onBackToDashboard={goBack}
             onBackToBoard={(bId) => {
               setIsLiveScoringActive(false);
-              setSelectedBoardId(bId);
-              setCurrentView('board_dashboard');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateTo('board_dashboard', { boardId: bId });
             }}
             onOpenTournamentHub={() => {
               setIsLiveScoringActive(false);
-              setCurrentView('tournaments');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateTo('tournaments');
             }}
           />
         )}
@@ -1090,32 +1119,16 @@ export default function App() {
           currentView === 'ai_command_center' && (
           <AiCommandCenterView
             user={currentUser}
-            onBackToDashboard={() => {
-              setCurrentView('workspace');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onOpenLiveScoring={(mId) => {
-              if (mId) setSelectedMatchId(mId);
-              setCurrentView('live_match');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onOpenTournaments={() => {
-              setCurrentView('tournaments');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onOpenBroadcastCenter={(mId) => {
-              if (mId) setSelectedMatchId(mId);
-              setCurrentView('broadcast_center');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onBackToDashboard={goBack}
+            onOpenLiveScoring={(mId) => navigateTo('live_match', { matchId: mId ?? selectedMatchId })}
+            onOpenTournaments={() => navigateTo('tournaments')}
+            onOpenBroadcastCenter={(mId) => navigateTo('broadcast_center', { matchId: mId ?? selectedMatchId })}
             onOpenBoards={(bId) => {
               if (bId) {
-                setSelectedBoardId(bId);
-                setCurrentView('board_dashboard');
+                navigateTo('board_dashboard', { boardId: bId });
               } else {
-                setCurrentView('boards');
+                navigateTo('boards');
               }
-              window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onRequireAuth={() => handleOpenAuth('login')}
             onOpenSecurityCenter={(tab) => {
@@ -1133,16 +1146,9 @@ export default function App() {
           <div className="max-w-6xl mx-auto px-3 py-4">
             <TournamentHubView
               currentRole={currentUser?.role || 'user'}
-              onOpenLiveScoring={(mId) => {
-                setSelectedMatchId(mId);
-                setCurrentView('live_match');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              onOpenPublicMatch={(mId) => {
-                setSelectedMatchId(mId);
-                setCurrentView('public_scoreboard');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onBack={goBack}
+              onOpenLiveScoring={(mId) => navigateTo('live_match', { matchId: mId })}
+              onOpenPublicMatch={(mId) => navigateTo('public_scoreboard', { matchId: mId })}
             />
           </div>
         )}
@@ -1152,11 +1158,8 @@ export default function App() {
           <div className="max-w-6xl mx-auto px-3.5 py-5">
             <CricketBoardsView
               user={currentUser}
-              onSelectBoard={(bId) => {
-                setSelectedBoardId(bId);
-                setCurrentView('board_dashboard');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onBack={goBack}
+              onSelectBoard={(bId) => navigateTo('board_dashboard', { boardId: bId })}
               onCreateBoardClick={() => {
                 if (!currentUser) {
                   handleOpenAuth('login');
@@ -1174,24 +1177,13 @@ export default function App() {
             <BoardDashboardView
               boardId={selectedBoardId}
               user={currentUser}
-              onBack={() => {
-                setCurrentView('boards');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              onSelectTeam={(teamId) => {
+              onBack={goBack}
+              onSelectTeam={(_teamId) => {
                 // Team squad drilldown within board dashboard
               }}
               onSelectPlayer={handleSelectPlayer}
-              onOpenScoring={(matchId) => {
-                setSelectedMatchId(matchId);
-                setCurrentView('live_match');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              onOpenPublicScorecard={(matchId) => {
-                setSelectedMatchId(matchId);
-                setCurrentView('public_scoreboard');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onOpenScoring={(matchId) => navigateTo('live_match', { matchId })}
+              onOpenPublicScorecard={(matchId) => navigateTo('public_scoreboard', { matchId })}
             />
           </div>
         )}
@@ -1204,6 +1196,7 @@ export default function App() {
             user={currentUser}
             initialMatchId={selectedMatchId || undefined}
             onSelectMatch={(mId) => setSelectedMatchId(mId)}
+            onBack={goBack}
           />
         )}
 
@@ -1211,14 +1204,7 @@ export default function App() {
         {appFunctionsService.isTargetEnabled('advertising').allowed && currentView === 'advertising' && (
           <LiveAdMarketplaceView
             initialMatchId={selectedMatchId || undefined}
-            onBack={() => {
-              if (selectedMatchId) {
-                setCurrentView('public_scoreboard');
-              } else {
-                setCurrentView('workspace');
-              }
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onBack={goBack}
             currentUser={currentUser}
             onOpenCheckout={(productId) => {
               setCheckoutProductId(productId);
@@ -1233,6 +1219,7 @@ export default function App() {
             players={state.players}
             currentRole={currentUser?.role || 'player'}
             canManagePlayers={isAppAdmin(currentUser)}
+            onBack={goBack}
             onSelectPlayer={handleSelectPlayer}
             onAddPlayer={() => {
               if (isAppAdmin(currentUser)) setIsNewPlayerModalOpen(true);
@@ -1248,14 +1235,7 @@ export default function App() {
               state={state}
               currentRole={currentUser?.role || 'player'}
               canManagePlayers={isAppAdmin(currentUser)}
-              onBack={() => {
-                if (previousView && previousView !== 'player_detail') {
-                  setCurrentView(previousView as any);
-                } else {
-                  setCurrentView('workspace');
-                }
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onBack={goBack}
               onOpenAiCoachForPlayer={(p) =>
                 handleOpenAiCoachWithContext(
                   p.weaknesses?.[0] || 'Technique evaluation and target drills',
@@ -1313,15 +1293,9 @@ export default function App() {
                   The requested player profile ({selectedPlayerId || 'unknown'}) could not be located in the current verified registry.
                 </p>
               </div>
-              <button
-                onClick={() => {
-                  setCurrentView('workspace');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition shadow-lg shadow-emerald-950"
-              >
-                Return to Home
-              </button>
+              <div className="flex justify-center">
+                <Back3DButton onClick={goBack} label="Go Back" />
+              </div>
             </div>
           )
         )}
@@ -1332,6 +1306,7 @@ export default function App() {
             sessions={state.sessions}
             players={state.players}
             currentRole={currentUser?.role || 'player'}
+            onBack={goBack}
             onOpenCreateSession={() => setIsCreateSessionModalOpen(true)}
             onSelectPlayer={handleSelectPlayer}
           />
@@ -1344,6 +1319,7 @@ export default function App() {
             bowlingPlans={state.bowlingPlans}
             players={state.players}
             currentRole={currentUser?.role || 'player'}
+            onBack={goBack}
             onOpenAddTarget={() => {
               setModalPlayerId(state.players[0]?.id || '');
               setIsSmartTargetModalOpen(true);
@@ -1362,9 +1338,8 @@ export default function App() {
             players={state.players}
             selectedPlayer={aiCoachTargetPlayer}
             initialProblem={aiCoachProblem}
-            onPlanCreated={() => {
-              setCurrentView('plans');
-            }}
+            onBack={goBack}
+            onPlanCreated={() => navigateTo('plans')}
           />
         )}
       </main>
@@ -1401,10 +1376,7 @@ export default function App() {
               ? 'matches'
               : (currentView as NavTab)
           }
-          onTabChange={(tab) => {
-            setCurrentView(tab as any);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
+          onTabChange={(tab) => navigateTo(tab as any)}
           onOpenThemeManager={() => setIsThemeModalOpen(true)}
           onOpenBrandIdentity={() => setIsBrandIdentityModalOpen(true)}
           onOpenNotifications={() => setIsNotificationsModalOpen(true)}
@@ -1438,37 +1410,28 @@ export default function App() {
       <CreateMatchModal
         isOpen={isCreateMatchModalOpen && appFunctionsService.isTargetEnabled('live_match').allowed}
         onClose={() => setIsCreateMatchModalOpen(false)}
-        onMatchCreated={(match) => {
-          setSelectedMatchId(match.id);
-          setCurrentView('live_match');
-        }}
+        onMatchCreated={(match) => navigateTo('live_match', { matchId: match.id })}
       />
 
       {/* Tournament Creation Modal */}
       <CreateTournamentModal
         isOpen={isCreateTournamentModalOpen && appFunctionsService.isTargetEnabled('tournaments').allowed}
         onClose={() => setIsCreateTournamentModalOpen(false)}
-        onTournamentCreated={() => {
-          setCurrentView('tournaments');
-        }}
+        onTournamentCreated={() => navigateTo('tournaments')}
       />
 
       {/* League Creation Modal */}
       <CreateLeagueModal
         isOpen={isCreateLeagueModalOpen && appFunctionsService.isTargetEnabled('tournaments').allowed}
         onClose={() => setIsCreateLeagueModalOpen(false)}
-        onLeagueCreated={() => {
-          setCurrentView('workspace');
-        }}
+        onLeagueCreated={() => navigateTo('workspace')}
       />
 
       {/* Team Registration Modal */}
       <RegisterTeamModal
         isOpen={isRegisterTeamModalOpen && appFunctionsService.isTargetEnabled('modal:register_team').allowed}
         onClose={() => setIsRegisterTeamModalOpen(false)}
-        onTeamRegistered={() => {
-          setCurrentView('workspace');
-        }}
+        onTeamRegistered={() => navigateTo('workspace')}
       />
 
       {/* Existing Training & Assessment Modals (Player Mutations Strictly App Admin Only) */}
@@ -1476,10 +1439,7 @@ export default function App() {
         <NewPlayerModal
           user={currentUser}
           onClose={() => setIsNewPlayerModalOpen(false)}
-          onPlayerCreated={(p) => {
-            setSelectedPlayerId(p.id);
-            setCurrentView('player_detail');
-          }}
+          onPlayerCreated={(p) => navigateTo('player_detail', { playerId: p.id })}
         />
       )}
 
@@ -1580,11 +1540,7 @@ export default function App() {
           isOpen={isCreateBoardModalOpen}
           onClose={() => setIsCreateBoardModalOpen(false)}
           user={currentUser}
-          onBoardCreated={(newBoard) => {
-            setSelectedBoardId(newBoard.id);
-            setCurrentView('board_dashboard');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
+          onBoardCreated={(newBoard) => navigateTo('board_dashboard', { boardId: newBoard.id })}
         />
       )}
 
@@ -1625,33 +1581,15 @@ export default function App() {
         onOpenAdminPayments={() => setIsAdminPaymentModalOpen(true)}
         onOpenThemeManager={() => setIsThemeModalOpen(true)}
         onOpenBrandIdentity={() => setIsBrandIdentityModalOpen(true)}
-        onNavigateToAiCommand={() => {
-          setCurrentView('ai_command_center');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onNavigateToBroadcast={() => {
-          setCurrentView('broadcast_center');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onNavigateToBoards={() => {
-          setCurrentView('boards');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onNavigateToAdvertising={() => {
-          setCurrentView('advertising');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
+        onNavigateToAiCommand={() => navigateTo('ai_command_center')}
+        onNavigateToBroadcast={() => navigateTo('broadcast_center')}
+        onNavigateToBoards={() => navigateTo('boards')}
+        onNavigateToAdvertising={() => navigateTo('advertising')}
         onNavigateToAdminAdvertising={() => setIsAdminAdvertisingModalOpen(true)}
-        onNavigateToAppFunctions={() => {
-          setCurrentView('app_functions');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
+        onNavigateToAppFunctions={() => navigateTo('app_functions')}
         onNavigateToAdminHub={
           canAccessAdminHub(currentUser)
-            ? () => {
-                setCurrentView('admin_hub');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }
+            ? () => navigateTo('admin_hub')
             : undefined
         }
         onOpenAdminAccess={
@@ -1713,6 +1651,14 @@ export default function App() {
         }
         onClose={() => setIsAdminAdvertisingModalOpen(false)}
         currentUser={currentUser}
+      />
+
+      {/* Bilingual Urdu & English In-App Help Chatbot Corner Popup */}
+      <AppHelpChatbot
+        activeView={currentView}
+        user={currentUser}
+        isOnline={isOnline}
+        isImmersiveScoringMode={isImmersiveScoringMode}
       />
     </div>
   );

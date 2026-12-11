@@ -320,12 +320,171 @@ body.broadcast-mode #cricsphere-live-overlay-container {
   .anim-glass-expand,
   .anim-banner-reveal,
   .anim-champions-flip,
+  .anim-stage-next,
+  .anim-stage-prev,
+  .anim-flip-next,
+  .anim-flip-prev,
+  .anim-cinema-zoom,
+  .anim-curtain-reveal,
+  .anim-ken-burns,
+  .anim-sheen-sweep,
+  .anim-slide-progress,
   .animate-bounce,
   .animate-pulse,
   .animate-ping {
     animation: none !important;
     transition: opacity 0.15s ease-in-out !important;
-    transform: translate(-50%, 0) !important;
+    transform: none !important;
+    filter: none !important;
+    clip-path: none !important;
     opacity: 1 !important;
   }
 }
+
+/* ==========================================================================
+   CRICSPHERE FRONT-PAGE SHOWCASE SLIDER TRANSITIONS & TEMPLATES (GPU ONLY)
+   ========================================================================== */
+
+@keyframes csStageGlideNext {
+  0% {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes csStageGlidePrev {
+  0% {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes csCardFlipNext {
+  0% {
+    opacity: 0;
+    transform: perspective(1100px) rotateY(14deg) translate3d(18px, 0, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1100px) rotateY(0deg) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes csCardFlipPrev {
+  0% {
+    opacity: 0;
+    transform: perspective(1100px) rotateY(-14deg) translate3d(-18px, 0, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1100px) rotateY(0deg) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes csCinemaFocusZoom {
+  0% {
+    opacity: 0;
+    transform: scale(1.045);
+    filter: blur(5px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes csCurtainSweepReveal {
+  0% {
+    opacity: 0.15;
+    clip-path: inset(0 0 0 100%);
+    transform: scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    transform: scale(1);
+  }
+}
+
+@keyframes csKenBurnsAmbient {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.075) translate3d(-1.5%, -1%, 0);
+  }
+}
+
+@keyframes csSheenSweep {
+  0% {
+    transform: translate3d(-130%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(230%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes csSlideTimerProgress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.anim-stage-next {
+  animation: csStageGlideNext 0.52s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-stage-prev {
+  animation: csStageGlidePrev 0.52s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-flip-next {
+  animation: csCardFlipNext 0.58s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: center center;
+}
+
+.anim-flip-prev {
+  animation: csCardFlipPrev 0.58s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: center center;
+}
+
+.anim-cinema-zoom {
+  animation: csCinemaFocusZoom 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-curtain-reveal {
+  animation: csCurtainSweepReveal 0.54s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-ken-burns {
+  animation: csKenBurnsAmbient 7s ease-out forwards;
+}
+
+.anim-sheen-sweep {
+  animation: csSheenSweep 1.15s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+}
+
+.anim-slide-progress {
+  transform-origin: left center;
+  animation-name: csSlideTimerProgress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+

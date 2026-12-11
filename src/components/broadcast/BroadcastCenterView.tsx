@@ -45,16 +45,19 @@ import {
   Video,
   Trophy,
 } from 'lucide-react';
+import { Back3DButton } from '../common/Back3DButton';
 
 interface BroadcastCenterViewProps {
   user: UserAccount | null;
   initialMatchId?: string;
   onSelectMatch?: (matchId: string) => void;
+  onBack?: () => void;
 }
 
 export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
   user,
   initialMatchId,
+  onBack,
 }) => {
   const [matches, setMatches] = useState<CricketMatch[]>(() => cricketEngine.getMatches());
   const [selectedMatchId, setSelectedMatchId] = useState<string>(() => {
@@ -288,9 +291,10 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
 
         {/* HEADER & MATCH SELECTOR */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-5 bg-slate-900/80 border border-slate-800/90 rounded-2xl shadow-xl backdrop-blur-md">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-600 to-amber-600 flex items-center justify-center text-white shadow-lg shadow-rose-500/20">
-              <Radio className="w-6 h-6 animate-pulse" />
+          <div className="flex items-center gap-3 flex-wrap">
+            {onBack && <Back3DButton onClick={onBack} label="Back" />}
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-600 to-amber-600 flex items-center justify-center text-white shadow-lg shadow-rose-500/20 shrink-0">
+              <Radio className="w-6 h-6" />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -298,7 +302,7 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
                   Broadcast Center
                 </h1>
                 <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30 text-[10px] font-black uppercase tracking-wider">
-                  Part 1 Operational
+                  Live Studio
                 </span>
               </div>
               <p className="text-xs text-slate-400">
