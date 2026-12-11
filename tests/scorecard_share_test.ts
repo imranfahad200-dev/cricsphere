@@ -311,6 +311,26 @@ for (const rel of uiFiles) {
   assert.ok(!/animate-pulse/i.test(content), `Decorative animate-pulse found in ${rel}`);
 }
 
+// 5. CREX Scorecard Layout & Exact Terminology Assertions
+const scorecardViewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/ScorecardView.tsx'), 'utf8');
+const exportSrc = fs.readFileSync(path.join(process.cwd(), 'src/utils/scorecardExport.ts'), 'utf8');
+const publicSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/PublicScoreboardView.tsx'), 'utf8');
+
+for (const [label, src] of [
+  ['ScorecardView', scorecardViewSrc],
+  ['scorecardExport', exportSrc],
+] as const) {
+  assert.ok(src.includes('Batter'), `${label} must use "Batter" column`);
+  assert.ok(src.includes('Not out'), `${label} must show "Not out" subline`);
+  assert.ok(src.includes('Did Not Bat') && src.includes('Yet to Bat'), `${label} must include Did Not Bat / Yet to Bat`);
+  assert.ok(src.includes('Bowler') && src.includes('ER'), `${label} must use Bowler + ER terminology`);
+  assert.ok(src.includes('Fall of Wickets') && src.includes('Score') && src.includes('Overs'), `${label} must include Fall of Wickets (Batter | Score | Overs)`);
+  assert.ok(src.includes('Partnerships'), `${label} must include Partnerships section`);
+  assert.ok(src.includes('opt to'), `${label} must use "opt to" toss phrasing`);
+}
+assert.ok(publicSrc.includes('ER '), 'PublicScoreboardView must use ER terminology');
+assert.ok(scorecardViewSrc.includes('Playing XI'), 'ScorecardView must include Playing XI tab');
+
 async function runLiveHttpChecks() {
   if (!process.argv.includes('--live-http')) return;
   const baseUrl = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';

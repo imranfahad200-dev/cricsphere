@@ -58,11 +58,11 @@ async function runTests() {
     }
     passed++;
 
-    // 2. General user Name-only signup succeeds with 201 and zero password/phone needed
+    // 2. General user Name + Mobile signup succeeds with 201 and zero password needed
     const signupRes = await fetch(`${BASE_URL}/api/auth/quick-signup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Usman Tariq' }),
+      body: JSON.stringify({ name: 'Usman Tariq', phone: '03112233445' }),
     });
     const signupJson: any = await signupRes.json();
     assert.equal(signupRes.status, 201);

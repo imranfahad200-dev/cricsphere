@@ -587,5 +587,51 @@
       "lastSeenAt": "2026-12-11T09:25:40.144Z"
     },
     "authMethod": "name_signup"
+  },
+  "d2e3db426be5a25e3935c0b1c08e2962cd8e107148f81b2f03cf0769c552f67a": {
+    "token": "d2e3db426be5a25e3935c0b1c08e2962cd8e107148f81b2f03cf0769c552f67a",
+    "userId": "usr_0f1cbdb2-888d-4c58-830d-80180bdb352a",
+    "createdAt": "2026-12-11T10:16:47.837Z",
+    "lastActivityAt": "2026-12-11T10:16:47.850Z",
+    "expiresAt": 1828520207838,
+    "deviceInfo": "Browser Client",
+    "ipAddress": "127.0.0.1",
+    "locationTelemetry": {
+      "country": "Pakistan",
+      "countryCode": "PK",
+      "city": "City Pending Sync",
+      "ipAddress": "127.0.0.1",
+      "maskedIp": "Localhost",
+      "deviceType": "API",
+      "os": "Server / Client",
+      "browser": "API Client",
+      "source": "phone_prefix",
+      "firstSeenAt": "2026-12-11T10:16:47.837Z",
+      "lastSeenAt": "2026-12-11T10:16:47.837Z"
+    },
+    "authMethod": "name_signup"
+  },
+  "6c66427f2663e42d1f7e2eba29859da0b19b09e3cd3e0fe33d5a184b34e0d386": {
+    "token": "6c66427f2663e42d1f7e2eba29859da0b19b09e3cd3e0fe33d5a184b34e0d386",
+    "userId": "usr_0f1cbdb2-888d-4c58-830d-80180bdb352a",
+    "createdAt": "2026-12-11T10:17:08.710Z",
+    "lastActivityAt": "2026-12-11T10:17:08.720Z",
+    "expiresAt": 1828520228711,
+    "deviceInfo": "Browser Client",
+    "ipAddress": "127.0.0.1",
+    "locationTelemetry": {
+      "country": "Pakistan",
+      "countryCode": "PK",
+      "city": "City Pending Sync",
+      "ipAddress": "127.0.0.1",
+      "maskedIp": "Localhost",
+      "deviceType": "API",
+      "os": "Server / Client",
+      "browser": "API Client",
+      "source": "phone_prefix",
+      "firstSeenAt": "2026-12-11T10:16:47.837Z",
+      "lastSeenAt": "2026-12-11T10:17:08.710Z"
+    },
+    "authMethod": "name_signup"
   }
 }

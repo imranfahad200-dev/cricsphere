@@ -1318,7 +1318,8 @@ function extractSessionToken(req: express.Request): string | null {
 }
 
 function setSessionCookie(req: express.Request, res: express.Response, token: string) {
-  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const fwdProto = String(req.headers['x-forwarded-proto'] || '');
+  const isHttps = req.secure || fwdProto.split(',').some((p) => p.trim() === 'https');
   const cookieAttrs = isHttps ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax';
   const maxAge = Math.floor(PERSISTENT_SESSION_TTL_MS / 1000);
   const expires = new Date(Date.now() + PERSISTENT_SESSION_TTL_MS).toUTCString();
@@ -1329,7 +1330,8 @@ function setSessionCookie(req: express.Request, res: express.Response, token: st
 }
 
 function clearSessionCookie(req: express.Request, res: express.Response) {
-  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const fwdProto = String(req.headers['x-forwarded-proto'] || '');
+  const isHttps = req.secure || fwdProto.split(',').some((p) => p.trim() === 'https');
   const cookieAttrs = isHttps ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax';
   res.setHeader(
     'Set-Cookie',
@@ -2678,10 +2680,10 @@ app.post('/api/auth/login', (req, res) => {
   }
 });
 
-// POST /api/auth/mobile-quick (Passwordless 1-Step Mobile Signup & Returning Login for Standard Users)
+// POST /api/auth/mobile-quick (Passwordless 1-Step Mobile Returning Login & Optional Auto-Provision for Standard Users)
 app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
   try {
-    const { phone, name } = req.body || {};
+    const { phone, name, requireExisting } = req.body || {};
     const rawPhone = String(phone || '').trim();
     if (!rawPhone) {
       return res.status(400).json({ error: 'Mobile number is required.', code: 'MOBILE_REQUIRED' });
@@ -2779,7 +2781,7 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
         });
       }
 
-      // Returning standard user: sync local mobile link & record login without requiring password
+      // Returning / reinstalled standard user: preserve original registered name & restore account
       user.normalizedPhone = normalizedPhone;
       user.localMobile = localMobile;
       user.mobileBackendLink = mobileBackendLink;
@@ -2799,12 +2801,22 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
         userRole: user.role,
         ipAddress: getClientIp(req),
         userAgent: req.headers['user-agent'] as string,
-        details: `Returning member signed in with mobile number (${localMobile}).`,
+        details: `Returning member signed in with mobile number (${localMobile}), preserving name "${user.name}".`,
         status: 'SUCCESS',
         severity: 'INFO',
       });
     } else {
-      // New standard user: automatically create mobile-linked account with no password required
+      if (requireExisting === true) {
+        return res.status(404).json({
+          error: 'No account found for this mobile number yet. Enter your Name to create a new account.',
+          code: 'ACCOUNT_NOT_FOUND',
+          needsSignup: true,
+          normalizedPhone,
+          localMobile,
+        });
+      }
+
+      // New standard user fallback: automatically create mobile-linked account
       isNewUser = true;
       const cleanName = typeof name === 'string' ? name.trim().slice(0, 80) : '';
       const fallbackTag = localMobile.slice(-4) || digitsOnly.slice(-4);
@@ -2879,8 +2891,8 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
       success: true,
       isNewUser,
       message: isNewUser
-        ? 'Account created and signed in with your mobile number.'
-        : 'Welcome back! Signed in with your mobile number.',
+        ? `Welcome, ${user.name}! Your mobile account is ready.`
+        : `Welcome back, ${user.name}! Restored your account and data.`,
       user: sanitizeUserForClient(user),
       token,
     });
@@ -2889,7 +2901,7 @@ app.post(['/api/auth/mobile-quick', '/api/auth/mobile-login'], (req, res) => {
   }
 });
 
-// POST /api/auth/quick-signup (Effortless Name-Only Sign-Up for General Users — No Password or Login Required)
+// POST /api/auth/quick-signup (Mandatory Name + Mobile Number Sign-Up for General Users — Mobile Number IS Account ID)
 app.post(['/api/auth/quick-signup', '/api/auth/name-signup'], (req, res) => {
   try {
     const { name, phone } = req.body || {};
@@ -2902,98 +2914,112 @@ app.post(['/api/auth/quick-signup', '/api/auth/name-signup'], (req, res) => {
     }
 
     const rawPhone = typeof phone === 'string' ? phone.trim() : '';
+    if (!rawPhone) {
+      return res.status(400).json({
+        error: 'Mobile number is required to create an account.',
+        code: 'MOBILE_REQUIRED',
+      });
+    }
+
+    const normalizedPhone = normalizePhone(rawPhone);
+    const digitsOnly = normalizedPhone.replace(/\D/g, '');
+    if (!normalizedPhone || digitsOnly.length < 10 || digitsOnly.length > 15) {
+      return res.status(400).json({
+        error: 'Please enter a valid mobile number (e.g., 0300 1234567).',
+        code: 'INVALID_MOBILE_NUMBER',
+      });
+    }
+
+    const localMobile = deriveLocalMobileKey(normalizedPhone);
+    const mobileBackendLink = buildMobileBackendLink(normalizedPhone);
     const regAdminCfg = getRegisteredAppAdminMobileConfig();
     const users = loadUsers();
     const now = new Date().toISOString();
 
-    let normalizedPhone = '';
-    let localMobile = '';
-    let mobileBackendLink = '';
+    // Strictly guard App Admin mobile from passwordless quick-signup
+    if (normalizedPhone === regAdminCfg.normalizedE164 || localMobile === regAdminCfg.localMobile) {
+      return res.status(403).json({
+        error: 'App Administrator account requires exact password authentication.',
+        code: 'PASSWORD_LOGIN_REQUIRED',
+        requiresPassword: true,
+      });
+    }
 
-    if (rawPhone) {
-      normalizedPhone = normalizePhone(rawPhone);
-      const digitsOnly = normalizedPhone.replace(/\D/g, '');
-      if (!normalizedPhone || digitsOnly.length < 10 || digitsOnly.length > 15) {
-        return res.status(400).json({
-          error: 'Please enter a valid mobile number or leave it blank.',
-          code: 'INVALID_MOBILE_NUMBER',
-        });
-      }
-      localMobile = deriveLocalMobileKey(normalizedPhone);
-      mobileBackendLink = buildMobileBackendLink(normalizedPhone);
+    const existingByPhone = users.find(
+      (u) =>
+        (u.normalizedPhone && u.normalizedPhone === normalizedPhone) ||
+        (u.localMobile && u.localMobile === localMobile) ||
+        (u.normalizedPhone && deriveLocalMobileKey(u.normalizedPhone) === localMobile)
+    );
+    if (existingByPhone) {
+      const privilegedOrMfa =
+        isAuthoritativeAppAdmin(existingByPhone) ||
+        (existingByPhone.role as string) === 'super_admin' ||
+        (existingByPhone.role as string) === 'admin' ||
+        !!existingByPhone.securityMetadata?.mfaEnabled;
 
-      // Strictly guard App Admin mobile from passwordless quick-signup
-      if (normalizedPhone === regAdminCfg.normalizedE164 || localMobile === regAdminCfg.localMobile) {
+      if (privilegedOrMfa) {
         return res.status(403).json({
-          error: 'App Administrator account requires exact password authentication.',
+          error: 'This protected account requires password authentication.',
           code: 'PASSWORD_LOGIN_REQUIRED',
           requiresPassword: true,
         });
       }
-
-      const existingByPhone = users.find(
-        (u) =>
-          (u.normalizedPhone && u.normalizedPhone === normalizedPhone) ||
-          (u.localMobile && u.localMobile === localMobile)
-      );
-      if (existingByPhone) {
-        const privilegedOrMfa =
-          isAuthoritativeAppAdmin(existingByPhone) ||
-          (existingByPhone.role as string) === 'super_admin' ||
-          (existingByPhone.role as string) === 'admin' ||
-          !!existingByPhone.securityMetadata?.mfaEnabled;
-
-        if (privilegedOrMfa) {
-          return res.status(403).json({
-            error: 'This protected account requires password authentication.',
-            code: 'PASSWORD_LOGIN_REQUIRED',
-            requiresPassword: true,
-          });
-        }
-        if (existingByPhone.accountStatus === 'SUSPENDED' || existingByPhone.accountStatus === 'DEACTIVATED') {
-          return res.status(403).json({ error: 'This account is suspended or deactivated.', code: 'ACCOUNT_SUSPENDED' });
-        }
-        existingByPhone.name = cleanName;
-        existingByPhone.updatedAt = now;
-        existingByPhone.securityMetadata = existingByPhone.securityMetadata || { failedLoginAttempts: 0 };
-        existingByPhone.securityMetadata.lastLoginAt = now;
-        recordUserRequestLocation(existingByPhone, req);
-        saveUsers(users);
-
-        const token = generateToken();
-        const sessions = loadSessions();
-        sessions[token] = {
-          token,
-          userId: existingByPhone.id,
-          createdAt: now,
-          lastActivityAt: now,
-          expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
-          deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
-          ipAddress: getClientIp(req),
-          locationTelemetry: existingByPhone.locationTelemetry,
-          authMethod: 'name_signup',
-        };
-        saveSessions(sessions);
-        setSessionCookie(req, res, token);
-
-        return res.status(200).json({
-          success: true,
-          isNewUser: false,
-          message: `Welcome, ${cleanName}! Signed in automatically.`,
-          user: sanitizeUserForClient(existingByPhone),
-          token,
-        });
+      if (existingByPhone.accountStatus === 'SUSPENDED' || existingByPhone.accountStatus === 'DEACTIVATED') {
+        return res.status(403).json({ error: 'This account is suspended or deactivated.', code: 'ACCOUNT_SUSPENDED' });
       }
+      if (existingByPhone.securityMetadata?.lockedUntil) {
+        const lockExpiry = new Date(existingByPhone.securityMetadata.lockedUntil).getTime();
+        if (lockExpiry > Date.now()) {
+          return res.status(423).json({ error: 'Account is temporarily locked.', code: 'ACCOUNT_LOCKED' });
+        }
+      }
+
+      // Preserve the original account name registered at signup; never overwrite it on re-login
+      existingByPhone.normalizedPhone = normalizedPhone;
+      existingByPhone.localMobile = localMobile;
+      existingByPhone.mobileBackendLink = mobileBackendLink;
+      if (!existingByPhone.phone) existingByPhone.phone = rawPhone;
+      existingByPhone.updatedAt = now;
+      existingByPhone.securityMetadata = existingByPhone.securityMetadata || { failedLoginAttempts: 0 };
+      existingByPhone.securityMetadata.lastLoginAt = now;
+      recordUserRequestLocation(existingByPhone, req);
+      saveUsers(users);
+
+      const token = generateToken();
+      const sessions = loadSessions();
+      sessions[token] = {
+        token,
+        userId: existingByPhone.id,
+        createdAt: now,
+        lastActivityAt: now,
+        expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
+        deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+        ipAddress: getClientIp(req),
+        locationTelemetry: existingByPhone.locationTelemetry,
+        authMethod: 'name_signup',
+      };
+      saveSessions(sessions);
+      setSessionCookie(req, res, token);
+
+      return res.status(200).json({
+        success: true,
+        isNewUser: false,
+        message: `Welcome back, ${existingByPhone.name}! Restored your permanent mobile account.`,
+        user: sanitizeUserForClient(existingByPhone),
+        token,
+      });
     }
 
     const userId = `usr_${crypto.randomUUID()}`;
     const createdUser: StoredUser = {
       id: userId,
       name: cleanName,
-      email: normalizedPhone
-        ? `${normalizedPhone.replace(/\+/g, '')}@cricsphere.phone`
-        : `${userId}@cricsphere.member`,
-      ...(rawPhone ? { phone: rawPhone, normalizedPhone, localMobile, mobileBackendLink } : {}),
+      email: `${normalizedPhone.replace(/\+/g, '')}@cricsphere.phone`,
+      phone: rawPhone,
+      normalizedPhone,
+      localMobile,
+      mobileBackendLink,
       phoneVerified: false,
       emailVerified: false,
       passwordHash: '',
@@ -3044,7 +3070,7 @@ app.post(['/api/auth/quick-signup', '/api/auth/name-signup'], (req, res) => {
       userRole: createdUser.role,
       ipAddress: getClientIp(req),
       userAgent: req.headers['user-agent'] as string,
-      details: `General user signed up with name (${cleanName}) with instant persistent access.`,
+      details: `General user registered permanent mobile account (${cleanName} · ${localMobile}).`,
       status: 'SUCCESS',
       severity: 'INFO',
     });
@@ -3052,7 +3078,7 @@ app.post(['/api/auth/quick-signup', '/api/auth/name-signup'], (req, res) => {
     return res.status(201).json({
       success: true,
       isNewUser: true,
-      message: `Welcome, ${cleanName}! Account ready without login hurdles.`,
+      message: `Welcome, ${cleanName}! Account created and linked to ${localMobile}.`,
       user: sanitizeUserForClient(createdUser),
       token,
     });
@@ -4193,7 +4219,8 @@ app.get('/api/users/mobile/:mobileKey/workspace', (req, res) => {
   const isOwnedByTarget = (item: any) =>
     item.ownerId === targetUser.id ||
     item.createdBy === targetUser.id ||
-    (targetUser.localMobile && item.ownerMobile === targetUser.localMobile);
+    (targetUser.localMobile && item.ownerMobile === targetUser.localMobile) ||
+    (targetUser.normalizedPhone && item.ownerMobile === targetUser.normalizedPhone);
 
   const matches = loadCricketMatches().filter(isOwnedByTarget);
   const tournaments = loadCricketTournaments().filter(isOwnedByTarget);
@@ -14788,6 +14815,17 @@ async function startServer() {
             'Promise.resolve(transport.connect(createHMRHandler(handleMessage))).catch(() => {});'
           );
         }
+
+        // Prevent `Error: send was called before connect` / `invoke was called before connect`
+        // when HMR is disabled (DISABLE_HMR=true) or WebSocket handshake is unavailable (e.g. vite-plugin-pwa dev hook).
+        code = code.replace(
+          /if \(!isConnected\) \{\s*if \(connectingPromise\) \{\s*await connectingPromise;\s*\} else \{\s*throw new Error\("send was called before connect"\);\s*\}\s*\}/,
+          'if (!isConnected) { if (connectingPromise) { try { await connectingPromise; } catch { return; } } if (!isConnected) return; }'
+        );
+        code = code.replace(
+          /if \(!isConnected\) \{\s*if \(connectingPromise\) \{\s*await connectingPromise;\s*\} else \{\s*throw new Error\("invoke was called before connect"\);\s*\}\s*\}/,
+          'if (!isConnected) { if (connectingPromise) { try { await connectingPromise; } catch { return undefined; } } if (!isConnected) return undefined; }'
+        );
 
         res.setHeader('Content-Type', 'application/javascript');
         res.setHeader('Cache-Control', 'no-cache');

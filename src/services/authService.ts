@@ -1,5 +1,6 @@
 import { TrustedDeviceSummary, UserAccount, UserSessionRecord } from '../types';
 import { isAppAdmin } from '../utils/rbac';
+import { idbGet, idbRemove, idbSet } from '../utils/offlineStorage';
 import {
   clearTrustedDeviceIdentity,
   getExistingTrustedDevice,
@@ -11,6 +12,12 @@ import {
 
 const LEGACY_TOKEN_KEYS = ['cricsphere_auth_token_v1', 'cricsphere_auth_user_v1'];
 const OFFLINE_PROFILE_CACHE_KEY = 'cricsphere_offline_profile_v1';
+
+export function isValidMobileInput(rawPhone: string): boolean {
+  const normalized = normalizePhone(rawPhone);
+  const digits = normalized.replace(/\D/g, '');
+  return Boolean(normalized && digits.length >= 10 && digits.length <= 15);
+}
 
 export function normalizePhone(rawPhone: string): string {
   if (!rawPhone) return '';
@@ -127,6 +134,17 @@ class AuthService {
 
   constructor() {
     this.purgeLegacyStorageTokens();
+    const cached = this.loadCachedOfflineProfile();
+    if (cached && !this.isAdminMobileCandidate(cached.phone || cached.localMobile || cached.normalizedPhone)) {
+      this.currentUser = cached;
+    }
+  }
+
+  private isAdminMobileCandidate(rawPhone?: string): boolean {
+    if (!rawPhone) return false;
+    const digitsOnly = rawPhone.replace(/\D/g, '');
+    const normalizedCandidate = normalizePhone(rawPhone);
+    return digitsOnly.endsWith('3026527624') || normalizedCandidate === '+923026527624';
   }
 
   private purgeLegacyStorageTokens() {
@@ -226,16 +244,22 @@ class AuthService {
 
   private cacheOfflineProfile(user: UserAccount) {
     if (typeof window === 'undefined') return;
+    // App Administrators must never auto-resume from client storage; always require server password session
+    if (isAppAdmin(user) || this.isAdminMobileCandidate(user.phone || user.localMobile || user.normalizedPhone)) {
+      this.clearCachedOfflineProfile();
+      return;
+    }
     try {
-      // Never persist bearer tokens, secrets, or elevated admin privileges in localStorage.
+      // Never persist bearer tokens, secrets, or elevated admin privileges in localStorage or IndexedDB.
       const safeOfflineProfile: UserAccount = {
         id: user.id,
         name: user.name,
         email: user.email || '',
-        role: isAppAdmin(user) ? 'user' : user.role,
+        role: 'user',
         phone: user.phone,
         normalizedPhone: user.normalizedPhone,
         localMobile: user.localMobile,
+        mobileBackendLink: user.mobileBackendLink,
         avatar: user.avatar,
         organization: user.organization,
         authProvider: user.authProvider || 'name_signup',
@@ -243,9 +267,28 @@ class AuthService {
         createdAt: user.createdAt || new Date().toISOString(),
       };
       localStorage.setItem(OFFLINE_PROFILE_CACHE_KEY, JSON.stringify(safeOfflineProfile));
+      void idbSet(OFFLINE_PROFILE_CACHE_KEY, safeOfflineProfile);
     } catch {
       // Ignore storage quota restrictions
     }
+  }
+
+  private sanitizeCachedProfile(parsed: UserAccount | null | undefined): UserAccount | null {
+    if (!parsed || !parsed.id || !parsed.name) return null;
+    if (
+      (parsed.role as string) === 'admin' ||
+      (parsed.role as string) === 'super_admin' ||
+      parsed.isAppAdmin ||
+      this.isAdminMobileCandidate(parsed.phone || parsed.localMobile || parsed.normalizedPhone)
+    ) {
+      return null;
+    }
+    return {
+      ...parsed,
+      role: parsed.role || 'user',
+      isAppAdmin: false,
+      offlineSession: true,
+    };
   }
 
   private loadCachedOfflineProfile(): UserAccount | null {
@@ -253,14 +296,26 @@ class AuthService {
     try {
       const raw = localStorage.getItem(OFFLINE_PROFILE_CACHE_KEY);
       if (!raw) return null;
-      const parsed = JSON.parse(raw) as UserAccount;
-      if (!parsed || !parsed.id || !parsed.name) return null;
-      return {
-        ...parsed,
-        role: parsed.role === 'admin' || parsed.role === 'super_admin' ? 'user' : parsed.role,
-        isAppAdmin: false,
-        offlineSession: true,
-      };
+      return this.sanitizeCachedProfile(JSON.parse(raw) as UserAccount);
+    } catch {
+      return null;
+    }
+  }
+
+  private async loadCachedOfflineProfileDurable(): Promise<UserAccount | null> {
+    const syncCached = this.loadCachedOfflineProfile();
+    if (syncCached) return syncCached;
+    try {
+      const fromIdb = await idbGet<UserAccount>(OFFLINE_PROFILE_CACHE_KEY);
+      const sanitized = this.sanitizeCachedProfile(fromIdb);
+      if (sanitized && typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem(OFFLINE_PROFILE_CACHE_KEY, JSON.stringify({ ...sanitized, offlineSession: undefined }));
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
+      return sanitized;
     } catch {
       return null;
     }
@@ -270,6 +325,7 @@ class AuthService {
     if (typeof window === 'undefined') return;
     try {
       localStorage.removeItem(OFFLINE_PROFILE_CACHE_KEY);
+      void idbRemove(OFFLINE_PROFILE_CACHE_KEY);
     } catch {
       // Ignore storage restrictions
     }
@@ -501,20 +557,94 @@ class AuthService {
   }
 
   /**
-   * 1-step name-only sign-up for general users (optional mobile number; remembers device automatically).
-   * Seamlessly creates a temporary offline profile when offline and syncs automatically on reconnect.
+   * 1-step sign-in / account recovery using ONLY a registered mobile number (for reinstalled app or new device).
+   * Preserves original account name & workspace data. Privileged/Admin accounts require password authentication.
+   */
+  public async loginByMobile(
+    phone: string,
+    rememberDevice: boolean = true
+  ): Promise<{ success: boolean; isNewUser: boolean; user: UserAccount; token: string; message?: string }> {
+    const cleanedPhone = phone.trim();
+    if (!cleanedPhone) {
+      const err: any = new Error('Please enter your mobile number. · برائے مہربانی اپنا موبائل نمبر درج کریں۔');
+      err.code = 'MOBILE_REQUIRED';
+      throw err;
+    }
+    if (!isValidMobileInput(cleanedPhone)) {
+      const err: any = new Error('Please enter a valid mobile number (e.g., 0300 1234567). · درست موبائل نمبر درج کریں۔');
+      err.code = 'INVALID_MOBILE_NUMBER';
+      throw err;
+    }
+
+    const telemetry = this.getClientTelemetryPayload();
+    const res = await fetch('/api/auth/mobile-quick', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+        ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify({ phone: cleanedPhone, requireExisting: true, clientTelemetry: telemetry }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'Mobile sign-in failed.');
+      err.code = data.code;
+      err.requiresPassword = !!data.requiresPassword || data.code === 'PASSWORD_LOGIN_REQUIRED';
+      err.requiresAdminSetup = !!data.requiresAdminSetup || data.code === 'ADMIN_SETUP_REQUIRED';
+      err.needsSignup = !!data.needsSignup || data.code === 'ACCOUNT_NOT_FOUND';
+      err.backendLink = data.backendLink;
+      throw err;
+    }
+
+    this.saveAuthSession(data.user, data.token);
+    if (rememberDevice && !isAppAdmin(data.user)) {
+      await this.bindTrustedDevice(data.user);
+    } else if (!rememberDevice) {
+      await clearTrustedDeviceIdentity();
+    }
+    return {
+      success: true,
+      isNewUser: !!data.isNewUser,
+      user: data.user,
+      token: data.token,
+      message: data.message,
+    };
+  }
+
+  /**
+   * 1-step permanent account creation requiring BOTH Name and Mobile Number.
+   * Your mobile number is your permanent account identity; your name is preserved across reinstalls.
+   * Works offline and syncs automatically as soon as connectivity returns.
    */
   public async quickNameSignup(
     name: string,
-    phone?: string,
+    phone: string,
     rememberDevice: boolean = true
   ): Promise<{ success: boolean; isNewUser: boolean; user: UserAccount; token: string; message?: string }> {
     const trimmedName = name.trim();
-    const cleanedPhone = phone?.trim() || undefined;
-    const normalizedCandidate = cleanedPhone ? normalizePhone(cleanedPhone) : undefined;
-    const digitsOnly = cleanedPhone ? cleanedPhone.replace(/\D/g, '') : '';
-    const isAdminMobileCandidate =
-      digitsOnly.endsWith('3026527624') || normalizedCandidate === '+923026527624';
+    const cleanedPhone = (phone || '').trim();
+
+    if (trimmedName.length < 2) {
+      const err: any = new Error('Please enter your name (at least 2 characters). · برائے مہربانی اپنا نام درج کریں۔');
+      err.code = 'NAME_REQUIRED';
+      throw err;
+    }
+    if (!cleanedPhone) {
+      const err: any = new Error('Mobile number is required to create an account. · اکاؤنٹ بنانے کے لیے موبائل نمبر درج کرنا لازم ہے۔');
+      err.code = 'MOBILE_REQUIRED';
+      throw err;
+    }
+    if (!isValidMobileInput(cleanedPhone)) {
+      const err: any = new Error('Please enter a valid mobile number (e.g., 0300 1234567). · درست موبائل نمبر درج کریں۔');
+      err.code = 'INVALID_MOBILE_NUMBER';
+      throw err;
+    }
+
+    const normalizedCandidate = normalizePhone(cleanedPhone);
+    const digitsOnly = normalizedCandidate.replace(/\D/g, '');
+    const isAdminMobileCandidate = this.isAdminMobileCandidate(cleanedPhone);
 
     const createOfflineProfileResult = () => {
       if (isAdminMobileCandidate) {
@@ -523,14 +653,20 @@ class AuthService {
         err.requiresPassword = true;
         throw err;
       }
+      const localMobile = digitsOnly.startsWith('923') && digitsOnly.length === 12
+        ? `0${digitsOnly.slice(2)}`
+        : digitsOnly.length >= 10
+        ? `0${digitsOnly.slice(-10)}`
+        : digitsOnly;
       const offlineUser: UserAccount = {
         id: `offline_user_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         name: trimmedName,
-        email: '',
+        email: `${normalizedCandidate.replace(/\+/g, '')}@cricsphere.phone`,
         role: 'user',
         phone: cleanedPhone,
         normalizedPhone: normalizedCandidate,
-        localMobile: digitsOnly.length >= 10 ? `0${digitsOnly.slice(-10)}` : undefined,
+        localMobile,
+        mobileBackendLink: localMobile ? `/api/users/mobile/${localMobile}` : undefined,
         authProvider: 'name_signup',
         offlinePendingSync: true,
         offlineSession: true,
@@ -599,16 +735,18 @@ class AuthService {
   }
 
   /**
-   * Registers an offline-created name-only profile onto the server once internet reconnects.
+   * Registers an offline-created profile onto the server once internet reconnects.
    */
   public async syncPendingOfflineProfile(): Promise<UserAccount | null> {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
     const candidate = this.currentUser?.offlinePendingSync
       ? this.currentUser
-      : this.loadCachedOfflineProfile();
+      : await this.loadCachedOfflineProfileDurable();
     if (!candidate || !candidate.offlinePendingSync) {
       return null;
     }
+    const mobileCandidate = candidate.phone || candidate.localMobile || candidate.normalizedPhone;
+    if (!mobileCandidate) return null;
     try {
       const telemetry = this.getClientTelemetryPayload();
       const res = await fetch('/api/auth/quick-signup', {
@@ -621,7 +759,7 @@ class AuthService {
         credentials: 'same-origin',
         body: JSON.stringify({
           name: candidate.name,
-          phone: candidate.phone || candidate.localMobile || undefined,
+          phone: mobileCandidate,
           clientTelemetry: telemetry,
         }),
       });
@@ -1038,17 +1176,68 @@ class AuthService {
   }
 
   /**
+   * Silently re-links a previously signed-in non-admin mobile user if cookies or server sessions
+   * were lost across container restarts or iframe cookie restrictions, keeping them permanently logged in.
+   */
+  private async reestablishStandardUserSession(
+    cached: UserAccount
+  ): Promise<{ user: UserAccount | null; accountInvalidated: boolean }> {
+    const mobileCandidate = cached.localMobile || cached.normalizedPhone || cached.phone;
+    if (!mobileCandidate || this.isAdminMobileCandidate(mobileCandidate) || isAppAdmin(cached)) {
+      return { user: null, accountInvalidated: false };
+    }
+    try {
+      const telemetry = this.getClientTelemetryPayload();
+      const res = await fetch('/api/auth/quick-signup', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+          ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          name: cached.name,
+          phone: mobileCandidate,
+          clientTelemetry: telemetry,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && data.user) {
+        this.lastResumeMethod = 'session';
+        this.saveAuthSession({ ...data.user, offlinePendingSync: false, offlineSession: false }, data.token);
+        if (!isAppAdmin(data.user)) {
+          void this.bindTrustedDevice(data.user);
+        }
+        return { user: data.user, accountInvalidated: false };
+      }
+      if (
+        res.status === 403 &&
+        ['PASSWORD_LOGIN_REQUIRED', 'ACCOUNT_SUSPENDED', 'ACCOUNT_DEACTIVATED', 'ACCOUNT_LOCKED'].includes(data.code)
+      ) {
+        return { user: null, accountInvalidated: true };
+      }
+      if (res.status === 423) {
+        return { user: null, accountInvalidated: true };
+      }
+      return { user: null, accountInvalidated: false };
+    } catch {
+      return { user: null, accountInvalidated: false };
+    }
+  }
+
+  /**
    * Restores & validates the active server session via HttpOnly session cookie, in-memory token,
-   * or cryptographic trusted-device challenge-response fallback.
+   * cryptographic trusted-device challenge-response, or durable non-admin local profile recovery.
+   * Never forces general users to log in again once their account is saved on the device.
    */
   public async validateSession(): Promise<UserAccount | null> {
+    const cachedProfile = await this.loadCachedOfflineProfileDurable();
+
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      if (!this.currentUser) {
-        const offlineProfile = this.loadCachedOfflineProfile();
-        if (offlineProfile) {
-          this.saveAuthSession(offlineProfile);
-          return offlineProfile;
-        }
+      if (!this.currentUser && cachedProfile) {
+        this.saveAuthSession(cachedProfile);
+        return cachedProfile;
       }
       this.authInitialized = true;
       this.notify();
@@ -1068,12 +1257,24 @@ class AuthService {
           if (resumed) {
             return resumed;
           }
-          const pendingOffline = this.loadCachedOfflineProfile();
-          if (pendingOffline?.offlinePendingSync) {
+          if (cachedProfile?.offlinePendingSync) {
             const synced = await this.syncPendingOfflineProfile();
             if (synced) return synced;
           }
-          this.clearAuthSession(res.status === 401 || res.status === 403);
+          if (cachedProfile) {
+            const relinked = await this.reestablishStandardUserSession(cachedProfile);
+            if (relinked.accountInvalidated) {
+              this.clearAuthSession(true);
+              return null;
+            }
+            if (relinked.user) {
+              return relinked.user;
+            }
+            // Preserve non-admin user locally even if server re-link failed temporarily or profile lacked phone (legacy)
+            this.saveAuthSession({ ...cachedProfile, offlineSession: true });
+            return this.currentUser;
+          }
+          this.clearAuthSession(false);
           return null;
         }
         this.authInitialized = true;
@@ -1093,6 +1294,10 @@ class AuthService {
       if (resumed) {
         return resumed;
       }
+      if (cachedProfile) {
+        this.saveAuthSession({ ...cachedProfile, offlineSession: true });
+        return this.currentUser;
+      }
       if (!this.currentUser) {
         this.clearAuthSession();
         return null;
@@ -1105,12 +1310,9 @@ class AuthService {
       if (resumed) {
         return resumed;
       }
-      if (!this.currentUser) {
-        const offlineProfile = this.loadCachedOfflineProfile();
-        if (offlineProfile) {
-          this.saveAuthSession(offlineProfile);
-          return offlineProfile;
-        }
+      if (!this.currentUser && cachedProfile) {
+        this.saveAuthSession(cachedProfile);
+        return cachedProfile;
       }
       this.authInitialized = true;
       this.notify();

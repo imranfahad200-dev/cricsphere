@@ -98,7 +98,7 @@ async function testOfflineAuthAndSyncQueue() {
     'Admin number must never sign in offline'
   );
 
-  const signupRes = await authService.quickNameSignup('Ali Raza Offline');
+  const signupRes = await authService.quickNameSignup('Ali Raza Offline', '03001234567');
   assert.equal(signupRes.success, true);
   assert.equal(signupRes.user.name, 'Ali Raza Offline');
   assert.equal(signupRes.user.offlinePendingSync, true);
@@ -242,8 +242,11 @@ async function testLiveServerSyncSecurity() {
       req.end();
     });
 
-  // 1. Register a regular user via quick-signup
-  const signup = await reqJson('POST', '/api/auth/quick-signup', { name: 'Offline Sync Tester' });
+  // 1. Register a regular user via quick-signup (name + mobile mandatory)
+  const signup = await reqJson('POST', '/api/auth/quick-signup', {
+    name: 'Offline Sync Tester',
+    phone: '03009876543',
+  });
   assert.ok(signup.status === 200 || signup.status === 201, `Expected 200 or 201, got ${signup.status}`);
   const userToken = signup.json.token;
 

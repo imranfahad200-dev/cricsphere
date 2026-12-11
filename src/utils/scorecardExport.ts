@@ -54,10 +54,10 @@ export function computeExportLayoutMetrics(match: CricketMatch): ExportLayoutMet
     const dnbLines = didNotBat.length > 0 ? Math.max(1, Math.ceil(didNotBat.length / 5)) : 0;
 
     const inningsHeaderH = 54;
-    const batTableH = 38 + batRows * 34 + 62 + (dnbLines > 0 ? 28 + dnbLines * 20 : 0);
-    const bowlTableH = 38 + bowlRows * 34 + 16;
+    const batTableH = 38 + batRows * 42 + 64 + (dnbLines > 0 ? 32 + dnbLines * 20 : 0);
+    const bowlTableH = 38 + bowlRows * 38 + 16;
     const lowerPairsH =
-      fowRows > 0 || partRows > 0 ? 52 + Math.max(fowRows, partRows, 1) * 28 + 20 : 0;
+      fowRows > 0 || partRows > 0 ? 64 + Math.max(fowRows, partRows, 1) * 30 + 20 : 0;
 
     return inningsHeaderH + batTableH + 14 + bowlTableH + (lowerPairsH > 0 ? 14 + lowerPairsH : 0) + 22;
   };
@@ -212,17 +212,19 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
   const analytics2 = match.innings2 ? computeInningsAnalytics(match, 2) : undefined;
   const hasInn2Activity = metrics.inningsCount === 2 && Boolean(analytics2);
 
-  // Measure actual wrapped Did Not Bat lines so dynamic height is 100% exact
+  // Measure actual wrapped Did Not Bat / Yet to Bat lines so dynamic height is 100% exact
   const probeCanvas = document.createElement('canvas');
   const probeCtx = probeCanvas.getContext('2d')!;
   probeCtx.font = '500 13px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
   const getWrappedDnbLines = (analytics: InningsAnalytics | undefined): string[] => {
     if (!analytics || analytics.didNotBat.length === 0) return [];
+    const labelPrefix =
+      analytics.innings.isCompleted || match.status === 'Completed' ? 'Did Not Bat' : 'Yet to Bat';
     const joined = analytics.didNotBat
       .map((p) => (p.roleTag ? `${p.name} (${p.roleTag})` : p.name))
       .join(', ');
-    return wrapCanvasText(probeCtx, `Yet to Bat: ${joined}`, innerW - 36);
+    return wrapCanvasText(probeCtx, `${labelPrefix}: ${joined}`, innerW - 36);
   };
 
   const dnbLines1 = getWrappedDnbLines(analytics1);
@@ -237,15 +239,15 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
 
     let h = 54; // Innings bar
     h += 12;
-    h += 38 + batRows * 34 + 58; // Batting table + Extras/Total
+    h += 38 + batRows * 42 + 64; // Batting table + Extras/Total
     if (dnbLines.length > 0) {
-      h += 18 + dnbLines.length * 19;
+      h += 22 + dnbLines.length * 19;
     }
     h += 14;
-    h += 38 + bowlRows * 34 + 12; // Bowling table
+    h += 38 + bowlRows * 38 + 12; // Bowling table
     if (fowRows > 0 || partRows > 0) {
       h += 14;
-      h += 46 + Math.max(fowRows, partRows, 1) * 28 + 14;
+      h += 62 + Math.max(fowRows, partRows, 1) * 30 + 14;
     }
     h += 18;
     return h;
@@ -278,10 +280,10 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
   let y = 26;
 
   // ================= MATCH HERO HEADER =================
-  drawRoundedRect(ctx, padX, y, innerW, headerH, 18);
+  drawRoundedRect(ctx, padX, y, innerW, headerH, 16);
   const heroGrad = ctx.createLinearGradient(padX, y, W - padX, y + headerH);
-  heroGrad.addColorStop(0, '#0f172a');
-  heroGrad.addColorStop(1, '#091120');
+  heroGrad.addColorStop(0, '#0B111E');
+  heroGrad.addColorStop(1, '#0F172A');
   ctx.fillStyle = heroGrad;
   ctx.fill();
   ctx.strokeStyle = '#1e293b';
@@ -291,7 +293,7 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
   // Competition / Format / Venue meta line
   const metaParts = [
     match.tournamentName || match.boardName || match.competitionName,
-    match.format ? `${match.format} · ${match.totalOvers} Overs` : `${match.totalOvers} Overs`,
+    match.format ? `${match.format} · ${match.totalOvers} Ov` : `${match.totalOvers} Ov`,
     match.ballType,
     match.venue,
     match.date,
@@ -301,7 +303,7 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
   ctx.textAlign = 'left';
   ctx.font = `700 13px ${fontSans}`;
   ctx.fillStyle = match.status === 'Completed' ? '#34d399' : match.status === 'Live' ? '#f87171' : '#fbbf24';
-  const statusStr = String(match.status || 'LIVE').toUpperCase();
+  const statusStr = match.status === 'Completed' ? 'FINAL' : String(match.status || 'LIVE').toUpperCase();
   ctx.fillText(statusStr, padX + 24, y + 26);
 
   const statusWidth = ctx.measureText(statusStr).width;
@@ -344,7 +346,7 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
     logo: HTMLImageElement | null,
     accentHex: string
   ) => {
-    drawRoundedRect(ctx, cx, teamCardY, teamCardW, teamCardH, 14);
+    drawRoundedRect(ctx, cx, teamCardY, teamCardW, teamCardH, 12);
     ctx.fillStyle = '#070d1a';
     ctx.fill();
     ctx.strokeStyle = '#1e293b';
@@ -365,12 +367,12 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
     ctx.textAlign = 'right';
     ctx.font = `800 30px ${fontMono}`;
     ctx.fillStyle = accentHex === '#34d399' ? '#f8fafc' : '#34d399';
-    const scoreStr = inn ? `${inn.totalRuns ?? 0}/${inn.wickets ?? 0}` : '—';
+    const scoreStr = inn ? `${inn.totalRuns ?? 0}-${inn.wickets ?? 0}` : '—';
     ctx.fillText(scoreStr, cx + teamCardW - 18, teamCardY + 38);
 
     ctx.font = `600 13px ${fontMono}`;
     ctx.fillStyle = '#94a3b8';
-    const ovStr = inn ? `(${inn.oversBowled || '0.0'} ov)` : 'Yet to bat';
+    const ovStr = inn ? `(${inn.oversBowled || '0.0'})` : 'Yet to Bat';
     ctx.fillText(ovStr, cx + teamCardW - 18, teamCardY + 66);
   };
 
@@ -407,7 +409,7 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
     ctx.fillText(
       fitCanvasText(
         ctx,
-        `Toss: ${match.toss.winnerTeamName} elected to ${match.toss.decision.toLowerCase()}`,
+        `Toss: ${match.toss.winnerTeamName} opt to ${match.toss.decision.toLowerCase()}`,
         innerW * 0.38
       ),
       W - padX - 24,
@@ -448,7 +450,7 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
 
   y += headerH + 18;
 
-  // ================= DRAW COMPLETE INNINGS HELPER =================
+  // ================= DRAW COMPLETE CREX INNINGS HELPER =================
   const drawInningsSection = (
     analytics: InningsAnalytics,
     dnbLines: string[],
@@ -457,24 +459,24 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
     const { innings, battingTeamName, runRate } = analytics;
     const sectionH = calcInningsExactHeight(analytics, dnbLines);
 
-    drawRoundedRect(ctx, padX, y, innerW, sectionH, 16);
-    ctx.fillStyle = '#0b1222';
+    drawRoundedRect(ctx, padX, y, innerW, sectionH, 14);
+    ctx.fillStyle = '#0B111E';
     ctx.fill();
     ctx.strokeStyle = '#1e293b';
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
     // Innings Banner
-    drawRoundedRect(ctx, padX, y, innerW, 54, 16);
-    ctx.fillStyle = '#0f1c33';
+    drawRoundedRect(ctx, padX, y, innerW, 54, 14);
+    ctx.fillStyle = '#121C30';
     ctx.fill();
-    ctx.fillRect(padX, y + 36, innerW, 18); // square bottom corners of banner
+    ctx.fillRect(padX, y + 36, innerW, 18);
 
     ctx.textAlign = 'left';
     ctx.font = `800 16px ${fontSans}`;
     ctx.fillStyle = '#34d399';
     ctx.fillText(
-      fitCanvasText(ctx, `${labelPrefix} · ${battingTeamName.toUpperCase()}`, innerW * 0.58),
+      fitCanvasText(ctx, `${labelPrefix} · ${battingTeamName}`, innerW * 0.58),
       padX + 20,
       y + 27
     );
@@ -483,16 +485,15 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
     ctx.font = `800 18px ${fontMono}`;
     ctx.fillStyle = '#ffffff';
     ctx.fillText(
-      `${innings.totalRuns ?? 0}/${innings.wickets ?? 0}  (${innings.oversBowled || '0.0'}/${innings.maxOvers || match.totalOvers} ov · RR ${runRate})`,
+      `${innings.totalRuns ?? 0}-${innings.wickets ?? 0} (${innings.oversBowled || '0.0'}) · CRR: ${runRate}`,
       W - padX - 20,
       y + 27
     );
 
     let cy = y + 66;
 
-    // --- BATTING TABLE ---
+    // --- BATTING TABLE (CREX Columns: Batter (+Dismissal subline) | R | B | 4s | 6s | SR) ---
     const colBatterX = padX + 20;
-    const colDismissalX = padX + 290;
     const colRunsX = padX + 740;
     const colBallsX = padX + 825;
     const colFoursX = padX + 910;
@@ -500,13 +501,12 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
     const colSrX = W - padX - 20;
 
     // Batting Header Row
-    ctx.fillStyle = '#111b2e';
+    ctx.fillStyle = '#0F172A';
     ctx.fillRect(padX + 12, cy, innerW - 24, 34);
     ctx.font = `700 12px ${fontSans}`;
     ctx.fillStyle = '#94a3b8';
     ctx.textAlign = 'left';
-    ctx.fillText('BATTER', colBatterX, cy + 17);
-    ctx.fillText('DISMISSAL', colDismissalX, cy + 17);
+    ctx.fillText('Batter', colBatterX, cy + 17);
     ctx.textAlign = 'right';
     ctx.fillText('R', colRunsX, cy + 17);
     ctx.fillText('B', colBallsX, cy + 17);
@@ -520,107 +520,111 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
       ctx.textAlign = 'center';
       ctx.font = `500 13px ${fontSans}`;
       ctx.fillStyle = '#64748b';
-      ctx.fillText('No batters recorded yet', W / 2, cy + 16);
-      cy += 34;
+      ctx.fillText('No batters recorded yet', W / 2, cy + 20);
+      cy += 42;
     } else {
       batters.forEach((b, idx) => {
         if (idx % 2 === 1) {
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
-          ctx.fillRect(padX + 12, cy, innerW - 24, 34);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.5)';
+          ctx.fillRect(padX + 12, cy, innerW - 24, 42);
         }
         ctx.strokeStyle = 'rgba(30, 41, 59, 0.7)';
         ctx.beginPath();
-        ctx.moveTo(padX + 12, cy + 34);
-        ctx.lineTo(W - padX - 12, cy + 34);
+        ctx.moveTo(padX + 12, cy + 42);
+        ctx.lineTo(W - padX - 12, cy + 42);
         ctx.stroke();
 
         const bName = `${resolveSafeBatterName(b)}${!b.isOut && b.isStriker ? '*' : ''}`;
         ctx.textAlign = 'left';
         ctx.font = `700 14px ${fontSans}`;
         ctx.fillStyle = '#f8fafc';
-        ctx.fillText(fitCanvasText(ctx, bName, 250), colBatterX, cy + 17);
+        ctx.fillText(fitCanvasText(ctx, bName, 620), colBatterX, cy + 14);
 
         const dismissalStr = b.isOut
           ? b.dismissal?.description || (b.dismissal as any)?.text || (b.dismissal as any)?.howOut || 'out'
-          : 'not out';
-        ctx.font = b.isOut ? `500 13px ${fontSans}` : `700 13px ${fontSans}`;
+          : 'Not out';
+        ctx.font = b.isOut ? `500 12px ${fontSans}` : `700 12px ${fontSans}`;
         ctx.fillStyle = b.isOut ? '#94a3b8' : '#34d399';
-        ctx.fillText(fitCanvasText(ctx, dismissalStr, 390), colDismissalX, cy + 17);
+        ctx.fillText(fitCanvasText(ctx, dismissalStr, 620), colBatterX, cy + 31);
 
         ctx.textAlign = 'right';
         ctx.font = `800 14px ${fontMono}`;
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(String(b.runs ?? 0), colRunsX, cy + 17);
+        ctx.fillText(String(b.runs ?? 0), colRunsX, cy + 21);
 
         ctx.font = `500 14px ${fontMono}`;
         ctx.fillStyle = '#cbd5e1';
-        ctx.fillText(String(b.balls ?? 0), colBallsX, cy + 17);
-        ctx.fillText(String(b.fours ?? 0), colFoursX, cy + 17);
-        ctx.fillText(String(b.sixes ?? 0), colSixesX, cy + 17);
+        ctx.fillText(String(b.balls ?? 0), colBallsX, cy + 21);
+        ctx.fillText(String(b.fours ?? 0), colFoursX, cy + 21);
+        ctx.fillText(String(b.sixes ?? 0), colSixesX, cy + 21);
         ctx.fillStyle = '#94a3b8';
-        ctx.fillText((Number(b.strikeRate) || 0).toFixed(1), colSrX, cy + 17);
+        ctx.fillText((Number(b.strikeRate) || 0).toFixed(1), colSrX, cy + 21);
 
-        cy += 34;
+        cy += 42;
       });
     }
 
     // Extras & Total strip
-    ctx.fillStyle = '#070e1b';
-    ctx.fillRect(padX + 12, cy, innerW - 24, 58);
+    ctx.fillStyle = '#090F1B';
+    ctx.fillRect(padX + 12, cy, innerW - 24, 64);
 
     ctx.textAlign = 'left';
     ctx.font = `600 13px ${fontSans}`;
     ctx.fillStyle = '#94a3b8';
+    ctx.fillText('Extras', colBatterX, cy + 20);
+
     const ex = innings.extras || { total: 0, byes: 0, legByes: 0, wides: 0, noBalls: 0, penalty: 0 };
+    ctx.textAlign = 'right';
+    ctx.font = `600 13px ${fontMono}`;
+    ctx.fillStyle = '#e2e8f0';
     ctx.fillText(
-      `Extras: ${ex.total ?? 0}  (b ${ex.byes ?? 0}, lb ${ex.legByes ?? 0}, w ${ex.wides ?? 0}, nb ${ex.noBalls ?? 0}, p ${ex.penalty ?? 0})`,
-      colBatterX,
-      cy + 18
+      `${ex.total ?? 0}  (b ${ex.byes ?? 0}, lb ${ex.legByes ?? 0}, w ${ex.wides ?? 0}, nb ${ex.noBalls ?? 0}, p ${ex.penalty ?? 0})`,
+      colSrX,
+      cy + 20
     );
 
+    ctx.textAlign = 'left';
     ctx.font = `800 15px ${fontSans}`;
     ctx.fillStyle = '#f8fafc';
-    ctx.fillText('Total Score', colBatterX, cy + 42);
+    ctx.fillText('Total', colBatterX, cy + 46);
 
     ctx.textAlign = 'right';
     ctx.font = `800 15px ${fontMono}`;
     ctx.fillStyle = '#34d399';
     ctx.fillText(
-      `${innings.totalRuns ?? 0}/${innings.wickets ?? 0} (${innings.oversBowled || '0.0'} Overs · RR ${runRate})`,
+      `${innings.totalRuns ?? 0}-${innings.wickets ?? 0} (${innings.oversBowled || '0.0'} Ov, CRR: ${runRate})`,
       colSrX,
-      cy + 42
+      cy + 46
     );
-    cy += 58;
+    cy += 64;
 
-    // Yet to Bat
+    // Did Not Bat / Yet to Bat
     if (dnbLines.length > 0) {
-      cy += 8;
+      cy += 10;
       ctx.textAlign = 'left';
       ctx.font = `500 13px ${fontSans}`;
       ctx.fillStyle = '#cbd5e1';
       dnbLines.forEach((line, lIdx) => {
         ctx.fillText(line, colBatterX, cy + 10 + lIdx * 19);
       });
-      cy += 10 + dnbLines.length * 19;
+      cy += 12 + dnbLines.length * 19;
     }
 
     cy += 14;
 
-    // --- BOWLING TABLE ---
-    const bColOvX = padX + 630;
-    const bColMX = padX + 720;
-    const bColRX = padX + 815;
-    const bColWX = padX + 905;
-    const bColEconX = padX + 1015;
-    const bColWdX = padX + 1085;
-    const bColNbX = W - padX - 20;
+    // --- BOWLING TABLE (Exact CREX Columns: Bowler | O | M | R | W | ER) ---
+    const bColOvX = padX + 740;
+    const bColMX = padX + 825;
+    const bColRX = padX + 910;
+    const bColWX = padX + 995;
+    const bColErX = W - padX - 20;
 
-    ctx.fillStyle = '#111b2e';
+    ctx.fillStyle = '#0F172A';
     ctx.fillRect(padX + 12, cy, innerW - 24, 34);
     ctx.font = `700 12px ${fontSans}`;
     ctx.fillStyle = '#94a3b8';
     ctx.textAlign = 'left';
-    ctx.fillText('BOWLER', colBatterX, cy + 17);
+    ctx.fillText('Bowler', colBatterX, cy + 17);
     ctx.textAlign = 'right';
     ctx.fillText('O', bColOvX, cy + 17);
     ctx.fillText('M', bColMX, cy + 17);
@@ -628,9 +632,7 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
     ctx.fillStyle = '#ffffff';
     ctx.fillText('W', bColWX, cy + 17);
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText('Econ', bColEconX, cy + 17);
-    ctx.fillText('WD', bColWdX, cy + 17);
-    ctx.fillText('NB', bColNbX, cy + 17);
+    ctx.fillText('ER', bColErX, cy + 17);
     cy += 38;
 
     const bowlers = innings.bowlers || [];
@@ -638,124 +640,138 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
       ctx.textAlign = 'center';
       ctx.font = `500 13px ${fontSans}`;
       ctx.fillStyle = '#64748b';
-      ctx.fillText('No bowlers recorded yet', W / 2, cy + 16);
-      cy += 34;
+      ctx.fillText('No bowlers recorded yet', W / 2, cy + 18);
+      cy += 38;
     } else {
       bowlers.forEach((bw, idx) => {
         if (idx % 2 === 1) {
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
-          ctx.fillRect(padX + 12, cy, innerW - 24, 34);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.5)';
+          ctx.fillRect(padX + 12, cy, innerW - 24, 38);
         }
         ctx.strokeStyle = 'rgba(30, 41, 59, 0.7)';
         ctx.beginPath();
-        ctx.moveTo(padX + 12, cy + 34);
-        ctx.lineTo(W - padX - 12, cy + 34);
+        ctx.moveTo(padX + 12, cy + 38);
+        ctx.lineTo(W - padX - 12, cy + 38);
         ctx.stroke();
 
         ctx.textAlign = 'left';
         ctx.font = `700 14px ${fontSans}`;
         ctx.fillStyle = '#f8fafc';
-        ctx.fillText(fitCanvasText(ctx, resolveSafeBowlerName(bw), 420), colBatterX, cy + 17);
+        const bowlerMeta =
+          (bw.wides ?? 0) > 0 || (bw.noBalls ?? 0) > 0
+            ? `${resolveSafeBowlerName(bw)} (wd ${bw.wides ?? 0}, nb ${bw.noBalls ?? 0})`
+            : resolveSafeBowlerName(bw);
+        ctx.fillText(fitCanvasText(ctx, bowlerMeta, 580), colBatterX, cy + 19);
 
         ctx.textAlign = 'right';
         ctx.font = `600 14px ${fontMono}`;
         ctx.fillStyle = '#cbd5e1';
-        ctx.fillText(String(bw.overs || (bw as any).oversBowled || '0.0'), bColOvX, cy + 17);
+        ctx.fillText(String(bw.overs || (bw as any).oversBowled || '0.0'), bColOvX, cy + 19);
         ctx.fillStyle = '#94a3b8';
-        ctx.fillText(String(bw.maidens ?? 0), bColMX, cy + 17);
+        ctx.fillText(String(bw.maidens ?? 0), bColMX, cy + 19);
         ctx.fillStyle = '#cbd5e1';
-        ctx.fillText(String(bw.runs ?? 0), bColRX, cy + 17);
+        ctx.fillText(String(bw.runs ?? 0), bColRX, cy + 19);
         ctx.font = `800 14px ${fontMono}`;
         ctx.fillStyle = '#34d399';
-        ctx.fillText(String(bw.wickets ?? 0), bColWX, cy + 17);
+        ctx.fillText(String(bw.wickets ?? 0), bColWX, cy + 19);
         ctx.font = `500 14px ${fontMono}`;
         ctx.fillStyle = '#cbd5e1';
-        ctx.fillText((Number(bw.economy) || 0).toFixed(2), bColEconX, cy + 17);
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillText(String(bw.wides ?? 0), bColWdX, cy + 17);
-        ctx.fillText(String(bw.noBalls ?? 0), bColNbX, cy + 17);
+        ctx.fillText((Number(bw.economy) || 0).toFixed(2), bColErX, cy + 19);
 
-        cy += 34;
+        cy += 38;
       });
     }
 
-    // --- FALL OF WICKETS & PARTNERSHIPS ---
+    // --- FALL OF WICKETS (Batter | Score | Overs) & PARTNERSHIPS ---
     const fows = innings.fallOfWickets || [];
     const parts = innings.partnerships || [];
     if (fows.length > 0 || parts.length > 0) {
       cy += 18;
       const boxGap = 16;
       const boxW = (innerW - 24 - boxGap) / 2;
-      const boxH = 42 + Math.max(fows.length, parts.length, 1) * 28;
+      const boxH = 58 + Math.max(fows.length, parts.length, 1) * 30;
 
-      // Left: Fall of Wickets
-      drawRoundedRect(ctx, padX + 12, cy, boxW, boxH, 12);
-      ctx.fillStyle = '#070e1b';
+      // Left: Fall of Wickets (CREX 3-col table)
+      drawRoundedRect(ctx, padX + 12, cy, boxW, boxH, 10);
+      ctx.fillStyle = '#090F1B';
       ctx.fill();
       ctx.strokeStyle = '#1e293b';
       ctx.stroke();
 
       ctx.textAlign = 'left';
-      ctx.font = `800 12px ${fontSans}`;
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillText('FALL OF WICKETS', padX + 26, cy + 20);
+      ctx.font = `700 12px ${fontSans}`;
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText('Fall of Wickets', padX + 26, cy + 18);
+
+      ctx.font = `700 11px ${fontSans}`;
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText('Batter', padX + 26, cy + 38);
+      ctx.textAlign = 'right';
+      ctx.fillText('Score', padX + 12 + boxW - 92, cy + 38);
+      ctx.fillText('Overs', padX + 12 + boxW - 16, cy + 38);
 
       if (fows.length === 0) {
+        ctx.textAlign = 'left';
         ctx.font = `500 12px ${fontSans}`;
         ctx.fillStyle = '#64748b';
-        ctx.fillText('No wickets fallen', padX + 26, cy + 48);
+        ctx.fillText('No wickets fallen', padX + 26, cy + 66);
       } else {
         fows.forEach((f, idx) => {
-          const ry = cy + 46 + idx * 28;
+          const ry = cy + 62 + idx * 30;
           ctx.textAlign = 'left';
-          ctx.font = `800 13px ${fontMono}`;
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText(`${f.teamScore}/${f.wicketNumber}`, padX + 26, ry);
-
-          ctx.font = `500 13px ${fontSans}`;
-          ctx.fillStyle = '#cbd5e1';
-          ctx.fillText(fitCanvasText(ctx, f.playerName || 'Batter', boxW - 190), padX + 98, ry);
+          ctx.font = `600 13px ${fontSans}`;
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillText(fitCanvasText(ctx, f.playerName || 'Batter', boxW - 175), padX + 26, ry);
 
           ctx.textAlign = 'right';
+          ctx.font = `800 13px ${fontMono}`;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(`${f.teamScore}-${f.wicketNumber}`, padX + 12 + boxW - 92, ry);
+
           ctx.font = `500 12px ${fontMono}`;
           ctx.fillStyle = '#94a3b8';
-          ctx.fillText(`${f.overs} ov`, padX + 12 + boxW - 16, ry);
+          ctx.fillText(String(f.overs || '0.0'), padX + 12 + boxW - 16, ry);
         });
       }
 
       // Right: Partnerships
       const rightX = padX + 12 + boxW + boxGap;
-      drawRoundedRect(ctx, rightX, cy, boxW, boxH, 12);
-      ctx.fillStyle = '#070e1b';
+      drawRoundedRect(ctx, rightX, cy, boxW, boxH, 10);
+      ctx.fillStyle = '#090F1B';
       ctx.fill();
       ctx.strokeStyle = '#1e293b';
       ctx.stroke();
 
       ctx.textAlign = 'left';
-      ctx.font = `800 12px ${fontSans}`;
+      ctx.font = `700 12px ${fontSans}`;
       ctx.fillStyle = '#34d399';
-      ctx.fillText('PARTNERSHIPS', rightX + 16, cy + 20);
+      ctx.fillText('Partnerships', rightX + 16, cy + 18);
 
       if (parts.length === 0) {
         ctx.font = `500 12px ${fontSans}`;
         ctx.fillStyle = '#64748b';
-        ctx.fillText('No partnerships recorded', rightX + 16, cy + 48);
+        ctx.fillText('No partnerships recorded', rightX + 16, cy + 66);
       } else {
         parts.forEach((p, idx) => {
-          const ry = cy + 46 + idx * 28;
+          const ry = cy + 62 + idx * 30;
+          const wktLabel = p.isCurrent ? 'Current' : `${idx + 1}W`;
           ctx.textAlign = 'left';
+          ctx.font = `700 12px ${fontMono}`;
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillText(wktLabel, rightX + 16, ry);
+
           ctx.font = `600 13px ${fontSans}`;
           ctx.fillStyle = '#e2e8f0';
           ctx.fillText(
-            fitCanvasText(ctx, `${p.batter1Name} & ${p.batter2Name}`, boxW - 140),
-            rightX + 16,
+            fitCanvasText(ctx, `${p.batter1Name} & ${p.batter2Name}`, boxW - 180),
+            rightX + 76,
             ry
           );
 
           ctx.textAlign = 'right';
           ctx.font = `700 13px ${fontMono}`;
           ctx.fillStyle = p.isCurrent ? '#34d399' : '#ffffff';
-          ctx.fillText(`${p.runs} (${p.balls}b)`, rightX + boxW - 16, ry);
+          ctx.fillText(`${p.runs} (${p.balls})`, rightX + boxW - 16, ry);
         });
       }
     }
@@ -764,14 +780,14 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
   };
 
   if (analytics1) {
-    drawInningsSection(analytics1, dnbLines1, '1ST INNINGS');
+    drawInningsSection(analytics1, dnbLines1, '1st Innings');
   }
 
   if (hasInn2Activity && analytics2) {
-    drawInningsSection(analytics2, dnbLines2, '2ND INNINGS');
+    drawInningsSection(analytics2, dnbLines2, '2nd Innings');
   } else {
-    drawRoundedRect(ctx, padX, y, innerW, 50, 14);
-    ctx.fillStyle = '#0b1222';
+    drawRoundedRect(ctx, padX, y, innerW, 50, 12);
+    ctx.fillStyle = '#0B111E';
     ctx.fill();
     ctx.strokeStyle = '#1e293b';
     ctx.stroke();
@@ -779,7 +795,7 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
     ctx.textAlign = 'left';
     ctx.font = `700 13px ${fontSans}`;
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText(`2ND INNINGS · ${teamBName.toUpperCase()} — YET TO BAT`, padX + 20, y + 25);
+    ctx.fillText(`2nd Innings · ${teamBName} — Yet to Bat`, padX + 20, y + 25);
     y += 64;
   }
 

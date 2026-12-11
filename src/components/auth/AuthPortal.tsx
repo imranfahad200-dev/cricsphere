@@ -4,8 +4,6 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Eye,
   EyeOff,
   KeyRound,
@@ -27,7 +25,7 @@ import appLogoImg from '../../assets/images/crickslab_style_app_logo_17965463449
 import { CricSphereLogo } from '../CricSphereLogo';
 
 export type AuthPortalMode = 'login' | 'signup' | 'recovery';
-type EntryView = 'signup' | 'password' | 'recovery';
+type EntryView = 'signup' | 'mobile_login' | 'password' | 'recovery';
 
 interface AuthPortalProps {
   initialMode?: 'login' | 'signup';
@@ -53,6 +51,7 @@ function previewLocalMobileKey(rawPhone: string): string {
 }
 
 export const AuthPortal: React.FC<AuthPortalProps> = ({
+  initialMode = 'signup',
   isGate = true,
   coScorerInviteMatchId,
   onClose,
@@ -60,10 +59,15 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
 }) => {
   const [entryView, setEntryView] = useState<EntryView>('signup');
 
-  // Effortless 1-step Name Sign-Up state (no password or repeated login required)
+  useEffect(() => {
+    if (!isGate && initialMode === 'login') {
+      setEntryView('mobile_login');
+    }
+  }, [initialMode, isGate]);
+
+  // Permanent Mobile Account state (Name + Mobile Number both mandatory for creation; Mobile-Only for reinstall)
   const [quickName, setQuickName] = useState('');
   const [phone, setPhone] = useState('');
-  const [showOptionalPhone, setShowOptionalPhone] = useState(false);
   const [rememberDevice, setRememberDevice] = useState(true);
 
   // Password & MFA state (App Admin fixed-password login & credentialed accounts)
@@ -120,7 +124,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
     }
   };
 
-  // ---------------- EFFORTLESS 1-STEP NAME SIGN-UP ----------------
+  // ---------------- MANDATORY NAME + MOBILE SIGN-UP ----------------
   const handleQuickNameSignupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     resetFeedback();
@@ -131,10 +135,14 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
       setError('Please enter your name (at least 2 characters). · برائے مہربانی اپنا نام درج کریں۔');
       return;
     }
+    if (!cleanedPhone) {
+      setError('Mobile number is required to create an account. · اکاؤنٹ بنانے کے لیے موبائل نمبر درج کرنا لازم ہے۔');
+      return;
+    }
 
     setLoading(true);
     try {
-      const res = await authService.quickNameSignup(trimmedName, cleanedPhone || undefined, rememberDevice);
+      const res = await authService.quickNameSignup(trimmedName, cleanedPhone, rememberDevice);
       onSuccess(res.user);
     } catch (err: any) {
       if (err.requiresPassword || err.code === 'PASSWORD_LOGIN_REQUIRED') {
@@ -143,7 +151,39 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
           info: 'App Admin login requires the registered password. · ایپ ایڈمن کے لیے مخصوص پاسورڈ درج کریں۔',
         });
       } else {
-        setError(err.message || 'Could not create your profile.');
+        setError(err.message || 'Could not create your account.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ---------------- MOBILE-ONLY SIGN IN (REINSTALLED APP / ACCOUNT RECOVERY) ----------------
+  const handleMobileLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    resetFeedback();
+    const cleanedPhone = phone.trim();
+    if (!cleanedPhone) {
+      setError('Please enter your registered mobile number. · اپنا رجسٹرڈ موبائل نمبر درج کریں۔');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await authService.loginByMobile(cleanedPhone, rememberDevice);
+      onSuccess(res.user);
+    } catch (err: any) {
+      if (err.requiresPassword || err.code === 'PASSWORD_LOGIN_REQUIRED') {
+        switchView('password', {
+          prefillIdentifier: cleanedPhone || '0302 6527624',
+          info: 'App Admin login requires the registered password. · ایپ ایڈمن کے لیے مخصوص پاسورڈ درج کریں۔',
+        });
+      } else if (err.needsSignup || err.code === 'ACCOUNT_NOT_FOUND') {
+        switchView('signup', {
+          info: 'No account found on this number yet — enter your Name below to create your permanent account. · اس نمبر پر اکاؤنٹ نہیں ملا — نیا اکاؤنٹ بنانے کے لیے اپنا نام درج کریں۔',
+        });
+      } else {
+        setError(err.message || 'Could not sign in with this mobile number.');
       }
     } finally {
       setLoading(false);
@@ -349,44 +389,46 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>Live Cricket Platform</span>
+                <span>Your Mobile Number = Your Account</span>
               </div>
               <p className="text-xs text-slate-200/90 mt-1 leading-relaxed">
-                Ball-by-ball live scoring, tournament tables, and cricket board management.
+                Sign up once with Name & Mobile. Never log in again on this device; recover anytime with your mobile number.
               </p>
             </div>
           </div>
 
           <div className="space-y-2">
             <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight">
-              Quick Sign In
+              One-Time Mobile Account
             </h2>
             <p className="text-sm sm:text-base font-medium text-emerald-300 leading-relaxed" dir="rtl">
-              صرف اپنا نام درج کریں اور فوراً ایپ استعمال کریں — عام یوزرز کے لیے کسی پاسورڈ یا دوبارہ لاگ اِن کی ضرورت نہیں۔
+              صرف پہلی بار اپنا نام اور موبائل نمبر درج کریں — اس کے بعد آپ ہمیشہ لاگ ان رہیں گے اور تمام ڈیٹا محفوظ رہے گا۔ دوبارہ انسٹال کرنے پر صرف موبائل نمبر سے اکاؤنٹ واپس آجائے گا۔
             </p>
           </div>
 
           <div className="grid grid-cols-3 gap-2.5 pt-1 text-center text-[11px] font-semibold">
             <div className="rounded-xl bg-emerald-500/15 border border-emerald-400/30 py-2.5 px-2 text-emerald-200">
-              Live Scoring
+              Always Signed In
             </div>
             <div className="rounded-xl bg-cyan-500/15 border border-cyan-400/30 py-2.5 px-2 text-cyan-200">
-              Tournaments
+              Mobile Recovery
             </div>
             <div className="rounded-xl bg-amber-500/15 border border-amber-400/30 py-2.5 px-2 text-amber-200">
-              Broadcast TV
+              Data Never Lost
             </div>
           </div>
         </div>
       </div>
 
-      {/* ==================== EFFORTLESS AUTH PANEL ==================== */}
+      {/* ==================== AUTHENTICATION PANEL ==================== */}
       <div className="lg:col-span-6 p-6 sm:p-9 lg:p-10 flex flex-col justify-center bg-gradient-to-b from-[#0A1633] to-[#071128]">
-        <div className="flex items-start justify-between gap-3 mb-6">
+        <div className="flex items-start justify-between gap-3 mb-5">
           <div>
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
               {entryView === 'signup'
-                ? 'Quick Sign Up · فوری داخل ہوں'
+                ? 'Create Account · اکاؤنٹ بنائیں'
+                : entryView === 'mobile_login'
+                ? 'Restore Account · اکاؤنٹ واپس لائیں'
                 : entryView === 'recovery'
                 ? 'Reset Account Password'
                 : mfaRequired
@@ -395,7 +437,9 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 mt-1">
               {entryView === 'signup'
-                ? 'Enter your name once to enter — no password or login needed.'
+                ? 'Enter Name & Mobile Number once — stays logged in automatically.'
+                : entryView === 'mobile_login'
+                ? 'Reinstalled app? Enter ONLY your Mobile Number to restore your name & all data.'
                 : entryView === 'recovery'
                 ? 'Restore password access with your linked mobile number.'
                 : 'Sign in with your registered App Admin number and dedicated password.'}
@@ -413,6 +457,36 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
             </button>
           )}
         </div>
+
+        {/* Mode Switcher Tabs for General Users */}
+        {(entryView === 'signup' || entryView === 'mobile_login') && (
+          <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-[#04091A] border border-white/10 mb-5">
+            <button
+              type="button"
+              onClick={() => switchView('signup')}
+              className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 ${
+                entryView === 'signup'
+                  ? 'bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 shadow-lg'
+                  : 'text-slate-300 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <User className="w-4 h-4 shrink-0" />
+              <span className="truncate">New Account · نیا اکاؤنٹ</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => switchView('mobile_login')}
+              className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 ${
+                entryView === 'mobile_login'
+                  ? 'bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 shadow-lg'
+                  : 'text-slate-300 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <Phone className="w-4 h-4 shrink-0" />
+              <span className="truncate">Sign In (Mobile) · پرانا اکاؤنٹ</span>
+            </button>
+          </div>
+        )}
 
         {/* Alerts */}
         {error && (
@@ -444,68 +518,62 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
           </div>
         )}
 
-        {/* ==================== VIEW 1: 1-STEP NAME SIGN-UP FOR GENERAL USERS ==================== */}
+        {/* ==================== VIEW 1: MANDATORY NAME + MOBILE SIGN-UP ==================== */}
         {entryView === 'signup' && (
-          <form onSubmit={handleQuickNameSignupSubmit} className="space-y-5">
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/12 via-cyan-500/10 to-amber-500/10 border border-emerald-400/25">
-              <p className="text-sm font-semibold text-emerald-200 leading-relaxed" dir="rtl">
-                صرف اپنا نام درج کریں — عام یوزرز کے لیے کسی پاسورڈ یا دوبارہ لاگ اِن کی ضرورت نہیں پڑے گی۔
+          <form onSubmit={handleQuickNameSignupSubmit} className="space-y-4">
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-500/12 via-cyan-500/10 to-amber-500/10 border border-emerald-400/25">
+              <p className="text-xs sm:text-sm font-semibold text-emerald-200 leading-relaxed" dir="rtl">
+                اکاؤنٹ بنانے کے لیے نام اور موبائل نمبر دونوں لازم ہیں۔ ایک بار بنانے کے بعد دوبارہ لاگ اِن نہیں مانگا جائے گا اور آپ کا موبائل نمبر ہی آپ کا اکاؤنٹ ہوگا۔
               </p>
             </div>
 
             <div>
-              <label htmlFor="auth-quick-name" className="block text-xs font-bold uppercase tracking-wider text-cyan-300 mb-2">
-                Your Name · اپنا نام درج کریں
+              <label htmlFor="auth-quick-name" className="block text-xs font-bold uppercase tracking-wider text-cyan-300 mb-1.5">
+                Full Name (Required) · پورا نام (لازم)
               </label>
               <div className="relative">
                 <User className="w-5 h-5 text-emerald-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="auth-quick-name"
                   type="text"
+                  required
                   autoComplete="name"
                   autoFocus
                   value={quickName}
                   onChange={(e) => setQuickName(e.target.value)}
                   placeholder="e.g., Ali Hassan"
-                  className="w-full min-h-[54px] pl-12 pr-4 py-3 rounded-2xl bg-[#04091A] border-2 border-slate-700/80 text-base font-semibold text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400 transition"
+                  className="w-full min-h-[52px] pl-12 pr-4 py-3 rounded-2xl bg-[#04091A] border-2 border-slate-700/80 text-base font-semibold text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400 transition"
                 />
               </div>
+              <p className="mt-1 text-[11px] text-slate-400">
+                Your account will always keep this exact name. · آپ کے اکاؤنٹ کا نام یہی محفوظ رہے گا۔
+              </p>
             </div>
 
-            {/* Optional Mobile Number — Never Required for General Users */}
             <div>
-              <button
-                type="button"
-                onClick={() => setShowOptionalPhone((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-cyan-300 py-1 transition"
-              >
-                {showOptionalPhone ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                <span>Mobile Number (Optional) · موبائل نمبر (اختیاری)</span>
-              </button>
-
-              {showOptionalPhone && (
-                <div className="mt-2.5 space-y-2">
-                  <div className="relative">
-                    <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="auth-quick-phone"
-                      type="tel"
-                      autoComplete="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="0300 1234567 (Optional)"
-                      className="w-full min-h-[48px] pl-10 pr-4 py-2.5 rounded-xl bg-[#04091A] border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400 transition tabular-nums"
-                    />
-                  </div>
-                  {localKeyPreview && (
-                    <div className="px-3.5 py-2 rounded-xl bg-[#04091A]/90 border border-cyan-500/30 flex items-center justify-between gap-2 text-xs">
-                      <span className="text-slate-300 flex items-center gap-1.5 shrink-0">
-                        <Link2 className="w-3.5 h-3.5 text-cyan-400" />
-                        <span>Profile Route</span>
-                      </span>
-                      <span className="font-mono font-semibold text-cyan-300 truncate">{backendLinkPreview}</span>
-                    </div>
-                  )}
+              <label htmlFor="auth-quick-phone" className="block text-xs font-bold uppercase tracking-wider text-cyan-300 mb-1.5">
+                Mobile Number (Required) · موبائل نمبر (لازم)
+              </label>
+              <div className="relative">
+                <Phone className="w-5 h-5 text-cyan-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="auth-quick-phone"
+                  type="tel"
+                  required
+                  autoComplete="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="0300 1234567"
+                  className="w-full min-h-[52px] pl-12 pr-4 py-3 rounded-2xl bg-[#04091A] border-2 border-slate-700/80 text-base font-semibold text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400 transition tabular-nums"
+                />
+              </div>
+              {localKeyPreview && (
+                <div className="mt-2 px-3.5 py-2 rounded-xl bg-[#04091A]/90 border border-cyan-500/30 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-300 flex items-center gap-1.5 shrink-0">
+                    <Link2 className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Account ID Link</span>
+                  </span>
+                  <span className="font-mono font-semibold text-cyan-300 truncate">{backendLinkPreview}</span>
                 </div>
               )}
             </div>
@@ -525,10 +593,10 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
               <div className="min-w-0 space-y-1">
                 <div className="text-xs sm:text-sm font-bold text-emerald-200 flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Keep me signed in on this device (No login needed next time)</span>
+                  <span>Keep me permanently logged in on this phone</span>
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed" dir="rtl">
-                  اس ڈیوائس پر اکاؤنٹ محفوظ رکھیں — ایک بار نام درج کرنے کے بعد دوبارہ لاگ اِن کی ضرورت نہیں پڑے گی۔
+                  اس موبائل میں ایپ موجود رہنے تک دوبارہ لاگ اِن یا نام نہیں مانگا جائے گا اور تمام ڈیٹا محفوظ رہے گا۔
                 </p>
               </div>
             </label>
@@ -538,13 +606,19 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
               disabled={loading}
               className="w-full min-h-[54px] py-3.5 px-5 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:via-teal-400 hover:to-cyan-400 active:scale-[0.99] disabled:opacity-50 text-slate-950 font-extrabold text-sm sm:text-base transition flex items-center justify-center gap-2.5 shadow-xl whitespace-nowrap"
             >
-              <span>{loading ? 'Entering CricSphere...' : 'Continue with Name · داخل ہوں'}</span>
+              <span>{loading ? 'Creating Account...' : 'Create Account & Enter · اکاؤنٹ بنائیں'}</span>
               <ArrowRight className="w-5 h-5 shrink-0" />
             </button>
 
-            <div className="pt-4 border-t border-white/10">
+            <div className="pt-3 border-t border-white/10">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-                <span>General users enter with name only</span>
+                <button
+                  type="button"
+                  onClick={() => switchView('mobile_login')}
+                  className="font-semibold text-cyan-300 hover:text-cyan-200 transition py-1"
+                >
+                  Reinstalled app? Sign in with Mobile Number →
+                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -556,14 +630,110 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                   className="font-semibold text-amber-300 hover:text-amber-200 transition py-1 whitespace-nowrap flex items-center gap-1.5"
                 >
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>App Admin Sign In · ایپ ایڈمن لاگ اِن</span>
+                  <span>App Admin Sign In · ایپ ایڈمن</span>
                 </button>
               </div>
             </div>
           </form>
         )}
 
-        {/* ==================== VIEW 2: APP ADMIN / PASSWORD SIGN IN ==================== */}
+        {/* ==================== VIEW 2: MOBILE-ONLY RETURNING / REINSTALL LOGIN ==================== */}
+        {entryView === 'mobile_login' && (
+          <form onSubmit={handleMobileLoginSubmit} className="space-y-4">
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-cyan-500/12 via-emerald-500/10 to-teal-500/10 border border-cyan-400/25">
+              <p className="text-xs sm:text-sm font-semibold text-cyan-200 leading-relaxed" dir="rtl">
+                ایپ دوبارہ انسٹال کی ہے؟ صرف اپنا پرانا موبائل نمبر درج کریں — آپ کا اکاؤنٹ اسی پرانے نام اور تمام محفوظ ڈیٹا کے ساتھ فوراً کھل جائے گا۔
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="auth-returning-phone" className="block text-xs font-bold uppercase tracking-wider text-cyan-300 mb-1.5">
+                Your Registered Mobile Number · رجسٹرڈ موبائل نمبر
+              </label>
+              <div className="relative">
+                <Phone className="w-5 h-5 text-cyan-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="auth-returning-phone"
+                  type="tel"
+                  required
+                  autoComplete="tel"
+                  autoFocus
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="0300 1234567"
+                  className="w-full min-h-[54px] pl-12 pr-4 py-3 rounded-2xl bg-[#04091A] border-2 border-slate-700/80 text-base font-semibold text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400 transition tabular-nums"
+                />
+              </div>
+              {localKeyPreview && (
+                <div className="mt-2 px-3.5 py-2 rounded-xl bg-[#04091A]/90 border border-cyan-500/30 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-300 flex items-center gap-1.5 shrink-0">
+                    <Link2 className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Account Route</span>
+                  </span>
+                  <span className="font-mono font-semibold text-cyan-300 truncate">{backendLinkPreview}</span>
+                </div>
+              )}
+            </div>
+
+            <label
+              htmlFor="auth-remember-device-login"
+              className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#04091A]/85 border border-cyan-500/30 hover:border-cyan-400/50 cursor-pointer transition select-none"
+            >
+              <input
+                id="auth-remember-device-login"
+                type="checkbox"
+                checked={rememberDevice}
+                onChange={(e) => setRememberDevice(e.target.checked)}
+                className="mt-1 w-4 h-4 rounded border-slate-600 bg-slate-900 text-cyan-500 focus:ring-cyan-400 shrink-0"
+              />
+              <div className="min-w-0 space-y-1">
+                <div className="text-xs sm:text-sm font-bold text-cyan-200 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0" />
+                  <span>Remember this phone (Stay signed in automatically)</span>
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed" dir="rtl">
+                  اس موبائل پر مستقل لاگ اِن رکھیں تاکہ دوبارہ نمبر درج نہ کرنا پڑے۔
+                </p>
+              </div>
+            </label>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full min-h-[54px] py-3.5 px-5 rounded-2xl bg-gradient-to-r from-cyan-400 via-teal-400 to-emerald-500 hover:from-cyan-300 hover:via-teal-300 hover:to-emerald-400 active:scale-[0.99] disabled:opacity-50 text-slate-950 font-extrabold text-sm sm:text-base transition flex items-center justify-center gap-2.5 shadow-xl whitespace-nowrap"
+            >
+              <span>{loading ? 'Restoring Account...' : 'Restore Account with Mobile · اکاؤنٹ کھولیں'}</span>
+              <ArrowRight className="w-5 h-5 shrink-0" />
+            </button>
+
+            <div className="pt-3 border-t border-white/10">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                <button
+                  type="button"
+                  onClick={() => switchView('signup')}
+                  className="font-semibold text-emerald-300 hover:text-emerald-200 transition py-1"
+                >
+                  ← First time here? Create Account (Name + Mobile)
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    switchView('password', {
+                      prefillIdentifier: '0302 6527624',
+                      info: 'Enter the dedicated App Admin password to sign in. · ایپ ایڈمن کے لیے مخصوص پاسورڈ درج کریں۔',
+                    })
+                  }
+                  className="font-semibold text-amber-300 hover:text-amber-200 transition py-1 whitespace-nowrap flex items-center gap-1.5"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>App Admin Sign In · ایپ ایڈمن</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {/* ==================== VIEW 3: APP ADMIN / PASSWORD SIGN IN ==================== */}
         {entryView === 'password' && !mfaRequired && (
           <form onSubmit={handlePasswordLogin} className="space-y-4">
             <div>
@@ -636,7 +806,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                 className="text-xs font-semibold text-emerald-300 hover:text-emerald-200 flex items-center gap-1.5"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Name Sign-Up · واپس سائن اپ پر جائیں</span>
+                <span>Back to Create Account · واپس سائن اپ پر جائیں</span>
               </button>
             </div>
           </form>

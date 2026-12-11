@@ -274,8 +274,8 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
         </div>
       </div>
 
-      {/* Hero Scorecard Card (Zero-Pill Typography) */}
-      <div className="rounded-2xl bg-slate-900 border border-slate-800 p-5 md:p-6 shadow-xl space-y-4">
+      {/* CREX-Aligned Hero Scorecard Card */}
+      <div className="rounded-xl bg-[#0B111E] border border-slate-800 p-4 sm:p-5 shadow-xl space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <span
@@ -287,11 +287,11 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
                   : 'text-amber-400'
               }`}
             >
-              {match.status}
+              {match.status === 'Completed' ? 'Final' : match.status}
             </span>
             <span className="text-slate-600">·</span>
             <span className="text-slate-400 font-medium">
-              {match.format} · {match.totalOvers} Overs · {match.ballType}
+              {match.format} · {match.totalOvers} Ov · {match.ballType}
             </span>
           </div>
 
@@ -327,7 +327,7 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
 
         {/* Team Scores */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-3">
+          <div className="p-4 rounded-lg bg-[#0F172A] border border-slate-800 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <PublicTeamCrest
                 squad={match.teamA}
@@ -335,23 +335,23 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
                 accentClass="bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
               />
               <div className="min-w-0">
-                <div className="text-xs font-bold text-slate-300 uppercase tracking-wider truncate">
+                <div className="text-xs font-bold text-slate-200 uppercase tracking-wider truncate">
                   {teamAName}
                 </div>
-                <div className="text-[11px] font-mono text-slate-500">{teamAShort}</div>
+                <div className="text-[11px] font-mono text-slate-400">{teamAShort}</div>
               </div>
             </div>
             <div className="text-right shrink-0">
               <div className="text-2xl md:text-3xl font-black font-mono tabular-nums text-white">
-                {teamAInnings ? `${teamAInnings.totalRuns ?? 0}/${teamAInnings.wickets ?? 0}` : '—'}
+                {teamAInnings ? `${teamAInnings.totalRuns ?? 0}-${teamAInnings.wickets ?? 0}` : '—'}
               </div>
               <div className="text-xs font-mono tabular-nums text-slate-400">
-                {teamAInnings ? `(${teamAInnings.oversBowled || '0.0'} ov)` : 'Yet to bat'}
+                {teamAInnings ? `(${teamAInnings.oversBowled || '0.0'})` : 'Yet to Bat'}
               </div>
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-3">
+          <div className="p-4 rounded-lg bg-[#0F172A] border border-slate-800 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <PublicTeamCrest
                 squad={match.teamB}
@@ -359,18 +359,18 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
                 accentClass="bg-sky-500/15 border-sky-500/30 text-sky-300"
               />
               <div className="min-w-0">
-                <div className="text-xs font-bold text-slate-300 uppercase tracking-wider truncate">
+                <div className="text-xs font-bold text-slate-200 uppercase tracking-wider truncate">
                   {teamBName}
                 </div>
-                <div className="text-[11px] font-mono text-slate-500">{teamBShort}</div>
+                <div className="text-[11px] font-mono text-slate-400">{teamBShort}</div>
               </div>
             </div>
             <div className="text-right shrink-0">
               <div className="text-2xl md:text-3xl font-black font-mono tabular-nums text-emerald-400">
-                {teamBInnings ? `${teamBInnings.totalRuns ?? 0}/${teamBInnings.wickets ?? 0}` : '—'}
+                {teamBInnings ? `${teamBInnings.totalRuns ?? 0}-${teamBInnings.wickets ?? 0}` : '—'}
               </div>
               <div className="text-xs font-mono tabular-nums text-slate-400">
-                {teamBInnings ? `(${teamBInnings.oversBowled || '0.0'} ov)` : 'Yet to bat'}
+                {teamBInnings ? `(${teamBInnings.oversBowled || '0.0'})` : 'Yet to Bat'}
               </div>
             </div>
           </div>
@@ -381,13 +381,18 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
           <div className="font-bold text-emerald-300">
             {match.result?.summaryText || chaseEquation || match.statusNote || 'Match in progress'}
           </div>
-          <div className="flex items-center gap-4 text-slate-400 font-mono tabular-nums">
+          <div className="flex flex-wrap items-center gap-4 text-slate-400 font-mono tabular-nums">
             <span>
               CRR: <strong className="text-white">{crr}</strong>
             </span>
             {match.currentInningsNumber === 2 && match.innings1 && (
               <span>
                 RRR: <strong className="text-amber-400">{rrr}</strong>
+              </span>
+            )}
+            {match.toss && (
+              <span className="font-sans text-slate-400">
+                Toss: {match.toss.winnerTeamName} opt to {match.toss.decision.toLowerCase()}
               </span>
             )}
           </div>
@@ -400,16 +405,16 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
         onOpenAdvertising={onOpenAdvertising}
       />
 
-      {/* Batters at the Crease & Current Bowler (only while active / uncompleted) */}
+      {/* Active Batters & Current Bowler (CREX Live Strip) */}
       {currentInnings && match.status !== 'Completed' && (striker || nonStriker || bowler) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2.5">
-            <h3 className="text-xs font-black text-slate-300 uppercase tracking-wider">
-              Batters at the Crease
+          <div className="p-4 rounded-xl bg-[#0B111E] border border-slate-800 space-y-2.5">
+            <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+              Batters
             </h3>
             <div className="space-y-2">
               {striker && (
-                <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-800/40 text-xs">
+                <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-emerald-950/25 border border-emerald-800/40 text-xs">
                   <span className="font-bold text-white truncate">
                     {resolveSafeBatterName(striker)}*
                   </span>
@@ -420,7 +425,7 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
               )}
 
               {nonStriker && (
-                <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-800/60 border border-slate-700/60 text-xs">
+                <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#0F172A] border border-slate-800 text-xs">
                   <span className="font-medium text-slate-200 truncate">
                     {resolveSafeBatterName(nonStriker)}
                   </span>
@@ -432,16 +437,16 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2.5">
-            <h3 className="text-xs font-black text-slate-300 uppercase tracking-wider">
-              Current Bowler
+          <div className="p-4 rounded-xl bg-[#0B111E] border border-slate-800 space-y-2.5">
+            <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+              Bowler
             </h3>
             {bowler ? (
-              <div className="p-2.5 rounded-xl bg-slate-800/60 border border-slate-700/60 text-xs flex items-center justify-between gap-2">
+              <div className="p-2.5 rounded-lg bg-[#0F172A] border border-slate-800 text-xs flex items-center justify-between gap-2">
                 <span className="font-bold text-white truncate">{resolveSafeBowlerName(bowler)}</span>
                 <span className="font-mono tabular-nums text-slate-200 shrink-0">
-                  {bowler.overs || (bowler as any).oversBowled || '0.0'} ov · {bowler.maidens ?? 0}m · {bowler.runs ?? 0}r ·{' '}
-                  <strong className="text-emerald-400">{bowler.wickets ?? 0}w</strong> · Econ {(bowler.economy ?? 0).toFixed(2)}
+                  {bowler.overs || (bowler as any).oversBowled || '0.0'} O · {bowler.maidens ?? 0} M · {bowler.runs ?? 0} R ·{' '}
+                  <strong className="text-emerald-400">{bowler.wickets ?? 0} W</strong> · ER {(bowler.economy ?? 0).toFixed(2)}
                 </span>
               </div>
             ) : (
@@ -451,11 +456,11 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
         </div>
       )}
 
-      {/* Recent Deliveries Strip */}
+      {/* Recent Balls Strip */}
       {recentBalls.length > 0 && (
-        <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2.5">
-          <h3 className="text-xs font-black text-slate-300 uppercase tracking-wider">
-            Recent Deliveries
+        <div className="p-4 rounded-xl bg-[#0B111E] border border-slate-800 space-y-2.5">
+          <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+            Recent Balls
           </h3>
           <div className="flex flex-wrap items-center gap-1.5">
             {recentBalls.map((b: any, idx) => {
@@ -467,15 +472,17 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
               return (
                 <span
                   key={idx}
-                  className={`min-w-7 h-7 px-2 rounded-lg flex items-center justify-center text-xs font-bold font-mono tabular-nums whitespace-nowrap ${
+                  className={`min-w-7 h-7 px-2 rounded-md flex items-center justify-center text-xs font-bold font-mono tabular-nums whitespace-nowrap ${
                     formatted.kind === 'wicket'
                       ? 'bg-red-600 text-white'
-                      : formatted.kind === 'four' || formatted.kind === 'six'
+                      : formatted.kind === 'six'
                       ? 'bg-emerald-600 text-white'
-                      : formatted.kind === 'wide'
+                      : formatted.kind === 'four'
                       ? 'bg-sky-600 text-white'
-                      : formatted.kind === 'noball'
+                      : formatted.kind === 'wide'
                       ? 'bg-indigo-600 text-white'
+                      : formatted.kind === 'noball'
+                      ? 'bg-purple-600 text-white'
                       : formatted.kind === 'bye' || formatted.kind === 'legbye'
                       ? 'bg-amber-600 text-white'
                       : formatted.kind === 'dot'

@@ -1,5 +1,17 @@
 [
   {
+    "id": "sec_evt_1796984207839_df6d",
+    "timestamp": "2026-12-11T10:16:47.839Z",
+    "eventType": "SIGNUP_SUCCESS",
+    "userId": "usr_0f1cbdb2-888d-4c58-830d-80180bdb352a",
+    "userEmailOrPhone": "+923009876543",
+    "userRole": "user",
+    "ipAddress": "127.0.0.1",
+    "details": "General user registered permanent mobile account (Offline Sync Tester · 03009876543).",
+    "status": "SUCCESS",
+    "severity": "INFO"
+  },
+  {
     "id": "sec_evt_1796981140145_1lei",
     "timestamp": "2026-12-11T09:25:40.145Z",
     "eventType": "SIGNUP_SUCCESS",
