@@ -100,6 +100,7 @@ export interface BallInput {
     battersCrossed?: boolean;
   };
   customCommentary?: string;
+  shotZone?: string;
   newBatsmanId?: string;
   newBatsmanName?: string;
 }
@@ -3484,6 +3485,9 @@ class CricketMatchEngine {
         wicketType: input.wicketDetails?.type,
         outPlayerName: input.wicketDetails?.outPlayerName || striker.name,
       });
+      if (input.shotZone && norm.batterRuns > 0) {
+        commentary = `${commentary.replace(/\.$/, '')} toward ${input.shotZone}.`;
+      }
     }
 
     // Determine current over and ball counts
@@ -3574,6 +3578,7 @@ class CricketMatchEngine {
       wicketDetails: input.wicketDetails,
       newBatsmanId: input.newBatsmanId,
       newBatsmanName: input.newBatsmanName,
+      shotZone: input.shotZone,
       commentary,
       timestamp: new Date().toISOString(),
     };

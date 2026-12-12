@@ -43,11 +43,11 @@ type CategoryFilter = 'ALL' | AppFunctionCategory | 'DELETED_ARCHIVE';
 type StatusFilter = 'ALL_NON_DELETED' | 'ACTIVE' | 'DISABLED' | 'DELETED';
 
 const CATEGORY_LABELS: Record<AppFunctionCategory, { en: string; ur: string }> = {
-  MATCH_SCORING: { en: 'Match & Scoring', ur: 'میچ اور اسکورنگ' },
-  COMPETITIONS_BOARDS: { en: 'Competitions & Boards', ur: 'ٹورنامنٹس اور بورڈز' },
-  ACADEMY_COACHING: { en: 'Academy & AI Coach', ur: 'اکیڈمی اور کوچنگ' },
-  BROADCAST_REVENUE: { en: 'Broadcast & Revenue', ur: 'براڈکاسٹ اور آمدنی' },
-  PLATFORM_SECURITY: { en: 'Platform & Control', ur: 'پلیٹ فارم اور سیکیورٹی' },
+  MATCH_SCORING: { en: 'Match & Scoring', ur: 'Match & Scoring' },
+  COMPETITIONS_BOARDS: { en: 'Competitions & Boards', ur: 'Competitions & Boards' },
+  ACADEMY_COACHING: { en: 'Academy & AI Coach', ur: 'Academy & AI Coach' },
+  BROADCAST_REVENUE: { en: 'Broadcast & Revenue', ur: 'Broadcast & Revenue' },
+  PLATFORM_SECURITY: { en: 'Platform & Control', ur: 'Platform & Control' },
 };
 
 export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps> = ({
@@ -397,8 +397,8 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
             <h1 className="text-xl font-bold text-white">
               App Administrator Access Only
             </h1>
-            <p className="text-sm text-amber-200" dir="rtl">
-              ایپ فنکشنز کنٹرول ڈیش بورڈ صرف ایپ ایڈمن کے لیے مخصوص ہے۔ عام صارفین اس حساس سسٹم کنٹرول تک رسائی حاصل نہیں کر سکتے۔
+            <p className="text-sm text-amber-200">
+              The App Functions Control Dashboard is restricted exclusively to App Administrators. Standard users cannot access system controls.
             </p>
             <p className="text-xs text-slate-400 pt-1">
               {user
@@ -413,7 +413,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                 onClick={onRequireAuth}
                 className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
               >
-                Sign In with Authorized Account · لاگ اِن کریں
+                Sign In with Authorized Account
               </button>
             )}
             <Back3DButton onClick={onBackHome} label="Back" />
@@ -442,8 +442,8 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
           >
             App Functions Control Dashboard
           </h1>
-          <p className="text-sm text-slate-300" dir="rtl">
-            ایپ کے تمام فنکشنز کو ترتیب سے دیکھیں، عام صارف اور ایپ ایڈمن رسائی الگ الگ چیک کریں اور بیک اینڈ سمیت کنٹرول کریں
+          <p className="text-sm text-slate-300">
+            Inspect every app function in order, manage user vs. admin access, and control backend availability.
           </p>
         </div>
 
@@ -485,8 +485,8 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
             <div className="space-y-0.5">
               <div>{errorBanner.message}</div>
               {errorBanner.requiresAdminAuth && (
-                <div className="text-xs text-rose-300" dir="rtl">
-                  تبدیلی محفوظ نہیں ہوئی — براہ کرم ایڈمن اکاؤنٹ سے سائن ان کر کے دوبارہ کوشش کریں۔
+                <div className="text-xs text-rose-300">
+                  Changes were not saved — please sign in with an Admin account and try again.
                 </div>
               )}
             </div>
@@ -529,9 +529,6 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
             <div className="flex items-center gap-2 font-semibold">
               <ShieldCheck className="w-4 h-4 shrink-0" />
               <span>{lastVerification.verdictEn}</span>
-            </div>
-            <div className="text-xs opacity-95" dir="rtl">
-              {lastVerification.verdictUr}
             </div>
             <div className="text-xs font-mono opacity-80 flex flex-wrap items-center gap-3 pt-0.5">
               <span>Endpoint: {lastVerification.probeMethod} {lastVerification.probeEndpoint}</span>
@@ -581,10 +578,6 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-emerald-300">
               <Server className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>App Admin Server &amp; Mobile Backend Link Connected</span>
-              <span className="text-slate-500">·</span>
-              <span dir="rtl" className="text-emerald-200">
-                ایپ ایڈمن فنکشن سرور اور رجسٹرڈ موبائل نمبر سے کنیکٹ ہے
-              </span>
             </div>
             <div className="text-xs text-slate-300 flex flex-wrap items-center gap-3 font-mono">
               <span className="inline-flex items-center gap-1 text-cyan-300">
@@ -718,7 +711,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search function name, Urdu label, or order..."
+                placeholder="Search function name, category, or order..."
                 className="w-full pl-9 pr-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
               />
             </div>
@@ -864,9 +857,6 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                           <h3 className="text-sm sm:text-base font-semibold text-white">
                             {fn.name}
                           </h3>
-                          <span className="text-xs text-slate-300" dir="rtl">
-                            {fn.nameUrdu}
-                          </span>
                         </div>
 
                         <p className="text-xs text-slate-400 leading-relaxed">
@@ -876,22 +866,20 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                         <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2 pt-0.5">
                           <span>{CATEGORY_LABELS[fn.category]?.en || fn.category}</span>
                           <span aria-hidden="true">·</span>
-                          <span dir="rtl">{CATEGORY_LABELS[fn.category]?.ur}</span>
-                          <span aria-hidden="true">·</span>
                           {fn.accessLevel === 'APP_ADMIN_ONLY' || fn.sensitive ? (
                             <span className="px-2 py-0.5 rounded bg-amber-950/60 border border-amber-500/40 text-amber-300 font-medium inline-flex items-center gap-1">
                               <Lock className="w-3 h-3" />
                               {fn.accessLevel === 'ROLE_RESTRICTED'
-                                ? 'Restricted Role · صرف مجاز رول'
-                                : 'App Admin Only · صرف ایپ ایڈمن'}
+                                ? 'Restricted Role'
+                                : 'App Admin Only'}
                             </span>
                           ) : fn.accessLevel === 'AUTHENTICATED' ? (
                             <span className="px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300 font-medium">
-                              Signed-In Users · سائن اِن صارفین
+                              Signed-In Users
                             </span>
                           ) : (
                             <span className="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 font-medium">
-                              General Users · عام صارف
+                              General Users
                             </span>
                           )}
                           {fn.probeEndpoint && (
@@ -938,19 +926,19 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                         {fn.status === 'ACTIVE' && (
                           <>
                             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                            <span className="text-emerald-300">Active · فعال</span>
+                            <span className="text-emerald-300">Active</span>
                           </>
                         )}
                         {fn.status === 'DISABLED' && (
                           <>
                             <PauseCircle className="w-4 h-4 text-amber-400 shrink-0" />
-                            <span className="text-amber-300">Paused · عارضی بند</span>
+                            <span className="text-amber-300">Paused</span>
                           </>
                         )}
                         {fn.status === 'DELETED' && (
                           <>
                             <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
-                            <span className="text-rose-300">Deleted · حذف شدہ</span>
+                            <span className="text-rose-300">Deleted</span>
                           </>
                         )}
                       </div>
@@ -965,7 +953,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                           className="px-3 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 disabled:opacity-50 text-slate-200 text-xs font-medium transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
                         >
                           <Activity className="w-3.5 h-3.5 text-cyan-400" />
-                          <span>{isBusy ? 'Testing...' : 'Test · ٹیسٹ'}</span>
+                          <span>{isBusy ? 'Testing...' : 'Test'}</span>
                         </button>
 
                         {fn.status === 'ACTIVE' && fn.viewTarget && fn.viewTarget !== 'app_functions' && onOpenTarget && (
@@ -990,7 +978,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                                   className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
                                 >
                                   <Power className="w-3.5 h-3.5" />
-                                  <span>Enable · آن کریں</span>
+                                  <span>Enable</span>
                                 </button>
                               ) : (
                                 <button
@@ -1004,7 +992,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                                   className="px-3.5 py-2 rounded-lg border border-amber-500/40 bg-amber-950/30 hover:bg-amber-900/50 disabled:opacity-50 text-amber-200 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
                                 >
                                   <PauseCircle className="w-3.5 h-3.5" />
-                                  <span>Disable · عارضی بند</span>
+                                  <span>Disable</span>
                                 </button>
                               )
                             )}
@@ -1020,7 +1008,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                                 className="px-3.5 py-2 rounded-lg border border-rose-500/40 bg-rose-950/30 hover:bg-rose-900/50 disabled:opacity-50 text-rose-200 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
-                                <span>Delete · ڈیلیٹ</span>
+                                <span>Delete</span>
                               </button>
                             )}
                           </>
@@ -1033,7 +1021,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                               className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
                             >
                               <RotateCcw className="w-3.5 h-3.5" />
-                              <span>Restore · بحال کریں</span>
+                              <span>Restore</span>
                             </button>
 
                             {!fn.isProtectedCore && (
@@ -1075,7 +1063,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                   Temporarily Disable Function
                 </h2>
                 <p className="text-xs text-slate-400 mt-1">
-                  &quot;{pendingDisableFn.name}&quot; ({pendingDisableFn.nameUrdu}) will be blocked on both the UI and backend APIs until re-enabled.
+                  &quot;{pendingDisableFn.name}&quot; will be blocked on both the UI and backend APIs until re-enabled.
                 </p>
               </div>
               <button
@@ -1105,7 +1093,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                     }}
                     className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
                   >
-                    Admin Sign In · ایڈمن سائن ان کریں
+                    Admin Sign In
                   </button>
                 )}
               </div>
@@ -1160,7 +1148,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                 <p className="text-xs text-slate-400 mt-1">
                   {pendingDeleteFn.permanent
                     ? `This will permanently remove "${pendingDeleteFn.fn.name}" from the registry and keep its API blocked. This cannot be undone.`
-                    : `"${pendingDeleteFn.fn.name}" (${pendingDeleteFn.fn.nameUrdu}) will be blocked on the backend, hidden from the active app, and moved to the Deleted Archive.`}
+                    : `"${pendingDeleteFn.fn.name}" will be blocked on the backend, hidden from the active app, and moved to the Deleted Archive.`}
                 </p>
               </div>
               <button
@@ -1190,7 +1178,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                     }}
                     className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
                   >
-                    Admin Sign In · ایڈمن سائن ان کریں
+                    Admin Sign In
                   </button>
                 )}
               </div>
@@ -1264,7 +1252,7 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                     }}
                     className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
                   >
-                    Admin Sign In · ایڈمن سائن ان کریں
+                    Admin Sign In
                   </button>
                 )}
               </div>
@@ -1335,40 +1323,28 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                     }}
                     className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
                   >
-                    Admin Sign In · ایڈمن سائن ان کریں
+                    Admin Sign In
                   </button>
                 )}
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label htmlFor="fn-name" className="block text-xs font-medium text-slate-300">
-                  Function Name (English)
-                </label>
-                <input
-                  id="fn-name"
-                  required
-                  minLength={2}
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="e.g., Ground Booking System"
-                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="fn-name-ur" className="block text-xs font-medium text-slate-300">
-                  Urdu Name (اردو نام)
-                </label>
-                <input
-                  id="fn-name-ur"
-                  dir="rtl"
-                  value={newNameUrdu}
-                  onChange={(e) => setNewNameUrdu(e.target.value)}
-                  placeholder="مثلاً: گراؤنڈ بُکنگ سسٹم"
-                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-                />
-              </div>
+            <div className="space-y-1">
+              <label htmlFor="fn-name" className="block text-xs font-medium text-slate-300">
+                Function Name
+              </label>
+              <input
+                id="fn-name"
+                required
+                minLength={2}
+                value={newName}
+                onChange={(e) => {
+                  setNewName(e.target.value);
+                  setNewNameUrdu(e.target.value);
+                }}
+                placeholder="e.g., Ground Booking System"
+                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1384,14 +1360,14 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                 >
                   {(Object.keys(CATEGORY_LABELS) as AppFunctionCategory[]).map((cat) => (
                     <option key={cat} value={cat}>
-                      {CATEGORY_LABELS[cat].en} — {CATEGORY_LABELS[cat].ur}
+                      {CATEGORY_LABELS[cat].en}
                     </option>
                   ))}
                 </select>
               </div>
               <div className="space-y-1">
                 <label htmlFor="fn-access-level" className="block text-xs font-medium text-slate-300">
-                  Access Tier (رسائی کی سطح)
+                  Access Tier
                 </label>
                 <select
                   id="fn-access-level"
@@ -1399,39 +1375,28 @@ export const AppFunctionsDashboardView: React.FC<AppFunctionsDashboardViewProps>
                   onChange={(e) => setNewAccessLevel(e.target.value as AppFunctionAccessLevel)}
                   className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
                 >
-                  <option value="PUBLIC">General Users (عام صارفین)</option>
-                  <option value="AUTHENTICATED">Signed-In Users (لاگ اِن صارفین)</option>
-                  <option value="ROLE_RESTRICTED">Role Restricted (مخصوص رول)</option>
-                  <option value="APP_ADMIN_ONLY">App Admin Only (صرف ایپ ایڈمن)</option>
+                  <option value="PUBLIC">General Users</option>
+                  <option value="AUTHENTICATED">Signed-In Users</option>
+                  <option value="ROLE_RESTRICTED">Role Restricted</option>
+                  <option value="APP_ADMIN_ONLY">App Admin Only</option>
                 </select>
               </div>
             </div>
 
             <div className="space-y-1">
               <label htmlFor="fn-desc" className="block text-xs font-medium text-slate-300">
-                Description (English)
+                Description
               </label>
               <input
                 id="fn-desc"
                 required
                 minLength={4}
                 value={newDesc}
-                onChange={(e) => setNewDesc(e.target.value)}
+                onChange={(e) => {
+                  setNewDesc(e.target.value);
+                  setNewDescUrdu(e.target.value);
+                }}
                 placeholder="Describe what this module controls..."
-                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor="fn-desc-ur" className="block text-xs font-medium text-slate-300">
-                Urdu Description (تفصیل)
-              </label>
-              <input
-                id="fn-desc-ur"
-                dir="rtl"
-                value={newDescUrdu}
-                onChange={(e) => setNewDescUrdu(e.target.value)}
-                placeholder="مختصر وضاحت..."
                 className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
               />
             </div>

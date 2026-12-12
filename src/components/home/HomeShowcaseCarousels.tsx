@@ -173,7 +173,7 @@ interface AppPromoSlide {
   imageAlt: string;
   eyebrow: string;
   title: string;
-  subtitleUrdu: string;
+  subtitle: string;
   description: string;
   ctaLabel: string;
   ctaType: 'boards' | 'players' | 'match' | 'competitions' | 'matches';
@@ -187,7 +187,7 @@ const APP_BOARD_PROMO_SLIDES: AppPromoSlide[] = [
     imageAlt: 'CricSphere floodlit stadium arena',
     eyebrow: 'Cricket Boards',
     title: 'Registered Cricket Boards & Clubs',
-    subtitleUrdu: 'رجسٹرڈ کرکٹ بورڈز، کلبز اور مقابلے',
+    subtitle: 'Official cricket boards, clubs & sanctioned competitions',
     description: 'View board squads, fixtures, clubs, and officials.',
     ctaLabel: 'Explore Boards',
     ctaType: 'boards',
@@ -199,7 +199,7 @@ const APP_BOARD_PROMO_SLIDES: AppPromoSlide[] = [
     imageAlt: 'CricSphere live match scoreboard graphics',
     eyebrow: 'Live Matches',
     title: 'Live Scorecards & Points Tables',
-    subtitleUrdu: 'لائیو اسکور کارڈز اور پوائنٹس ٹیبل',
+    subtitle: 'Real-time match scorecards and standings',
     description: 'Follow ball-by-ball live scores, fixtures, and board standings.',
     ctaLabel: 'Explore Matches',
     ctaType: 'matches',
@@ -214,7 +214,7 @@ const APP_PERFORMER_PROMO_SLIDES: AppPromoSlide[] = [
     imageAlt: 'Cricket player rankings and batting leaderboard',
     eyebrow: 'Top Performers',
     title: 'Player Rankings & Career Stats',
-    subtitleUrdu: 'بورڈ میں کھلاڑی شامل ہوتے ہی ان کے رینک کے مطابق سلائیڈز خودکار چلنے لگیں گی',
+    subtitle: 'Automatic rank-ordered slides as soon as players join a board',
     description: 'Compare runs, averages, strike rates, and bowling wickets across boards.',
     ctaLabel: 'Players Directory',
     ctaType: 'players',
@@ -226,7 +226,7 @@ const APP_PERFORMER_PROMO_SLIDES: AppPromoSlide[] = [
     imageAlt: 'Cricket LED stumps and match ball',
     eyebrow: 'Live Scoring',
     title: 'Ball-by-Ball Match Stats',
-    subtitleUrdu: 'ہر میچ کی اسکورنگ خودکار کھلاڑی کے کیریئر ریکارڈ میں شامل ہوتی ہے',
+    subtitle: 'Every match update syncs automatically to career stats',
     description: 'Track live innings, batting records, and bowling spells.',
     ctaLabel: 'Start Live Match',
     ctaType: 'match',
@@ -238,7 +238,7 @@ const APP_PERFORMER_PROMO_SLIDES: AppPromoSlide[] = [
     imageAlt: 'Championship cricket trophy emblem',
     eyebrow: 'Leaderboards',
     title: 'Top Scorers & Wicket-Takers',
-    subtitleUrdu: 'ہر بورڈ اور ٹورنامنٹ کے نمایاں کھلاڑی',
+    subtitle: 'Standout performers across every board and tournament',
     description: 'View ranked players across registered clubs and tournaments.',
     ctaLabel: 'Leagues & Tables',
     ctaType: 'competitions',
@@ -253,7 +253,7 @@ const APP_OFFICIAL_PROMO_SLIDES: AppPromoSlide[] = [
     imageAlt: 'Cricket board governance and officials panel',
     eyebrow: 'Board Officials',
     title: 'Cricket Board Officials & Panels',
-    subtitleUrdu: 'بورڈ میں آفیشلز شامل ہوتے ہی ان کے عہدے اور رینک کے مطابق سلائیڈز چلنے لگیں گی',
+    subtitle: 'Official leadership slides sorted by board rank and designation',
     description: 'View board presidents, chairmen, secretaries, and committee officials.',
     ctaLabel: 'Cricket Boards',
     ctaType: 'boards',
@@ -265,7 +265,7 @@ const APP_OFFICIAL_PROMO_SLIDES: AppPromoSlide[] = [
     imageAlt: 'CricSphere live broadcast console',
     eyebrow: 'Match Officials',
     title: 'Board Leadership & Public Profiles',
-    subtitleUrdu: 'بورڈ آفیشلز کے عہدے اور پروفائلز',
+    subtitle: 'Verified governance roles and public official profiles',
     description: 'Public board profiles with private contact details kept protected.',
     ctaLabel: 'Matches Center',
     ctaType: 'matches',
@@ -277,7 +277,7 @@ const APP_OFFICIAL_PROMO_SLIDES: AppPromoSlide[] = [
     imageAlt: 'Evening floodlit cricket stadium',
     eyebrow: 'Cricket Boards',
     title: 'Boards, Clubs & Tournaments',
-    subtitleUrdu: 'ہر کرکٹ بورڈ کے آفیشلز، کلبز اور مقابلے',
+    subtitle: 'Officials, member clubs, and sanctioned competitions per board',
     description: 'Select a board above or add officials inside Board Management.',
     ctaLabel: 'Explore Boards',
     ctaType: 'boards',
@@ -589,8 +589,8 @@ export const HeroBoardsSlider: React.FC<HeroBoardsSliderProps> = ({
               </div>
             </div>
 
-            <p className="text-xs text-slate-300 leading-relaxed" dir="rtl">
-              {currentPromo.subtitleUrdu}
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {currentPromo.subtitle}
             </p>
 
             <div className="flex items-center justify-between gap-2">
@@ -809,8 +809,8 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
               <Trophy className="w-5 h-5 text-amber-400 shrink-0" />
               <span>Top Performers &amp; Board Officials</span>
             </h2>
-            <p className="text-xs sm:text-sm text-emerald-300/90 mt-0.5" dir="rtl">
-              بورڈ کی ہیڈنگ کے ساتھ ٹاپ پرفارمرز، بورڈز آفیشلز اور سلائیڈز
+            <p className="text-xs sm:text-sm text-emerald-300/90 mt-0.5">
+              Ranked players, board leadership &amp; live showcase slides
             </p>
           </div>
 
@@ -912,12 +912,6 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
               <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="font-display font-bold text-sm text-white truncate">
                 Top Performers Slides
-              </span>
-              <span className="text-xs text-slate-400 hidden sm:inline" aria-hidden="true">
-                ·
-              </span>
-              <span className="text-xs text-amber-300 font-medium hidden sm:inline truncate" dir="rtl">
-                ٹاپ پرفارمرز
               </span>
             </div>
 
@@ -1127,8 +1121,8 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                 </div>
 
                 <div className="p-5 space-y-4">
-                  <p className="text-xs sm:text-sm text-emerald-300 font-medium leading-relaxed" dir="rtl">
-                    {currentPerfPromo.subtitleUrdu}
+                  <p className="text-xs sm:text-sm text-emerald-300 font-medium leading-relaxed">
+                    {currentPerfPromo.subtitle}
                   </p>
                   <p className="text-xs text-slate-400 leading-relaxed">
                     {currentPerfPromo.description}
@@ -1219,12 +1213,6 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
               <UserCheck className="w-4 h-4 text-cyan-400 shrink-0" />
               <span className="font-display font-bold text-sm text-white truncate">
                 Board Officials Slides
-              </span>
-              <span className="text-xs text-slate-400 hidden sm:inline" aria-hidden="true">
-                ·
-              </span>
-              <span className="text-xs text-cyan-300 font-medium hidden sm:inline truncate" dir="rtl">
-                بورڈز آفیشلز
               </span>
             </div>
 
@@ -1425,8 +1413,8 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                 </div>
 
                 <div className="p-5 space-y-4">
-                  <p className="text-xs sm:text-sm text-cyan-300 font-medium leading-relaxed" dir="rtl">
-                    {currentOffPromo.subtitleUrdu}
+                  <p className="text-xs sm:text-sm text-cyan-300 font-medium leading-relaxed">
+                    {currentOffPromo.subtitle}
                   </p>
                   <p className="text-xs text-slate-400 leading-relaxed">
                     {currentOffPromo.description}

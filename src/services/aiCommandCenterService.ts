@@ -1326,15 +1326,6 @@ export class AiCommandCenterService {
     let summary = '';
     let requiresAdminApproval = false;
 
-    // Detect language: English, Urdu, or Mixed
-    const isUrdu =
-      /[\u0600-\u06FF]/.test(cmd) ||
-      cmdLower.includes('karo') ||
-      cmdLower.includes('dikhao') ||
-      cmdLower.includes('batao') ||
-      cmdLower.includes('seekho') ||
-      cmdLower.includes('kitne');
-
     // SCENARIO 0: UNIVERSAL TOOL REGISTRY & AUTO LIVE GRAPHICS ORCHESTRATION (SECTIONS 13, 14, 15)
     const planned = universalToolRegistry.planCommand(cmd, userAccount);
     if (planned.intent !== 'GENERAL_QUERY_OR_FALLBACK' && planned.steps.length > 0) {
@@ -1354,9 +1345,7 @@ export class AiCommandCenterService {
         results.plan = planned;
         results.data = firstResult?.data;
 
-        summary = isUrdu
-          ? (firstResult?.messageUrdu || firstResult?.message || 'کمانڈ کامیابی سے مکمل ہو گئی۔')
-          : (firstResult?.message || `✓ Action executed successfully: ${planned.intent}`);
+        summary = firstResult?.message || `✓ Action executed successfully: ${planned.intent}`;
 
         const auditId = this.recordAuditLog(
           userAccount?.name || 'Super Admin',
@@ -1396,9 +1385,7 @@ export class AiCommandCenterService {
         };
 
         results.diagnosedError = diagnosedError;
-        summary = isUrdu
-          ? `ہدایت پر عمل درآمد ممکن نہیں: ${execErr?.message || 'ضروری ڈیٹا دستیاب نہیں'}۔ تصدیق کریں کہ لائیو میچ شروع ہے اور ٹورنامنٹ منتخب ہے۔`
-          : `Execution Unsuccessful: ${execErr?.message || 'Missing required broadcast context'}. Required Module: ${diagnosedError.requiredModule} | Tool: ${diagnosedError.requiredTool} | Entity: ${diagnosedError.requiredEntity}. Actionable Step: ${diagnosedError.recommendedAction}`;
+        summary = `Execution Unsuccessful: ${execErr?.message || 'Missing required broadcast context'}. Required Module: ${diagnosedError.requiredModule} | Tool: ${diagnosedError.requiredTool} | Entity: ${diagnosedError.requiredEntity}. Actionable Step: ${diagnosedError.recommendedAction}`;
 
         return {
           success: false,
@@ -1415,17 +1402,16 @@ export class AiCommandCenterService {
       }
     }
 
-    // SCENARIO 1: Research Request (English or Urdu)
+    // SCENARIO 1: Research Request
     if (
       cmdLower.includes('research') ||
-      cmdLower.includes('ریسرچ') ||
       cmdLower.includes('study') ||
       cmdLower.includes('platforms')
     ) {
-      interpretedIntent = isUrdu ? 'ریسرچ انجن درخواست (Research Engine Request)' : 'AI Research Engine Query';
+      interpretedIntent = 'AI Research Engine Query';
       dispatchedAgents.push('development');
 
-      let topic = cmd.replace(/research|study|on|about|ریسرچ|کرو/gi, '').trim();
+      let topic = cmd.replace(/research|study|on|about/gi, '').trim();
       if (!topic || topic.length < 3) topic = 'Modern Cricket Scoring Platforms & Broadcast Tech';
 
       workflow.push('Step 1: Parse research topic: ' + topic);
@@ -1437,15 +1423,12 @@ export class AiCommandCenterService {
       results.researchRecord = record;
       results.comparison = comparison;
 
-      summary = isUrdu
-        ? `ریسرچ مکمل کر لی گئی ہے: "${record.topic}"۔ اس کو Research Library میں محفوظ کر دیا گیا ہے (ID: ${record.researchId})۔`
-        : `Research completed for "${record.topic}". Stored permanent record (${record.researchId}) with cumulative similarity score of ${comparison.cumulativeScore}%. Ready for App Admin review.`;
+      summary = `Research completed for "${record.topic}". Stored permanent record (${record.researchId}) with cumulative similarity score of ${comparison.cumulativeScore}%. Ready for App Admin review.`;
     }
 
-    // SCENARIO 2: Save Research (English or Urdu)
+    // SCENARIO 2: Save Research
     else if (
       cmdLower.includes('save this research') ||
-      cmdLower.includes('اس ریسرچ کو محفوظ کرو') ||
       cmdLower.includes('save research')
     ) {
       interpretedIntent = 'Permanent Research Storage Confirmation';
@@ -1455,28 +1438,22 @@ export class AiCommandCenterService {
       if (latest) {
         this.decideResearch(latest.researchId, 'APPROVED', 'Saved via AI Command', userAccount?.name || 'Admin');
         results.savedResearch = latest;
-        summary = isUrdu
-          ? `حالیہ ریسرچ "${latest.topic}" کو مستقل Research Library میں کامیابی سے محفوظ اور منظور کر لیا گیا ہے۔`
-          : `Latest research "${latest.topic}" (${latest.researchId}) has been permanently saved and approved in the Research Library.`;
+        summary = `Latest research "${latest.topic}" (${latest.researchId}) has been permanently saved and approved in the Research Library.`;
       } else {
         summary = 'No recent research found to save. Please run a research query first.';
       }
     }
 
-    // SCENARIO 3: AI Self-Learning (English or Urdu)
+    // SCENARIO 3: AI Self-Learning
     else if (
       cmdLower.includes('learn from this research') ||
-      cmdLower.includes('اس research سے سیکھو') ||
-      cmdLower.includes('اس سے سیکھو') ||
       cmdLower.includes('learn from')
     ) {
       interpretedIntent = 'AI Self-Learning Cycle Trigger';
       dispatchedAgents.push('development');
 
       if (!this.isSelfLearningEnabled()) {
-        summary = isUrdu
-          ? 'معذرت: AI SELF-LEARNING اس وقت بند (OFF) ہے۔ ایڈمن کو پہلے AI Learning سیکشن میں جا کر Self-Learning کو آن کرنا ہوگا۔'
-          : 'Permission Denied: AI SELF-LEARNING is currently OFF. App Admin must toggle AI SELF-LEARNING = ON in the AI Learning section before the AI can absorb new research.';
+        summary = 'Permission Denied: AI SELF-LEARNING is currently OFF. App Admin must toggle AI SELF-LEARNING = ON in the AI Learning section before the AI can absorb new research.';
       } else {
         const library = this.getResearchLibrary();
         const approved = library.filter((r) => r.adminDecision === 'APPROVED');
@@ -1485,9 +1462,7 @@ export class AiCommandCenterService {
         } else {
           const cycle = this.runLearningCycle([approved[0].researchId], userAccount?.name || 'Super Admin');
           results.learningCycle = cycle;
-          summary = isUrdu
-            ? `AI لرننگ سائیکل مکمل! نیا نالج ورژن: ${cycle.newKnowledgeVersion}۔ سیکھے گئے اہم نکات سسٹم کے اندر شامل کر لیے گئے ہیں۔`
-            : `AI Learning Cycle completed successfully! Knowledge upgraded to ${cycle.newKnowledgeVersion}. Evolution history record created with full audit trail.`;
+          summary = `AI Learning Cycle completed successfully! Knowledge upgraded to ${cycle.newKnowledgeVersion}. Evolution history record created with full audit trail.`;
         }
       }
     }
@@ -1496,7 +1471,6 @@ export class AiCommandCenterService {
     else if (
       cmdLower.includes('what have you learned') ||
       cmdLower.includes('what did you learn') ||
-      cmdLower.includes('کیا سیکھا') ||
       cmdLower.includes('evolution')
     ) {
       interpretedIntent = 'AI Evolution History Query';
@@ -1505,9 +1479,7 @@ export class AiCommandCenterService {
       results.evolutionHistory = history;
 
       summary = latest
-        ? isUrdu
-          ? `حالیہ لرننگ سائیکل (${latest.newKnowledgeVersion}) میں میں نے سیکھا: ${latest.whatWasLearned}`
-          : `From recent learning cycle (${latest.learningCycleId}, ${latest.newKnowledgeVersion}): ${latest.whatWasLearned} Recommendations affected: ${latest.recommendationsAffected.join(', ')}.`
+        ? `From recent learning cycle (${latest.learningCycleId}, ${latest.newKnowledgeVersion}): ${latest.whatWasLearned} Recommendations affected: ${latest.recommendationsAffected.join(', ')}.`
         : 'No learning cycles recorded yet.';
     }
 
@@ -1516,7 +1488,6 @@ export class AiCommandCenterService {
       cmdLower.includes('missing') ||
       cmdLower.includes('feature') ||
       cmdLower.includes('improvements') ||
-      cmdLower.includes('نئی improvements') ||
       cmdLower.includes('features cricsphere is missing')
     ) {
       interpretedIntent = 'Feature Discovery & Ecosystem Gap Analysis';
@@ -1526,17 +1497,14 @@ export class AiCommandCenterService {
       const features = this.getDiscoveredFeatures();
       results.features = features;
 
-      summary = isUrdu
-        ? `CricSphere کے لیے ${features.length} نئی تجاویز دریافت ہو چکی ہیں۔ اہم تجاویز: ${features.map((f) => f.name).slice(0, 3).join('، ')}۔`
-        : `Feature Discovery identified ${features.length} active opportunities based on global cricket benchmarks. Top features: ${features.slice(0, 3).map((f) => f.name).join('; ')}. Ready for staging in Feature Discovery pipeline.`;
+      summary = `Feature Discovery identified ${features.length} active opportunities based on global cricket benchmarks. Top features: ${features.slice(0, 3).map((f) => f.name).join('; ')}. Ready for staging in Feature Discovery pipeline.`;
     }
 
-    // SCENARIO 6: Board Officials Graphics Query (Urdu + English Mixed)
+    // SCENARIO 6: Board Officials Graphics Query
     else if (
       cmdLower.includes('officials graphics') ||
       cmdLower.includes('united cricket board') ||
-      cmdLower.includes('board graphics') ||
-      cmdLower.includes('گرافکس')
+      cmdLower.includes('board graphics')
     ) {
       interpretedIntent = 'Board Officials Broadcast Graphics Status';
       dispatchedAgents.push('cricket_rules');
@@ -1548,30 +1516,23 @@ export class AiCommandCenterService {
       results.board = targetBoard;
       results.officials = targetOfficials;
 
-      summary = isUrdu
-        ? `بورڈ "${targetBoard?.name || 'Cricket Board'}" کے ${targetOfficials.length} آفیشلز اور ان کے لائیو براڈکاسٹ گرافکس موجود ہیں۔ آپ Board Dashboard -> Officials میں جا کر "Push to Broadcast" کر سکتے ہیں۔`
-        : `Retrieved ${targetOfficials.length} officials for board "${targetBoard?.name || 'Cricket Board'}". All 16:9 lower-third graphics and OBS overlay tokens are operational.`;
+      summary = `Retrieved ${targetOfficials.length} officials for board "${targetBoard?.name || 'Cricket Board'}". All 16:9 lower-third graphics and OBS overlay tokens are operational.`;
     }
 
-    // SCENARIO 7: Tournament Match Count Query (Urdu + English Mixed)
+    // SCENARIO 7: Tournament Match Count Query
     else if (
-      cmdLower.includes('kitne matches') ||
-      cmdLower.includes('matches کھیلے') ||
       cmdLower.includes('how many matches')
     ) {
       interpretedIntent = 'Tournament Match Telemetry Retrieval';
       const allMatches = cricketEngine.getAllMatches();
-      summary = isUrdu
-        ? `سسٹم میں اس وقت کل ${allMatches.length} میچز رجسٹرڈ ہیں، جن میں سے ${allMatches.filter((m) => m.status === 'Live').length} لائیو اور ${allMatches.filter((m) => m.status === 'Completed').length} مکمل ہو چکے ہیں۔`
-        : `CricSphere has ${allMatches.length} total matches recorded across active tournament pools (${allMatches.filter((m) => m.status === 'Live').length} Live, ${allMatches.filter((m) => m.status === 'Completed').length} Completed).`;
+      summary = `CricSphere has ${allMatches.length} total matches recorded across active tournament pools (${allMatches.filter((m) => m.status === 'Live').length} Live, ${allMatches.filter((m) => m.status === 'Completed').length} Completed).`;
     }
 
     // SCENARIO 8: Architecture & Design Analysis
     else if (
       cmdLower.includes('design') ||
       cmdLower.includes('architecture') ||
-      cmdLower.includes('weakness') ||
-      cmdLower.includes('کمزوریاں')
+      cmdLower.includes('weakness')
     ) {
       interpretedIntent = 'App Architecture & Cross-Module Dependency Audit';
       dispatchedAgents.push('security', 'performance');
@@ -1579,17 +1540,13 @@ export class AiCommandCenterService {
       const graph = this.getAppKnowledgeGraph();
       results.knowledgeGraph = graph;
 
-      summary = isUrdu
-        ? `آرکیٹیکچر کا معائنہ مکمل: تمام 12 ماڈیولز (Board -> Scoring -> Points Table -> Broadcast) ایک دوسرے سے مکمل جڑے ہوئے ہیں۔ 100% سیکیورٹی اسکور، زیرو کریٹیکل لیکس۔`
-        : `Architecture Audit Complete: 12 subsystem nodes mapped across App Knowledge Graph. Zero unhandled cross-module circular dependencies. Live scoring to broadcast latency optimal at <20ms.`;
+      summary = `Architecture Audit Complete: 12 subsystem nodes mapped across App Knowledge Graph. Zero unhandled cross-module circular dependencies. Live scoring to broadcast latency optimal at <20ms.`;
     }
 
     // DEFAULT FALLBACK: Intelligent Assist Response
     else {
       interpretedIntent = 'Context-Aware AI Assist';
-      summary = isUrdu
-        ? `CricSphere AI Command Center حاضر ہے۔ آپ کرکٹ اسکورنگ، ٹورنامنٹ مینجمنٹ، ریسرچ، لائیو براڈکاسٹ گرافکس، یا رولز سے متعلق اردو اور انگلش دونوں زبانوں میں ہدایات دے سکتے ہیں۔`
-        : `CricSphere AI Command Center online in ${this.permissionMode}. Ready to assist with research, tournament scheduling, scoring rules, broadcast graphics, or feature discovery.`;
+      summary = `CricSphere AI Command Center online in ${this.permissionMode}. Ready to assist with research, tournament scheduling, scoring rules, broadcast graphics, or feature discovery.`;
     }
 
     // Record Immutable Audit Log

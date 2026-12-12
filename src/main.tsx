@@ -40,11 +40,16 @@ if (typeof window !== 'undefined') {
   });
 
   try {
+    if (navigator.onLine && 'caches' in window) {
+      caches.delete('app-code-cache').catch(() => {});
+      caches.delete('html-navigation-cache').catch(() => {});
+    }
     if ('serviceWorker' in navigator) {
       registerSW({
         immediate: true,
         onRegisteredSW(_swUrl, registration) {
           if (registration) {
+            registration.update().catch(() => {});
             setInterval(() => {
               if (navigator.onLine) {
                 registration.update().catch(() => {});

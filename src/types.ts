@@ -1500,6 +1500,7 @@ export interface DetailedBall {
     battersCrossed?: boolean;
   };
   isFreeHit?: boolean;
+  shotZone?: string;
   newBatsmanId?: string;
   newBatsmanName?: string;
   commentary: string;

@@ -601,16 +601,16 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
                       const newT = {
                         id: `tmpl_${Date.now()}`,
                         name: 'New Custom Broadcast Graphic',
-                        nameUrdu: 'نیا کسٹم براڈکاسٹ گرافک',
+                        nameUrdu: 'New Custom Broadcast Graphic',
                         purpose: 'BUSINESS' as any,
                         category: 'MY_SHOP' as any,
                         categoryLabel: 'Shop',
-                        categoryLabelUrdu: 'دکان',
+                        categoryLabelUrdu: 'Shop',
                         recommendedUse: 'High impact custom broadcast placement.',
-                        recommendedUseUrdu: 'لائیو اسکرین کے لیے موزوں',
+                        recommendedUseUrdu: 'High impact custom broadcast placement.',
                         placement: 'SCOREBUG_LOWER_STRAP' as any,
                         placementLabel: 'Lower Strap',
-                        placementLabelUrdu: 'اسکور پٹی',
+                        placementLabelUrdu: 'Lower Strap',
                         specs: {
                           canvasWidth: 1920,
                           canvasHeight: 220,
@@ -625,14 +625,14 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
                         supportedFields: {
                           hasLogo: true,
                           logoLabel: 'Logo',
-                          logoLabelUrdu: 'لوگو',
+                          logoLabelUrdu: 'Logo',
                           hasHeadline: true,
                           headlinePlaceholder: 'Headline',
-                          headlinePlaceholderUrdu: 'سرخی',
+                          headlinePlaceholderUrdu: 'Headline',
                           headlineMaxLen: 40,
                           hasOffer: true,
                           offerPlaceholder: 'Offer',
-                          offerPlaceholderUrdu: 'آفر',
+                          offerPlaceholderUrdu: 'Offer',
                           offerMaxLen: 60,
                           hasContact: true,
                           contactPlaceholder: 'Contact',
@@ -680,7 +680,6 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
                           <tr key={tmpl.id} className="hover:bg-slate-800/40 transition">
                             <td className="p-3">
                               <div className="font-extrabold text-white">{tmpl.name}</div>
-                              <div className="text-[10px] text-slate-400 font-mono" dir="rtl">{tmpl.nameUrdu}</div>
                             </td>
                             <td className="p-3">
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300">
@@ -791,7 +790,6 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
                           />
                           <h4 className="font-extrabold text-sm text-white">{th.name}</h4>
                         </div>
-                        <span className="text-[10px] text-amber-400 font-bold" dir="rtl">{th.nameUrdu}</span>
                       </div>
 
                       <p className="text-xs text-slate-300">{th.description}</p>
@@ -836,7 +834,7 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
                     <span>Create &amp; Publish Promotional Campaign Offer</span>
                   </h4>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  <div className="grid grid-cols-1 gap-3.5">
                     <div>
                       <label className="text-xs font-bold text-slate-300">Offer Title</label>
                       <input
@@ -846,17 +844,6 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
                         placeholder="e.g. Ramadan Cricket Grand Launch 100% Free"
                         className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
                         required
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-bold text-slate-300">Offer Title (Urdu)</label>
-                      <input
-                        type="text"
-                        value={batchOffer.titleUrdu}
-                        onChange={(e) => setBatchOffer({ ...batchOffer, titleUrdu: e.target.value })}
-                        placeholder="مثلاً: رمضان المبارک لائیو میچ مفت آفر"
-                        className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
-                        dir="rtl"
                       />
                     </div>
                   </div>

@@ -831,10 +831,10 @@ export default function App() {
                 <h2 className="text-lg font-bold text-white">
                   {isDeleted ? 'Function Removed' : 'Function Temporarily Disabled'}
                 </h2>
-                <p className="text-sm text-slate-300" dir="rtl">
+                <p className="text-sm text-slate-300">
                   {isDeleted
-                    ? 'یہ فنکشن ایپ ایڈمن کی جانب سے حذف کر دیا گیا ہے اور فی الحال دستیاب نہیں ہے۔'
-                    : 'یہ فنکشن فی الحال ایپ ایڈمن کی جانب سے عارضی طور پر بند ہے، براہ کرم بعد میں دوبارہ کوشش کریں۔'}
+                    ? 'This feature has been removed by the App Administrator and is no longer available.'
+                    : 'This feature is temporarily disabled by the App Administrator. Please try again later.'}
                 </p>
                 {availability.record?.disabledReason && !isDeleted && (
                   <p className="text-xs text-amber-300">
@@ -867,10 +867,7 @@ export default function App() {
                     ? 'App Administrator Access Only'
                     : 'Authorized Sign In Required'}
                 </h2>
-                <p className="text-xs text-slate-300">{roleAccess.reasonEn}</p>
-                <p className="text-sm text-amber-200" dir="rtl">
-                  {roleAccess.reasonUr}
-                </p>
+                <p className="text-sm text-slate-300">{roleAccess.reasonEn}</p>
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                   {!currentUser && (
                     <button
@@ -878,7 +875,7 @@ export default function App() {
                       onClick={() => handleOpenAuth('login')}
                       className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
                     >
-                      Sign In · لاگ اِن کریں
+                      Sign In
                     </button>
                   )}
                   {currentView !== 'workspace' && (
@@ -1653,12 +1650,12 @@ export default function App() {
         currentUser={currentUser}
       />
 
-      {/* Bilingual Urdu & English In-App Help Chatbot Corner Popup */}
+      {/* Bilingual Urdu & English In-App Help Chatbot Corner Popup (hidden on scoring engine) */}
       <AppHelpChatbot
         activeView={currentView}
         user={currentUser}
         isOnline={isOnline}
-        isImmersiveScoringMode={isImmersiveScoringMode}
+        isImmersiveScoringMode={isImmersiveScoringMode || currentView === 'live_match'}
       />
     </div>
   );

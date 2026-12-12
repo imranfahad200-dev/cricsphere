@@ -157,10 +157,10 @@ export const ShareBoardModal: React.FC<ShareBoardModalProps> = ({
           <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 space-y-1.5">
             <div className="flex items-center gap-2 text-xs font-black text-emerald-300">
               <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>Single-Board Public View · حساس ڈیٹا مکمل محفوظ</span>
+              <span>Single-Board Public View · Sensitive Data Protected</span>
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed" dir="rtl">
-              اس لنک کو کھولنے والے یوزر کے پاس صرف یہی بورڈ اوپن ہوگا۔ کلبز، میچز، پوائنٹس ٹیبل، عہدیداران اور کھلاڑیوں کا کرکٹ ڈیٹا نظر آئے گا، لیکن کھلاڑیوں کے شناختی کارڈز، موبائل نمبرز اور ذاتی رابطہ کی تفصیلات مکمل طور پر پوشیدہ رہیں گی۔
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Anyone opening this link can only view this board. Clubs, matches, points tables, officials, and cricket stats are visible, while player ID cards, mobile numbers, and personal contact details remain completely private.
             </p>
           </div>
 

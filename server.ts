@@ -6982,7 +6982,7 @@ function loadAdOffers(): any[] {
     {
       id: 'offer_welcome_launch_free',
       title: 'Grand Platform Launch — Free Live Banner',
-      titleUrdu: 'گرینڈ لانچ آفر — مفت لائیو بینر',
+      titleUrdu: 'Grand Platform Launch — Free Live Banner',
       description: 'First-time match advertisers get 100% off (Free 2-minute live broadcast appearance).',
       discountType: 'FREE',
       discountValue: 100,
@@ -6995,7 +6995,7 @@ function loadAdOffers(): any[] {
     {
       id: 'offer_local_shop_50',
       title: 'Local Retailer & Shop 50% Off Flash Sale',
-      titleUrdu: 'مقامی دکانوں کے لیے فلیٹ 50% رعایت',
+      titleUrdu: 'Local Retailer & Shop 50% Off Flash Sale',
       description: 'Half-price coin rate on all lower strap scoreboard banners.',
       templateId: 'tmpl_biz_shop_ticker',
       discountType: 'PERCENTAGE_DISCOUNT',
@@ -11495,7 +11495,7 @@ app.post('/api/ai/command', async (req, res) => {
 
     // Preserve Theme Mutation Request if requested
     const cmdLower = trimmedCommand.toLowerCase();
-    if (cmdLower.includes('theme') && (cmdLower.includes('badlo') || cmdLower.includes('change') || cmdLower.includes('تبدیل') || cmdLower.includes('تھیم'))) {
+    if (cmdLower.includes('theme') && (cmdLower.includes('change') || cmdLower.includes('update') || cmdLower.includes('switch'))) {
       requiresAdminApproval = true;
       if (!changeRequestCreated) {
         changeRequestCreated = {
@@ -14751,12 +14751,17 @@ async function startServer() {
   // Prevent stale HTML / Service Worker caching across Development Preview instances
   app.use((req, res, next) => {
     const reqPath = req.path;
+    const isDevUnversioned =
+      process.env.NODE_ENV !== 'production' &&
+      (reqPath.startsWith('/src/') || reqPath.startsWith('/@'));
     const isHtmlOrSw =
       reqPath === '/' ||
       reqPath === '/index.html' ||
       reqPath === '/sw.js' ||
+      reqPath === '/dev-sw.js' ||
       reqPath === '/registerSW.js' ||
       reqPath.startsWith('/workbox-') ||
+      isDevUnversioned ||
       (!reqPath.startsWith('/api/') && !path.extname(reqPath));
     if (isHtmlOrSw) {
       const noStoreValue = 'no-store, no-cache, must-revalidate, proxy-revalidate';

@@ -207,9 +207,9 @@ export const UniversalAppControlCard: React.FC<UniversalAppControlCardProps> = (
         : 'intl_pakistan_ptv';
       handleApplyBroadcastTheme(targetTheme);
     } else if (isEventGraphic) {
-      const evType = cmdLower.includes('six') || cmdLower.includes('چھکا')
+      const evType = cmdLower.includes('six')
         ? 'SIX'
-        : cmdLower.includes('wicket') || cmdLower.includes('وکٹ')
+        : cmdLower.includes('wicket')
         ? 'WICKET'
         : 'FOUR';
       handleTriggerEventGraphic(evType);
@@ -218,50 +218,38 @@ export const UniversalAppControlCard: React.FC<UniversalAppControlCardProps> = (
 
   // Determine which sections to highlight based on user command
   const isScoringShare =
-    cmdLower.includes('سکورنگ') ||
     cmdLower.includes('score') ||
-    cmdLower.includes('میچ کا لنک') ||
+    cmdLower.includes('match link') ||
     cmdLower.includes('whatsapp') ||
-    cmdLower.includes('وٹس ایپ') ||
     intentLower.includes('scoring link') ||
-    (cmdLower.includes('شئیر') && !cmdLower.includes('براڈکاسٹ'));
+    (cmdLower.includes('share') && !cmdLower.includes('broadcast'));
 
   const isBroadcastShare =
-    cmdLower.includes('براڈکاسٹنگ لنک') ||
     cmdLower.includes('broadcast link') ||
-    cmdLower.includes('اسٹریمنگ') ||
+    cmdLower.includes('stream') ||
     cmdLower.includes('obs') ||
     intentLower.includes('broadcast overlay link');
 
   const isBroadcastTheme =
-    cmdLower.includes('براڈکاسٹنگ تھیم') ||
     cmdLower.includes('broadcast theme') ||
-    cmdLower.includes('اوورلے تھیم') ||
     cmdLower.includes('overlay theme') ||
     cmdLower.includes('ptv') ||
     cmdLower.includes('star sports') ||
     intentLower.includes('tv scorebug');
 
   const isOfficialGraphic =
-    cmdLower.includes('آفیشل') ||
     cmdLower.includes('official') ||
-    cmdLower.includes('بورڈ کے آفیشل') ||
-    cmdLower.includes('بورڈ آفیشل') ||
     intentLower.includes('board official');
 
   const isEventGraphic =
-    cmdLower.includes('چھکا') ||
-    cmdLower.includes('چوکا') ||
-    cmdLower.includes('وکٹ') ||
-    cmdLower.includes('گرافکس دکھاؤ') ||
+    cmdLower.includes('show graphics') ||
     cmdLower.includes('boundary') ||
     cmdLower.includes('wicket');
 
   const isAppTheme =
-    (cmdLower.includes('theme') || cmdLower.includes('تھیم') || cmdLower.includes('طرز')) &&
-    !cmdLower.includes('براڈکاسٹ') &&
+    cmdLower.includes('theme') &&
     !cmdLower.includes('broadcast') &&
-    !cmdLower.includes('اوورلے');
+    !cmdLower.includes('overlay');
 
   // Helpers for links
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -480,7 +468,7 @@ ${broadcastOverlayUrl}
                 )}
               </div>
               <p className="text-xs text-slate-400">
-                فلاں میچ کا سکورنگ لنک وٹس ایپ پہ شئیر کرو — ایک کلک سے خودکار کارڈ کے ساتھ
+                Share live match scorecard link to WhatsApp with a rich preview card
               </p>
             </div>
           </div>
@@ -498,7 +486,7 @@ ${broadcastOverlayUrl}
             title="Open manual share dialogue"
           >
             <Sliders className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="text-[11px] font-medium">مینوئل شیئر / کسٹم</span>
+            <span className="text-[11px] font-medium">Manual Share / Custom</span>
           </button>
         </div>
 
@@ -525,7 +513,7 @@ ${broadcastOverlayUrl}
             className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-2 shadow-md hover:shadow-emerald-600/30 transition transform hover:-translate-y-0.5"
           >
             <span className="text-sm">📱</span>
-            <span>وٹس ایپ پر سکورنگ لنک شئیر کرو (WhatsApp Share)</span>
+            <span>Share Scoring Link on WhatsApp</span>
           </button>
 
           <button
@@ -549,7 +537,7 @@ ${broadcastOverlayUrl}
               onClick={() => onNavigateToLiveScoring(activeMatch.id)}
               className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs flex items-center gap-1.5 border border-slate-700 transition ml-auto"
             >
-              <span>مینوئل اسکورنگ کنسول</span>
+              <span>Manual Scoring Console</span>
             </button>
           )}
         </div>
@@ -580,7 +568,7 @@ ${broadcastOverlayUrl}
                 )}
               </div>
               <p className="text-xs text-slate-400">
-                براڈکاسٹنگ لنک شئیر کرو — OBS Studio اور PRISM لائیو اسٹریمنگ کے لیے شفاف اوورلے
+                Share broadcast overlay link — transparent overlay for OBS Studio &amp; PRISM Live
               </p>
             </div>
           </div>
@@ -591,7 +579,7 @@ ${broadcastOverlayUrl}
               className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs flex items-center gap-1 transition shrink-0"
             >
               <Sliders className="w-3.5 h-3.5 text-sky-400" />
-              <span className="text-[11px] font-medium">مینوئل براڈکاسٹ اسٹوڈیو</span>
+              <span className="text-[11px] font-medium">Manual Broadcast Studio</span>
             </button>
           )}
         </div>
@@ -619,7 +607,7 @@ ${broadcastOverlayUrl}
             className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-2 shadow-md hover:shadow-sky-600/30 transition transform hover:-translate-y-0.5"
           >
             <span className="text-sm">📱</span>
-            <span>وٹس ایپ پر براڈکاسٹنگ لنک شئیر کرو</span>
+            <span>Share Broadcast Link on WhatsApp</span>
           </button>
 
           <button
@@ -665,7 +653,7 @@ ${broadcastOverlayUrl}
                 )}
               </div>
               <p className="text-xs text-slate-400">
-                براڈکاسٹنگ تھیم کو تبدیل کرو — PTV اسپورٹس، اسٹار اسپورٹس، اسکائی اور سائبر نیون
+                Switch broadcast theme — Championship Emerald, Electric Blue, Minimal HD &amp; Cyber Neon
               </p>
             </div>
           </div>
@@ -676,7 +664,7 @@ ${broadcastOverlayUrl}
               className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs flex items-center gap-1 transition shrink-0"
             >
               <Sliders className="w-3.5 h-3.5 text-amber-400" />
-              <span className="text-[11px] font-medium">مینوئل تھیم کسٹمائزر</span>
+              <span className="text-[11px] font-medium">Manual Theme Customizer</span>
             </button>
           )}
         </div>
@@ -723,7 +711,7 @@ ${broadcastOverlayUrl}
             className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-md transition transform hover:-translate-y-0.5"
           >
             <Zap className="w-4 h-4 text-slate-950" />
-            <span>براڈکاسٹ میں تھیم نافذ کرو (Apply to Live Stream Now)</span>
+            <span>Apply Theme to Live Stream Now</span>
           </button>
           <span className="text-[11px] text-slate-400">Instant live update across all OBS and screen overlays</span>
         </div>
@@ -754,7 +742,7 @@ ${broadcastOverlayUrl}
                 )}
               </div>
               <p className="text-xs text-slate-400">
-                فلاں بورڈ کے آفیشلز کو لائیو براڈکاسٹ میں گرافکس دکھاؤ — لوئر تھرڈ پروفائل اور اعزازی اعلان
+                Show board officials on live broadcast — lower-third profiles and appointment badges
               </p>
             </div>
           </div>
@@ -765,7 +753,7 @@ ${broadcastOverlayUrl}
               className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs flex items-center gap-1 transition shrink-0"
             >
               <Sliders className="w-3.5 h-3.5 text-purple-400" />
-              <span className="text-[11px] font-medium">مینوئل بورڈ آفیشلز</span>
+              <span className="text-[11px] font-medium">Manual Board Officials</span>
             </button>
           )}
         </div>
@@ -789,7 +777,7 @@ ${broadcastOverlayUrl}
               className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition flex items-center gap-1"
             >
               <X className="w-3.5 h-3.5" />
-              <span>Take Off Air (اسکرین سے ہٹاؤ)</span>
+              <span>Take Off Air</span>
             </button>
           </div>
         )}
@@ -830,7 +818,7 @@ ${broadcastOverlayUrl}
               className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-2 shadow-md transition transform hover:-translate-y-0.5"
             >
               <Zap className="w-4 h-4 text-purple-200" />
-              <span>آفیشل کی پروفائل لائیو دکھاؤ (Profile Lower-Third)</span>
+              <span>Show Official Profile Lower-Third</span>
             </button>
 
             <button
@@ -838,7 +826,7 @@ ${broadcastOverlayUrl}
               className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs flex items-center gap-1.5 border border-slate-700 transition"
             >
               <Award className="w-3.5 h-3.5 text-purple-400" />
-              <span>اعزازی اعلان (Appointment)</span>
+              <span>Appointment Badge</span>
             </button>
 
             <button
@@ -846,7 +834,7 @@ ${broadcastOverlayUrl}
               className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs flex items-center gap-1.5 border border-slate-700 transition"
             >
               <Shield className="w-3.5 h-3.5 text-purple-400" />
-              <span>اوارڈ تقسیم کار (Award Presenter)</span>
+              <span>Award Presenter</span>
             </button>
           </div>
         )}
@@ -855,7 +843,7 @@ ${broadcastOverlayUrl}
       {/* ------------------------------------------------------------- */}
       {/* 5. MATCH EVENT GRAPHICS TRIGGER (Boundaries, Wickets) */}
       {/* ------------------------------------------------------------- */}
-      {(isEventGraphic || cmdLower.includes('گرافکس')) && (
+      {(isEventGraphic || cmdLower.includes('graphics')) && (
         <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -870,25 +858,25 @@ ${broadcastOverlayUrl}
               onClick={() => handleTriggerEventGraphic('FOUR')}
               className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition"
             >
-              💥 چوکا گرافکس (FOUR)
+              💥 Boundary (FOUR)
             </button>
             <button
               onClick={() => handleTriggerEventGraphic('SIX')}
               className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition"
             >
-              🚀 چھکا گرافکس (SIX)
+              🚀 Maximum (SIX)
             </button>
             <button
               onClick={() => handleTriggerEventGraphic('WICKET')}
               className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition"
             >
-              🎯 وکٹ گرافکس (WICKET)
+              🎯 Wicket (WICKET)
             </button>
             <button
               onClick={() => handleTriggerEventGraphic('MILESTONE')}
               className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs transition"
             >
-              💯 سنچری / ففٹی (MILESTONE)
+              💯 Century / Fifty (MILESTONE)
             </button>
           </div>
         </div>
@@ -908,8 +896,8 @@ ${broadcastOverlayUrl}
           cmdLower.includes('sponsor') ||
           cmdLower.includes('queue') ||
           cmdLower.includes('override') ||
-          cmdLower.includes('ٹورنامنٹ') ||
-          cmdLower.includes('ٹاپ') ||
+          cmdLower.includes('tournament') ||
+          cmdLower.includes('top') ||
           intentLower.includes('top') ||
           intentLower.includes('graphics') ||
           intentLower.includes('profile');

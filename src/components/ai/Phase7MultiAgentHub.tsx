@@ -199,7 +199,7 @@ export const Phase7MultiAgentHub: React.FC = () => {
                   Phase 7: Autonomous Engineering Intelligence & Continuous Improvement
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Multi-Agent Orchestration · Worktree Isolation (/tmp) · Urdu Task Synthesis · Staged-Only Governance
+                  Multi-Agent Orchestration · Worktree Isolation (/tmp) · Intelligent Task Synthesis · Staged-Only Governance
                 </p>
               </div>
             </div>
@@ -318,17 +318,17 @@ export const Phase7MultiAgentHub: React.FC = () => {
         </div>
       </div>
 
-      {/* Row 2: Urdu Task Synthesis & Application Inspection */}
+      {/* Row 2: Intelligent Task Synthesis & Application Inspection */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Card 1: Intelligent Planning & Urdu Task Synthesizer */}
+        {/* Card 1: Intelligent Planning & Task Synthesizer */}
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-emerald-400" />
-              Intelligent Task Planner (Urdu & English)
+              Intelligent Task Planner
             </h3>
             <span className="px-2 py-0.5 rounded-md bg-emerald-950/60 border border-emerald-800 text-emerald-300 text-[10px] font-bold">
-              Urdu / Roman Urdu Ready
+              Natural Language Ready
             </span>
           </div>
 
@@ -340,7 +340,7 @@ export const Phase7MultiAgentHub: React.FC = () => {
             <textarea
               value={promptInput}
               onChange={(e) => setPromptInput(e.target.value)}
-              placeholder="Enter engineering instruction in English or Urdu (e.g., 'DLS calculator mein rain interruption target formula add karo' or 'Squad roster duplicate player fix')..."
+              placeholder="Enter engineering instruction in English (e.g., 'Add rain interruption target formula to DLS calculator' or 'Fix duplicate player validation in squad roster')..."
               className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition resize-none h-20"
             />
 
@@ -348,28 +348,28 @@ export const Phase7MultiAgentHub: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setPromptInput('DLS calculator mein rain interruption target formula add karo');
-                  handlePlanTask('DLS calculator mein rain interruption target formula add karo');
+                  setPromptInput('Add rain interruption target formula to DLS calculator');
+                  handlePlanTask('Add rain interruption target formula to DLS calculator');
                 }}
                 className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-300 transition"
               >
-                Sample 1: DLS Calculator (Urdu)
+                Sample 1: DLS Calculator
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  setPromptInput('Squad roster mein duplicate player name validation check karo');
-                  handlePlanTask('Squad roster mein duplicate player name validation check karo');
+                  setPromptInput('Check duplicate player name validation in squad roster');
+                  handlePlanTask('Check duplicate player name validation in squad roster');
                 }}
                 className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-300 transition"
               >
-                Sample 2: Roster Uniqueness (Urdu)
+                Sample 2: Roster Uniqueness
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  setPromptInput('Match scoring and tournament parity inspect karo');
-                  handlePlanTask('Match scoring and tournament parity inspect karo');
+                  setPromptInput('Inspect match scoring and tournament feature parity');
+                  handlePlanTask('Inspect match scoring and tournament feature parity');
                 }}
                 className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-300 transition"
               >
@@ -385,7 +385,7 @@ export const Phase7MultiAgentHub: React.FC = () => {
               className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition flex items-center gap-1.5 disabled:opacity-50"
             >
               {planningLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-              <span>Synthesize Task (تجزیہ اور پلاننگ)</span>
+              <span>Synthesize Task</span>
             </button>
           </div>
 

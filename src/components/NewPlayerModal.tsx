@@ -95,8 +95,8 @@ export const NewPlayerModal: React.FC<NewPlayerModalProps> = ({ onClose, onPlaye
             </div>
             <div className="space-y-1">
               <h4 className="text-sm font-bold text-white">App Admin Access Required</h4>
-              <p className="text-xs text-slate-400" dir="rtl">
-                کھلاڑیوں کے اندراج کا اختیار صرف ایپ ایڈمن کے پاس ہے۔
+              <p className="text-xs text-slate-400">
+                Player registration is restricted to App Administrators only.
               </p>
             </div>
             <button

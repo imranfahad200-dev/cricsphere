@@ -231,7 +231,6 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
 
   // Voice recognition and TTS state
   const [isListening, setIsListening] = useState(false);
-  const [speechLang, setSpeechLang] = useState<'en-US' | 'ur-PK'>('en-US');
   const [isSpeaking, setIsSpeaking] = useState(false);
 
   // Active Research modal session state
@@ -310,7 +309,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
 
     try {
       const recognition = new SpeechRecognition();
-      recognition.lang = speechLang;
+      recognition.lang = 'en-US';
       recognition.interimResults = false;
       recognition.maxAlternatives = 1;
 
@@ -342,7 +341,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     const target = textToSpeak || lastCommandResult?.summary;
     if (!target) return;
     const utterance = new SpeechSynthesisUtterance(target);
-    utterance.lang = speechLang;
+    utterance.lang = 'en-US';
     utterance.onend = () => setIsSpeaking(false);
     setIsSpeaking(true);
     window.speechSynthesis.speak(utterance);
@@ -538,7 +537,6 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
     pendingApprovals.find((c) => !dismissedApprovalIds.includes(c.changeId || c.id || ''));
 
   const quickPrompts = [
-    'ایپ کی Theme کو بدلو لیکن پہلے انٹرنیٹ پر ریسرچ کرو کہ کونسی تھیم بہتر رہے گی ہماری ایپ کے لیے',
     'Research modern cricket scoring applications and streaming platforms',
     'RUN FULL CRICSPHERE HEALTH CHECK',
     'Research best theme for our app and change theme with Admin approval',
@@ -564,8 +562,8 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
             <h1 className="text-xl font-bold text-white">
               App Administrator Authorization Required
             </h1>
-            <p className="text-sm text-amber-200" dir="rtl">
-              AI کمانڈ سینٹر اور سسٹم کنٹرول صرف ایپ ایڈمن کی رسائی کے لیے مخصوص ہیں۔ عام صارفین اس حصے تک رسائی حاصل نہیں کر سکتے۔
+            <p className="text-sm text-amber-200">
+              AI Command Center and system controls are strictly restricted to authorized App Administrators.
             </p>
             <p className="text-xs text-slate-400 pt-1">
               {effectiveUser
@@ -580,7 +578,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
                 onClick={onRequireAuth}
                 className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
               >
-                Sign In with Authorized Account · لاگ اِن کریں
+                Sign In with Authorized Account
               </button>
             )}
             <Back3DButton onClick={onBackToDashboard} label="Back" />
@@ -1103,7 +1101,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
               </div>
             </div>
 
-            {/* Input Bar with Voice & Multi-lingual support */}
+            {/* Input Bar with Voice Support */}
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
                 <input
@@ -1111,25 +1109,11 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
                   value={commandText}
                   onChange={(e) => setCommandText(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleExecuteCommand()}
-                  placeholder={
-                    speechLang === 'ur-PK'
-                      ? "CricSphere AI se poochein: maslan 'scoring engine ka audit karo' ya 'match live score verify karo'..."
-                      : "Type admin command: e.g. 'Audit the scoring engine for laws compliance' or 'RUN FULL CRICSPHERE HEALTH CHECK'..."
-                  }
-                  className="w-full pl-4 pr-24 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 shadow-inner font-sans"
+                  placeholder="Type admin command: e.g. 'Audit the scoring engine for laws compliance' or 'RUN FULL CRICSPHERE HEALTH CHECK'..."
+                  className="w-full pl-4 pr-12 py-3 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 shadow-inner font-sans"
                 />
 
                 <div className="absolute right-2 top-2 flex items-center gap-1">
-                  {/* Language switch */}
-                  <button
-                    type="button"
-                    onClick={() => setSpeechLang(speechLang === 'en-US' ? 'ur-PK' : 'en-US')}
-                    className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-mono font-bold text-slate-300 hover:text-emerald-400 transition"
-                    title="Toggle Speech Recognition Language"
-                  >
-                    {speechLang === 'en-US' ? 'EN' : 'اردو (UR)'}
-                  </button>
-
                   {/* Mic toggle */}
                   <button
                     type="button"
@@ -1156,7 +1140,7 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
               </button>
             </div>
 
-            {/* Fast-Action Presets (English & Urdu Cricket Operations) */}
+            {/* Fast-Action Presets (Cricket Operations) */}
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <span className="text-[11px] text-slate-400 mr-1 font-semibold flex items-center gap-1">
                 <Sparkles className="w-3 h-3 text-amber-400" />
@@ -1165,9 +1149,9 @@ export const AiCommandCenterView: React.FC<AiCommandCenterViewProps> = ({
               {[
                 'Audit the scoring engine for laws compliance',
                 'RUN FULL CRICSPHERE HEALTH CHECK',
-                'فلاں میچ کا سکورنگ لنک وٹس ایپ پہ شئیر کرو',
-                'براڈکاسٹنگ لنک شئیر کرو',
-                'براڈکاسٹنگ تھیم کو تبدیل کرو',
+                'Share live match scoring link on WhatsApp',
+                'Share live broadcast link',
+                'Switch broadcast overlay theme',
                 'Check offline sync queue',
                 'Find security problems',
                 'Research modern cricket scoring applications',

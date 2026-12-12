@@ -70,7 +70,7 @@ export const ThemeResearchCard: React.FC<ThemeResearchCardProps> = ({
               </span>
             </div>
             <p className="text-[11px] text-slate-300 mt-0.5">
-              انٹرنیٹ ریسرچ پر مبنی کرکٹ اسکورنگ و براڈکاسٹنگ تھیم کنٹرول — ایڈمن مشروط اجازت کے ساتھ
+              Research-backed cricket scoring and broadcast theme controls — with admin authorization gate
             </p>
           </div>
         </div>
@@ -153,9 +153,6 @@ export const ThemeResearchCard: React.FC<ThemeResearchCardProps> = ({
                         </span>
                       )}
                     </div>
-                    <span className="text-[10px] text-emerald-400 font-medium block">
-                      {t.nameUrdu}
-                    </span>
                     <p className="text-[10px] text-slate-400 line-clamp-2 leading-tight">
                       {t.tagline}
                     </p>
@@ -205,7 +202,6 @@ export const ThemeResearchCard: React.FC<ThemeResearchCardProps> = ({
               <span className="text-[11px] font-bold text-slate-200">
                 Target: {selectedTheme.name}
               </span>
-              <span className="text-[10px] text-emerald-400">({selectedTheme.nameUrdu})</span>
             </div>
             <p className="text-[10px] text-slate-400 max-w-xl">
               {selectedTheme.researchBasis}

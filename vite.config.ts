@@ -69,22 +69,23 @@ export default defineConfig(() => {
               urlPattern: ({ request }) => request.mode === 'navigate',
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'html-navigation-cache',
-                networkTimeoutSeconds: 3,
+                cacheName: 'html-navigation-cache-v2',
+                networkTimeoutSeconds: 10,
                 cacheableResponse: {
                   statuses: [0, 200],
                 },
               },
             },
             {
-              urlPattern: ({ request }) =>
-                request.destination === 'script' ||
-                request.destination === 'style' ||
-                request.destination === 'worker',
+              urlPattern: ({ url, request }) =>
+                !url.pathname.startsWith('/@') &&
+                (request.destination === 'script' ||
+                  request.destination === 'style' ||
+                  request.destination === 'worker'),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'app-code-cache',
-                networkTimeoutSeconds: 3,
+                cacheName: 'app-code-cache-v2',
+                networkTimeoutSeconds: 10,
                 expiration: {
                   maxEntries: 250,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
@@ -163,6 +164,19 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+      dedupe: ['react', 'react-dom'],
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'lucide-react',
+        'motion/react',
+        'jspdf',
+      ],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

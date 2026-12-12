@@ -120,9 +120,6 @@ export const CrickslabStartupSplash: React.FC<CrickslabStartupSplashProps> = ({ 
         <p className="mt-3 text-sm sm:text-base font-medium text-slate-100/90 max-w-md">
           Live Ball-by-Ball Scoring, Tournaments &amp; Broadcast Graphics
         </p>
-        <p className="mt-1.5 text-sm sm:text-base font-semibold text-emerald-300" dir="rtl">
-          لائیو اسکورنگ، ٹورنامنٹس اور کرکٹ بورڈز
-        </p>
 
         {/* Highlight Icons Row (clean flat icons, zero telemetry pills) */}
         <div className="mt-7 grid grid-cols-3 gap-4 sm:gap-8 text-xs font-semibold text-slate-200">

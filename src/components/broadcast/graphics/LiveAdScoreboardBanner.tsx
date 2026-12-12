@@ -234,9 +234,6 @@ export const LiveAdScoreboardBanner: React.FC<LiveAdScoreboardBannerProps> = ({
             <h4 className="font-extrabold text-xs sm:text-sm text-white group-hover:text-amber-300 transition">
               Advertise on This Live Match
             </h4>
-            <span className="text-[10px] text-amber-400/90 font-bold" dir="rtl">
-              اس لائیو میچ میں اپنا اشتہار دکھائیں
-            </span>
           </div>
           <p className="text-[11px] text-slate-300">
             Put your shop, brand, or personal greeting in front of cricket fans while the match is live.

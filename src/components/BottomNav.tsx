@@ -343,7 +343,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 >
                   <Radio className="w-4 h-4 text-amber-400" />
                   <div className="font-bold text-amber-300">Sponsor &amp; Ad Hub</div>
-                  <div className="text-[10px] text-slate-400">اپنا کاروبار لائیو دکھائیں</div>
+                  <div className="text-[10px] text-slate-400">Showcase your business live on screen</div>
                 </button>
               )}
 
@@ -391,8 +391,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                       <ShieldCheck className="w-4 h-4 text-emerald-400" />
                       <span className="font-bold text-emerald-200">App Admin Control System</span>
                     </div>
-                    <span className="text-[10px] text-emerald-300" dir="rtl">
-                      منظم ایپ ایڈمن سسٹم
+                    <span className="text-[10px] text-emerald-300">
+                      Unified Admin Suite
                     </span>
                   </div>
                   <div className="text-[10px] text-slate-400">
@@ -415,8 +415,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                       <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
                       <span className="font-bold text-emerald-200">App Functions Control</span>
                     </div>
-                    <span className="text-[10px] text-emerald-300" dir="rtl">
-                      ترتیب · بند · ڈیلیٹ
+                    <span className="text-[10px] text-emerald-300">
+                      Order · Toggle · Remove
                     </span>
                   </div>
                   <div className="text-[10px] text-slate-400">

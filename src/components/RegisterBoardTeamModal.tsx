@@ -144,8 +144,8 @@ export const RegisterBoardTeamModal: React.FC<RegisterBoardTeamModalProps> = ({
             </div>
             <div className="space-y-1">
               <h4 className="text-base font-bold text-white">App Admin Access Required</h4>
-              <p className="text-xs text-slate-400" dir="rtl">
-                بورڈ ٹیموں کا اندراج صرف ایپ ایڈمن کر سکتا ہے۔
+              <p className="text-xs text-slate-400">
+                Only App Administrators can register teams to a Cricket Board.
               </p>
             </div>
             <button

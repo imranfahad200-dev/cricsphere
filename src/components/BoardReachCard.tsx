@@ -57,14 +57,14 @@ export const BoardReachCard: React.FC<BoardReachCardProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-sm font-black text-white tracking-tight">
-                Board Reach &amp; Viewership · مشاہدہ کار اور رسائی
+                Board Reach &amp; Viewership
               </h2>
               <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded">
                 Verified Real Traffic
               </span>
             </div>
             <p className="text-[11px] text-slate-400 truncate mt-0.5">
-              Live visit telemetry for {boardName} · کوئی فرضی ڈیٹا نہیں
+              Live visit telemetry for {boardName}
             </p>
           </div>
         </div>
@@ -100,7 +100,7 @@ export const BoardReachCard: React.FC<BoardReachCardProps> = ({
       <div className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-800 border-t border-slate-800">
         <div className="px-4 py-3.5">
           <div className="flex items-center justify-between text-[11px] text-slate-400 font-semibold">
-            <span>Total Views · کل ویوز</span>
+            <span>Total Views</span>
             <Eye className="w-3.5 h-3.5 text-emerald-400" />
           </div>
           <div className="mt-1 text-2xl font-black text-white font-mono tabular-nums">
@@ -111,7 +111,7 @@ export const BoardReachCard: React.FC<BoardReachCardProps> = ({
 
         <div className="px-4 py-3.5">
           <div className="flex items-center justify-between text-[11px] text-slate-400 font-semibold">
-            <span>Unique Viewers · منفرد</span>
+            <span>Unique Viewers</span>
             <Users className="w-3.5 h-3.5 text-sky-400" />
           </div>
           <div className="mt-1 text-2xl font-black text-sky-300 font-mono tabular-nums">
@@ -122,7 +122,7 @@ export const BoardReachCard: React.FC<BoardReachCardProps> = ({
 
         <div className="px-4 py-3.5">
           <div className="flex items-center justify-between text-[11px] text-slate-400 font-semibold">
-            <span>App Users · صارفین</span>
+            <span>App Users</span>
             <UserCheck className="w-3.5 h-3.5 text-teal-400" />
           </div>
           <div className="mt-1 text-2xl font-black text-emerald-400 font-mono tabular-nums">
@@ -135,7 +135,7 @@ export const BoardReachCard: React.FC<BoardReachCardProps> = ({
 
         <div className="px-4 py-3.5">
           <div className="flex items-center justify-between text-[11px] text-slate-400 font-semibold">
-            <span>Today · آج</span>
+            <span>Today</span>
             <Clock className="w-3.5 h-3.5 text-amber-400" />
           </div>
           <div className="mt-1 text-2xl font-black text-amber-300 font-mono tabular-nums">

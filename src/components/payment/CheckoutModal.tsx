@@ -475,9 +475,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         </span>
                       </div>
                       <p className="text-slate-300">{adapter.instructions.en}</p>
-                      <p className="text-emerald-400 font-medium" dir="rtl">
-                        {adapter.instructions.ur}
-                      </p>
                     </div>
                   );
                 })()}

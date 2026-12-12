@@ -356,7 +356,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
                   <Radio className="w-4 h-4 text-amber-400 animate-pulse" />
                   <div>
                     <span className="font-bold">Live Ad Creative Marketplace</span>
-                    <span className="text-[10px] text-slate-400 block" dir="rtl">اپنا کاروبار لائیو دکھائیں</span>
+                    <span className="text-[10px] text-slate-400 block">Showcase your brand live on screen</span>
                   </div>
                 </div>
                 <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
@@ -384,8 +384,8 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
                     <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                     <div>
                       <span className="font-bold block">App Admin Control System</span>
-                      <span className="text-[10px] text-emerald-300/80 block" dir="rtl">
-                        منظم ایپ ایڈمن سسٹم
+                      <span className="text-[10px] text-emerald-300/80 block">
+                        Unified platform governance &amp; controls
                       </span>
                     </div>
                   </div>

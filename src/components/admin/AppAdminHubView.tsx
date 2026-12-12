@@ -63,49 +63,41 @@ interface AppAdminHubViewProps {
 const NAV_ITEMS: Array<{
   id: AdminHubSection;
   label: string;
-  labelUrdu: string;
   icon: React.ReactNode;
 }> = [
   {
     id: 'overview',
     label: 'Overview',
-    labelUrdu: 'خلاصہ',
     icon: <LayoutDashboard className="w-4 h-4 shrink-0" />,
   },
   {
     id: 'analytics',
     label: 'Users & Locations',
-    labelUrdu: 'صارفین و لوکیشن',
     icon: <MapPin className="w-4 h-4 shrink-0" />,
   },
   {
     id: 'functions',
     label: 'App Functions',
-    labelUrdu: 'ایپ فنکشنز',
     icon: <SlidersHorizontal className="w-4 h-4 shrink-0" />,
   },
   {
     id: 'users',
     label: 'Users & Admins',
-    labelUrdu: 'صارفین و ایڈمنز',
     icon: <Users className="w-4 h-4 shrink-0" />,
   },
   {
     id: 'payments_ads',
     label: 'Payments & Ads',
-    labelUrdu: 'ادائیگیاں و اشتہارات',
     icon: <CreditCard className="w-4 h-4 shrink-0" />,
   },
   {
     id: 'appearance',
     label: 'Themes & Live TV',
-    labelUrdu: 'تھیم و براڈکاسٹ',
     icon: <Palette className="w-4 h-4 shrink-0" />,
   },
   {
     id: 'security',
     label: 'Security & Logs',
-    labelUrdu: 'سیکیورٹی و لاگز',
     icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
   },
 ];
@@ -387,8 +379,8 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
           </div>
           <div className="space-y-1.5">
             <h1 className="text-xl font-bold text-white">App Administrator Access Only</h1>
-            <p className="text-sm text-amber-200" dir="rtl">
-              یہ منظم ایپ ایڈمن سسٹم صرف مجاز ایپ ایڈمن کے لیے مخصوص ہے۔ عام صارفین اس تک رسائی حاصل نہیں کر سکتے۔
+            <p className="text-sm text-amber-200">
+              This unified App Admin control system is reserved exclusively for authorized App Administrators. Standard user accounts cannot access this console.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -398,7 +390,7 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                 onClick={onRequireAuth}
                 className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition whitespace-nowrap shrink-0"
               >
-                Sign In · لاگ اِن کریں
+                Sign In
               </button>
             )}
             <Back3DButton onClick={onBackHome} label="Back" />
@@ -435,8 +427,8 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
           >
             App Admin Control System
           </h1>
-          <p className="text-xs sm:text-sm text-slate-300" dir="rtl">
-            مکمل ایپ ایڈمن نظام — تمام اختیارات ایک منظم اور سادہ جگہ پر صرف ایپ ایڈمن کے لیے
+          <p className="text-xs sm:text-sm text-slate-300">
+            Complete platform governance — manage modules, admins, payments, ads, and security in one workspace.
           </p>
         </div>
 
@@ -538,9 +530,6 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                 <span className="flex items-center gap-2.5 text-xs whitespace-nowrap">
                   {item.icon}
                   <span>{item.label}</span>
-                </span>
-                <span className="text-[10px] text-slate-400 truncate" dir="rtl">
-                  {item.labelUrdu}
                 </span>
               </button>
             );
@@ -678,8 +667,8 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                 <div className="p-4 sm:p-5 flex items-center justify-between gap-3">
                   <div>
                     <h2 className="text-base font-bold text-white">Organized Admin Controls</h2>
-                    <p className="text-xs text-slate-400 mt-0.5" dir="rtl">
-                      ہر سیکشن براہِ راست یہاں سے کھولیں — تمام انتظامی کام ایک ہی ترتیب میں
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Open any administrative section directly from this workspace map.
                     </p>
                   </div>
                 </div>
@@ -841,8 +830,8 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h2 className="text-base font-bold text-white">Add App Admin by Mobile</h2>
-                    <p className="text-xs text-slate-400 mt-0.5" dir="rtl">
-                      کسی بھی موبائل نمبر کو ایپ ایڈمن بنائیں — سینئر ایڈمن کا درجہ ہمیشہ محفوظ رہے گا
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Grant App Admin privileges to any mobile number — senior admin seniority remains permanently protected.
                     </p>
                   </div>
                 </div>
@@ -1125,8 +1114,8 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h2 className="text-base font-bold text-white">App-Wide Stadium Theme</h2>
-                    <p className="text-xs text-slate-400 mt-0.5" dir="rtl">
-                      یہاں سے منتخب کردہ تھیم پوری ایپ کے تمام صارفین پر فوری لاگو ہو جائے گی
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Any theme selected here applies globally to all users immediately.
                     </p>
                   </div>
                   <button
@@ -1160,9 +1149,6 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                             className="w-4 h-4 rounded-full border border-white/20 shrink-0"
                             style={{ backgroundColor: t.primaryColor }}
                           />
-                        </div>
-                        <div className="text-[11px] text-slate-400 truncate" dir="rtl">
-                          {t.nameUrdu}
                         </div>
                         <div className="text-[11px] font-semibold text-emerald-400">
                           {isBusy ? 'Applying...' : isSelected ? 'Active Globally' : 'Apply Theme'}

@@ -302,7 +302,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
             title="Share this Cricket Board"
           >
             <Share2 className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Share Board · شئیر</span>
+            <span>Share Board</span>
           </button>
           {canManageGovernance ? (
             <button

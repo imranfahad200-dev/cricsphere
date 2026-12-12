@@ -95,8 +95,8 @@ export const AdminAccessModal: React.FC<AdminAccessModalProps> = ({
               <h2 className="font-display text-lg sm:text-xl font-extrabold text-white">
                 Add Another App Admin
               </h2>
-              <p className="text-xs text-slate-300 mt-0.5" dir="rtl">
-                کسی بھی موبائل نمبر کو فوراً ایپ ایڈمن کے اختیارات دیں
+              <p className="text-xs text-slate-300 mt-0.5">
+                Grant App Administrator access to any mobile number immediately
               </p>
             </div>
           </div>
@@ -153,14 +153,14 @@ export const AdminAccessModal: React.FC<AdminAccessModalProps> = ({
               <div>
                 Enter any regular user&apos;s mobile number below to appoint them as an <strong>App Administrator</strong>.
               </div>
-              <div className="text-[11px] text-amber-200/95" dir="rtl">
-                بعد میں بننے والے ایڈمنز کو صرف آپ کے بعد کا درجہ ملے گا — وہ آپ کو یا کسی بھی پہلے سے موجود سینئر ایڈمن کو تبدیل، معطل یا ڈیلیٹ نہیں کر سکیں گے۔
+              <div className="text-[11px] text-amber-200/95">
+                Newly appointed admins receive subordinate authority and cannot edit, suspend, or remove senior administrators.
               </div>
             </div>
 
             <div>
               <label htmlFor="promote-mobile-input" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Mobile Number to Promote · موبائل نمبر
+                Mobile Number to Promote
               </label>
               <div className="relative">
                 <Phone className="w-4 h-4 text-emerald-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />

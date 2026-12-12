@@ -154,7 +154,7 @@ export const ShareMatchModal: React.FC<ShareMatchModalProps> = ({
 
   const shareText =
     shareTab === 'co_scorer'
-      ? `📲 SECOND SCORER INVITE (سیکنڈ سکورر لنک): ${matchTitle}\n📍 ${matchVenue}\n🏏 Current Score: ${battingShort} ${battingScore}/${battingWkts} (${battingOvs} ov)\n${lastBallSummary ? `⚡ Last Input: ${lastBallSummary}\n` : ''}\nاس لنک کو اپنے موبائل پر کھولیں — پہلے سکورر کی لاسٹ ان پٹ سے لائیو سکورنگ فوراً جاری ہوجائے گی:\n${secondScorerUrl}`
+      ? `📲 SECOND SCORER INVITE: ${matchTitle}\n📍 ${matchVenue}\n🏏 Current Score: ${battingShort} ${battingScore}/${battingWkts} (${battingOvs} ov)\n${lastBallSummary ? `⚡ Last Input: ${lastBallSummary}\n` : ''}\nOpen this link on your mobile device to resume live scoring seamlessly from the first scorer's last input:\n${secondScorerUrl}`
       : `🏏 LIVE SCOREBOARD: ${matchTitle}\n📍 ${matchVenue}\n\n${battingShort} ${battingScore}/${battingWkts} (${battingOvs} ov)\nTarget: ${targetRuns ? targetRuns : '1st Innings'}\n⚡ ${matchStatusNote}\n\n👉 Watch live real-time score updates here:\n${publicUrl}`;
 
   const handleGenerateOrRotate = async (regenerate = false) => {
@@ -249,7 +249,7 @@ export const ShareMatchModal: React.FC<ShareMatchModalProps> = ({
             <div>
               <h3 className="text-base font-black text-white">Share Match & Second Scorer</h3>
               <p className="text-xs text-slate-400">
-                دوسرے موبائل پر لائیو سکورنگ یا پبلک سکور بورڈ شئیر کریں
+                Share live co-scoring handoff or public scoreboard link
               </p>
             </div>
           </div>
@@ -347,7 +347,7 @@ export const ShareMatchModal: React.FC<ShareMatchModalProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-emerald-300">
-                Second Scorer Link · سیکنڈ سکورر لنک
+                Second Scorer Link
               </label>
               {isOwnerOrAdmin && scorerToken && (
                 <div className="flex items-center gap-1.5">
@@ -431,7 +431,7 @@ export const ShareMatchModal: React.FC<ShareMatchModalProps> = ({
             )}
 
             <p className="text-[11px] text-slate-300 leading-relaxed">
-              دوسرے موبائل پر یہ لنک کھلتے ہی میچ پہلے سکورر کی لاسٹ بال، سٹرائیکر اور بولر سے فوراً لائیو سکورنگ موڈ میں کھل جائے گا اور دونوں موبائل ریئل ٹائم میں سنک رہیں گے۔
+              Opening this link on a second mobile device launches live scoring directly from the first scorer's last ball, striker, and bowler with real-time sync.
             </p>
 
             {joinedScorers.length > 0 && (

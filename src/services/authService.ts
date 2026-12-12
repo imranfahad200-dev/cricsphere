@@ -566,12 +566,12 @@ class AuthService {
   ): Promise<{ success: boolean; isNewUser: boolean; user: UserAccount; token: string; message?: string }> {
     const cleanedPhone = phone.trim();
     if (!cleanedPhone) {
-      const err: any = new Error('Please enter your mobile number. · برائے مہربانی اپنا موبائل نمبر درج کریں۔');
+      const err: any = new Error('Please enter your mobile number.');
       err.code = 'MOBILE_REQUIRED';
       throw err;
     }
     if (!isValidMobileInput(cleanedPhone)) {
-      const err: any = new Error('Please enter a valid mobile number (e.g., 0300 1234567). · درست موبائل نمبر درج کریں۔');
+      const err: any = new Error('Please enter a valid mobile number (e.g., 0300 1234567).');
       err.code = 'INVALID_MOBILE_NUMBER';
       throw err;
     }
@@ -627,17 +627,17 @@ class AuthService {
     const cleanedPhone = (phone || '').trim();
 
     if (trimmedName.length < 2) {
-      const err: any = new Error('Please enter your name (at least 2 characters). · برائے مہربانی اپنا نام درج کریں۔');
+      const err: any = new Error('Please enter your name (at least 2 characters).');
       err.code = 'NAME_REQUIRED';
       throw err;
     }
     if (!cleanedPhone) {
-      const err: any = new Error('Mobile number is required to create an account. · اکاؤنٹ بنانے کے لیے موبائل نمبر درج کرنا لازم ہے۔');
+      const err: any = new Error('Mobile number is required to create an account.');
       err.code = 'MOBILE_REQUIRED';
       throw err;
     }
     if (!isValidMobileInput(cleanedPhone)) {
-      const err: any = new Error('Please enter a valid mobile number (e.g., 0300 1234567). · درست موبائل نمبر درج کریں۔');
+      const err: any = new Error('Please enter a valid mobile number (e.g., 0300 1234567).');
       err.code = 'INVALID_MOBILE_NUMBER';
       throw err;
     }

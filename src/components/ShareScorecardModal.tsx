@@ -189,7 +189,7 @@ export const ShareScorecardModal: React.FC<ShareScorecardModalProps> = ({
                 Export &amp; Share Full Match Scorecard
               </h3>
               <p className="text-[11px] text-slate-400 truncate">
-                PDF فائل، تصویر (PNG) اور پبلک لنک شئیر کریں
+                Share PDF report, PNG image, or public scorecard link
               </p>
             </div>
           </div>

@@ -74,17 +74,18 @@ define(['./workbox-5f915d58'], (function (workbox) { 'use strict';
 	workbox.registerRoute(({
 	  request
 	}) => request.mode === "navigate", new workbox.NetworkFirst({
-	  "cacheName": "html-navigation-cache",
-	  "networkTimeoutSeconds": 3,
+	  "cacheName": "html-navigation-cache-v2",
+	  "networkTimeoutSeconds": 10,
 	  plugins: [new workbox.CacheableResponsePlugin({
 	    statuses: [0, 200]
 	  })]
 	}), 'GET');
 	workbox.registerRoute(({
+	  url,
 	  request
-	}) => request.destination === "script" || request.destination === "style" || request.destination === "worker", new workbox.NetworkFirst({
-	  "cacheName": "app-code-cache",
-	  "networkTimeoutSeconds": 3,
+	}) => !url.pathname.startsWith("/@") && (request.destination === "script" || request.destination === "style" || request.destination === "worker"), new workbox.NetworkFirst({
+	  "cacheName": "app-code-cache-v2",
+	  "networkTimeoutSeconds": 10,
 	  plugins: [new workbox.ExpirationPlugin({
 	    maxEntries: 250,
 	    maxAgeSeconds: 2592000

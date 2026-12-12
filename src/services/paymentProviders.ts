@@ -45,7 +45,7 @@ export const JazzCashAdapter: PaymentProviderAdapter = {
   },
   instructions: {
     en: 'You will receive an MPIN prompt on your registered Jazz/Warid mobile phone. Enter your 4-digit MPIN within 60 seconds to approve payment.',
-    ur: 'آپ کے رجسٹرڈ جاز موبائل پر ایم پین (MPIN) کا پرامپٹ موصول ہوگا۔ 60 سیکنڈ کے اندر 4 ہندسوں کا پن درج کریں۔',
+    ur: 'You will receive an MPIN prompt on your registered mobile phone. Enter your 4-digit MPIN within 60 seconds to approve payment.',
   },
   validateAccountInput: (phone: string) => {
     const cleaned = phone.replace(/[^0-9]/g, '');
@@ -75,7 +75,7 @@ export const EasypaisaAdapter: PaymentProviderAdapter = {
   },
   instructions: {
     en: 'Approve the direct debit notification on your Easypaisa Mobile App or dial *786# to authorize this transaction.',
-    ur: 'اپنی ایزی پیسہ ایپ پر نوٹیفکیشن کی تصدیق کریں یا ٹرانزیکشن کی منظوری کے لیے *786# ڈائل کریں۔',
+    ur: 'Approve the direct debit notification on your Easypaisa Mobile App or dial *786# to authorize this transaction.',
   },
   validateAccountInput: (phone: string) => {
     const cleaned = phone.replace(/[^0-9]/g, '');
@@ -105,7 +105,7 @@ export const RaastBankAdapter: PaymentProviderAdapter = {
   },
   instructions: {
     en: 'Scan the dynamic SBP Raast QR code or transfer to the generated Raast payment identifier via your bank mobile banking app.',
-    ur: 'اسٹیٹ بینک راست کیو آر کوڈ اسکین کریں یا اپنی بینکنگ ایپ سے راست ادائیگی مکمل کریں۔',
+    ur: 'Scan the dynamic SBP Raast QR code or complete the payment via your banking app.',
   },
 };
 
@@ -128,7 +128,7 @@ export const CardAdapter: PaymentProviderAdapter = {
   },
   instructions: {
     en: 'Your card is protected with tokenized transmission. You will be prompted for your bank One-Time Password (OTP) for 3D Secure authorization.',
-    ur: 'آپ کا کارڈ 3D سیکیور پروٹیکشن کے ذریعے محفوظ ہے۔ بینک سے موصول شدہ ون ٹائم پاس ورڈ (OTP) درج کریں۔',
+    ur: 'Your card is protected with 3D Secure. Enter the One-Time Password (OTP) from your bank.',
   },
 };
 
@@ -151,7 +151,7 @@ export const InternationalCardAdapter: PaymentProviderAdapter = {
   },
   instructions: {
     en: 'International card gateway processes payments in PKR with real-time conversion. Verified by Visa and Mastercard Identity Check.',
-    ur: 'بین الاقوامی کارڈز کے ذریعے فوری گلوبل پیمنٹ کی سہولت۔',
+    ur: 'Instant global payment processing via international cards.',
   },
 };
 
@@ -174,7 +174,7 @@ export const ApplePayAdapter: PaymentProviderAdapter = {
   },
   instructions: {
     en: 'Double-click the side button on your Apple device and authenticate with Face ID to pay.',
-    ur: 'فیس آئی ڈی یا ٹچ آئی ڈی کی تصدیق کے ساتھ فوری ایپل پے چیک آؤٹ۔',
+    ur: 'Instant Apple Pay checkout verified with Face ID or Touch ID.',
   },
 };
 
@@ -197,7 +197,7 @@ export const GooglePayAdapter: PaymentProviderAdapter = {
   },
   instructions: {
     en: 'Authorize payment using the card saved in your Google Wallet with biometrics.',
-    ur: 'گوگل والٹ میں محفوظ کارڈ کے ساتھ محفوظ اور تیز رفتار ادائیگی۔',
+    ur: 'Fast and secure payment using the card saved in your Google Wallet.',
   },
 };
 

@@ -252,7 +252,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         target: 'live_match',
         category: 'matches',
         title: 'Start Live Match',
-        subtitle: 'نیا میچ اور بال بائی بال اسکورنگ',
+        subtitle: 'New match & ball-by-ball scoring',
         accentClass: 'hover:border-rose-400/50',
         iconBgClass: 'bg-rose-500/15 text-rose-400 border-rose-400/30',
         icon: <Play className="w-5 h-5 fill-current" />,
@@ -263,7 +263,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         target: 'matches',
         category: 'matches',
         title: 'Matches Center',
-        subtitle: 'لائیو، آنے والے اور مکمل میچز',
+        subtitle: 'Live, upcoming & completed matches',
         accentClass: 'hover:border-cyan-400/50',
         iconBgClass: 'bg-cyan-500/15 text-cyan-400 border-cyan-400/30',
         icon: <Radio className="w-5 h-5" />,
@@ -275,7 +275,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         target: 'tournaments',
         category: 'leagues',
         title: 'Leagues & Points Table',
-        subtitle: 'ٹورنامنٹس، پوائنٹس ٹیبل اور NRR',
+        subtitle: 'Tournaments, standings & NRR',
         accentClass: 'hover:border-amber-400/50',
         iconBgClass: 'bg-amber-500/15 text-amber-400 border-amber-400/30',
         icon: <Trophy className="w-5 h-5" />,
@@ -286,7 +286,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         target: 'tournaments',
         category: 'leagues',
         title: 'New Tournament',
-        subtitle: 'ٹورنامنٹ اور شیڈول بنائیں',
+        subtitle: 'Create tournament & fixtures',
         accentClass: 'hover:border-amber-400/50',
         iconBgClass: 'bg-amber-500/15 text-amber-300 border-amber-400/30',
         icon: <Plus className="w-5 h-5" />,
@@ -297,7 +297,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         target: 'tournaments',
         category: 'leagues',
         title: 'Create League',
-        subtitle: 'ملٹی ڈویژن کرکٹ لیگ',
+        subtitle: 'Multi-division cricket league',
         accentClass: 'hover:border-sky-400/50',
         iconBgClass: 'bg-sky-500/15 text-sky-400 border-sky-400/30',
         icon: <Layers className="w-5 h-5" />,
@@ -308,7 +308,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         target: 'modal:register_team',
         category: 'leagues',
         title: 'Teams & Squads',
-        subtitle: 'ٹیم رجسٹریشن اور اسکواڈ لسٹ',
+        subtitle: 'Team registration & squad lists',
         accentClass: 'hover:border-emerald-400/50',
         iconBgClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-400/30',
         icon: <Users className="w-5 h-5" />,
@@ -319,7 +319,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         target: 'boards',
         category: 'leagues',
         title: 'Clubs & Boards',
-        subtitle: 'کرکٹ بورڈز اور کلبز',
+        subtitle: 'Cricket boards & registered clubs',
         accentClass: 'hover:border-emerald-400/50',
         iconBgClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
         icon: <Building className="w-5 h-5" />,
@@ -331,7 +331,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         target: 'my_cricket',
         category: 'academy',
         title: 'My Cricket & Stats',
-        subtitle: 'ذاتی ریکارڈ اور کیریئر پروفائل',
+        subtitle: 'Personal records & career profile',
         accentClass: 'hover:border-cyan-400/50',
         iconBgClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-400/30',
         icon: <Award className="w-5 h-5" />,
@@ -342,7 +342,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         target: 'players',
         category: 'academy',
         title: 'Players Directory',
-        subtitle: 'تمام کھلاڑی اور پرفارمنس کارڈز',
+        subtitle: 'Player profiles & performance cards',
         accentClass: 'hover:border-sky-400/50',
         iconBgClass: 'bg-sky-500/15 text-sky-300 border-sky-400/30',
         icon: <Users className="w-5 h-5" />,
@@ -353,7 +353,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         target: 'sessions',
         category: 'academy',
         title: 'Training Sessions',
-        subtitle: 'پریکٹس سیشن اور ڈرلز',
+        subtitle: 'Practice nets & skill drills',
         accentClass: 'hover:border-emerald-400/50',
         iconBgClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-400/30',
         icon: <CalendarDays className="w-5 h-5" />,
@@ -364,7 +364,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         target: 'plans',
         category: 'academy',
         title: 'Targets & Bowling Plans',
-        subtitle: 'اسکل ٹارگٹس اور بہتری کے پلان',
+        subtitle: 'Skill targets & improvement plans',
         accentClass: 'hover:border-amber-400/50',
         iconBgClass: 'bg-amber-500/15 text-amber-400 border-amber-400/30',
         icon: <Target className="w-5 h-5" />,
@@ -375,7 +375,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         target: 'ai_coach',
         category: 'academy',
         title: 'Coach Lab & Analysis',
-        subtitle: 'باؤلنگ و بیٹنگ تکنیک رہنمائی',
+        subtitle: 'Bowling & batting technique analysis',
         accentClass: 'hover:border-teal-400/50',
         iconBgClass: 'bg-teal-500/15 text-teal-300 border-teal-400/30',
         icon: <Activity className="w-5 h-5" />,
@@ -386,7 +386,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         target: 'advertising',
         category: 'academy',
         title: 'Sponsor & Ad Hub',
-        subtitle: 'اسپانسرشپ اور لائیو اسکرین اشتہارات',
+        subtitle: 'Sponsorships & live broadcast ads',
         accentClass: 'hover:border-amber-400/50',
         iconBgClass: 'bg-amber-500/15 text-amber-300 border-amber-400/30',
         icon: <Sparkles className="w-5 h-5" />,
@@ -400,7 +400,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               target: 'admin_hub',
               category: 'admin' as const,
               title: 'App Admin System',
-              subtitle: 'منظم ایپ ایڈمن سسٹم',
+              subtitle: 'Unified platform admin console',
               accentClass: 'hover:border-emerald-400/60',
               iconBgClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
               icon: <ShieldCheck className="w-5 h-5" />,
@@ -412,7 +412,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               target: 'broadcast_center',
               category: 'admin' as const,
               title: 'Broadcast Studio',
-              subtitle: 'OBS / vMix لائیو گرافکس اوورلے',
+              subtitle: 'OBS / vMix live graphics overlay',
               accentClass: 'hover:border-rose-400/50',
               iconBgClass: 'bg-rose-500/15 text-rose-400 border-rose-400/30',
               icon: <Tv className="w-5 h-5" />,
@@ -424,7 +424,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               target: 'app_functions',
               category: 'admin' as const,
               title: 'Functions Control',
-              subtitle: 'تمام فنکشنز کی ترتیب، بند یا حذف',
+              subtitle: 'Manage, toggle & organize modules',
               accentClass: 'hover:border-emerald-400/50',
               iconBgClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-400/30',
               icon: <SlidersHorizontal className="w-5 h-5" />,
@@ -436,7 +436,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               target: 'ai_command_center',
               category: 'admin' as const,
               title: 'AI Command Center',
-              subtitle: 'آرکیٹیکچر اور سسٹم کنٹرول',
+              subtitle: 'Architecture & system diagnostics',
               accentClass: 'hover:border-cyan-400/50',
               iconBgClass: 'bg-cyan-500/15 text-cyan-400 border-cyan-400/30',
               icon: <Terminal className="w-5 h-5" />,
@@ -448,7 +448,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               target: 'modal:security',
               category: 'admin' as const,
               title: 'Security & RBAC',
-              subtitle: 'صارفین، سیشنز اور آڈٹ لاگز',
+              subtitle: 'Users, sessions & audit logs',
               accentClass: 'hover:border-cyan-400/50',
               iconBgClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-400/30',
               icon: <ShieldCheck className="w-5 h-5" />,
@@ -460,7 +460,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               target: 'modal:payments',
               category: 'admin' as const,
               title: 'Payments & Plans',
-              subtitle: 'پرو پلانز اور ادائیگیاں',
+              subtitle: 'Pro plans & payment operations',
               accentClass: 'hover:border-amber-400/50',
               iconBgClass: 'bg-amber-500/15 text-amber-300 border-amber-400/30',
               icon: <CreditCard className="w-5 h-5" />,
@@ -472,7 +472,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               target: 'modal:themes',
               category: 'admin' as const,
               title: 'Stadium Themes',
-              subtitle: 'ایپ کے رنگ اور تھیمز',
+              subtitle: 'Global app colors & appearance',
               accentClass: 'hover:border-emerald-400/50',
               iconBgClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
               icon: <Palette className="w-5 h-5" />,
@@ -579,8 +579,8 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               Welcome, {firstName}
             </h1>
 
-            <p className="text-sm sm:text-base font-medium text-emerald-300 leading-relaxed" dir="rtl">
-              کرکٹ بورڈز، ٹاپ پرفارمرز، بورڈز آفیشلز، لائیو اسکورنگ اور ٹورنامنٹس
+            <p className="text-sm sm:text-base font-medium text-emerald-300 leading-relaxed">
+              Cricket boards, top performers, board officials, live ball-by-ball scoring &amp; tournaments
             </p>
 
             <div className="pt-2 flex flex-wrap items-center gap-3">
@@ -591,7 +591,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                   className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:via-teal-400 hover:to-cyan-400 text-slate-950 font-extrabold text-sm transition flex items-center gap-2 shadow-lg whitespace-nowrap shrink-0"
                 >
                   <Play className="w-4 h-4 fill-current" />
-                  <span>Start Live Match · میچ شروع کریں</span>
+                  <span>Start Live Match</span>
                 </button>
               )}
 
@@ -760,7 +760,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                   </div>
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-white truncate">{fn.title}</div>
-                    <div className="text-[11px] text-slate-400 truncate mt-0.5" dir="rtl">
+                    <div className="text-[11px] text-slate-400 truncate mt-0.5">
                       {fn.subtitle}
                     </div>
                   </div>
@@ -905,8 +905,8 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               <h3 className="font-display text-xl sm:text-2xl font-bold text-white">
                 No Match Live Right Now
               </h3>
-              <p className="text-sm text-slate-300 leading-relaxed" dir="rtl">
-                ابھی کوئی میچ لائیو نہیں چل رہا۔ نیا میچ شروع کریں اور بال بائی بال اسکورنگ، لائیو کمنٹری اور پبلک اسکورکارڈ لنک فوراً حاصل کریں۔
+              <p className="text-sm text-slate-300 leading-relaxed">
+                No matches are live right now. Start a new match for instant ball-by-ball scoring, live commentary, and a shareable public scorecard link.
               </p>
               <div className="pt-2 flex flex-wrap items-center gap-3">
                 {isTargetActive('live_match') && (

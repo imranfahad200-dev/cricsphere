@@ -174,26 +174,14 @@ export const AdminOffersPromotionsModal: React.FC<AdminOffersPromotionsModalProp
               </h4>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-300">Offer Title (English)</label>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="font-bold text-slate-300">Offer Title</label>
                   <input
                     type="text"
                     value={newOffer.title || ''}
                     onChange={(e) => setNewOffer({ ...newOffer, title: e.target.value })}
                     required
                     placeholder="e.g. PCB Cup Final 50% Off Flash Sale"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-300">Offer Title (Urdu)</label>
-                  <input
-                    type="text"
-                    value={newOffer.titleUrdu || ''}
-                    onChange={(e) => setNewOffer({ ...newOffer, titleUrdu: e.target.value })}
-                    dir="rtl"
-                    placeholder="مثلاً: فائنل میچ پر خصوصی 50 فیصد رعایت"
                     className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white"
                   />
                 </div>

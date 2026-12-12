@@ -1409,9 +1409,6 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
                 <p className="text-amber-300/85">
                   You can promote any regular user to App Admin. Later-appointed admins are strictly blocked on the server from modifying, demoting, suspending, or deleting the admin who created them or any senior/founding admin.
                 </p>
-                <p className="text-emerald-200/90" dir="rtl">
-                  ایپ ایڈمن کسی بھی عام یوزر کو ایڈمن بنا سکتا ہے، لیکن بعد میں بننے والے ایڈمنز پہلے والے سینئر ایڈمن (جس نے انہیں بنایا) کو تبدیل یا ڈیلیٹ نہیں کر سکتے۔
-                </p>
               </div>
 
               {adminActionFeedback && (
@@ -1666,8 +1663,8 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
 
                     <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/30 text-xs text-amber-200 space-y-1">
                       <div className="font-semibold text-white">Hierarchy Safeguard Active</div>
-                      <p dir="rtl">
-                        یہ نیا ایڈمن بعد میں آپ کو یا کسی بھی پہلے سے موجود سینئر ایڈمن کو تبدیل، معطل یا ڈیلیٹ نہیں کر سکے گا۔
+                      <p>
+                        Newly appointed admins cannot modify, suspend, or delete you or any previously appointed senior administrator.
                       </p>
                     </div>
 

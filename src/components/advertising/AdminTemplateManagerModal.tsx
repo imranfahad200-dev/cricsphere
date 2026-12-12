@@ -158,7 +158,7 @@ export const AdminTemplateManagerModal: React.FC<AdminTemplateManagerModalProps>
                 ...baseTmpl,
                 id: `tmpl_custom_${Date.now()}`,
                 name: 'New Custom Broadcast Graphic',
-                nameUrdu: 'نیا کسٹم براڈکاسٹ گرافک',
+                nameUrdu: 'New Custom Broadcast Graphic',
                 coinPrice: 200,
                 pricePKR: 200,
                 isFeatured: false,
@@ -193,25 +193,19 @@ export const AdminTemplateManagerModal: React.FC<AdminTemplateManagerModalProps>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-300">Template Name (English)</label>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="font-bold text-slate-300">Template Name</label>
                   <input
                     type="text"
                     value={editingTemplate.name}
-                    onChange={(e) => setEditingTemplate({ ...editingTemplate, name: e.target.value })}
+                    onChange={(e) =>
+                      setEditingTemplate({
+                        ...editingTemplate,
+                        name: e.target.value,
+                        nameUrdu: e.target.value,
+                      })
+                    }
                     required
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-semibold"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-300">Template Name (Urdu)</label>
-                  <input
-                    type="text"
-                    value={editingTemplate.nameUrdu}
-                    onChange={(e) => setEditingTemplate({ ...editingTemplate, nameUrdu: e.target.value })}
-                    required
-                    dir="rtl"
                     className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-semibold"
                   />
                 </div>

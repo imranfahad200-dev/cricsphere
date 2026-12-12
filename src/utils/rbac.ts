@@ -269,7 +269,7 @@ export function canAccessFunctionTarget(
       requiresAuth: !user,
       requiresAdmin: true,
       reasonEn: 'This sensitive system module is restricted strictly to authorized App Administrators.',
-      reasonUr: 'یہ حساس سسٹم فیچر صرف مستند ایپ ایڈمن کے لیے مخصوص ہے۔ عام صارفین اس تک رسائی حاصل نہیں کر سکتے۔',
+      reasonUr: 'This sensitive system module is restricted strictly to authorized App Administrators.',
     };
   }
 
@@ -282,7 +282,7 @@ export function canAccessFunctionTarget(
       requiresAuth: !user,
       requiresAdmin: true,
       reasonEn: 'Broadcast Center requires App Administrator or granted Broadcast Personnel clearance.',
-      reasonUr: 'براڈکاسٹ سینٹر صرف ایپ ایڈمن یا مجاز براڈکاسٹ عملے کے لیے دستیاب ہے۔',
+      reasonUr: 'Broadcast Center requires App Administrator or granted Broadcast Personnel clearance.',
     };
   }
 
@@ -295,7 +295,7 @@ export function canAccessFunctionTarget(
       requiresAuth: true,
       requiresAdmin: false,
       reasonEn: 'Please sign in to access Security Center & Account Protection.',
-      reasonUr: 'سیکیورٹی سینٹر اور اکاؤنٹ پروٹیکشن دیکھنے کے لیے پہلے لاگ ان کریں۔',
+      reasonUr: 'Please sign in to access Security Center & Account Protection.',
     };
   }
 

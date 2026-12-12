@@ -207,8 +207,8 @@ export const UsersAnalyticsSection: React.FC<UsersAnalyticsSectionProps> = ({
           <h2 className="text-base sm:text-lg font-bold text-white">
             Users &amp; Live Location Analytics
           </h2>
-          <p className="text-xs text-slate-300 mt-0.5" dir="rtl">
-            مکمل یوزر کاؤنٹ، تفصیلات اور ملک/شہر کے لحاظ سے لائیو لوکیشن رپورٹ
+          <p className="text-xs text-slate-300 mt-0.5">
+            Live user counts, account metrics, and country/city location telemetry
           </p>
           {analytics?.generatedAt && (
             <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-1">
@@ -325,8 +325,8 @@ export const UsersAnalyticsSection: React.FC<UsersAnalyticsSectionProps> = ({
                 <Globe className="w-4 h-4 text-amber-400" />
                 <span>Users by Country</span>
               </h3>
-              <p className="text-[11px] text-slate-400 mt-0.5" dir="rtl">
-                ممالک کے لحاظ سے صارفین — فلٹر کرنے کے لیے کسی ملک پر کلک کریں
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Active users by country — click any country to filter
               </p>
             </div>
             {selectedCountry && (
@@ -396,8 +396,8 @@ export const UsersAnalyticsSection: React.FC<UsersAnalyticsSectionProps> = ({
                   <MapPin className="w-4 h-4 text-emerald-400" />
                   <span>Top Cities &amp; Regions</span>
                 </h3>
-                <p className="text-[11px] text-slate-400 mt-0.5" dir="rtl">
-                  شہر اور علاقے جہاں سے ایپ استعمال ہو رہی ہے
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Cities and regions where the app is actively used
                 </p>
               </div>
               {selectedCity && (

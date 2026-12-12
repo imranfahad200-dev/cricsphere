@@ -212,8 +212,8 @@ export const RegisterBoardPlayerModal: React.FC<RegisterBoardPlayerModalProps> =
             </div>
             <div className="space-y-1">
               <h4 className="text-base font-bold text-white">App Admin Access Required</h4>
-              <p className="text-xs text-slate-400" dir="rtl">
-                کھلاڑیوں کے ریکارڈ صرف ایپ ایڈمن کنٹرول کر سکتا ہے۔
+              <p className="text-xs text-slate-400">
+                Only App Administrators can register or edit official board players.
               </p>
             </div>
             <button

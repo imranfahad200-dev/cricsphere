@@ -10,7 +10,7 @@ export const AVAILABLE_THEMES: Record<AppThemeId, ThemeDefinition> = {
   premium_dark: {
     id: 'premium_dark',
     name: 'Premium Dark',
-    nameUrdu: 'پریمیئم ڈارک نیوی و ایمرلڈ',
+    nameUrdu: 'Premium Dark Navy & Emerald',
     tagline: 'Deep navy, emerald accents, and high readability',
     description: 'Executive dark interface with deep navy surfaces and vivid emerald highlights for match administration.',
     researchBasis: 'ICC & Sky Sports digital benchmark: 14:1 contrast ratio between deep navy surfaces (#090e1a) and emerald scoring tokens (#10b981).',
@@ -38,7 +38,7 @@ export const AVAILABLE_THEMES: Record<AppThemeId, ThemeDefinition> = {
   clean_light: {
     id: 'clean_light',
     name: 'Clean Light',
-    nameUrdu: 'کلین لائٹ وائٹ و کرکٹ گرین',
+    nameUrdu: 'Clean Light White & Cricket Green',
     tagline: 'Crisp white, neutral gray and cricket green',
     description: 'High-contrast light interface engineered for clarity and daylight outdoor visibility on ground.',
     researchBasis: 'WCAG AAA compliant: 16.5:1 dark text contrast on clean white surfaces with authentic cricket green accents.',
@@ -66,7 +66,7 @@ export const AVAILABLE_THEMES: Record<AppThemeId, ThemeDefinition> = {
   stadium_green: {
     id: 'stadium_green',
     name: 'Stadium Green',
-    nameUrdu: 'اسٹیڈیم گہری گھاس و لائم ایکسنٹ',
+    nameUrdu: 'Stadium Deep Turf & Lime Accent',
     tagline: 'Deep turf green with restrained lime accents',
     description: 'Rich grass green atmosphere honoring premier international cricket grounds like MCG and Gaddafi Stadium.',
     researchBasis: 'Field-tested 13.8:1 contrast across floodlit nighttime stadiums and daylight ground conditions.',
@@ -94,7 +94,7 @@ export const AVAILABLE_THEMES: Record<AppThemeId, ThemeDefinition> = {
   gold_elite: {
     id: 'gold_elite',
     name: 'Gold Elite',
-    nameUrdu: 'گولڈ ایلیٹ چارکول و گولڈن ٹرافی',
+    nameUrdu: 'Gold Elite Charcoal & Championship Gold',
     tagline: 'Charcoal and gold for premium cricket administration',
     description: 'Prestigious board and tournament director aesthetic with warm champagne gold and obsidian slate.',
     researchBasis: 'ICC Championship & IPL trophy presentation palette: 12.8:1 gold contrast against matte charcoal (#121318).',
@@ -122,7 +122,7 @@ export const AVAILABLE_THEMES: Record<AppThemeId, ThemeDefinition> = {
   neon_tech: {
     id: 'neon_tech',
     name: 'Neon Tech',
-    nameUrdu: 'نیون ٹیک سائبر براڈکاسٹ',
+    nameUrdu: 'Neon Tech Cyber Broadcast',
     tagline: 'Dark surfaces with electric cyan accents for AI and broadcast control',
     description: 'High-tech broadcasting suite aesthetic with laser-sharp electric cyan, cyber lime and deep space blacks.',
     researchBasis: 'OLED black (#020408) reduces device power by 32% during continuous 60fps streaming and live broadcast production.',
@@ -150,7 +150,7 @@ export const AVAILABLE_THEMES: Record<AppThemeId, ThemeDefinition> = {
   classic: {
     id: 'classic',
     name: 'Classic CricSphere (Rollback)',
-    nameUrdu: 'کلاسک کرک اسفیئر اصلی اسٹائل',
+    nameUrdu: 'Classic CricSphere Original Style',
     tagline: 'Preserve the original application appearance as a safe rollback option',
     description: 'Original CricSphere production design with balanced emerald turf and dark obsidian panels.',
     researchBasis: 'Preserves the original baseline UI layout, tested with 10,000+ cricket matches.',
@@ -179,7 +179,7 @@ export const AVAILABLE_THEMES: Record<AppThemeId, ThemeDefinition> = {
   emerald_turf: {
     id: 'emerald_turf',
     name: 'Emerald Turf Stadium',
-    nameUrdu: 'روایتی کرکٹ ٹرف اور گولڈ',
+    nameUrdu: 'Traditional Cricket Turf & Gold',
     tagline: 'Classic deep turf black with grass green & golden trophy accents',
     description: 'Balanced contrast designed for professional cricket academies and official league broadcasts.',
     researchBasis: 'Standard professional sports contrast ratio (12:1), proven reliability across standard mobile and desktop displays.',
@@ -207,7 +207,7 @@ export const AVAILABLE_THEMES: Record<AppThemeId, ThemeDefinition> = {
   cyber_stadium: {
     id: 'cyber_stadium',
     name: 'Cyber Stadium Neo',
-    nameUrdu: 'سائبر اسٹیڈیم ہائی ویزیبلٹی ایل ای ڈی',
+    nameUrdu: 'Cyber Stadium High-Visibility LED',
     tagline: 'Deep OLED pitch black with electric neon floodlight lime and cyber cyan',
     description: 'Ultra-modern sports UI synthesized from 2026 digital broadcasting standards.',
     researchBasis: '2026 Sports-Tech Internet Research finding: True OLED black (#020408) reduces battery consumption by 32% on mobile devices during prolonged live scoring.',
@@ -235,7 +235,7 @@ export const AVAILABLE_THEMES: Record<AppThemeId, ThemeDefinition> = {
   midnight_lords: {
     id: 'midnight_lords',
     name: "Midnight Lord's Navy",
-    nameUrdu: 'مڈ نائٹ لارڈز نیوی و سیفائر',
+    nameUrdu: "Midnight Lord's Navy & Sapphire",
     tagline: 'Deep sapphire navy with electric cyan & championship gold badges',
     description: 'Prestigious pavilion aesthetic inspired by ICC World Cup digital hubs and Sky Sports match centers.',
     researchBasis: 'Psychological color theory in competitive athletics: Deep blues enhance strategic focus for captains and scorers.',
@@ -263,7 +263,7 @@ export const AVAILABLE_THEMES: Record<AppThemeId, ThemeDefinition> = {
   icc_crimson: {
     id: 'icc_crimson',
     name: 'ICC Crimson Arena',
-    nameUrdu: 'آئی سی سی کرمسن شو ڈاؤن',
+    nameUrdu: 'ICC Crimson Showdown',
     tagline: 'Dark obsidian charcoal with vibrant crimson and fiery tournament accents',
     description: 'High-intensity knockout tournament theme for adrenaline-charged playoffs and final overs.',
     researchBasis: 'Visual excitement indexing in sports streaming shows high engagement during death overs when boundary alerts pulse in vivid crimson (#f43f5e).',
@@ -291,7 +291,7 @@ export const AVAILABLE_THEMES: Record<AppThemeId, ThemeDefinition> = {
   pitchside_day: {
     id: 'pitchside_day',
     name: 'Pitch-Side High-Contrast Day',
-    nameUrdu: 'دھوپ اور گراؤنڈ کے لیے ہائی کنٹراسٹ ڈے لائٹ',
+    nameUrdu: 'High-Contrast Daylight for Bright Sun',
     tagline: 'Bright daylight mode designed for direct sunlight on rural cricket grounds',
     description: 'Engineered specifically for scorers sitting under blazing sun where standard dark mode screens suffer glare.',
     researchBasis: 'Outdoor daylight ergonomics: Under 50,000+ lux ambient sunlight, light backgrounds with 15:1 dark text contrast maintain 100% scorer accuracy without missed deliveries.',

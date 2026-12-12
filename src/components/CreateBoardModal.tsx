@@ -178,8 +178,8 @@ export const CreateBoardModal: React.FC<CreateBoardModalProps> = ({
             </div>
             <div className="space-y-1">
               <h3 className="text-base font-bold text-white">App Admin Access Required</h3>
-              <p className="text-xs text-slate-400" dir="rtl">
-                کرکٹ بورڈ منیجمنٹ صرف ایپ ایڈمن کے لیے محدود ہے۔
+              <p className="text-xs text-slate-400">
+                Cricket board management is restricted to App Administrators only.
               </p>
             </div>
             <button

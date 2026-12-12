@@ -12,7 +12,7 @@ interface Back3DButtonProps {
 export const Back3DButton: React.FC<Back3DButtonProps> = ({
   onClick,
   label = 'Back',
-  title = 'Go back to previous page · پچھلے صفحے پر واپس جائیں',
+  title = 'Go back to previous page',
   size = 'md',
   className = '',
 }) => {

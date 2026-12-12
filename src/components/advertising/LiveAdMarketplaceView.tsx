@@ -74,7 +74,6 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
   currentUser,
   onOpenCheckout,
 }) => {
-  const [isUrdu, setIsUrdu] = useState(false);
   const [activeTab, setActiveTab] = useState<'CREATE' | 'MY_DRAFTS' | 'MY_CAMPAIGNS'>('CREATE');
 
   // Modals & Drawer State
@@ -176,7 +175,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
     if (!creative.businessOrPersonName?.trim() && !creative.headline?.trim()) {
       setStatusMessage({
         type: 'error',
-        text: isUrdu ? 'برائے مہربانی اپنے کاروبار کا نام یا ہیڈ لائن درج کریں۔' : 'Please provide your business/brand name or headline.',
+        text: 'Please provide your business/brand name or headline.',
       });
       return;
     }
@@ -200,7 +199,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
     setCreative(saved);
     setStatusMessage({
       type: 'success',
-      text: isUrdu ? 'اشتہار کا ڈرافٹ کامیابی سے محفوظ ہو گیا!' : 'Ad creative draft saved successfully!',
+      text: 'Ad creative draft saved successfully!',
     });
     setTimeout(() => setStatusMessage(null), 3000);
   };
@@ -217,7 +216,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
     setActiveTab('CREATE');
     setStatusMessage({
       type: 'success',
-      text: isUrdu ? 'ڈرافٹ ایڈیٹر میں لوڈ ہو گیا۔' : 'Draft loaded into live editor.',
+      text: 'Draft loaded into live editor.',
     });
     setTimeout(() => setStatusMessage(null), 2500);
   };
@@ -228,7 +227,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
     if (copy) {
       setStatusMessage({
         type: 'success',
-        text: isUrdu ? 'اشتہار کا نیا ورژن تیار ہو گیا۔' : 'Creative duplicated successfully.',
+        text: 'Creative duplicated successfully.',
       });
       setTimeout(() => setStatusMessage(null), 2500);
     }
@@ -236,7 +235,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
 
   // Delete draft
   const handleDeleteDraft = (id: string) => {
-    if (confirm(isUrdu ? 'کیا آپ اس ڈرافٹ کو ڈیلیٹ کرنا چاہتے ہیں؟' : 'Are you sure you want to delete this draft?')) {
+    if (confirm('Are you sure you want to delete this draft?')) {
       liveAdMarketplaceService.deleteDraft(id);
       if (creative.id === id) {
         setCreative({
@@ -316,9 +315,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
     if (!creative.businessOrPersonName?.trim() && !creative.headline?.trim()) {
       setStatusMessage({
         type: 'error',
-        text: isUrdu
-          ? 'برائے مہربانی شیڈول کرنے سے پہلے کاروبار یا شخص کا نام درج کریں۔'
-          : 'Please enter your business or personal name before scheduling.',
+        text: 'Please enter your business or personal name before scheduling.',
       });
       return;
     }
@@ -336,7 +333,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
       if (onOpenCheckout) {
         onOpenCheckout();
       } else {
-        alert(isUrdu ? 'کوائنز بیلنس ناکافی ہے۔' : 'Insufficient coins balance. Please add coins first.');
+        alert('Insufficient coins balance. Please add coins first.');
       }
       return;
     }
@@ -364,9 +361,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
         loadUserCampaigns();
         setStatusMessage({
           type: 'success',
-          text: isUrdu
-            ? `اشتہار کامیابی سے لائیو براڈکاسٹ میں شامل ہو گیا! آرڈر آئی ڈی: ${res.order?.id}`
-            : `Ad campaign confirmed and queued into live broadcast! Order ID: ${res.order?.id}`,
+          text: `Ad campaign confirmed and queued into live broadcast! Order ID: ${res.order?.id}`,
         });
       } else {
         alert(res.error || 'Failed to place campaign order.');
@@ -392,7 +387,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
               <div className="flex items-center gap-2">
                 <h1 className="font-extrabold text-sm sm:text-base text-white flex items-center gap-1.5">
                   <Radio className="w-4 h-4 text-emerald-400" />
-                  <span>{isUrdu ? 'لائیو ایڈورٹائزنگ مارکیٹ پلیس' : 'Live Ad Creative Marketplace'}</span>
+                  <span>Live Ad Creative Marketplace</span>
                 </h1>
                 <span className="hidden sm:inline px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
                   Instant Screen Presence
@@ -400,13 +395,13 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
               </div>
               <p className="text-[11px] text-slate-400 truncate max-w-xs sm:max-w-md">
                 {currentMatch
-                  ? `${isUrdu ? 'ہدف میچ:' : 'Targeting:'} ${matchTitle}`
-                  : isUrdu ? 'کسی بھی لائیو میچ اسکرین پر نظر آئیں' : 'Broadcast your brand across live interactive matches'}
+                  ? `Targeting: ${matchTitle}`
+                  : 'Broadcast your brand across live interactive matches'}
               </p>
             </div>
           </div>
 
-          {/* Right Action Bar: Admin Tools, Coin Balance & Language Switcher */}
+          {/* Right Action Bar: Admin Tools & Coin Balance */}
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap justify-end">
             {/* App Admin Master Buttons */}
             {isAppAdmin(currentUser) && (
@@ -468,16 +463,6 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                 </button>
               )}
             </div>
-
-            {/* Language Toggle */}
-            <button
-              type="button"
-              onClick={() => setIsUrdu(!isUrdu)}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-slate-300 hover:text-white transition flex items-center gap-1"
-            >
-              <Globe className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{isUrdu ? 'English' : 'اردو'}</span>
-            </button>
           </div>
         </div>
 
@@ -493,7 +478,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>{isUrdu ? 'نیا اشتہار بنائیں' : 'Create New Ad'}</span>
+            <span>Create New Ad</span>
           </button>
           <button
             type="button"
@@ -504,7 +489,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                 : 'border-transparent text-slate-400 hover:text-white'
             }`}
           >
-            <span>{isUrdu ? 'میرے محفوظ ڈرافٹس' : 'My Saved Drafts'}</span>
+            <span>My Saved Drafts</span>
             {drafts.length > 0 && (
               <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-800 text-slate-300 font-mono">
                 {drafts.length}
@@ -524,7 +509,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
             }`}
           >
             <Tv className="w-3.5 h-3.5" />
-            <span>{isUrdu ? 'لائیو مہمات اور ایئرٹائم' : 'Live Campaigns & Airtime'}</span>
+            <span>Live Campaigns &amp; Airtime</span>
             {userCampaigns.length > 0 && (
               <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-cyan-950 text-cyan-300 border border-cyan-800 font-mono">
                 {userCampaigns.length}
@@ -573,33 +558,31 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
               <div className="relative z-10 max-w-2xl space-y-2">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
                   <Flame className="w-3.5 h-3.5 text-amber-400" />
-                  <span>{isUrdu ? 'آپ کا لمحہ، آپ کا موقع' : 'Live Match Airtime For Everyone'}</span>
+                  <span>Live Match Airtime For Everyone</span>
                 </span>
 
                 <h2 className="text-xl sm:text-3xl font-black text-white tracking-tight leading-tight">
-                  {isUrdu ? 'اپنا کاروبار LIVE دکھائیں' : 'Show Your Business LIVE'}
+                  Show Your Business LIVE
                 </h2>
 
                 <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  {isUrdu
-                    ? 'آپ کی دکان، آپ کا برانڈ، آپ کی پہچان۔ اپنے کاروبار، پروڈکٹ، ٹیم یا ذاتی پیغام کو لائیو میچ دیکھنے والے کرکٹ شائقین تک پہنچائیں۔'
-                    : 'Your shop. Your brand. Your moment. Put your business, product, team, or personal message in front of cricket fans while the match is live.'}
+                  Your shop. Your brand. Your moment. Put your business, product, team, or personal message in front of cricket fans while the match is live.
                 </p>
 
                 <div className="pt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
                   <span className="flex items-center gap-1 text-emerald-400">
                     <Check className="w-3.5 h-3.5" />
-                    <span>{isUrdu ? 'بغیر کسی ایجنسی یا فیس' : 'Zero Design Skills Needed'}</span>
+                    <span>Zero Design Skills Needed</span>
                   </span>
                   <span>•</span>
                   <span className="flex items-center gap-1 text-emerald-400">
                     <Check className="w-3.5 h-3.5" />
-                    <span>{isUrdu ? '60 سیکنڈ میں تیار' : 'Ready in Under 60 Seconds'}</span>
+                    <span>Ready in Under 60 Seconds</span>
                   </span>
                   <span>•</span>
                   <span className="flex items-center gap-1 text-emerald-400">
                     <Check className="w-3.5 h-3.5" />
-                    <span>{isUrdu ? 'براہ راست اسکور بورڈ پر' : 'Appears on Live Screen'}</span>
+                    <span>Appears on Live Screen</span>
                   </span>
                 </div>
               </div>
@@ -613,12 +596,10 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                     <span className="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xs font-black">
                       1
                     </span>
-                    <span>{isUrdu ? 'آپ کیا دکھانا چاہتے ہیں؟' : 'What Would You Like to Showcase?'}</span>
+                    <span>What Would You Like to Showcase?</span>
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    {isUrdu
-                      ? 'اپنے مقصد کا انتخاب کریں تاکہ متعلقہ ڈیزائن کارڈز ظاہر ہوں'
-                      : 'Select your purpose to see tailored creative templates'}
+                    Select your purpose to see tailored creative templates
                   </p>
                 </div>
               </div>
@@ -639,10 +620,10 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   </div>
                   <div>
                     <h4 className="font-black text-sm text-white">
-                      {isUrdu ? 'کاروبار و دکان' : 'Business & Shop'}
+                      Business &amp; Shop
                     </h4>
                     <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-2">
-                      {isUrdu ? 'دکان، برانڈ، ریسٹورنٹ اور واٹس ایپ آرڈرز' : 'My shop, restaurant, brand or products'}
+                      My shop, restaurant, brand or products
                     </p>
                   </div>
                 </div>
@@ -661,10 +642,10 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   </div>
                   <div>
                     <h4 className="font-black text-sm text-white">
-                      {isUrdu ? 'ذاتی پیغام و مبارکباد' : 'Personal & Family'}
+                      Personal &amp; Family
                     </h4>
                     <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-2">
-                      {isUrdu ? 'سالگرہ، مبارکباد، فین شوٹ آؤٹ اور سپورٹ' : 'Birthday wishes, shoutout, congratulations'}
+                      Birthday wishes, shoutout, congratulations
                     </p>
                   </div>
                 </div>
@@ -683,10 +664,10 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   </div>
                   <div>
                     <h4 className="font-black text-sm text-white">
-                      {isUrdu ? 'کرکٹ و اکیڈمی' : 'Cricket & Team'}
+                      Cricket &amp; Team
                     </h4>
                     <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-2">
-                      {isUrdu ? 'میچ اسپانسر، پلیئر سرپرست اور اکیڈمی' : 'Match presenter, team patron, academy'}
+                      Match presenter, team patron, academy
                     </p>
                   </div>
                 </div>
@@ -705,10 +686,10 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   </div>
                   <div>
                     <h4 className="font-black text-sm text-white">
-                      {isUrdu ? 'خصوصی آفر و سیل' : 'Special Offers'}
+                      Special Offers
                     </h4>
                     <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-2">
-                      {isUrdu ? 'شاندار افتتاح، عید مبارک اور دھماکہ سیل' : 'Grand opening, Eid festive greetings, sale'}
+                      Grand opening, festive greetings, flash sale
                     </p>
                   </div>
                 </div>
@@ -723,10 +704,10 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                     <span className="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xs font-black">
                       2
                     </span>
-                    <span>{isUrdu ? 'ڈیزائن ٹیمپلیٹ منتخب کریں' : 'Choose Your Creative Template'}</span>
+                    <span>Choose Your Creative Template</span>
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    {isUrdu ? 'اپنے پسندیدہ فارمیٹ پر کلک کریں' : 'Visual templates engineered for broadcast screen readability'}
+                    Visual templates engineered for broadcast screen readability
                   </p>
                 </div>
               </div>
@@ -736,12 +717,10 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                 <div className="p-10 text-center rounded-3xl bg-slate-900 border border-slate-800 space-y-2">
                   <Sparkles className="w-8 h-8 text-amber-400 mx-auto" />
                   <h4 className="font-extrabold text-sm text-white">
-                    {isUrdu ? 'نئے ڈیزائنز جلد آرہے ہیں' : 'New designs are coming soon.'}
+                    New designs are coming soon.
                   </h4>
                   <p className="text-xs text-slate-400">
-                    {isUrdu
-                      ? 'اس مقصد کے لیے نئے براڈکاسٹ ڈیزائنز جلد لائیو ہوں گے۔'
-                      : 'New creative templates for this category are being prepared for broadcast.'}
+                    New creative templates for this category are being prepared for broadcast.
                   </p>
                 </div>
               ) : (
@@ -762,7 +741,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                       <div className={`p-4 bg-gradient-to-r ${tmpl.previewBgGradient} border-b border-slate-800/80 space-y-2`}>
                         <div className="flex items-center justify-between">
                           <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-white/10 text-white border border-white/20">
-                            {isUrdu ? tmpl.categoryLabelUrdu : tmpl.categoryLabel}
+                            {tmpl.categoryLabel}
                           </span>
                           <span className="text-[11px] font-mono font-black text-amber-300 flex items-center gap-1">
                             <Coins className="w-3.5 h-3.5" />
@@ -779,7 +758,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="text-xs font-black text-white truncate">
-                              {isUrdu ? tmpl.nameUrdu : tmpl.name}
+                              {tmpl.name}
                             </div>
                             <div className="text-[10px] text-emerald-300 font-mono truncate">
                               {tmpl.placementLabel}
@@ -792,16 +771,16 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                       <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
                         <div className="space-y-1">
                           <h4 className="font-extrabold text-sm text-white">
-                            {isUrdu ? tmpl.nameUrdu : tmpl.name}
+                            {tmpl.name}
                           </h4>
                           <p className="text-[11px] text-slate-400 line-clamp-2">
-                            {isUrdu ? tmpl.recommendedUseUrdu : tmpl.recommendedUse}
+                            {tmpl.recommendedUse}
                           </p>
                         </div>
 
                         <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-[11px]">
                           <span className="text-slate-400">
-                            {tmpl.availableThemes.length} {isUrdu ? 'تھیمز دستیاب' : 'themes available'}
+                            {tmpl.availableThemes.length} themes available
                           </span>
                           <button
                             type="button"
@@ -811,7 +790,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                                 : 'bg-slate-800 hover:bg-slate-700 text-white'
                             }`}
                           >
-                            {isSelected ? (isUrdu ? 'منتخب شدہ' : 'Selected') : (isUrdu ? 'منتخب کریں' : 'Use Template')}
+                            {isSelected ? 'Selected' : 'Use Template'}
                           </button>
                         </div>
                       </div>
@@ -830,10 +809,10 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                     <span className="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xs font-black">
                       3
                     </span>
-                    <span>{isUrdu ? 'آسان تفصیلات و فوری لائیو پریویو' : 'Controlled Customization & Instant Preview'}</span>
+                    <span>Controlled Customization &amp; Instant Preview</span>
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    {isUrdu ? 'تفصیلات درج کریں، پریویو فوراً اپ ڈیٹ ہوگا' : 'Add text and photo — changes update instantly in the broadcast view'}
+                    Add text and photo — changes update instantly in the broadcast view
                   </p>
                 </div>
               </div>
@@ -845,7 +824,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   {selectedTemplate.supportedFields.hasLogo && (
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-slate-200 flex items-center justify-between">
-                        <span>{isUrdu ? selectedTemplate.supportedFields.logoLabelUrdu : selectedTemplate.supportedFields.logoLabel}</span>
+                        <span>{selectedTemplate.supportedFields.logoLabel}</span>
                         <span className="text-[10px] text-slate-400 font-normal">
                           {selectedTemplate.specs.shape === 'circle' ? 'Circle' : 'Square/Banner'}
                         </span>
@@ -858,8 +837,8 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                         shape={selectedTemplate.specs.shape}
                         aspectRatio={selectedTemplate.specs.aspectRatio}
                         label=""
-                        placeholderText={isUrdu ? 'گیلری سے تصویر منتخب کریں' : 'Tap to select photo from device'}
-                        helperText={isUrdu ? 'خودکار طور پر سائز ایڈجسٹ ہو جاتا ہے' : 'Device picker with auto crop & compression'}
+                        placeholderText="Tap to select photo from device"
+                        helperText="Device picker with auto crop & compression"
                       />
                     </div>
                   )}
@@ -867,13 +846,13 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   {/* Business / Person Name */}
                   <div className="space-y-1">
                     <label className="text-xs font-bold text-slate-200">
-                      {isUrdu ? 'آپ کا یا کاروبار کا نام' : 'Business or Individual Name'}
+                      Business or Individual Name
                     </label>
                     <input
                       type="text"
                       value={creative.businessOrPersonName || ''}
                       onChange={(e) => handleFieldChange('businessOrPersonName', e.target.value)}
-                      placeholder={isUrdu ? 'مثلاً: الشریف اسپورٹس' : 'e.g. Al-Madina Motors'}
+                      placeholder="e.g. Al-Madina Motors"
                       maxLength={40}
                       className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-950 border border-slate-700/80 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition font-semibold"
                     />
@@ -883,7 +862,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   {selectedTemplate.supportedFields.hasHeadline && (
                     <div className="space-y-1">
                       <label className="text-xs font-bold text-slate-200 flex items-center justify-between">
-                        <span>{isUrdu ? 'ہیڈ لائن پیغام' : 'Headline Slogan'}</span>
+                        <span>Headline Slogan</span>
                         <span className="text-[10px] text-slate-500">
                           {creative.headline?.length || 0}/{selectedTemplate.supportedFields.headlineMaxLen}
                         </span>
@@ -892,11 +871,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                         type="text"
                         value={creative.headline || ''}
                         onChange={(e) => handleFieldChange('headline', e.target.value)}
-                        placeholder={
-                          isUrdu
-                            ? selectedTemplate.supportedFields.headlinePlaceholderUrdu
-                            : selectedTemplate.supportedFields.headlinePlaceholder
-                        }
+                        placeholder={selectedTemplate.supportedFields.headlinePlaceholder}
                         maxLength={selectedTemplate.supportedFields.headlineMaxLen}
                         className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-950 border border-slate-700/80 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition"
                       />
@@ -907,7 +882,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   {selectedTemplate.supportedFields.hasOffer && (
                     <div className="space-y-1">
                       <label className="text-xs font-bold text-slate-200 flex items-center justify-between">
-                        <span>{isUrdu ? 'خصوصی آفر یا رعایت (اختیاری)' : 'Offer / Deal Text (Optional)'}</span>
+                        <span>Offer / Deal Text (Optional)</span>
                         <span className="text-[10px] text-slate-500">
                           {creative.offerText?.length || 0}/{selectedTemplate.supportedFields.offerMaxLen}
                         </span>
@@ -916,11 +891,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                         type="text"
                         value={creative.offerText || ''}
                         onChange={(e) => handleFieldChange('offerText', e.target.value)}
-                        placeholder={
-                          isUrdu
-                            ? selectedTemplate.supportedFields.offerPlaceholderUrdu
-                            : selectedTemplate.supportedFields.offerPlaceholder
-                        }
+                        placeholder={selectedTemplate.supportedFields.offerPlaceholder}
                         maxLength={selectedTemplate.supportedFields.offerMaxLen}
                         className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-950 border border-slate-700/80 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition"
                       />
@@ -931,7 +902,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   {selectedTemplate.supportedFields.hasContact && (
                     <div className="space-y-1">
                       <label className="text-xs font-bold text-slate-200">
-                        {isUrdu ? 'رابطہ نمبر / واٹس ایپ' : 'Phone / WhatsApp'}
+                        Phone / WhatsApp
                       </label>
                       <div className="relative">
                         <Phone className="w-4 h-4 absolute left-3 top-3 text-slate-500" />
@@ -950,7 +921,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   {selectedTemplate.supportedFields.hasLocation && (
                     <div className="space-y-1">
                       <label className="text-xs font-bold text-slate-200">
-                        {isUrdu ? 'شہر یا مقام' : 'Location / City'}
+                        Location / City
                       </label>
                       <div className="relative">
                         <MapPin className="w-4 h-4 absolute left-3 top-3 text-slate-500" />
@@ -970,10 +941,10 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                     <label className="text-xs font-bold text-slate-200 flex items-center justify-between">
                       <span className="flex items-center gap-1.5">
                         <Palette className="w-3.5 h-3.5 text-cyan-400" />
-                        <span>{isUrdu ? 'براڈکاسٹ کلر تھیم' : 'Broadcast Color Theme'}</span>
+                        <span>Broadcast Color Theme</span>
                       </span>
                       <span className="text-[10px] text-slate-400">
-                        {isUrdu ? selectedTheme.nameUrdu : selectedTheme.name}
+                        {selectedTheme.name}
                       </span>
                     </label>
 
@@ -1006,7 +977,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   {/* Target Live Match Selection */}
                   <div className="space-y-1 pt-2 border-t border-slate-800">
                     <label className="text-xs font-bold text-slate-200">
-                      {isUrdu ? 'ہدف لائیو میچ' : 'Target Live Match'}
+                      Target Live Match
                     </label>
                     <select
                       value={selectedMatchId}
@@ -1030,14 +1001,13 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                     theme={selectedTheme}
                     creative={creative}
                     matchTitle={matchTitle}
-                    isUrdu={isUrdu}
                   />
 
                   {/* Actions Bar */}
                   <div className="p-4 rounded-3xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xl">
                     <div className="space-y-0.5 text-center sm:text-left">
                       <div className="text-xs font-bold text-white flex items-center justify-center sm:justify-start gap-1.5">
-                        <span>{isUrdu ? 'قیمت برائے لائیو ایئرٹائم:' : 'Airtime Investment:'}</span>
+                        <span>Airtime Investment:</span>
                         <span className="text-amber-400 font-mono font-black text-sm">
                           {selectedTemplate.coinPrice === 0 ? 'FREE' : `${selectedTemplate.coinPrice} Coins`}
                         </span>
@@ -1046,7 +1016,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-400">
-                        {isUrdu ? 'ڈرافٹ بغیر کسی معاوضے کے محفوظ کریں' : 'Save draft anytime for free and launch when ready'}
+                        Save draft anytime for free and launch when ready
                       </p>
                     </div>
 
@@ -1057,7 +1027,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                         className="flex-1 sm:flex-none px-4 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs transition flex items-center justify-center gap-1.5"
                       >
                         <Save className="w-3.5 h-3.5 text-cyan-400" />
-                        <span>{isUrdu ? 'ڈرافٹ محفوظ کریں' : 'Save Draft'}</span>
+                        <span>Save Draft</span>
                       </button>
 
                       <button
@@ -1066,7 +1036,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                         className="flex-1 sm:flex-none px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-slate-950 font-black text-xs transition shadow-lg flex items-center justify-center gap-1.5"
                       >
                         <Sparkles className="w-4 h-4 text-slate-950" />
-                        <span>{isUrdu ? 'لائیو شیڈول پر جائیں' : 'Continue to Schedule'}</span>
+                        <span>Continue to Schedule</span>
                       </button>
                     </div>
                   </div>
@@ -1080,10 +1050,10 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="font-extrabold text-base sm:text-lg text-white">
-                  {isUrdu ? 'آپ کے محفوظ کردہ اشتہارات' : 'Your Saved Ad Creatives'}
+                  Your Saved Ad Creatives
                 </h3>
                 <p className="text-xs text-slate-400">
-                  {isUrdu ? 'کسی بھی محفوظ ڈرافٹ کو ایڈٹ، نقل یا ڈیلیٹ کریں' : 'Edit, preview, duplicate, or schedule your saved campaign drafts'}
+                  Edit, preview, duplicate, or schedule your saved campaign drafts
                 </p>
               </div>
 
@@ -1093,7 +1063,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                 className="px-3.5 py-1.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs transition flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{isUrdu ? 'نیا بنائیں' : 'Create New'}</span>
+                <span>Create New</span>
               </button>
             </div>
 
@@ -1103,19 +1073,17 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   <Sparkles className="w-6 h-6" />
                 </div>
                 <h4 className="font-bold text-sm text-white">
-                  {isUrdu ? 'کوئی محفوظ ڈرافٹ موجود نہیں' : 'No Saved Drafts Yet'}
+                  No Saved Drafts Yet
                 </h4>
                 <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                  {isUrdu
-                    ? 'پہلا اشتہار چند سیکنڈ میں بنائیں اور لائیو اسکرین پر آزمائیں'
-                    : 'Create your first broadcast ad in seconds and see it live on CricSphere.'}
+                  Create your first broadcast ad in seconds and see it live on CricSphere.
                 </p>
                 <button
                   type="button"
                   onClick={() => setActiveTab('CREATE')}
                   className="px-4 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs transition"
                 >
-                  {isUrdu ? 'ابھی شروع کریں' : 'Create an Ad Now'}
+                  Create an Ad Now
                 </button>
               </div>
             ) : (
@@ -1173,7 +1141,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                           onClick={() => handleLoadDraft(d)}
                           className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs transition"
                         >
-                          {isUrdu ? 'ایڈٹ کریں' : 'Edit & Preview'}
+                          Edit &amp; Preview
                         </button>
 
                         <div className="flex items-center gap-1.5">
@@ -1208,12 +1176,10 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
               <div>
                 <h3 className="font-extrabold text-base sm:text-lg text-white flex items-center gap-2">
                   <Tv className="w-5 h-5 text-cyan-400" />
-                  <span>{isUrdu ? 'آپ کی لائیو مہمات اور ایئرٹائم ٹریکنگ' : 'Your Live Campaigns & Airtime Tracker'}</span>
+                  <span>Your Live Campaigns &amp; Airtime Tracker</span>
                 </h3>
                 <p className="text-xs text-slate-400">
-                  {isUrdu
-                    ? 'براہ راست اسکرین ڈسپلے، ادا شدہ دورانیہ، باقی سیکنڈز اور آٹو ریفنڈ لاگز'
-                    : 'Real-time broadcast plays, verified airtime delivery, and automated compensation status.'}
+                  Real-time broadcast plays, verified airtime delivery, and automated compensation status.
                 </p>
               </div>
 
@@ -1224,7 +1190,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 hover:text-white font-bold text-xs flex items-center gap-1.5 transition"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{isUrdu ? 'تازہ کریں' : 'Refresh'}</span>
+                  <span>Refresh</span>
                 </button>
                 <button
                   type="button"
@@ -1232,7 +1198,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   className="px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition shadow"
                 >
                   <Eye className="w-3.5 h-3.5" />
-                  <span>{isUrdu ? 'مکمل لاگز دیکھیں' : 'View Full Delivery Ledger'}</span>
+                  <span>View Full Delivery Ledger</span>
                 </button>
               </div>
             </div>
@@ -1243,19 +1209,17 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   <Radio className="w-6 h-6 text-cyan-400" />
                 </div>
                 <h4 className="font-bold text-sm text-white">
-                  {isUrdu ? 'ابھی تک کوئی لائیو مہم نہیں ہے' : 'No Live Campaigns Yet'}
+                  No Live Campaigns Yet
                 </h4>
                 <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                  {isUrdu
-                    ? 'کسی بھی لائیو میچ کے لیے اشتہار شیڈول کریں اور سیکنڈ بہ سیکنڈ ڈسپلے ٹریک کریں۔'
-                    : 'Create and launch your first live broadcast ad to track airtime and live match viewers.'}
+                  Create and launch your first live broadcast ad to track airtime and live match viewers.
                 </p>
                 <button
                   type="button"
                   onClick={() => setActiveTab('CREATE')}
                   className="px-4 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs transition"
                 >
-                  {isUrdu ? 'اشتہار بنائیں' : 'Create an Ad Now'}
+                  Create an Ad Now
                 </button>
               </div>
             ) : (
@@ -1384,10 +1348,10 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                   </div>
                   <div>
                     <h3 className="font-extrabold text-sm sm:text-base text-white">
-                      {isUrdu ? 'لائیو براڈکاسٹ آرڈر اور شیڈول' : 'Schedule Live Broadcast Ad'}
+                      Schedule Live Broadcast Ad
                     </h3>
                     <p className="text-[11px] text-slate-400">
-                      {isUrdu ? 'کوائنز کی کٹوتی اور اسکرین ٹائم کا انتخاب' : 'Select airtime duration and confirm coin investment'}
+                      Select airtime duration and confirm coin investment
                     </p>
                   </div>
                 </div>
@@ -1411,12 +1375,10 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                     </div>
                     <div>
                       <h4 className="text-base font-extrabold text-white">
-                        {isUrdu ? 'مبارک ہو! آپ کا اشتہار کیو میں شامل ہو گیا ہے' : 'Order Confirmed & Queued!'}
+                        Order Confirmed &amp; Queued!
                       </h4>
                       <p className="text-slate-300 mt-1">
-                        {isUrdu
-                          ? 'آپ کا اشتہار براہ راست اسکرین پر نظر آنے کے لیے تیار ہے۔'
-                          : 'Your creative has been injected into the Live Graphics Queue and verified.'}
+                        Your creative has been injected into the Live Graphics Queue and verified.
                       </p>
                     </div>
 
@@ -1448,14 +1410,14 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                         }}
                         className="flex-1 py-2.5 rounded-2xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs transition"
                       >
-                        {isUrdu ? 'مہم ٹریک کریں' : 'Track Campaign Airtime'}
+                        Track Campaign Airtime
                       </button>
                       <button
                         type="button"
                         onClick={() => setIsScheduleModalOpen(false)}
                         className="py-2.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition"
                       >
-                        {isUrdu ? 'بند کریں' : 'Close'}
+                        Close
                       </button>
                     </div>
                   </div>
@@ -1491,9 +1453,9 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                     {/* Choose Duration */}
                     <div className="space-y-1.5">
                       <label className="font-bold text-slate-200 flex items-center justify-between">
-                        <span>{isUrdu ? 'ایئرٹائم دورانیہ منتخب کریں:' : 'Select Airtime Duration:'}</span>
+                        <span>Select Airtime Duration:</span>
                         <span className="text-[10px] text-slate-400 font-normal">
-                          {isUrdu ? 'اوورز کے دوران متعدد بار نشر ہو گا' : 'Plays across live overs and highlights'}
+                          Plays across live overs and highlights
                         </span>
                       </label>
                       <div className="grid grid-cols-4 gap-2">
@@ -1523,7 +1485,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                       <div className="space-y-1.5">
                         <label className="font-bold text-slate-200 flex items-center gap-1.5">
                           <Tag className="w-3.5 h-3.5 text-amber-400" />
-                          <span>{isUrdu ? 'دستیاب پروموشنل آفرز:' : 'Available Promotional Offers:'}</span>
+                          <span>Available Promotional Offers:</span>
                         </label>
                         <div className="space-y-1.5">
                           <div
@@ -1612,12 +1574,10 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                           <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
                           <div>
                             <div className="font-extrabold text-xs text-white">
-                              {isUrdu ? 'کوائنز ناکافی ہیں۔' : 'Not enough Coins.'}
+                              Not enough Coins.
                             </div>
                             <div className="text-[11px] text-rose-300">
-                              {isUrdu
-                                ? `آپ کو اس دورانیہ کے لیے مزید ${Math.abs(remainingCoins)} کوائنز درکار ہیں۔`
-                                : `You need ${Math.abs(remainingCoins)} more coins to broadcast this ad.`}
+                              You need {Math.abs(remainingCoins)} more coins to broadcast this ad.
                             </div>
                           </div>
                         </div>
@@ -1627,7 +1587,7 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                             onClick={() => onOpenCheckout()}
                             className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs shrink-0 transition shadow"
                           >
-                            {isUrdu ? 'کوائنز خریدیں' : 'Buy Coins'}
+                            Buy Coins
                           </button>
                         )}
                       </div>
@@ -1654,17 +1614,13 @@ export const LiveAdMarketplaceView: React.FC<LiveAdMarketplaceViewProps> = ({
                           <>
                             <Coins className="w-4 h-4 text-slate-950" />
                             <span>
-                              {isUrdu
-                                ? `${calculatedCoins.toLocaleString()} کوائنز استعمال کریں`
-                                : `CONFIRM & USE ${calculatedCoins.toLocaleString()} COINS`}
+                              CONFIRM &amp; USE {calculatedCoins.toLocaleString()} COINS
                             </span>
                           </>
                         )}
                       </button>
                       <p className="text-[10px] text-center text-slate-400 mt-2">
-                        {isUrdu
-                          ? 'بغیر دکھائے گئے سیکنڈز میچ ختم ہونے پر خودکار طور پر کوائنز میں ریفنڈ ہو جائیں گے۔'
-                          : 'Atomic ledger transaction. Unused airtime automatically refunded upon match conclusion.'}
+                        Atomic ledger transaction. Unused airtime automatically refunded upon match conclusion.
                       </p>
                     </div>
                   </>

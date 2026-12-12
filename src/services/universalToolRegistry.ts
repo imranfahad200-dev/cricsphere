@@ -790,7 +790,7 @@ export class UniversalToolRegistry {
     // 1. Resolve Match
     // Case A: Explicit ID or exact name match
     let matchedMatch: CricketMatch | undefined;
-    if (text.includes('آج کا میچ') || text.includes('today match') || text.includes('live match') || text.includes('لائیو میچ')) {
+    if (text.includes('today match') || text.includes('live match')) {
       matchedMatch = matches.find((m) => m.status === 'Live') || matches[0];
     } else {
       matchedMatch = matches.find(
@@ -803,8 +803,8 @@ export class UniversalToolRegistry {
     }
 
     if (!matchedMatch && matches.length > 0) {
-      // Default to the first live or scheduled match if command clearly refers to "میچ" or "match"
-      if (text.includes('match') || text.includes('میچ')) {
+      // Default to the first live or scheduled match if command refers to a match
+      if (text.includes('match')) {
         matchedMatch = matches.find((m) => m.status === 'Live') || matches[0];
       }
     }
@@ -823,8 +823,8 @@ export class UniversalToolRegistry {
         text.includes(b.id.toLowerCase()) ||
         text.includes(b.name.toLowerCase()) ||
         ((b as any).code && text.includes((b as any).code.toLowerCase())) ||
-        (b.name.includes('United') && (text.includes('united') || text.includes('یونائیٹڈ'))) ||
-        (b.name.includes('Pakistan') && (text.includes('pakistan') || text.includes('pcb') || text.includes('پی سی بی')))
+        (b.name.includes('United') && text.includes('united')) ||
+        (b.name.includes('Pakistan') && (text.includes('pakistan') || text.includes('pcb')))
     );
 
     if (matchedBoard) {
@@ -844,7 +844,7 @@ export class UniversalToolRegistry {
         text.includes((o.fullName || '').toLowerCase()) ||
         (o.officialRole && text.includes(o.officialRole.toLowerCase())) ||
         (o.designation && text.includes(o.designation.toLowerCase())) ||
-        (text.includes('چیئرمین') && (o.designation?.toLowerCase().includes('chairman') || o.officialRole?.toLowerCase().includes('chairman'))) ||
+        (text.includes('chairman') && (o.designation?.toLowerCase().includes('chairman') || o.officialRole?.toLowerCase().includes('chairman'))) ||
         (text.includes('mohsin') && o.fullName.toLowerCase().includes('mohsin'))
     );
 
@@ -855,7 +855,7 @@ export class UniversalToolRegistry {
         result.boardId = matchedOfficial.boardId;
       }
       result.confidenceScore = Math.min(1.0, result.confidenceScore + 0.3);
-    } else if ((text.includes('official') || text.includes('آفیشل') || text.includes('چیئرمین')) && officials.length > 0) {
+    } else if ((text.includes('official') || text.includes('chairman')) && officials.length > 0) {
       const activeBoardOfficials = officials.filter((o) => !result.boardId || o.boardId === result.boardId);
       if (activeBoardOfficials.length > 0) {
         result.officialId = activeBoardOfficials[0].officialId;
@@ -864,31 +864,31 @@ export class UniversalToolRegistry {
     }
 
     // 4. Resolve Broadcast Theme
-    if (text.includes('ptv') || text.includes('پی ٹی وی') || text.includes('green')) {
+    if (text.includes('ptv') || text.includes('green')) {
       result.themeId = 'intl_pakistan_ptv';
-      result.themeName = 'PTV Sports Green Crest';
-    } else if (text.includes('star') || text.includes('اسٹار') || text.includes('blue')) {
+      result.themeName = 'Championship Emerald Crest';
+    } else if (text.includes('star') || text.includes('blue')) {
       result.themeId = 'intl_india_star';
-      result.themeName = 'Star Sports Ultra 4K';
-    } else if (text.includes('cyber') || text.includes('سائبر') || text.includes('neon') || text.includes('black') || text.includes('سیاہ') || text.includes('premium')) {
+      result.themeName = 'Electric Blue Ultra 4K';
+    } else if (text.includes('cyber') || text.includes('neon') || text.includes('black') || text.includes('premium')) {
       result.themeId = 'cyber_neon';
       result.themeName = 'Cyber Stadium Neon 60fps';
-    } else if (text.includes('sky') || text.includes('اسکائی') || text.includes('minimal')) {
+    } else if (text.includes('sky') || text.includes('minimal')) {
       result.themeId = 'intl_england_sky';
-      result.themeName = 'Sky Sports Modern Minimal';
+      result.themeName = 'Modern Minimal HD';
     }
 
     // 5. Resolve Event Graphic Type
-    if (text.includes('چھکا') || text.includes('six') || text.includes('maximum')) {
+    if (text.includes('six') || text.includes('maximum')) {
       result.graphicType = 'BOUNDARY_SIX';
-    } else if (text.includes('چوکا') || text.includes('four') || text.includes('boundary')) {
+    } else if (text.includes('four') || text.includes('boundary')) {
       result.graphicType = 'BOUNDARY_FOUR';
-    } else if (text.includes('وکٹ') || text.includes('wicket') || text.includes('out')) {
+    } else if (text.includes('wicket') || text.includes('out')) {
       result.graphicType = 'WICKET';
     }
 
     // 6. Resolve Platform
-    if (text.includes('whatsapp') || text.includes('وٹس ایپ') || text.includes('واٹس ایپ')) {
+    if (text.includes('whatsapp')) {
       result.platform = 'WHATSAPP';
     } else {
       result.platform = 'WHATSAPP';
@@ -912,8 +912,8 @@ export class UniversalToolRegistry {
 
     // Route A: Broadcast Link Sharing
     if (
-      (text.includes('براڈکاسٹ') || text.includes('broadcast') || text.includes('اسٹریمنگ') || text.includes('obs')) &&
-      (text.includes('شئیر') || text.includes('share') || text.includes('لنک') || text.includes('link') || text.includes('whatsapp') || text.includes('وٹس ایپ'))
+      (text.includes('broadcast') || text.includes('stream') || text.includes('obs')) &&
+      (text.includes('share') || text.includes('link') || text.includes('whatsapp'))
     ) {
       intent = 'SHARE_MATCH_BROADCAST_LINK';
       steps.push({
@@ -933,9 +933,9 @@ export class UniversalToolRegistry {
     }
     // Route B: Scoring Link Sharing
     else if (
-      (text.includes('سکورنگ') || text.includes('scoring') || text.includes('scorecard') || text.includes('اسکور کارڈ') || text.includes('میچ')) &&
-      (text.includes('شئیر') || text.includes('share') || text.includes('لنک') || text.includes('link') || text.includes('whatsapp') || text.includes('وٹس ایپ')) &&
-      !text.includes('براڈکاسٹ') && !text.includes('broadcast')
+      (text.includes('scoring') || text.includes('scorecard') || text.includes('match')) &&
+      (text.includes('share') || text.includes('link') || text.includes('whatsapp')) &&
+      !text.includes('broadcast')
     ) {
       intent = 'SHARE_MATCH_SCORING_LINK';
       steps.push({
@@ -955,8 +955,8 @@ export class UniversalToolRegistry {
     }
     // Route C: Broadcast Theme Update
     else if (
-      (text.includes('theme') || text.includes('تھیم')) &&
-      (text.includes('broadcast') || text.includes('براڈکاسٹ') || text.includes('overlay') || text.includes('scorebug') || text.includes('اوورلے') || entities.themeId)
+      text.includes('theme') &&
+      (text.includes('broadcast') || text.includes('overlay') || text.includes('scorebug') || entities.themeId)
     ) {
       intent = 'UPDATE_BROADCAST_THEME';
       const targetTheme = entities.themeId || 'intl_pakistan_ptv';
@@ -977,8 +977,8 @@ export class UniversalToolRegistry {
     }
     // Route D: Official Graphic on Live Broadcast
     else if (
-      (text.includes('official') || text.includes('آفیشل') || text.includes('بورڈ') || text.includes('board') || text.includes('صدر') || text.includes('چیئرمین') || text.includes('chairman') || text.includes('سیکرٹری')) &&
-      (text.includes('graphic') || text.includes('گرافکس') || text.includes('دکھاؤ') || text.includes('show') || text.includes('broadcast') || text.includes('براڈکاسٹ') || text.includes('آن ایئر'))
+      (text.includes('official') || text.includes('board') || text.includes('chairman') || text.includes('president')) &&
+      (text.includes('graphic') || text.includes('show') || text.includes('broadcast') || text.includes('on air'))
     ) {
       intent = 'TRIGGER_OFFICIAL_GRAPHIC';
       steps.push({
@@ -986,7 +986,7 @@ export class UniversalToolRegistry {
         stepNumber: 1,
         toolId: 'triggerOfficialBroadcastGraphic',
         toolName: 'Trigger Official Broadcast Graphic',
-        description: `Display on-air lower-third for Official ${entities.officialName || 'Board Official'} (${entities.boardName || 'PCB'})`,
+        description: `Display on-air lower-third for Official ${entities.officialName || 'Board Official'} (${entities.boardName || 'Cricket Board'})`,
         resolvedArgs: {
           boardId: entities.boardId,
           officialId: entities.officialId,
@@ -1000,8 +1000,8 @@ export class UniversalToolRegistry {
     }
     // Route H0a: Configure After Every Over Sequence (Top Batters + Top Bowlers)
     else if (
-      (text.includes('after every over') || text.includes('after each over') || text.includes('every over') || text.includes('ہر اوور کے بعد') || text.includes('اوور کے بعد')) &&
-      (text.includes('play') || text.includes('top') || text.includes('sequence') || text.includes('سیٹ') || text.includes('چلاؤ'))
+      (text.includes('after every over') || text.includes('after each over') || text.includes('every over')) &&
+      (text.includes('play') || text.includes('top') || text.includes('sequence') || text.includes('set'))
     ) {
       intent = 'CONFIGURE_OVER_SEQUENCE';
       steps.push({
@@ -1022,8 +1022,8 @@ export class UniversalToolRegistry {
     }
     // Route H0b: Change End of Innings Graphics Sequence
     else if (
-      (text.includes('end-of-innings') || text.includes('end of innings') || text.includes('اننگز کا اختتام') || text.includes('innings break') || text.includes('innings sequence')) &&
-      (text.includes('sequence') || text.includes('change') || text.includes('update') || text.includes('تبدیل') || text.includes('سیکوئنس'))
+      (text.includes('end-of-innings') || text.includes('end of innings') || text.includes('innings break') || text.includes('innings sequence')) &&
+      (text.includes('sequence') || text.includes('change') || text.includes('update'))
     ) {
       intent = 'CHANGE_INNINGS_SEQUENCE';
       steps.push({
@@ -1043,10 +1043,10 @@ export class UniversalToolRegistry {
     }
     // Route E1: Tournament Top 2 Batters Graphic
     else if (
-      (text.includes('batter') || text.includes('batsman') || text.includes('بیٹر') || text.includes('رنز') || text.includes('run scorer')) &&
-      (text.includes('top') || text.includes('ٹاپ') || text.includes('top 2') || text.includes('لیڈر') || text.includes('leader'))
+      (text.includes('batter') || text.includes('batsman') || text.includes('run scorer')) &&
+      (text.includes('top') || text.includes('top 2') || text.includes('leader'))
     ) {
-      if (text.includes('play') || text.includes('now') || text.includes('لائیو') || text.includes('آن ایئر')) {
+      if (text.includes('play') || text.includes('now') || text.includes('live') || text.includes('on air')) {
         intent = 'PLAY_TOURNAMENT_TOP_BATTERS_NOW';
         steps.push({
           stepId: `${planId}_1`,
@@ -1084,10 +1084,10 @@ export class UniversalToolRegistry {
     }
     // Route E2: Tournament Top 2 Bowlers Graphic
     else if (
-      (text.includes('bowler') || text.includes('وکٹیں') || text.includes('وکٹ') || text.includes('باؤلر') || text.includes('wicket taker')) &&
-      (text.includes('top') || text.includes('ٹاپ') || text.includes('top 2') || text.includes('لیڈر') || text.includes('leader'))
+      (text.includes('bowler') || text.includes('wicket taker')) &&
+      (text.includes('top') || text.includes('top 2') || text.includes('leader'))
     ) {
-      if (text.includes('disable') || text.includes('بند') || text.includes('ہٹاؤ')) {
+      if (text.includes('disable') || text.includes('off') || text.includes('remove')) {
         intent = 'DISABLE_TOP_BOWLERS_GRAPHICS';
         steps.push({
           stepId: `${planId}_1`,
@@ -1103,7 +1103,7 @@ export class UniversalToolRegistry {
           requiresConfirmation: false,
           status: 'PLANNED',
         });
-      } else if (text.includes('play') || text.includes('now') || text.includes('لائیو') || text.includes('آن ایئر')) {
+      } else if (text.includes('play') || text.includes('now') || text.includes('live') || text.includes('on air')) {
         intent = 'PLAY_TOURNAMENT_TOP_BOWLERS_NOW';
         steps.push({
           stepId: `${planId}_1`,
@@ -1141,8 +1141,8 @@ export class UniversalToolRegistry {
     }
     // Route H1: Apply graphics sequence to entire tournament
     else if (
-      (text.includes('apply') || text.includes('لاگو')) &&
-      (text.includes('tournament') || text.includes('ٹورنامنٹ') || text.includes('every match') || text.includes('تمام میچز'))
+      text.includes('apply') &&
+      (text.includes('tournament') || text.includes('every match'))
     ) {
       intent = 'APPLY_PROFILE_TO_TOURNAMENT';
       steps.push({
@@ -1162,8 +1162,8 @@ export class UniversalToolRegistry {
     }
     // Route H2: Enable auto graphics for tournament
     else if (
-      (text.includes('enable') || text.includes('activate') || text.includes('آن کرو')) &&
-      (text.includes('auto graphics') || text.includes('آٹو گرافکس'))
+      (text.includes('enable') || text.includes('activate')) &&
+      text.includes('auto graphics')
     ) {
       intent = 'ENABLE_AUTO_GRAPHICS';
       steps.push({
@@ -1182,10 +1182,10 @@ export class UniversalToolRegistry {
     }
     // Route H3: Add sponsor graphic / Move sponsor
     else if (
-      text.includes('sponsor') || text.includes('اسپانسر')
+      text.includes('sponsor')
     ) {
       intent = 'MANAGE_SPONSOR_GRAPHIC_SEQUENCE';
-      const actionType = text.includes('end') || text.includes('آخر') ? 'move_to_end' : 'add_sponsor';
+      const actionType = text.includes('end') ? 'move_to_end' : 'add_sponsor';
       steps.push({
         stepId: `${planId}_1`,
         stepNumber: 1,
@@ -1203,7 +1203,7 @@ export class UniversalToolRegistry {
       });
     }
     // Route H4: Queue Controls (Pause, Resume, Skip)
-    else if (text.includes('pause') && (text.includes('queue') || text.includes('کیو'))) {
+    else if (text.includes('pause') && text.includes('queue')) {
       intent = 'PAUSE_GRAPHICS_QUEUE';
       steps.push({
         stepId: `${planId}_1`,
@@ -1216,7 +1216,7 @@ export class UniversalToolRegistry {
         requiresConfirmation: false,
         status: 'PLANNED',
       });
-    } else if (text.includes('resume') && (text.includes('queue') || text.includes('کیو'))) {
+    } else if (text.includes('resume') && text.includes('queue')) {
       intent = 'RESUME_GRAPHICS_QUEUE';
       steps.push({
         stepId: `${planId}_1`,
@@ -1229,7 +1229,7 @@ export class UniversalToolRegistry {
         requiresConfirmation: false,
         status: 'PLANNED',
       });
-    } else if (text.includes('skip') && (text.includes('graphic') || text.includes('گرافک'))) {
+    } else if (text.includes('skip') && text.includes('graphic')) {
       intent = 'SKIP_GRAPHIC';
       steps.push({
         stepId: `${planId}_1`,
@@ -1244,7 +1244,7 @@ export class UniversalToolRegistry {
       });
     }
     // Route E: Event Graphic (Four, Six, Wicket)
-    else if (entities.graphicType && (text.includes('graphic') || text.includes('گرافکس') || text.includes('دکھاؤ') || text.includes('show') || text.includes('trigger'))) {
+    else if (entities.graphicType && (text.includes('graphic') || text.includes('show') || text.includes('trigger'))) {
       intent = 'TRIGGER_EVENT_GRAPHIC';
       steps.push({
         stepId: `${planId}_1`,
@@ -1262,7 +1262,7 @@ export class UniversalToolRegistry {
       });
     }
     // Route F: Tournament Pool Creation & Configuration
-    else if (text.includes('pool') || text.includes('پول')) {
+    else if (text.includes('pool')) {
       intent = 'MANAGE_TOURNAMENT_POOL';
       overallRisk = 'MEDIUM';
       steps.push({
@@ -1274,7 +1274,7 @@ export class UniversalToolRegistry {
         resolvedArgs: {
           competitionId: entities.competitionId || 'comp-default',
           boardId: entities.boardId,
-          poolName: text.includes('pool b') || text.includes('پول بی') ? 'Pool B' : 'Pool A',
+          poolName: text.includes('pool b') ? 'Pool B' : 'Pool A',
           qualifiersCount: 2,
         },
         riskLevel: 'MEDIUM',
@@ -1283,7 +1283,7 @@ export class UniversalToolRegistry {
       });
     }
     // Route G: Cricket Scoring & Rules Audit
-    else if (text.includes('scoring') || text.includes('سکورنگ') || text.includes('rule') || text.includes('mcc') || text.includes('no ball')) {
+    else if (text.includes('scoring') || text.includes('rule') || text.includes('mcc') || text.includes('no ball')) {
       intent = 'AUDIT_SCORING_RULES';
       steps.push({
         stepId: `${planId}_1`,
@@ -1420,7 +1420,7 @@ export class UniversalToolRegistry {
             token: overlayToken,
           };
           message = `Broadcast link generated and verified for ${match.matchTitle}. Ready for WhatsApp dispatch.`;
-          messageUrdu = `براڈکاسٹنگ لنک کامیابی سے تیار کر لیا گیا ہے اور وٹس ایپ پر شیئرنگ کے لیے ریڈی ہے۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1446,7 +1446,7 @@ export class UniversalToolRegistry {
             scoreSummary: scoreStr,
           };
           message = `Scoring link for ${match.matchTitle} compiled. Summary: ${scoreStr}.`;
-          messageUrdu = `لائیو اسکور کارڈ لنک تیار ہو چکا ہے: ${scoreStr}۔ وٹس ایپ پر فوری بھیجا جا سکتا ہے۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1470,7 +1470,7 @@ export class UniversalToolRegistry {
             appliedAt: new Date().toISOString(),
           };
           message = `Broadcast theme successfully switched to "${themeId}" for ${match.matchTitle}. All connected OBS clients updated.`;
-          messageUrdu = `براڈکاسٹ اوورلے تھیم "${themeId}" فوری لاگو کر دی گئی ہے۔ تمام OBS اسکرینز اپڈیٹ ہو گئیں۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1502,7 +1502,7 @@ export class UniversalToolRegistry {
             graphicId: pushRes.graphic?.id,
           };
           message = pushRes.message;
-          messageUrdu = `${official.fullName} (${official.designation}) کا آن ایئر لوئر تھرڈ گرافکس لائیو اسکرین پر بھیج دیا گیا ہے۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1525,7 +1525,7 @@ export class UniversalToolRegistry {
             type: eventType,
           };
           message = `Live ${eventType} graphic broadcasted on air.`;
-          messageUrdu = `لائیو میچ ایونٹ گرافکس (${eventType}) اسکرین پر ٹریگر ہو گیا ہے۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1552,7 +1552,7 @@ export class UniversalToolRegistry {
             graphic: res.graphic,
           };
           message = res.message;
-          messageUrdu = `${res.performers?.teamName} کے ٹاپ 2 بیٹرز کا گرافک لائیو اسٹریم پر کامیابی سے آن ایئر ہو گیا ہے۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1579,7 +1579,7 @@ export class UniversalToolRegistry {
             graphic: res.graphic,
           };
           message = res.message;
-          messageUrdu = `${res.performers?.teamName} کے ٹاپ 2 باؤلرز کا گرافک لائیو اسٹریم پر کامیابی سے آن ایئر ہو گیا ہے۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1591,7 +1591,7 @@ export class UniversalToolRegistry {
           const performers = broadcastService.getTournamentTopPerformers(matchId, teamRole, teamId);
           executionData = performers;
           message = `Top 2 Batters and Top 2 Bowlers calculated for ${performers.teamName} in ${performers.tournamentName}.`;
-          messageUrdu = `ٹورنامنٹ ٹاپ پرفارمرز برائے ${performers.teamName} کامیابی سے کیلکولیٹ ہو گئے۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1604,7 +1604,7 @@ export class UniversalToolRegistry {
             mccLaw22Verified: 'Wide + Runs accounting verified',
           };
           message = 'CricketMatchEngine verified 100% compliant with MCC Laws 21/22 and ICC conditions.';
-          messageUrdu = 'کرکٹ میچ اسکورنگ انجن ایم سی سی قوانین کے 100 فیصد مطابق پایا گیا۔';
+          messageUrdu = message;
           break;
         }
 
@@ -1618,7 +1618,7 @@ export class UniversalToolRegistry {
             gatewayMode: overview.metrics.gatewayMode,
           };
           message = `Payment analytics retrieved: Rs. ${overview.metrics.totalVolumePKR.toLocaleString()} PKR volume, ${overview.metrics.paidCount} paid orders, ${overview.metrics.activeSubscriptionsCount} active subscriptions (${overview.metrics.gatewayMode} mode).`;
-          messageUrdu = `ادائیگیوں کے تجزیات: ${overview.metrics.totalVolumePKR.toLocaleString()} روپے کا حجم اور ${overview.metrics.paidCount} تصدیق شدہ آرڈرز۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1641,7 +1641,7 @@ export class UniversalToolRegistry {
             guidance,
           };
           message = `Analysis for order ${orderId}: Status is ${order?.status || 'UNKNOWN'}. Guidance: ${guidance}`;
-          messageUrdu = `آرڈر ${orderId} کا تجزیہ: اسٹیٹس ${order?.status || 'نامعلوم'} ہے۔ رہنمائی: ${guidance}`;
+          messageUrdu = message;
           break;
         }
 
@@ -1668,7 +1668,7 @@ export class UniversalToolRegistry {
             broadcastOverlayToken: match.broadcastOverlay?.token,
           };
           message = `Live match "${match.matchTitle}" resolved (${match.status}, ${executionData.currentScore}, ${executionData.overs} ov).`;
-          messageUrdu = `لائیو میچ "${match.matchTitle}" کامیابی سے لوڈ ہو گیا ہے۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1689,7 +1689,7 @@ export class UniversalToolRegistry {
             activeGraphicsProfile: activeProfile ? { profileId: activeProfile.profileId, name: activeProfile.name } : null,
           };
           message = `Tournament "${tournament.name}" resolved with ${matches.length} matches and active profile "${activeProfile?.name || 'Default'}".`;
-          messageUrdu = `ٹورنامنٹ "${tournament.name}" (${matches.length} میچز) حاصل کر لیا گیا۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1715,7 +1715,7 @@ export class UniversalToolRegistry {
             squadCount: team.squadPlayerIds?.length || team.playingXI?.length || 11,
           };
           message = `Current ${role} team "${team.teamName}" resolved in tournament ${match.tournamentName || 'Championship'}.`;
-          messageUrdu = `موجودہ ${role === 'batting' ? 'بیٹنگ' : 'باؤلنگ'} ٹیم "${team.teamName}" حاصل کر لی گئی۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1746,7 +1746,7 @@ export class UniversalToolRegistry {
             })),
           };
           message = `Top 2 Batters for "${performers.teamName}" in ${performers.tournamentName} resolved with uploaded photos and verified stats.`;
-          messageUrdu = `ٹیم "${performers.teamName}" کے ٹاپ 2 بیٹرز اور تصاویر حاصل کر لی گئیں: ${performers.top2Batters.map((b) => `${b.playerName} (${b.battingRuns})`).join(', ')}۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1777,7 +1777,7 @@ export class UniversalToolRegistry {
             })),
           };
           message = `Top 2 Bowlers for "${performers.teamName}" in ${performers.tournamentName} resolved with uploaded photos and verified figures.`;
-          messageUrdu = `ٹیم "${performers.teamName}" کے ٹاپ 2 باؤلرز اور تصاویر حاصل کر لی گئیں: ${performers.top2Bowlers.map((bw) => `${bw.playerName} (${bw.wickets}w)`).join(', ')}۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1795,7 +1795,7 @@ export class UniversalToolRegistry {
             hasPhoto: resolved.exists,
           };
           message = `Player photo resolved for "${playerName}" via source: ${resolved.imageSource}.`;
-          messageUrdu = `کھلاڑی "${playerName}" کی تصویر برائے براڈکاسٹ کامیابی سے تصدیق ہو گئی۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1819,7 +1819,7 @@ export class UniversalToolRegistry {
           const filtered = category ? allGraphics.filter((g) => g.category === category) : allGraphics;
           executionData = { total: filtered.length, graphics: filtered };
           message = `Retrieved ${filtered.length} broadcast graphic templates across all categories.`;
-          messageUrdu = `${filtered.length} براڈکاسٹ گرافکس ٹیمپلیٹس دستیاب ہیں۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1837,7 +1837,7 @@ export class UniversalToolRegistry {
 
           executionData = profile;
           message = `Profile "${profile.name}" retrieved (${profile.sequences.length} sequence steps configured).`;
-          messageUrdu = `آٹو گرافکس پروفائل "${profile.name}" حاصل کر لی گئی۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1852,7 +1852,7 @@ export class UniversalToolRegistry {
 
           executionData = created;
           message = `✓ Auto Live Graphics Profile "${created.name}" created with default broadcast sequences.`;
-          messageUrdu = `نیا آٹو لائیو گرافکس پروفائل "${created.name}" کامیابی سے بنا دیا گیا۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1941,7 +1941,7 @@ export class UniversalToolRegistry {
 
           executionData = { profileId, actionType, detailMsg };
           message = `✓ ${detailMsg}`;
-          messageUrdu = `گرافکس سیکوئنس کامیابی سے اپڈیٹ کر دیا گیا۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1950,7 +1950,7 @@ export class UniversalToolRegistry {
           const activated = autoGraphicsService.activateProfile(profileId);
           executionData = activated;
           message = `✓ Profile "${activated.name}" is now ACTIVE for broadcasts.`;
-          messageUrdu = `پروفائل "${activated.name}" ایکٹو ہو چکی ہے۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1959,7 +1959,7 @@ export class UniversalToolRegistry {
           const deactivated = autoGraphicsService.deactivateProfile(profileId);
           executionData = deactivated;
           message = `✓ Profile "${deactivated.name}" has been deactivated.`;
-          messageUrdu = `پروفائل "${deactivated.name}" غیر فعال کر دی گئی۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1971,7 +1971,7 @@ export class UniversalToolRegistry {
           const res = autoGraphicsService.applyProfileToTournament(tournamentId, profileId, { clearOverrides });
           executionData = res;
           message = res.message;
-          messageUrdu = `آٹو لائیو گرافکس پروفائل ٹورنامنٹ کے تمام ${res.matchesAffected} میچز پر لاگو ہو چکی ہے۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -1982,7 +1982,7 @@ export class UniversalToolRegistry {
           const ovr = autoGraphicsService.setMatchOverride(matchId, profileId);
           executionData = ovr;
           message = `✓ Match-specific graphics override set for match ${matchId} (Profile: ${ovr.profileName}).`;
-          messageUrdu = `میچ کے لیے مخصوص گرافکس اووررائڈ لاگو کر دی گئی ہے۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -2022,7 +2022,7 @@ export class UniversalToolRegistry {
 
           executionData = { graphicId: activeGraphic.id, graphicType, payload };
           message = `✓ Playing "${activeGraphic.title}" LIVE on broadcast overlay (${duration}s duration).`;
-          messageUrdu = `گرافک "${activeGraphic.title}" براہ راست لائیو نشریات پر آن ایئر ہو گیا ہے۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -2041,7 +2041,7 @@ export class UniversalToolRegistry {
 
           executionData = queued;
           message = `✓ Graphic "${queued.title}" added to broadcast queue (Position #${broadcastService.getQueue(matchId).length}).`;
-          messageUrdu = `گرافک براڈکاسٹ کیو میں شامل کر لیا گیا۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -2050,7 +2050,7 @@ export class UniversalToolRegistry {
           broadcastService.skipCurrentGraphic(matchId);
           executionData = { matchId, skippedAt: new Date().toISOString() };
           message = `✓ On-air graphic skipped. Transmission transitioned to next in queue.`;
-          messageUrdu = `موجودہ آن ایئر گرافک اسکپ کر دیا گیا۔ اگلا گرافک پلے ہو رہا ہے۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -2059,7 +2059,7 @@ export class UniversalToolRegistry {
           broadcastService.pauseQueue(matchId);
           executionData = { matchId, isPaused: true };
           message = `✓ Live Graphics Queue PAUSED. Staged graphics held in position.`;
-          messageUrdu = `لائیو گرافکس کیو روک (Pause) دی گئی ہے۔`;
+          messageUrdu = message;
           break;
         }
 
@@ -2068,7 +2068,7 @@ export class UniversalToolRegistry {
           broadcastService.resumeQueue(matchId);
           executionData = { matchId, isPaused: false };
           message = `✓ Live Graphics Queue RESUMED. Playout continuing automatically.`;
-          messageUrdu = `لائیو گرافکس کیو دوبارہ شروع (Resume) کر دی گئی۔`;
+          messageUrdu = message;
           break;
         }
 

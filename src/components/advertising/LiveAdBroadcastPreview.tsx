@@ -33,11 +33,11 @@ export const LiveAdBroadcastPreview: React.FC<LiveAdBroadcastPreviewProps> = ({
 }) => {
   const [previewMode, setPreviewMode] = useState<'BROADCAST' | 'MOBILE_SCOREBOARD'>('BROADCAST');
 
-  const displayName = creative.businessOrPersonName?.trim() || (isUrdu ? 'آپ کے کاروبار یا برانڈ کا نام' : 'Your Business or Brand Name');
-  const displayHeadline = creative.headline?.trim() || (isUrdu ? 'آپ کا شاندار ہیڈ لائن پیغام' : 'Your High-Impact Headline Message');
-  const displayOffer = creative.offerText?.trim() || (isUrdu ? 'خصوصی آفر، ڈسکاؤنٹ یا نعرہ' : 'Special Offer, Discount or Catchy Slogan');
-  const displayContact = creative.contactNumber?.trim() || (isUrdu ? '0300-1234567 • واٹس ایپ' : '0300-1234567 • WhatsApp Orders');
-  const displayLocation = creative.location?.trim() || (isUrdu ? 'لاہور، پاکستان' : 'Lahore, Pakistan');
+  const displayName = creative.businessOrPersonName?.trim() || 'Your Business or Brand Name';
+  const displayHeadline = creative.headline?.trim() || 'Your High-Impact Headline Message';
+  const displayOffer = creative.offerText?.trim() || 'Special Offer, Discount or Catchy Slogan';
+  const displayContact = creative.contactNumber?.trim() || '0300-1234567 • WhatsApp Orders';
+  const displayLocation = creative.location?.trim() || 'Lahore, Pakistan';
 
   return (
     <div className="space-y-3">
@@ -46,12 +46,10 @@ export const LiveAdBroadcastPreview: React.FC<LiveAdBroadcastPreviewProps> = ({
         <div className="flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
             <Radio className="w-3 h-3 text-emerald-400 animate-pulse" />
-            <span>{isUrdu ? 'لائیو پریویو' : 'REALISTIC LIVE PREVIEW'}</span>
+            <span>REALISTIC LIVE PREVIEW</span>
           </span>
           <span className="hidden sm:inline text-xs text-slate-400">
-            {isUrdu
-              ? 'آپ کا اشتہار لائیو میچ میں اس طرح نظر آئے گا۔'
-              : 'Your ad will appear like this during the live match.'}
+            Your ad will appear like this during the live match.
           </span>
         </div>
 
@@ -67,7 +65,7 @@ export const LiveAdBroadcastPreview: React.FC<LiveAdBroadcastPreviewProps> = ({
             }`}
           >
             <Tv className="w-3 h-3" />
-            <span>{isUrdu ? 'براڈکاسٹ اسٹریم' : 'Broadcast'}</span>
+            <span>Broadcast</span>
           </button>
           <button
             type="button"
@@ -79,7 +77,7 @@ export const LiveAdBroadcastPreview: React.FC<LiveAdBroadcastPreviewProps> = ({
             }`}
           >
             <Smartphone className="w-3 h-3" />
-            <span>{isUrdu ? 'موبائل اسکور بورڈ' : 'Mobile'}</span>
+            <span>Mobile</span>
           </button>
         </div>
       </div>
@@ -339,9 +337,7 @@ export const LiveAdBroadcastPreview: React.FC<LiveAdBroadcastPreviewProps> = ({
           <div className="flex items-center gap-1.5 text-emerald-400">
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span className="font-semibold">
-              {isUrdu
-                ? 'براڈکاسٹ لیول پر کوالٹی محفوظ رکھی جاتی ہے'
-                : '100% Broadcast-Safe Layout Guaranteed'}
+              100% Broadcast-Safe Layout Guaranteed
             </span>
           </div>
           <span className="text-[10px] font-mono text-slate-500">

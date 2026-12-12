@@ -221,8 +221,8 @@ export const TransferBoardTeamsModal: React.FC<TransferBoardTeamsModalProps> = (
             <p className="text-sm font-bold text-white">
               App Admin Access Required
             </p>
-            <p className="text-xs text-slate-400" dir="rtl">
-              کلبز منتقل کرنے کا اختیار صرف ایپ ایڈمن کے پاس ہے۔
+            <p className="text-xs text-slate-400">
+              Only App Administrators are authorized to transfer clubs between boards.
             </p>
             <button
               onClick={onClose}

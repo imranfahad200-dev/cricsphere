@@ -151,8 +151,8 @@ export const CreateBoardCompetitionModal: React.FC<CreateBoardCompetitionModalPr
             </div>
             <div className="space-y-1">
               <h3 className="text-base font-bold text-white">App Admin Access Required</h3>
-              <p className="text-xs text-slate-400" dir="rtl">
-                بورڈ ٹورنامنٹس اور مقابلے صرف ایپ ایڈمن بنا سکتا ہے۔
+              <p className="text-xs text-slate-400">
+                Only App Administrators can create board competitions and tournaments.
               </p>
             </div>
             <button

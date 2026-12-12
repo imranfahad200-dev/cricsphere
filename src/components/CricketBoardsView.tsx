@@ -105,7 +105,7 @@ export const CricketBoardsView: React.FC<CricketBoardsViewProps> = ({
               <Lock className="w-4 h-4 text-emerald-400 shrink-0" />
               <div>
                 <div className="font-bold text-white">View-Only Access</div>
-                <div className="text-[11px] text-slate-400">Controlled by App Admin · صرف ایپ ایڈمن کے کنٹرول میں</div>
+                <div className="text-[11px] text-slate-400">Controlled by App Admin</div>
               </div>
             </div>
           )}

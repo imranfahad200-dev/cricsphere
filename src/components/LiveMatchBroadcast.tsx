@@ -489,7 +489,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
     batterRuns: number,
     extraType?: any,
     extraRuns: number = 0,
-    extraOptions?: { byeRuns?: number; legByeRuns?: number; isBoundary?: boolean }
+    extraOptions?: { byeRuns?: number; legByeRuns?: number; isBoundary?: boolean; shotZone?: string }
   ) => {
     try {
       setAlertMsg(null);
@@ -518,6 +518,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
         byeRuns: extraOptions?.byeRuns,
         legByeRuns: extraOptions?.legByeRuns,
         isBoundary: extraOptions?.isBoundary,
+        shotZone: extraOptions?.shotZone,
       });
 
       if (updated) {
@@ -938,6 +939,11 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
           onOpenPartnershipModal={() => setIsPartnershipModalOpen(true)}
           onOpenExtrasModal={() => setIsExtrasModalOpen(true)}
           onOpenMoreOptions={() => setIsMoreOptionsOpen(true)}
+          onOpenChangeBowler={() => {
+            setSelectedNextBowlerId('');
+            setNextBowlerNameInput('');
+            setIsOverChangeModalOpen(true);
+          }}
           onOpenRetireModal={() => {
             setRetirePlayerId(striker?.playerId || '');
             setRetireReason('Retired Hurt');
@@ -953,6 +959,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
             setAddPlayerFeedback(null);
             setIsAddPlayerModalOpen(true);
           }}
+          onAwardPenalty={handleAwardPenalty}
           onManualRefresh={handleManualRefresh}
           isRefreshing={isRefreshing}
           onBackToDashboard={onBackToDashboard}
@@ -1001,31 +1008,11 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
           {onBackToDashboard && (
             <Back3DButton onClick={onBackToDashboard} label="Back" />
           )}
-          {match.boardId && onBackToBoard && (
-            <button
-              onClick={() => onBackToBoard(match.boardId!)}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 border border-slate-750 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition"
-            >
-              <Building className="w-3.5 h-3.5 text-emerald-400" />
-              <span>{match.boardName || 'Board Dashboard'}</span>
-            </button>
-          )}
-          {onOpenTournamentHub && (
-            <button
-              onClick={onOpenTournamentHub}
-              className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-xs font-bold text-amber-300 flex items-center gap-1.5 transition"
-            >
-              <Trophy className="w-3.5 h-3.5 text-amber-400" />
-              <span>Tournaments & Sponsors</span>
-            </button>
-          )}
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-black uppercase tracking-wider">
-            <Radio className="w-3.5 h-3.5 animate-pulse" />
+          <span className="text-xs font-bold uppercase tracking-wider text-rose-400">
             {match.status}
           </span>
           <span className="text-xs text-slate-400 font-medium">
-            {match.boardName ? `${match.boardName} • ` : ''}
-            {match.competitionName || match.tournamentName} • Match #{match.matchNumber}
+            {match.competitionName || match.tournamentName || 'Match'} · #{match.matchNumber}
           </span>
         </div>
 
@@ -1041,12 +1028,6 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
             </button>
           )}
 
-          {/* Sync Status Badge */}
-          <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[11px] font-bold flex items-center gap-1.5">
-            <CheckCircle className="w-3 h-3" />
-            SYNCED (Offline Ready)
-          </span>
-
           {/* Manual Refresh Button */}
           <button
             onClick={handleManualRefresh}
@@ -1060,48 +1041,26 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
             <span>{isRefreshing ? 'Syncing...' : 'Refresh'}</span>
           </button>
 
-          {/* 📢 ADVERTISE ON THIS LIVE BUTTON */}
-          {onOpenAdvertising && (
-            <button
-              type="button"
-              onClick={() => onOpenAdvertising(match.id)}
-              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 via-emerald-500/20 to-cyan-500/20 hover:from-amber-500/30 hover:to-cyan-500/30 text-amber-300 hover:text-amber-200 border border-amber-500/40 text-xs font-black transition flex items-center gap-1.5 shadow-sm"
-              title="Advertise on This Live • اس لائیو میچ میں اپنا اشتہار دکھائیں"
-            >
-              <span className="text-sm">📢</span>
-              <span className="hidden sm:inline">Advertise on This Live</span>
-              <span className="sm:hidden">Advertise</span>
-            </button>
-          )}
-
           {/* Share Match Button */}
           <button
             onClick={() => setIsShareModalOpen(true)}
             className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 flex items-center gap-1.5 transition"
           >
             <Share2 className="w-3.5 h-3.5" />
-            Share Live Match
+            <span>Share</span>
           </button>
 
           {/* Live Broadcast / Stream Overlay Button */}
           <button
             onClick={() => setIsBroadcastOverlayModalOpen(true)}
             className="px-3.5 py-1.5 rounded-xl bg-indigo-950/70 hover:bg-indigo-900/80 text-indigo-200 text-xs font-bold border border-indigo-500/40 flex items-center gap-1.5 transition"
-            title="Live Broadcast & Stream Overlay Settings (OBS / Prism Live Studio)"
+            title="Live Broadcast & Stream Overlay Settings"
           >
             <Tv className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Broadcast Overlay</span>
+            <span className="hidden sm:inline">Overlay</span>
           </button>
         </div>
       </div>
-
-      {/* Live Match Top Sponsor Ad Banner */}
-      <SponsorAdSlot
-        placement="live_match"
-        variant="banner"
-        tournamentId={match.tournamentId}
-        matchId={match.id}
-      />
 
       {/* Alert Banner */}
       {alertMsg && (
@@ -1152,52 +1111,21 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
           </div>
         </div>
 
-        {/* Right side controls: Scorecard, Stats, Live Badge */}
+        {/* Right side controls: Essential return to Scoring Console */}
         <div className="flex items-center gap-2">
           {!isPublicView && match.status === 'Live' && !currentInnings.isCompleted && (
             <button
-              onClick={() => setActiveTab('live_feed')}
-              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md shadow-emerald-500/20 transition"
-              title="Return to Zero-Scroll Scoring Console"
+              onClick={() => {
+                setActiveTab('live_feed');
+                setIsScoringMinimized(false);
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md transition"
+              title="Return to Scoring Console"
             >
               <Zap className="w-3.5 h-3.5 fill-current" />
-              <span>Scoring Console</span>
+              <span>Scoring Pad</span>
             </button>
           )}
-
-          {/* Switch to scorecard tab */}
-          <button
-            onClick={() => setActiveTab(activeTab === 'scorecard' ? 'live_feed' : 'scorecard')}
-            className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${
-              activeTab === 'scorecard'
-                ? 'bg-blue-600 text-white border-blue-500 shadow-sm'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-750'
-            }`}
-            title="Toggle Full Scorecard"
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Scorecard</span>
-          </button>
-
-          {/* Commentary / Stats tab */}
-          <button
-            onClick={() => setActiveTab(activeTab === 'commentary' ? 'live_feed' : 'commentary')}
-            className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${
-              activeTab === 'commentary'
-                ? 'bg-blue-600 text-white border-blue-500 shadow-sm'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-750'
-            }`}
-            title="Toggle Commentary & Stats"
-          >
-            <BarChart2 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Stats</span>
-          </button>
-
-          {/* Live Indicator Pill */}
-          <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-xs font-black uppercase tracking-wider">
-            <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-            Live
-          </span>
         </div>
       </div>
 
@@ -2184,25 +2112,21 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
         </div>
       )}
 
-      {/* TABS: FEED vs FULL SCORECARD vs COMMENTARY vs INFO vs GRAPHICS STUDIO */}
+      {/* ORGANIZED ESSENTIAL TABS: OVERVIEW, SCORECARD, COMMENTARY */}
       <div className="space-y-4">
-        <div className="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto no-scrollbar">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800 max-w-md">
           {[
-            ...(!isPublicView && match.status === 'Live' && !currentInnings.isCompleted
-              ? [{ id: 'live_feed', label: '⚡ Scoring Console' }]
-              : [{ id: 'live_feed', label: 'Match Feed & Overview' }]),
-            { id: 'scorecard', label: 'Full Scorecard' },
-            { id: 'commentary', label: 'Ball-by-Ball Commentary' },
-            { id: 'info', label: 'Match Info & Rules' },
-            { id: 'graphics_studio', label: '📺 Broadcast Studio & 128 Graphics' },
+            { id: 'live_feed', label: 'Overview' },
+            { id: 'scorecard', label: 'Scorecard' },
+            { id: 'commentary', label: 'Commentary' },
           ].map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition flex-shrink-0 ${
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
                 activeTab === tab.id
-                  ? 'bg-emerald-500 text-slate-950 shadow-md'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                  ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
               {tab.label}
