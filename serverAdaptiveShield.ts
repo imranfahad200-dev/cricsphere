@@ -527,13 +527,19 @@ class AdaptiveShieldEngine {
     querySummary?: string;
     howItHappened: string;
     immediateQuarantine?: boolean;
+    skipQuarantineStrike?: boolean;
   }): ShieldIntrusionIncident {
     const footprint = this.extractDigitalFootprint(params.req);
-    const { strikes, quarantined } = this.recordStrikeAndMaybeQuarantine(
-      footprint,
-      params.vector,
-      Boolean(params.immediateQuarantine)
-    );
+    const { strikes, quarantined } = params.skipQuarantineStrike
+      ? {
+          strikes: this.ipStrikeTracker.get(footprint.ipAddress || '0.0.0.0')?.strikes || 0,
+          quarantined: false,
+        }
+      : this.recordStrikeAndMaybeQuarantine(
+          footprint,
+          params.vector,
+          Boolean(params.immediateQuarantine)
+        );
 
     this.totalAttacksBlocked += 1;
     const rotation = this.rotateShieldMatrix(
@@ -650,9 +656,16 @@ class AdaptiveShieldEngine {
     const footprint = this.extractDigitalFootprint(req);
     const ip = footprint.ipAddress;
 
-    // 1. Check Active IP Quarantine (Verified App Admin sessions bypass quarantine lockout safely)
+    // Never block SPA shell HTML/boot files or authentication endpoints via IP quarantine so legitimate admins & regular users can always sign in
+    const isAuthOrAppBootRoute =
+      !lowerPath.startsWith('/api/') ||
+      lowerPath === '/api/health' ||
+      lowerPath === '/api/shields/matrix-pulse' ||
+      lowerPath.startsWith('/api/auth/');
+
+    // 1. Check Active IP Quarantine (Verified App Admin sessions and auth/boot routes bypass quarantine lockout safely)
     const quarantine = this.isIpQuarantined(ip);
-    if (quarantine && !options?.isAuthoritativeAdmin) {
+    if (quarantine && !options?.isAuthoritativeAdmin && !isAuthOrAppBootRoute) {
       const incident = this.registerBreachAttempt({
         req,
         shieldId: 'shield_7_forensics',
@@ -754,8 +767,8 @@ class AdaptiveShieldEngine {
       };
     }
 
-    // Skip deep body SQL/XSS inspection on legitimate AI prompt / Dev Robot / Research / Auth routes where text naturally contains code terms,
-    // while still checking prototype pollution everywhere!
+    // Skip deep body SQL/XSS inspection on legitimate AI prompt / Dev Robot / Research / Match text routes,
+    // and strip raw password strings before scanning auth bodies (still checking prototype pollution everywhere!)
     const isNaturalLanguageEndpoint =
       lowerPath.startsWith('/api/ai/') ||
       lowerPath.startsWith('/api/help/') ||
@@ -763,7 +776,7 @@ class AdaptiveShieldEngine {
       lowerPath.startsWith('/api/matches');
 
     if (req.body && typeof req.body === 'object') {
-      // Always check Prototype Pollution on ALL routes (even AI routes)
+      // Always check Prototype Pollution on ALL routes (even AI & Auth routes)
       const protoHit = this.hasPrototypePollutionKey(req.body);
       if (protoHit) {
         const incident = this.registerBreachAttempt({
@@ -784,7 +797,17 @@ class AdaptiveShieldEngine {
       }
 
       if (!isNaturalLanguageEndpoint && req.method !== 'GET') {
-        const bodyThreat = this.scanObjectForThreats(req.body);
+        let bodyToScan: unknown = req.body;
+        if (lowerPath.startsWith('/api/auth/') && !Array.isArray(req.body)) {
+          const sanitizedClone: Record<string, unknown> = { ...(req.body as Record<string, unknown>) };
+          delete sanitizedClone.password;
+          delete sanitizedClone.newPassword;
+          delete sanitizedClone.confirmPassword;
+          delete sanitizedClone.oldPassword;
+          delete sanitizedClone.currentPassword;
+          bodyToScan = sanitizedClone;
+        }
+        const bodyThreat = this.scanObjectForThreats(bodyToScan);
         if (bodyThreat) {
           const incident = this.registerBreachAttempt({
             req,
@@ -885,7 +908,8 @@ class AdaptiveShieldEngine {
       w.timestamps.push(nowMs);
       this.authFailWindow.set(ip, w);
 
-      // Rotate shields after 3 failed auth attempts in 60s
+      // Rotate shields and record forensics after 3 failed auth attempts in 60s;
+      // only add an IP quarantine strike on sustained brute-force bursts (>= 8 in 60s)
       if (w.timestamps.length >= 3) {
         this.registerBreachAttempt({
           req,
@@ -895,6 +919,7 @@ class AdaptiveShieldEngine {
           method: (req as any).method || 'POST',
           targetPath: (req as any).originalUrl || (req as any).url || '/api/auth',
           howItHappened: `${w.timestamps.length} failed authentication attempts within 60s: ${detail}`,
+          skipQuarantineStrike: w.timestamps.length < 8,
         });
       }
       return;
@@ -909,11 +934,12 @@ class AdaptiveShieldEngine {
         method: 'WS_UPGRADE',
         targetPath: (req as any).url || '/api/ws',
         howItHappened: detail,
+        skipQuarantineStrike: true,
       });
       return;
     }
 
-    // Repeated 403 privilege probe from non-admin
+    // Repeated 403 privilege probe from non-admin: capture & rotate shields without locking out shared network IPs
     const w = this.authFailWindow.get(`priv:${ip}`) || { timestamps: [] };
     w.timestamps = w.timestamps.filter((t) => nowMs - t <= 60_000);
     w.timestamps.push(nowMs);
@@ -927,6 +953,7 @@ class AdaptiveShieldEngine {
         method: (req as any).method || 'GET',
         targetPath: (req as any).originalUrl || (req as any).url || '/api/admin',
         howItHappened: `${w.timestamps.length} unauthorized admin route escalation attempts within 60s: ${detail}`,
+        skipQuarantineStrike: true,
       });
     }
   }

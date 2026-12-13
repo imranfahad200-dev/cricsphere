@@ -46,8 +46,8 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "passwordChangedAt": "2026-10-03T07:13:43.638Z",
-      "lastLoginAt": "2026-12-09T06:36:53.308Z",
-      "lastLoginIp": "127.0.0.1"
+      "lastLoginAt": "2026-12-13T10:43:30.196Z",
+      "lastLoginIp": "39.42.100.15"
     },
     "authProvider": "password",
     "createdAt": "2026-10-03T07:13:43.638Z",
@@ -73,17 +73,19 @@
     "locationTelemetry": {
       "country": "Pakistan",
       "countryCode": "PK",
-      "city": "City Pending Sync",
+      "region": "Sindh / Pakistan",
+      "city": "Karachi",
+      "timezone": "Asia/Karachi",
       "language": "*",
-      "ipAddress": "127.0.0.1",
-      "maskedIp": "Localhost",
-      "deviceType": "API",
-      "os": "Server / Client",
-      "browser": "API Client",
-      "userAgent": "node",
-      "source": "phone_prefix",
+      "ipAddress": "39.42.100.15",
+      "maskedIp": "39.42.***.15",
+      "deviceType": "Mobile",
+      "os": "Android",
+      "browser": "Chrome",
+      "userAgent": "Mozilla/5.0 (Linux; Android 14) Chrome/131.0.0.0 Mobile Safari/537.36",
+      "source": "timezone_inferred",
       "firstSeenAt": "2026-12-09T06:36:53.308Z",
-      "lastSeenAt": "2026-12-09T06:36:53.308Z"
+      "lastSeenAt": "2026-12-13T10:43:30.196Z"
     }
   },
   {
@@ -144,8 +146,8 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "passwordChangedAt": "2026-11-14T09:33:15.108Z",
-      "lastLoginAt": "2026-12-09T06:36:53.298Z",
-      "lastLoginIp": "127.0.0.1"
+      "lastLoginAt": "2026-12-13T10:43:30.170Z",
+      "lastLoginIp": "39.42.100.15"
     },
     "authProvider": "password",
     "createdAt": "2026-11-14T09:33:15.108Z",
@@ -158,17 +160,19 @@
     "locationTelemetry": {
       "country": "Pakistan",
       "countryCode": "PK",
-      "city": "City Pending Sync",
-      "language": "*",
-      "ipAddress": "127.0.0.1",
-      "maskedIp": "Localhost",
-      "deviceType": "API",
-      "os": "Server / Client",
-      "browser": "API Client",
-      "userAgent": "node",
-      "source": "phone_prefix",
+      "region": "Sindh / Pakistan",
+      "city": "Karachi",
+      "timezone": "Asia/Karachi",
+      "language": "en-US",
+      "ipAddress": "39.42.100.15",
+      "maskedIp": "39.42.***.15",
+      "deviceType": "Mobile",
+      "os": "Android",
+      "browser": "Chrome",
+      "userAgent": "Mozilla/5.0 (Linux; Android 14) Chrome/131.0.0.0 Mobile Safari/537.36",
+      "source": "timezone_inferred",
       "firstSeenAt": "2026-12-09T06:36:53.298Z",
-      "lastSeenAt": "2026-12-09T06:36:53.298Z"
+      "lastSeenAt": "2026-12-13T10:43:30.170Z"
     }
   },
   {

@@ -185,6 +185,65 @@ async function main() {
       });
       assert.equal(okRes.status, 200);
     });
+
+    await checkAsync('Auth Continuity #3: Quarantined proxy IP never blocks App Admin login, regular signup, or homepage boot', async () => {
+      const proxyIp = '203.0.113.99';
+      const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: 'imranfahad200@gmail.com', password: 'criccoach123' }),
+      });
+      const adminToken = (await loginRes.json()).token;
+      const curStatus = (
+        await (await fetch(`${BASE_URL}/api/admin/shields/status`, { headers: { Authorization: `Bearer ${adminToken}` } })).json()
+      ).status;
+
+      // Trigger quarantine on proxyIp via honeypot trap
+      const trapRes = await fetch(`${BASE_URL}${curStatus.activeDecoyPrefix}/admin-probe`, {
+        headers: { 'X-Forwarded-For': proxyIp },
+      });
+      assert.equal(trapRes.status, 403);
+
+      // Data route is blocked for that IP...
+      const blockedMatches = await fetch(`${BASE_URL}/api/matches`, {
+        headers: { 'X-Forwarded-For': proxyIp },
+      });
+      assert.equal(blockedMatches.status, 403);
+
+      // ...but homepage boot & regular user signup/login still work!
+      const homeRes = await fetch(`${BASE_URL}/`, {
+        headers: { 'X-Forwarded-For': proxyIp },
+      });
+      assert.equal(homeRes.status, 200);
+
+      const regSignup = await fetch(`${BASE_URL}/api/auth/quick-signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': proxyIp },
+        body: JSON.stringify({ name: 'Regular Member', phone: '03441239876' }),
+      });
+      assert.equal(regSignup.status, 201);
+
+      // Complex punctuation in password on login is not falsely flagged as SQLi
+      const complexWrong = await fetch(`${BASE_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': proxyIp },
+        body: JSON.stringify({ identifier: 'imranfahad200@gmail.com', password: 'Pass; -- <script>' }),
+      });
+      assert.equal(complexWrong.status, 401);
+
+      // Verified App Admin login succeeds on proxyIp AND clears quarantine for that IP
+      const adminLoginFromProxy = await fetch(`${BASE_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': proxyIp },
+        body: JSON.stringify({ identifier: 'imranfahad200@gmail.com', password: 'criccoach123' }),
+      });
+      assert.equal(adminLoginFromProxy.status, 200);
+
+      const unblockedMatches = await fetch(`${BASE_URL}/api/matches`, {
+        headers: { 'X-Forwarded-For': proxyIp },
+      });
+      assert.equal(unblockedMatches.status, 200);
+    });
   } finally {
     await new Promise((resolve) => setTimeout(resolve, 750));
     for (const item of backups) {

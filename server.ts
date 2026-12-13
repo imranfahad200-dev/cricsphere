@@ -124,7 +124,15 @@ app.use((req, res, next) => {
     reqPath.startsWith('/src/') ||
     reqPath.startsWith('/@') ||
     reqPath.startsWith('/node_modules/') ||
-    reqPath.startsWith('/assets/');
+    reqPath.startsWith('/assets/') ||
+    reqPath.startsWith('/public/') ||
+    reqPath === '/favicon.ico' ||
+    reqPath === '/manifest.webmanifest' ||
+    reqPath === '/robots.txt' ||
+    reqPath === '/sw.js' ||
+    reqPath === '/dev-sw.js' ||
+    reqPath === '/registerSW.js' ||
+    reqPath.startsWith('/workbox-');
 
   // Always inspect /.env / /.git / traversal / decoy probes even outside /api
   const quickProbeCheck =
@@ -139,8 +147,7 @@ app.use((req, res, next) => {
 
   let isAuthAdmin = false;
   try {
-    const authUser = getAuthenticatedUser(req);
-    isAuthAdmin = Boolean(authUser && isAuthoritativeAppAdmin(authUser));
+    isAuthAdmin = peekAuthenticatedAppAdmin(req);
   } catch {
     isAuthAdmin = false;
   }
@@ -1438,6 +1445,17 @@ function clearSessionCookie(req: express.Request, res: express.Response) {
   );
 }
 
+function peekAuthenticatedAppAdmin(req: express.Request): boolean {
+  const token = extractSessionToken(req);
+  if (!token) return false;
+  const sessions = loadSessions();
+  const session = sessions[token];
+  if (!session || session.expiresAt < Date.now()) return false;
+  const users = loadUsers();
+  const user = users.find((u) => u.id === session.userId);
+  return Boolean(user && isAuthoritativeAppAdmin(user));
+}
+
 function getAuthenticatedUser(req: express.Request): StoredUser | null {
   const token = extractSessionToken(req);
   if (!token) return null;
@@ -2601,12 +2619,14 @@ app.post('/api/auth/login', (req, res) => {
 
     const cleanInput = input.toLowerCase();
     const normalizedInputPhone = normalizePhone(input);
+    const localInputKey = deriveLocalMobileKey(normalizedInputPhone);
     const users = loadUsers();
 
-    // Match by normalized phone OR email
+    // Match by normalized phone, localMobile, OR email
     const user = users.find(
       (u) =>
         (u.normalizedPhone && u.normalizedPhone === normalizedInputPhone) ||
+        (u.localMobile && localInputKey && u.localMobile === localInputKey) ||
         (u.email && u.email.toLowerCase() === cleanInput) ||
         (u.phone && u.phone.trim() === input)
     );
@@ -2657,7 +2677,7 @@ app.post('/api/auth/login', (req, res) => {
       adaptiveShieldEngine.recordAuthOrPrivilegeAnomaly(
         req,
         'AUTH_FAIL',
-        `Failed password attempt for identifier "${String(identifier).slice(0, 48)}"`
+        `Failed password attempt for identifier "${String(input).slice(0, 48)}"`
       );
       user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
       user.securityMetadata.failedLoginAttempts = (user.securityMetadata.failedLoginAttempts || 0) + 1;
@@ -2689,6 +2709,16 @@ app.post('/api/auth/login', (req, res) => {
     saveUsers(users);
 
     const isAdminAccount = isAuthoritativeAppAdmin(user);
+    if (isAdminAccount) {
+      const footprintIp = adaptiveShieldEngine.extractDigitalFootprint(req).ipAddress;
+      if (footprintIp) {
+        adaptiveShieldEngine.unblockIp(footprintIp);
+      }
+      const clientIp = getClientIp(req);
+      if (clientIp && clientIp !== footprintIp) {
+        adaptiveShieldEngine.unblockIp(clientIp);
+      }
+    }
 
     // Non-admin MFA challenge (App Admins use direct simple login without extra MFA hurdles)
     if (!isAdminAccount && user.securityMetadata?.mfaEnabled) {

@@ -168,6 +168,15 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
       return;
     }
 
+    // If user typed an email (e.g., App Owner / Admin email), route directly to password sign-in
+    if (cleanedPhone.includes('@')) {
+      switchView('password', {
+        prefillIdentifier: cleanedPhone,
+        info: 'Enter your account password to sign in with email.',
+      });
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await authService.loginByMobile(cleanedPhone, rememberDevice);
@@ -736,6 +745,37 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
         {/* ==================== VIEW 3: APP ADMIN / PASSWORD SIGN IN ==================== */}
         {entryView === 'password' && !mfaRequired && (
           <form onSubmit={handlePasswordLogin} className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  resetFeedback();
+                  setIdentifier('0302 6527624');
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                  identifier.replace(/\s+/g, '').includes('3026527624')
+                    ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200'
+                    : 'border-slate-700 bg-[#04091A] text-slate-300 hover:border-slate-500'
+                }`}
+              >
+                Mobile Admin (0302 6527624)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resetFeedback();
+                  setIdentifier('imranfahad200@gmail.com');
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                  identifier.trim().toLowerCase() === 'imranfahad200@gmail.com'
+                    ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-200'
+                    : 'border-slate-700 bg-[#04091A] text-slate-300 hover:border-slate-500'
+                }`}
+              >
+                Owner Email (imranfahad200@gmail.com)
+              </button>
+            </div>
+
             <div>
               <label htmlFor="auth-login-identifier" className="block text-xs font-semibold text-slate-300 mb-1.5">
                 App Admin Mobile or Email
@@ -748,7 +788,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                   autoComplete="username"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="0302 6527624"
+                  placeholder="0302 6527624 or imranfahad200@gmail.com"
                   className="w-full min-h-[48px] pl-10 pr-4 py-2.5 rounded-xl bg-[#04091A] border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400 transition"
                 />
               </div>
@@ -761,7 +801,23 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                 </label>
                 <button
                   type="button"
-                  onClick={() => switchView('recovery')}
+                  onClick={() => {
+                    const normId = identifier.trim().toLowerCase().replace(/\s+/g, '');
+                    const isAppAdminId =
+                      normId.includes('3026527624') ||
+                      normId === 'imranfahad200@gmail.com' ||
+                      normId === 'admin@cricsphere.com' ||
+                      normId.includes('3000000200') ||
+                      normId.includes('3007654321');
+                    if (isAppAdminId) {
+                      setError(null);
+                      setInfoMessage(
+                        'App Admin accounts cannot reset via SMS OTP. Sign in with your configured App Admin password, switch to Owner Email above, or set APP_ADMIN_PASSCODE in Environment Secrets.'
+                      );
+                    } else {
+                      switchView('recovery');
+                    }
+                  }}
                   className="text-xs font-medium text-cyan-400 hover:text-cyan-300 transition"
                 >
                   Forgot password?
