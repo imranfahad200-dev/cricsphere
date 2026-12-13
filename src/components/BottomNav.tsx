@@ -21,6 +21,7 @@ import {
   Award,
   SlidersHorizontal,
   ShieldCheck,
+  Cpu,
 } from 'lucide-react';
 import { UserAccount } from '../types';
 import {
@@ -54,7 +55,8 @@ export type NavTab =
   | 'public_scoreboard'
   | 'advertising'
   | 'app_functions'
-  | 'admin_hub';
+  | 'admin_hub'
+  | 'architecture_3d';
 
 export type MainTab = NavTab;
 
@@ -211,83 +213,92 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           isKeyboardOpen ? 'translate-y-full opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
         }`}
       >
-        <div className="max-w-md mx-auto grid grid-cols-5 gap-1">
+        <div className="max-w-lg mx-auto grid grid-cols-5 gap-1">
           {/* 1. Home */}
           <button
+            type="button"
             onClick={() => onTabChange('home')}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-all ${
+            className={`min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all ${
               !isTargetActive('home')
                 ? 'opacity-40 text-slate-600'
                 : isHomeActive
-                ? 'text-cyan-400 font-bold bg-cyan-950/40'
+                ? 'text-cyan-400 font-bold bg-cyan-950/50'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <LayoutDashboard className={`w-4 h-4 transition-transform ${isHomeActive && isTargetActive('home') ? 'scale-110 text-cyan-400' : ''}`} />
-            <span className={`text-[10px] mt-0.5 tracking-tight ${!isTargetActive('home') ? 'line-through' : ''}`}>Home</span>
-            {isHomeActive && isTargetActive('home') && <div className="w-3 h-0.5 bg-cyan-400 rounded-full mt-0.5" />}
+            <LayoutDashboard className={`w-4 h-4 shrink-0 transition-transform ${isHomeActive && isTargetActive('home') ? 'scale-110 text-cyan-400' : ''}`} />
+            <span className={`text-[10px] leading-tight mt-0.5 tracking-tight whitespace-nowrap truncate max-w-full ${!isTargetActive('home') ? 'line-through' : ''}`}>Home</span>
+            {isHomeActive && isTargetActive('home') && <div className="w-3.5 h-0.5 bg-cyan-400 rounded-full mt-0.5" />}
           </button>
 
           {/* 2. Matches */}
           <button
+            type="button"
             onClick={() => onTabChange('matches')}
-            className={`relative min-h-[48px] flex flex-col items-center justify-center py-1.5 rounded-xl transition-all ${
+            className={`relative min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all ${
               !isTargetActive('matches')
                 ? 'opacity-40 text-slate-600'
                 : isMatchesActive
-                ? 'text-rose-400 font-bold bg-rose-950/40'
+                ? 'text-rose-400 font-bold bg-rose-950/50'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Radio className={`w-4 h-4 transition-transform ${isMatchesActive && isTargetActive('matches') ? 'scale-110 text-rose-400' : ''}`} />
-            <span className={`text-[10px] mt-0.5 tracking-tight whitespace-nowrap ${!isTargetActive('matches') ? 'line-through' : ''}`}>Matches</span>
-            {isMatchesActive && isTargetActive('matches') && <div className="w-3 h-0.5 bg-rose-400 rounded-full mt-0.5" />}
+            <Radio className={`w-4 h-4 shrink-0 transition-transform ${isMatchesActive && isTargetActive('matches') ? 'scale-110 text-rose-400' : ''}`} />
+            <span className={`text-[10px] leading-tight mt-0.5 tracking-tight whitespace-nowrap truncate max-w-full ${!isTargetActive('matches') ? 'line-through' : ''}`}>Matches</span>
+            {isMatchesActive && isTargetActive('matches') && <div className="w-3.5 h-0.5 bg-rose-400 rounded-full mt-0.5" />}
           </button>
 
           {/* 3. Competitions */}
           <button
+            type="button"
             onClick={() => onTabChange('competitions')}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-all ${
+            className={`min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all ${
               !isTargetActive('tournaments')
                 ? 'opacity-40 text-slate-600'
                 : isCompetitionsActive
-                ? 'text-amber-400 font-bold bg-amber-950/40'
+                ? 'text-amber-400 font-bold bg-amber-950/50'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Trophy className={`w-4 h-4 transition-transform ${isCompetitionsActive && isTargetActive('tournaments') ? 'scale-110 text-amber-400' : ''}`} />
-            <span className={`text-[10px] mt-0.5 tracking-tight ${!isTargetActive('tournaments') ? 'line-through' : ''}`}>Leagues</span>
-            {isCompetitionsActive && isTargetActive('tournaments') && <div className="w-3 h-0.5 bg-amber-400 rounded-full mt-0.5" />}
+            <Trophy className={`w-4 h-4 shrink-0 transition-transform ${isCompetitionsActive && isTargetActive('tournaments') ? 'scale-110 text-amber-400' : ''}`} />
+            <span className={`text-[10px] leading-tight mt-0.5 tracking-tight whitespace-nowrap truncate max-w-full ${!isTargetActive('tournaments') ? 'line-through' : ''}`}>Leagues</span>
+            {isCompetitionsActive && isTargetActive('tournaments') && <div className="w-3.5 h-0.5 bg-amber-400 rounded-full mt-0.5" />}
           </button>
 
-          {/* 4. My Cricket (Personalized Hub) */}
+          {/* 4. My Cricket */}
           <button
+            type="button"
             onClick={() => onTabChange('my_cricket')}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-all ${
+            className={`min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all ${
               !isTargetActive('players')
                 ? 'opacity-40 text-slate-600'
                 : isMyCricketActive
-                ? 'text-emerald-400 font-bold bg-emerald-950/40'
+                ? 'text-emerald-400 font-bold bg-emerald-950/50'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Users className={`w-4 h-4 transition-transform ${isMyCricketActive && isTargetActive('players') ? 'scale-110 text-emerald-400' : ''}`} />
-            <span className={`text-[10px] mt-0.5 tracking-tight ${!isTargetActive('players') ? 'line-through' : ''}`}>My Cricket</span>
-            {isMyCricketActive && isTargetActive('players') && <div className="w-3 h-0.5 bg-emerald-400 rounded-full mt-0.5" />}
+            <Users className={`w-4 h-4 shrink-0 transition-transform ${isMyCricketActive && isTargetActive('players') ? 'scale-110 text-emerald-400' : ''}`} />
+            <span className={`text-[10px] leading-tight mt-0.5 tracking-tight whitespace-nowrap truncate max-w-full ${!isTargetActive('players') ? 'line-through' : ''}`}>My Cricket</span>
+            {isMyCricketActive && isTargetActive('players') && <div className="w-3.5 h-0.5 bg-emerald-400 rounded-full mt-0.5" />}
           </button>
 
-          {/* 5. More (Drawer) */}
+          {/* 5. More */}
           <button
+            type="button"
             onClick={() => setIsMoreOpen(true)}
-            className="relative flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 transition-all"
+            className={`relative min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all ${
+              isMoreOpen
+                ? 'text-white font-bold bg-slate-800'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
           >
             <div className="relative">
-              <MoreHorizontal className="w-4 h-4" />
+              <MoreHorizontal className="w-4 h-4 shrink-0" />
               {unreadCount > 0 && (
                 <span className="absolute -top-1 -right-1 w-2 h-2 bg-amber-400 rounded-full" />
               )}
             </div>
-            <span className="text-[10px] mt-0.5 tracking-tight">More</span>
+            <span className="text-[10px] leading-tight mt-0.5 tracking-tight whitespace-nowrap">More</span>
           </button>
         </div>
       </nav>
@@ -300,23 +311,26 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             onClick={() => setIsMoreOpen(false)}
           />
 
-          <div className="relative w-full max-w-lg bg-slate-900 border-t border-slate-700 rounded-t-3xl shadow-2xl p-4 z-10 space-y-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          <div className="relative w-full max-w-lg max-h-[82dvh] overflow-y-auto bg-slate-900 border-t border-slate-700 rounded-t-3xl shadow-2xl px-4 pt-3 z-10 space-y-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+            <div className="w-10 h-1 bg-slate-700 rounded-full mx-auto" />
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-bold">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-bold shrink-0">
                   +
                 </div>
-                <h3 className="text-sm font-bold text-white">More Modules &amp; Controls</h3>
+                <h3 className="text-sm font-bold text-white truncate">More Modules &amp; Controls</h3>
               </div>
               <button
+                type="button"
                 onClick={() => setIsMoreOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white"
+                aria-label="Close drawer"
+                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 gap-2.5 text-xs">
               {/* Cricket Boards */}
               {isTargetActive('boards') && (
                 <button
@@ -421,6 +435,30 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   </div>
                   <div className="text-[10px] text-slate-400">
                     View all ordered app functions, temporarily disable or delete modules
+                  </div>
+                </button>
+              )}
+
+              {/* 3D App Architecture & Workflow Telemetry (App Admin Only) */}
+              {canAccessAdminHub(user) && (
+                <button
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    onTabChange('architecture_3d');
+                  }}
+                  className="p-3 rounded-2xl bg-sky-950/45 hover:bg-sky-900/50 border border-sky-500/40 text-left space-y-1 transition col-span-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <Cpu className="w-4 h-4 text-sky-400" />
+                      <span className="font-bold text-sky-200">3D App Architecture</span>
+                    </div>
+                    <span className="text-[10px] text-sky-300">
+                      Live Telemetry &amp; Health
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Inspect live workflow traffic, bottlenecks, and weak functions in 3D
                   </div>
                 </button>
               )}

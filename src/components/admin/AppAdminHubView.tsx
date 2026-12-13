@@ -24,6 +24,7 @@ import {
   UserPlus,
   Users,
   UserX,
+  Cpu,
 } from 'lucide-react';
 import type { SecurityAuditEvent, UserAccount } from '../../types';
 import type { AppThemeId } from '../../types/aiAgentTypes';
@@ -36,6 +37,7 @@ import { AppFunctionsDashboardView } from '../AppFunctionsDashboardView';
 import { StepUpAuthModal } from '../security/StepUpAuthModal';
 import { UsersAnalyticsSection } from './UsersAnalyticsSection';
 import { Back3DButton } from '../common/Back3DButton';
+import { AdaptiveShieldPanel } from '../security/AdaptiveShieldPanel';
 
 export type AdminHubSection =
   | 'overview'
@@ -57,6 +59,7 @@ interface AppAdminHubViewProps {
   onOpenThemeManager: () => void;
   onOpenBroadcastCenter: () => void;
   onOpenAiCommandCenter: () => void;
+  onOpenArchitecture3D?: () => void;
   onOpenSecurityCenter: (tab?: 'overview' | 'factors' | 'sessions' | 'audit' | 'admin') => void;
 }
 
@@ -113,6 +116,7 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
   onOpenThemeManager,
   onOpenBroadcastCenter,
   onOpenAiCommandCenter,
+  onOpenArchitecture3D,
   onOpenSecurityCenter,
 }) => {
   const userIsAdmin = isAppAdmin(user);
@@ -536,6 +540,16 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
           })}
 
           <div className="pt-3 mt-2 border-t border-slate-800 space-y-1">
+            {onOpenArchitecture3D && (
+              <button
+                type="button"
+                onClick={onOpenArchitecture3D}
+                className="w-full min-h-[40px] px-3 py-2 rounded-xl text-left text-xs text-sky-300 hover:text-sky-200 hover:bg-sky-950/50 transition flex items-center gap-2 whitespace-nowrap font-semibold"
+              >
+                <Cpu className="w-4 h-4 text-sky-400 shrink-0" />
+                <span>3D Architecture</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenAiCommandCenter}
@@ -1181,6 +1195,8 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
           {/* 6. SECURITY & AUDIT */}
           {section === 'security' && (
             <div className="space-y-5">
+              <AdaptiveShieldPanel />
+
               <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <Activity className="w-4 h-4 text-cyan-400" />

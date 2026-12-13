@@ -158,7 +158,7 @@ export const GlobalCommandBar: React.FC<GlobalCommandBarProps> = ({
       {/* Compact Trigger Button in Top Nav */}
       <button
         onClick={() => setIsOpen(true)}
-        className={`flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/70 text-slate-400 hover:text-slate-200 text-xs transition shadow-sm ${className}`}
+        className={`min-h-[38px] flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/70 text-slate-400 hover:text-slate-200 text-xs transition shadow-sm shrink-0 ${className}`}
         title="Search matches, tournaments, boards, players (Ctrl+K)"
       >
         <Search className="w-3.5 h-3.5 text-emerald-400" />
@@ -484,7 +484,7 @@ export const GlobalCommandBar: React.FC<GlobalCommandBarProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="p-2.5 border-t border-slate-800 bg-slate-950/80 flex items-center justify-between text-[11px] text-slate-500">
+            <div className="p-2.5 border-t border-slate-800 bg-slate-950/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
               <span>RBAC-Protected Search</span>
               <span>Use ↑↓ to navigate, ESC to close</span>
             </div>

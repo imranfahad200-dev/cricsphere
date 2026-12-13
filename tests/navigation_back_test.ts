@@ -122,6 +122,7 @@ function runCoverageAudit() {
     'src/components/admin/AppAdminHubView.tsx',
     'src/components/AppFunctionsDashboardView.tsx',
     'src/components/ai/AiCommandCenterView.tsx',
+    'src/components/architecture/Architecture3DView.tsx',
   ];
 
   for (const relPath of requiredViewsWith3DBack) {

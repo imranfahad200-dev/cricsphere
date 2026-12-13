@@ -119,44 +119,43 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
     !user;
 
   return (
-    <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-5 space-y-5">
+    <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-5 space-y-5">
       {onBack && (
         <div className="flex items-center">
           <Back3DButton onClick={onBack} label="Back" />
         </div>
       )}
       {/* 1. Profile Banner Card */}
-      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-[#111A4D] border border-cyan-500/30 p-5 sm:p-7 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-          <div className="flex items-center gap-4">
-            <div className="relative flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-700 text-slate-950 font-black text-2xl border-2 border-cyan-300 shadow-xl shrink-0">
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-[#111A4D] border border-cyan-500/30 p-4 sm:p-7 shadow-xl">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5">
+          <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
+            <div className="flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-700 text-slate-950 font-black text-xl sm:text-2xl border-2 border-cyan-300 shadow-xl shrink-0">
               {user?.name
                 ? user.name.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase()
                 : 'CC'}
-              <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-400 rounded-full border-2 border-slate-900" />
             </div>
 
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+            <div className="space-y-1 min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <h1 className="text-lg sm:text-2xl font-black text-white tracking-tight truncate">
                   {user ? user.name : 'Personal Cricket Hub'}
                 </h1>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-cyan-950 text-cyan-300 border border-cyan-700">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-cyan-950 text-cyan-300 border border-cyan-700 shrink-0">
                   {user?.role ? user.role.toUpperCase() : 'GUEST'}
                 </span>
               </div>
-              <p className="text-xs text-slate-300 flex items-center gap-2">
-                <span>{user?.organization || 'CricSphere Independent Cricket Member'}</span>
-                {user?.phone && <span>• {user.phone}</span>}
+              <p className="text-xs text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="truncate">{user?.organization || 'CricSphere Independent Cricket Member'}</span>
+                {user?.phone && <span className="font-mono">• {user.phone}</span>}
               </p>
-              {user?.bio && <p className="text-xs text-slate-400 italic max-w-xl">{user.bio}</p>}
+              {user?.bio && <p className="text-xs text-slate-400 italic max-w-xl line-clamp-2">{user.bio}</p>}
             </div>
           </div>
 
           {!user && (
             <button
               onClick={() => onOpenAuth('login')}
-              className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition shadow-lg shrink-0"
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition shadow-lg shrink-0 self-start sm:self-auto"
             >
               Sign In to Save Your Cricket Records
             </button>
@@ -164,98 +163,98 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
         </div>
 
         {/* Quick Stats Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-slate-700/60">
-          <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800 text-center">
-            <div className="text-lg font-black text-white">{myMatches.length}</div>
-            <div className="text-[10px] font-bold uppercase text-slate-400 mt-0.5">My Matches</div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 mt-5 sm:mt-6 pt-4 sm:pt-5 border-t border-slate-700/60">
+          <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800 text-center min-w-0">
+            <div className="text-lg font-black text-white tabular-nums">{myMatches.length}</div>
+            <div className="text-[10px] font-bold uppercase text-slate-400 mt-0.5 truncate">My Matches</div>
           </div>
-          <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800 text-center">
-            <div className="text-lg font-black text-amber-400">{myTournaments.length}</div>
-            <div className="text-[10px] font-bold uppercase text-slate-400 mt-0.5">Tournaments</div>
+          <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800 text-center min-w-0">
+            <div className="text-lg font-black text-amber-400 tabular-nums">{myTournaments.length}</div>
+            <div className="text-[10px] font-bold uppercase text-slate-400 mt-0.5 truncate">Tournaments</div>
           </div>
-          <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800 text-center">
-            <div className="text-lg font-black text-cyan-400">{myTeams.length}</div>
-            <div className="text-[10px] font-bold uppercase text-slate-400 mt-0.5">My Teams</div>
+          <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800 text-center min-w-0">
+            <div className="text-lg font-black text-cyan-400 tabular-nums">{myTeams.length}</div>
+            <div className="text-[10px] font-bold uppercase text-slate-400 mt-0.5 truncate">My Teams</div>
           </div>
-          <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800 text-center">
-            <div className="text-lg font-black text-emerald-400">{matchedPlayer ? `${matchedPlayer.careerStats?.batting?.runs || (matchedPlayer as any).stats?.runs || 0}` : '0'}</div>
-            <div className="text-[10px] font-bold uppercase text-slate-400 mt-0.5">Career Runs</div>
+          <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800 text-center min-w-0">
+            <div className="text-lg font-black text-emerald-400 tabular-nums">{matchedPlayer ? `${matchedPlayer.careerStats?.batting?.runs || (matchedPlayer as any).stats?.runs || 0}` : '0'}</div>
+            <div className="text-[10px] font-bold uppercase text-slate-400 mt-0.5 truncate">Career Runs</div>
           </div>
         </div>
       </div>
 
       {/* 2. Sub-Navigation Tabs (Section 10) */}
-      <div className="flex items-center gap-1.5 border-b border-slate-800 pb-3 overflow-x-auto text-xs font-semibold">
+      <div className="flex items-center gap-1.5 border-b border-slate-800 pb-3 overflow-x-auto scrollbar-none max-w-full text-xs font-semibold">
         <button
           onClick={() => setActiveTab('matches')}
-          className={`px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap ${
+          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'matches'
               ? 'bg-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
               : 'text-slate-400 hover:text-white hover:bg-slate-800'
           }`}
         >
-          <Play className="w-3.5 h-3.5" />
+          <Play className="w-3.5 h-3.5 shrink-0" />
           <span>My Matches ({myMatches.length})</span>
         </button>
 
         <button
           onClick={() => setActiveTab('tournaments')}
-          className={`px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap ${
+          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'tournaments'
               ? 'bg-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
               : 'text-slate-400 hover:text-white hover:bg-slate-800'
           }`}
         >
-          <Trophy className="w-3.5 h-3.5" />
+          <Trophy className="w-3.5 h-3.5 shrink-0" />
           <span>My Tournaments ({myTournaments.length})</span>
         </button>
 
         <button
           onClick={() => setActiveTab('leagues')}
-          className={`px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap ${
+          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'leagues'
               ? 'bg-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
               : 'text-slate-400 hover:text-white hover:bg-slate-800'
           }`}
         >
-          <Layers className="w-3.5 h-3.5" />
+          <Layers className="w-3.5 h-3.5 shrink-0" />
           <span>My Leagues ({myLeagues.length})</span>
         </button>
 
         <button
           onClick={() => setActiveTab('teams')}
-          className={`px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap ${
+          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'teams'
               ? 'bg-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
               : 'text-slate-400 hover:text-white hover:bg-slate-800'
           }`}
         >
-          <Users className="w-3.5 h-3.5" />
+          <Users className="w-3.5 h-3.5 shrink-0" />
           <span>My Teams ({myTeams.length})</span>
         </button>
 
         <button
           onClick={() => setActiveTab('profile')}
-          className={`px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap ${
+          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'profile'
               ? 'bg-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
               : 'text-slate-400 hover:text-white hover:bg-slate-800'
           }`}
         >
-          <User className="w-3.5 h-3.5" />
+          <User className="w-3.5 h-3.5 shrink-0" />
           <span>Player Profile &amp; Stats</span>
         </button>
 
         {isAcademyMember && (
           <button
             onClick={() => setActiveTab('academy')}
-            className={`px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'academy'
                 ? 'bg-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
                 : 'text-slate-400 hover:text-white hover:bg-slate-800'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
             <span>My Academy</span>
           </button>
         )}
@@ -266,13 +265,13 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
       {/* TAB: MY MATCHES */}
       {activeTab === 'matches' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
               Matches Created &amp; Scored by You
             </h3>
             <button
               onClick={onOpenCreateMatch}
-              className="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs transition flex items-center gap-1.5 shadow"
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs transition flex items-center gap-1.5 shadow whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Create Match</span>
@@ -292,32 +291,32 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
               {myMatches.map((m) => (
                 <div
                   key={m.id}
-                  className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 flex flex-col justify-between space-y-3 shadow-lg"
+                  className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 flex flex-col justify-between space-y-3 shadow-lg min-w-0"
                 >
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center justify-between text-xs gap-2">
                     <span className="font-bold text-slate-400 uppercase text-[10px]">{m.format || 'T20'}</span>
                     <span className="text-cyan-400 font-bold text-[11px]">{m.status}</span>
                   </div>
 
-                  <div>
-                    <div className="font-bold text-white text-sm">
+                  <div className="min-w-0">
+                    <div className="font-bold text-white text-sm truncate">
                       {m.teamA?.teamName || (m.teamA as any)?.name || 'Team A'} vs {m.teamB?.teamName || (m.teamB as any)?.name || 'Team B'}
                     </div>
-                    <div className="text-[11px] text-slate-400 mt-1">
+                    <div className="text-[11px] text-slate-400 mt-1 truncate">
                       Venue: {m.venue || 'Sanctioned Pitch'} • {m.date ? new Date(m.date).toLocaleDateString() : 'Active'}
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800 text-xs">
                     <button
                       onClick={() => onScoreMatch(m.id)}
-                      className="px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-bold transition hover:bg-cyan-400"
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-bold transition hover:bg-cyan-400 whitespace-nowrap"
                     >
                       Open Match Workspace
                     </button>
                     <button
                       onClick={() => onViewPublicScoreboard(m.id)}
-                      className="px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 hover:text-white transition"
+                      className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 hover:text-white transition whitespace-nowrap"
                     >
                       Scorecard
                     </button>
@@ -497,13 +496,13 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
       {activeTab === 'academy' && isAcademyMember && (
         <div className="space-y-4">
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-purple-400" />
-                  CRICSPHERE High-Performance Cricket Academy Portal
+                  <Sparkles className="w-4 h-4 text-purple-400 shrink-0" />
+                  <span>CRICSPHERE High-Performance Cricket Academy Portal</span>
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-400 mt-0.5">
                   PCB Level-2 certified coaching, drill sessions, and biomechanical flaw tracking.
                 </p>
               </div>
@@ -511,7 +510,7 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
               {onOpenAiCoach && (
                 <button
                   onClick={onOpenAiCoach}
-                  className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition flex items-center gap-1.5 shadow"
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition flex items-center gap-1.5 shadow shrink-0"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>AI Coach</span>

@@ -28,6 +28,7 @@ import {
   Link2,
   Copy,
   Check,
+  Cpu,
 } from 'lucide-react';
 import { UserAccount } from '../../types';
 import {
@@ -61,6 +62,7 @@ interface MoreDrawerModalProps {
   onNavigateToAdminAdvertising?: () => void;
   onNavigateToAppFunctions?: () => void;
   onNavigateToAdminHub?: () => void;
+  onNavigateToArchitecture3D?: () => void;
   onOpenAdminAccess?: () => void;
 }
 
@@ -84,6 +86,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
   onNavigateToAdminAdvertising,
   onNavigateToAppFunctions,
   onNavigateToAdminHub,
+  onNavigateToArchitecture3D,
   onOpenAdminAccess,
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
@@ -390,6 +393,27 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
                     </div>
                   </div>
                   <ChevronRight className="w-4 h-4 text-emerald-300 shrink-0" />
+                </button>
+              )}
+
+              {canAccessAdminHub(user) && onNavigateToArchitecture3D && (
+                <button
+                  onClick={() => {
+                    onClose();
+                    onNavigateToArchitecture3D();
+                  }}
+                  className="w-full p-2.5 rounded-xl bg-sky-950/45 hover:bg-sky-900/50 border border-sky-500/40 flex items-center justify-between text-xs text-sky-200 transition"
+                >
+                  <div className="flex items-center gap-2.5 text-left">
+                    <Cpu className="w-4 h-4 text-sky-400 shrink-0" />
+                    <div>
+                      <span className="font-bold block">3D App Architecture</span>
+                      <span className="text-[10px] text-sky-300/80 block">
+                        Real-time workflow, overloads &amp; weak modules
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-sky-300 shrink-0" />
                 </button>
               )}
 

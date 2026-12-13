@@ -11,13 +11,13 @@
   --cs-glow: rgba(16, 185, 129, 0.25);
 
   /* Global Mobile Bottom Navigation Offset System */
-  --bottom-nav-height: 64px;
+  --bottom-nav-height: 62px;
   --bottom-safe-area: env(safe-area-inset-bottom, 0px);
-  --bottom-content-buffer: 16px;
+  --bottom-content-buffer: 28px;
   --bottom-content-offset: calc(
-    var(--bottom-nav-height, 64px) +
+    var(--bottom-nav-height, 62px) +
     var(--bottom-safe-area, 0px) +
-    var(--bottom-content-buffer, 16px)
+    var(--bottom-content-buffer, 28px)
   );
 }
 
@@ -101,6 +101,12 @@
 }
 
 @layer base {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
   body {
     background-color: var(--cs-bg);
     color: var(--cs-text);

@@ -62,6 +62,85 @@ export function resolveSafeBowlerName(bw: Partial<InningsBowler>): string {
   return ((bw as any)?.playerName || bw.name || 'Bowler').trim();
 }
 
+function stripDismissalScoreSuffix(raw: string): string {
+  return raw
+    .replace(/\s+\d+\*?\s*\(\s*\d+\s*b(?:\s+\d+x4)?(?:\s+\d+x6)?[^)]*\)\s*$/i, '')
+    .replace(/\s+\d+\s*\(\s*\d+\s*\)\s*$/i, '')
+    .trim();
+}
+
+export function formatDismissalLine(
+  dismissal?: {
+    type?: string;
+    bowlerName?: string;
+    fielderName?: string;
+    description?: string;
+    text?: string;
+    howOut?: string;
+  },
+  isOut: boolean = true
+): string {
+  if (!isOut) {
+    if (dismissal?.type === 'Retired Hurt') return 'retired hurt';
+    return 'Not out';
+  }
+
+  const rawSource =
+    dismissal?.description ||
+    dismissal?.text ||
+    dismissal?.howOut ||
+    '';
+  const cleanedRaw = rawSource ? stripDismissalScoreSuffix(String(rawSource)) : '';
+
+  const type = (dismissal?.type || '').trim();
+  const typeLower = type.toLowerCase();
+  const bowler = (dismissal?.bowlerName || '').trim();
+  const fielder = (dismissal?.fielderName || '').trim();
+
+  if (typeLower === 'caught') {
+    if (fielder && bowler) {
+      return fielder.toLowerCase() === bowler.toLowerCase()
+        ? `c & b ${bowler}`
+        : `c ${fielder} b ${bowler}`;
+    }
+    if (cleanedRaw && /^c\s+/i.test(cleanedRaw)) {
+      return cleanedRaw;
+    }
+    if (bowler) return `caught b ${bowler}`;
+    if (fielder) return `c ${fielder}`;
+  } else if (typeLower === 'bowled') {
+    if (bowler) return `b ${bowler}`;
+  } else if (typeLower === 'lbw') {
+    if (bowler) return `lbw b ${bowler}`;
+    return 'lbw';
+  } else if (typeLower === 'stumped') {
+    if (fielder && bowler) return `st ${fielder} b ${bowler}`;
+    if (cleanedRaw && /^st\s+/i.test(cleanedRaw)) return cleanedRaw;
+    if (bowler) return `st b ${bowler}`;
+    if (fielder) return `st ${fielder}`;
+    return 'stumped';
+  } else if (typeLower === 'run out') {
+    if (fielder) return `run out (${fielder})`;
+    if (cleanedRaw && /^run\s*out/i.test(cleanedRaw)) return cleanedRaw;
+    return 'run out';
+  } else if (typeLower === 'hit wicket') {
+    if (bowler) return `hit wicket b ${bowler}`;
+    return 'hit wicket';
+  } else if (typeLower === 'retired hurt') {
+    return 'retired hurt';
+  } else if (typeLower === 'retired out') {
+    return 'retired out';
+  } else if (typeLower === 'timed out') {
+    return 'timed out';
+  } else if (typeLower === 'obstructing the field') {
+    return 'obstructing the field';
+  }
+
+  if (cleanedRaw) return cleanedRaw;
+  if (type && bowler) return `${type.toLowerCase()} b ${bowler}`;
+  return type ? type.toLowerCase() : 'out';
+}
+
 export function resolveSquadPlayerName(squad: MatchSquad | undefined, playerId: string): string {
   const snapName = squad?.playerSnapshots?.[playerId]?.name;
   if (snapName && snapName.trim()) return snapName.trim();

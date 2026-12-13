@@ -46,6 +46,7 @@ import { securityService, SecurityOverview, MfaSetupData } from '../../services/
 import { authService, normalizePhone } from '../../services/authService';
 import { isAppAdmin, getAppAdminLevel, APP_ADMIN_HIERARCHY } from '../../utils/rbac';
 import { StepUpAuthModal } from './StepUpAuthModal';
+import { AdaptiveShieldPanel } from './AdaptiveShieldPanel';
 
 interface SecurityCenterModalProps {
   isOpen: boolean;
@@ -1305,6 +1306,8 @@ export const SecurityCenterModal: React.FC<SecurityCenterModalProps> = ({
           {/* TAB 4: SECURITY AUDIT TRAIL */}
           {activeTab === 'audit' && (
             <div className="space-y-4 animate-in fade-in duration-150">
+              {isUserAppAdmin && <AdaptiveShieldPanel compact />}
+
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 className="font-bold text-sm text-white">Immutable Security Audit Trail</h3>

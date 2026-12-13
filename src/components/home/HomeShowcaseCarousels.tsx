@@ -407,26 +407,26 @@ export const HeroBoardsSlider: React.FC<HeroBoardsSliderProps> = ({
 
       {/* Slider Header & Controls */}
       <div className="relative z-10 flex items-center justify-between gap-2 pb-3 border-b border-white/10">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className={`text-xs font-bold tracking-tight flex items-center gap-1.5 ${skin.accentText}`}>
             <Building className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">Cricket Boards Slideshow</span>
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums flex items-center gap-1.5">
-            <span>{usingPromo ? 'App Showcase' : `0${safeIndex + 1} · ${totalSlides} Active Boards`}</span>
-            <span aria-hidden="true">·</span>
-            <span className="truncate">{skin.templateLabel}</span>
+          <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums flex items-center gap-1.5 min-w-0">
+            <span className="shrink-0">{usingPromo ? 'App Showcase' : `0${safeIndex + 1} · ${totalSlides} Active`}</span>
+            <span aria-hidden="true" className="hidden sm:inline">·</span>
+            <span className="truncate hidden sm:inline">{skin.templateLabel}</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {totalSlides > 1 && (
             <>
               <button
                 type="button"
                 onClick={() => setPaused((p) => !p)}
                 aria-label={paused ? 'Play boards slider' : 'Pause boards slider'}
-                className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
+                className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
               >
                 {paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
               </button>
@@ -434,7 +434,7 @@ export const HeroBoardsSlider: React.FC<HeroBoardsSliderProps> = ({
                 type="button"
                 onClick={handlePrev}
                 aria-label="Previous cricket board slide"
-                className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
+                className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -442,7 +442,7 @@ export const HeroBoardsSlider: React.FC<HeroBoardsSliderProps> = ({
                 type="button"
                 onClick={handleNext}
                 aria-label="Next cricket board slide"
-                className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
+                className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -494,34 +494,34 @@ export const HeroBoardsSlider: React.FC<HeroBoardsSliderProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-4 gap-2 rounded-xl bg-[#04091A]/90 border border-slate-800/90 p-2.5 text-center">
-              <div>
-                <div className="text-[11px] text-slate-400">Clubs</div>
-                <div className="text-sm font-extrabold text-emerald-400 tabular-nums mt-0.5">
+            <div className="grid grid-cols-4 gap-1.5 sm:gap-2 rounded-xl bg-[#04091A]/90 border border-slate-800/90 p-2 sm:p-2.5 text-center">
+              <div className="min-w-0">
+                <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">Clubs</div>
+                <div className="text-xs sm:text-sm font-extrabold text-emerald-400 tabular-nums mt-0.5">
                   {currentBoard.teamsCount}
                 </div>
               </div>
-              <div>
-                <div className="text-[11px] text-slate-400">Players</div>
-                <div className="text-sm font-extrabold text-cyan-400 tabular-nums mt-0.5">
+              <div className="min-w-0">
+                <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">Players</div>
+                <div className="text-xs sm:text-sm font-extrabold text-cyan-400 tabular-nums mt-0.5">
                   {currentBoard.playersCount}
                 </div>
               </div>
-              <div>
-                <div className="text-[11px] text-slate-400">Officials</div>
-                <div className="text-sm font-extrabold text-amber-400 tabular-nums mt-0.5">
+              <div className="min-w-0">
+                <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">Officials</div>
+                <div className="text-xs sm:text-sm font-extrabold text-amber-400 tabular-nums mt-0.5">
                   {currentBoard.officialsCount}
                 </div>
               </div>
-              <div>
-                <div className="text-[11px] text-slate-400">Events</div>
-                <div className="text-sm font-extrabold text-white tabular-nums mt-0.5">
+              <div className="min-w-0">
+                <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">Events</div>
+                <div className="text-xs sm:text-sm font-extrabold text-white tabular-nums mt-0.5">
                   {currentBoard.competitionsCount}
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               {totalSlides > 1 ? (
                 <div className="flex items-center gap-1.5" role="tablist" aria-label="Board slide indicators">
                   {boardSlides.map((slide, idx) => (
@@ -907,23 +907,23 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
           )}
 
           {/* Card Header Bar */}
-          <div className="relative z-10 px-5 py-3.5 border-b border-white/10 bg-[#04091A]/75 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
+          <div className="relative z-10 px-4 sm:px-5 py-3 border-b border-white/10 bg-[#04091A]/75 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="font-display font-bold text-sm text-white truncate">
                 Top Performers Slides
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-[11px] font-mono text-slate-400 tabular-nums mr-1">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              <span className="hidden sm:inline text-[11px] font-mono text-slate-400 tabular-nums mr-1">
                 {String(safePerfIndex + 1).padStart(2, '0')}/{String(totalPerfSlides).padStart(2, '0')}
               </span>
               <button
                 type="button"
                 onClick={() => setPerfPaused((p) => !p)}
                 aria-label={perfPaused ? 'Play top performers slider' : 'Pause top performers slider'}
-                className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
+                className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
               >
                 {perfPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
               </button>
@@ -931,7 +931,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                 type="button"
                 onClick={() => stepPerf('prev')}
                 aria-label="Previous top performer slide"
-                className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
+                className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -939,7 +939,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                 type="button"
                 onClick={() => stepPerf('next')}
                 aria-label="Next top performer slide"
-                className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
+                className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -951,7 +951,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
             className={`relative z-10 flex-1 flex flex-col justify-between ${perfAnimClass}`}
           >
             {currentPerformer ? (
-              <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3.5 sm:gap-4">
                 {/* Board Heading Banner */}
                 <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/10">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -997,8 +997,8 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                 </div>
 
                 {/* Performer Identity */}
-                <div className="flex items-center gap-4">
-                  <div className="w-20 h-20 rounded-2xl overflow-hidden border border-cyan-400/40 bg-gradient-to-br from-[#0B1733] to-[#04091A] flex items-center justify-center shrink-0 shadow-lg">
+                <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border border-cyan-400/40 bg-gradient-to-br from-[#0B1733] to-[#04091A] flex items-center justify-center shrink-0 shadow-lg">
                     {currentPerformer.photoUrl &&
                     !failedImages[`player:${currentPerformer.playerId}:${currentPerformer.photoUrl}`] ? (
                       <img
@@ -1011,48 +1011,48 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <span className="font-display text-2xl font-extrabold text-cyan-300">
+                      <span className="font-display text-xl sm:text-2xl font-extrabold text-cyan-300">
                         {getInitials(currentPerformer.name)}
                       </span>
                     )}
                   </div>
 
                   <div className="min-w-0 flex-1 space-y-1">
-                    <h3 className="font-display text-lg sm:text-xl font-extrabold text-white truncate">
+                    <h3 className="font-display text-base sm:text-xl font-extrabold text-white truncate">
                       {currentPerformer.name}
                     </h3>
                     <div className="text-xs font-semibold text-emerald-300 truncate">
                       {currentPerformer.teamName} · {currentPerformer.primaryRole}
                     </div>
-                    <div className="text-xs text-slate-400 truncate tabular-nums">
+                    <div className="text-[11px] sm:text-xs text-slate-400 truncate tabular-nums">
                       {currentPerformer.battingStyle} · {currentPerformer.bowlingStyle}
                     </div>
                   </div>
                 </div>
 
                 {/* Performance Telemetry Strip */}
-                <div className="grid grid-cols-4 gap-2 rounded-2xl bg-[#04091A]/90 border border-slate-800 p-3 text-center">
-                  <div>
-                    <div className="text-[11px] text-slate-400">Runs</div>
-                    <div className="text-base font-extrabold text-amber-400 tabular-nums mt-0.5">
+                <div className="grid grid-cols-4 gap-1.5 sm:gap-2 rounded-2xl bg-[#04091A]/90 border border-slate-800 p-2.5 sm:p-3 text-center">
+                  <div className="min-w-0">
+                    <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">Runs</div>
+                    <div className="text-sm sm:text-base font-extrabold text-amber-400 tabular-nums mt-0.5">
                       {currentPerformer.runs}
                     </div>
                   </div>
-                  <div>
-                    <div className="text-[11px] text-slate-400">Avg</div>
-                    <div className="text-base font-extrabold text-white tabular-nums mt-0.5">
+                  <div className="min-w-0">
+                    <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">Avg</div>
+                    <div className="text-sm sm:text-base font-extrabold text-white tabular-nums mt-0.5">
                       {Number(currentPerformer.average || 0).toFixed(1)}
                     </div>
                   </div>
-                  <div>
-                    <div className="text-[11px] text-slate-400">SR</div>
-                    <div className="text-base font-extrabold text-cyan-300 tabular-nums mt-0.5">
+                  <div className="min-w-0">
+                    <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">SR</div>
+                    <div className="text-sm sm:text-base font-extrabold text-cyan-300 tabular-nums mt-0.5">
                       {Number(currentPerformer.strikeRate || 0).toFixed(1)}
                     </div>
                   </div>
-                  <div>
-                    <div className="text-[11px] text-slate-400">Wickets</div>
-                    <div className="text-base font-extrabold text-emerald-400 tabular-nums mt-0.5">
+                  <div className="min-w-0">
+                    <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">Wickets</div>
+                    <div className="text-sm sm:text-base font-extrabold text-emerald-400 tabular-nums mt-0.5">
                       {currentPerformer.wickets}
                     </div>
                   </div>
@@ -1208,23 +1208,23 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
           )}
 
           {/* Card Header Bar */}
-          <div className="relative z-10 px-5 py-3.5 border-b border-white/10 bg-[#04091A]/75 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
+          <div className="relative z-10 px-4 sm:px-5 py-3 border-b border-white/10 bg-[#04091A]/75 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <UserCheck className="w-4 h-4 text-cyan-400 shrink-0" />
               <span className="font-display font-bold text-sm text-white truncate">
                 Board Officials Slides
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-[11px] font-mono text-slate-400 tabular-nums mr-1">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              <span className="hidden sm:inline text-[11px] font-mono text-slate-400 tabular-nums mr-1">
                 {String(safeOffIndex + 1).padStart(2, '0')}/{String(totalOffSlides).padStart(2, '0')}
               </span>
               <button
                 type="button"
                 onClick={() => setOffPaused((p) => !p)}
                 aria-label={offPaused ? 'Play board officials slider' : 'Pause board officials slider'}
-                className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
+                className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
               >
                 {offPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
               </button>
@@ -1232,7 +1232,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                 type="button"
                 onClick={() => stepOff('prev')}
                 aria-label="Previous board official slide"
-                className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
+                className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -1240,7 +1240,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                 type="button"
                 onClick={() => stepOff('next')}
                 aria-label="Next board official slide"
-                className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
+                className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-transform active:scale-95"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -1252,7 +1252,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
             className={`relative z-10 flex-1 flex flex-col justify-between ${offAnimClass}`}
           >
             {currentOfficial ? (
-              <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3.5 sm:gap-4">
                 {/* Board Heading Banner */}
                 <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/10">
                   <div className="flex items-center gap-2.5 min-w-0">

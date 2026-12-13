@@ -6,6 +6,7 @@ import {
   buildScorecardTextSummary,
   computeInningsAnalytics,
   calculateRunRate,
+  formatDismissalLine,
 } from '../src/utils/scorecardShare';
 import {
   buildScorecardFilename,
@@ -255,6 +256,41 @@ assert.equal(
   shareUrl,
   'https://example.app/?view=public_scoreboard&matchId=match-test-scorecard-1&public=true'
 );
+
+// 1.5 Clean dismissal formatting tests (never show batter score under batter name)
+assert.equal(
+  formatDismissalLine({ type: 'Caught', fielderName: 'Carey', bowlerName: 'Starc', description: 'Caught Starc 2 (3b)' }, true),
+  'c Carey b Starc'
+);
+assert.equal(
+  formatDismissalLine({ type: 'Caught', fielderName: 'Starc', bowlerName: 'Starc' }, true),
+  'c & b Starc'
+);
+assert.equal(
+  formatDismissalLine({ type: 'LBW', bowlerName: 'Rocchiccioli', description: 'LBW Rocchiccioli 68 (156b)' }, true),
+  'lbw b Rocchiccioli'
+);
+assert.equal(
+  formatDismissalLine({ type: 'Bowled', bowlerName: 'Starc', description: 'b Starc 12 (20b 2x4)' }, true),
+  'b Starc'
+);
+assert.equal(
+  formatDismissalLine({ type: 'Stumped', fielderName: 'Carey', bowlerName: 'Rocchiccioli' }, true),
+  'st Carey b Rocchiccioli'
+);
+assert.equal(
+  formatDismissalLine({ type: 'Run Out', fielderName: 'Smith' }, true),
+  'run out (Smith)'
+);
+assert.equal(
+  formatDismissalLine({ description: 'c Daniyal Ahmed b Hamza Rashid 54 (39b 5x4 2x6)' }, true),
+  'c Daniyal Ahmed b Hamza Rashid'
+);
+assert.equal(
+  formatDismissalLine({ type: 'Caught', description: 'c Shan b Shaheen' }, true),
+  'c Shan b Shaheen'
+);
+assert.equal(formatDismissalLine(undefined, false), 'Not out');
 
 // 2. Analytics calculation tests
 assert.equal(calculateRunRate(174, '20.0'), '8.70');

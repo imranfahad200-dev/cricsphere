@@ -9,6 +9,7 @@ import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { useAppTheme } from './hooks/useAppTheme';
 import { themeService } from './services/themeService';
+import { X } from 'lucide-react';
 
 // UI Components
 import { Navbar } from './components/Navbar';
@@ -37,7 +38,9 @@ import { GroundScreenDisplay } from './components/broadcast/GroundScreenDisplay'
 import { LiveAdMarketplaceView } from './components/advertising/LiveAdMarketplaceView';
 import { AppFunctionsDashboardView } from './components/AppFunctionsDashboardView';
 import { AppAdminHubView } from './components/admin/AppAdminHubView';
+import { Architecture3DView } from './components/architecture/Architecture3DView';
 import { appFunctionsService } from './services/appFunctionsService';
+import { telemetryService } from './services/telemetryService';
 import {
   canAccessAdminHub,
   canAccessFunctionTarget,
@@ -157,10 +160,13 @@ export default function App() {
   });
 
   const [currentView, setCurrentView] = useState<
-    NavTab | 'player_detail' | 'tournaments' | 'public_scoreboard' | 'workspace' | 'boards' | 'board_dashboard' | 'ai_command_center' | 'broadcast_overlay' | 'broadcast_center' | 'app_functions' | 'admin_hub'
+    NavTab | 'player_detail' | 'tournaments' | 'public_scoreboard' | 'workspace' | 'boards' | 'board_dashboard' | 'ai_command_center' | 'broadcast_overlay' | 'broadcast_center' | 'app_functions' | 'admin_hub' | 'architecture_3d'
   >(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      if (params.get('view') === 'architecture_3d' || params.get('view') === 'architecture') {
+        return 'architecture_3d';
+      }
       if (params.get('view') === 'admin' || params.get('view') === 'admin_hub') {
         return 'admin_hub';
       }
@@ -213,6 +219,7 @@ export default function App() {
   // Online & PWA Install hooks
   const isOnline = useOnlineStatus();
   const { isInstallable, promptInstall } = usePWAInstall();
+  const [installPromptDismissed, setInstallPromptDismissed] = useState(false);
 
   // Auth & Creation Modals
   const [authChecked, setAuthChecked] = useState(false);
@@ -455,7 +462,8 @@ export default function App() {
       | 'broadcast_overlay'
       | 'broadcast_center'
       | 'app_functions'
-      | 'admin_hub',
+      | 'admin_hub'
+      | 'architecture_3d',
     opts?: {
       matchId?: string | null;
       boardId?: string | null;
@@ -463,6 +471,7 @@ export default function App() {
       scrollTop?: boolean;
     }
   ) => {
+    telemetryService.trackEvent(nextView, 'view');
     const currentSnapshot: ViewHistorySnapshot = {
       view: currentView,
       matchId: selectedMatchId,
@@ -492,6 +501,11 @@ export default function App() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
+
+  useEffect(() => {
+    telemetryService.trackEvent(currentView, 'view');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const goBack = () => {
     const currentSnapshot: ViewHistorySnapshot = {
@@ -819,7 +833,36 @@ export default function App() {
       )}
 
       {/* Main View Area */}
-      <main className={`flex-1 ${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden w-full p-0' : 'overflow-x-hidden min-h-0 has-bottom-nav-offset'}`}>
+      <main className={`flex-1 min-w-0 ${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden w-full p-0' : 'overflow-x-clip min-h-0 has-bottom-nav-offset'}`}>
+        {isInstallable && !installPromptDismissed && !isImmersiveScoringMode && (
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-3">
+            <div className="bg-gradient-to-r from-emerald-600/95 to-teal-700/95 border border-emerald-400/30 text-white px-3.5 py-2.5 rounded-2xl shadow-lg flex flex-wrap items-center justify-between gap-2.5">
+              <div className="text-xs min-w-0 flex-1">
+                <span className="font-bold block">Install CricSphere</span>
+                <span className="text-[11px] text-emerald-100 block truncate">
+                  Add to Home Screen for offline scoring &amp; instant access
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={promptInstall}
+                  className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-slate-950 text-emerald-300 font-bold text-xs shadow hover:bg-slate-900 transition"
+                >
+                  Install
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInstallPromptDismissed(true)}
+                  aria-label="Dismiss install prompt"
+                  className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-950/30 hover:bg-slate-950/50 text-white flex items-center justify-center transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {(() => {
           const availability = appFunctionsService.isTargetEnabled(currentView);
           const roleAccess = canAccessFunctionTarget(currentUser, currentView);
@@ -954,6 +997,11 @@ export default function App() {
                 ? () => navigateTo('admin_hub')
                 : undefined
             }
+            onNavigateToArchitecture3D={
+              canAccessAdminHub(currentUser)
+                ? () => navigateTo('architecture_3d')
+                : undefined
+            }
           />
         )}
 
@@ -984,6 +1032,7 @@ export default function App() {
             onOpenThemeManager={() => setIsThemeModalOpen(true)}
             onOpenBroadcastCenter={() => navigateTo('broadcast_center')}
             onOpenAiCommandCenter={() => navigateTo('ai_command_center')}
+            onOpenArchitecture3D={() => navigateTo('architecture_3d')}
             onOpenSecurityCenter={(tab) => {
               setSecurityCenterTab(tab || 'admin');
               setIsSecurityCenterOpen(true);
@@ -996,6 +1045,31 @@ export default function App() {
           <AppFunctionsDashboardView
             user={currentUser}
             onBackHome={goBack}
+            onRequireAuth={() => handleOpenAuth('login')}
+            onOpenTarget={(target) => {
+              if (target === 'modal:register_team') {
+                setIsRegisterTeamModalOpen(true);
+              } else if (target === 'modal:payments') {
+                setIsUserPurchasesModalOpen(true);
+              } else if (target === 'modal:notifications') {
+                setIsNotificationsModalOpen(true);
+              } else if (target === 'modal:themes') {
+                setIsThemeModalOpen(true);
+              } else if (target === 'modal:security') {
+                setSecurityCenterTab('overview');
+                setIsSecurityCenterOpen(true);
+              } else {
+                navigateTo(target as any);
+              }
+            }}
+          />
+        )}
+
+        {/* VIEW 0B: INTERACTIVE 3D APP ARCHITECTURE & REAL-TIME WORKFLOW DIAGNOSTICS (App Admin Only) */}
+        {currentView === 'architecture_3d' && canAccessFunctionTarget(currentUser, 'architecture_3d').allowed && (
+          <Architecture3DView
+            user={currentUser}
+            onBack={goBack}
             onRequireAuth={() => handleOpenAuth('login')}
             onOpenTarget={(target) => {
               if (target === 'modal:register_team') {
@@ -1341,27 +1415,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Floating PWA Install Prompt if available */}
-      {isInstallable && !isImmersiveScoringMode && (
-        <div
-          className="fixed left-4 right-4 z-40 bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-3 rounded-2xl shadow-2xl flex items-center justify-between"
-          style={{
-            bottom: 'calc(var(--bottom-nav-height, 64px) + env(safe-area-inset-bottom, 0px) + 12px)',
-          }}
-        >
-          <div className="text-xs">
-            <span className="font-black block">Install CricSphere</span>
-            <span className="text-[10px] text-emerald-100">Add to your Home Screen for offline scoring &amp; cricket management</span>
-          </div>
-          <button
-            onClick={promptInstall}
-            className="px-3 py-1.5 rounded-xl bg-slate-950 text-emerald-300 font-bold text-xs shadow"
-          >
-            Install
-          </button>
-        </div>
-      )}
-
       {/* Bottom Mobile Tab Bar */}
       {!isImmersiveScoringMode && (
         <BottomNav
@@ -1587,6 +1640,11 @@ export default function App() {
         onNavigateToAdminHub={
           canAccessAdminHub(currentUser)
             ? () => navigateTo('admin_hub')
+            : undefined
+        }
+        onNavigateToArchitecture3D={
+          canAccessAdminHub(currentUser)
+            ? () => navigateTo('architecture_3d')
             : undefined
         }
         onOpenAdminAccess={

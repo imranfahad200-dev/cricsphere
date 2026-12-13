@@ -24,6 +24,7 @@ import {
   Trophy,
   Tv,
   Users,
+  Cpu,
 } from 'lucide-react';
 import {
   BoardCompetition,
@@ -98,6 +99,7 @@ interface HomeDashboardViewProps {
   onOpenPayments?: () => void;
   onOpenAdminAccess?: () => void;
   onNavigateToAdminHub?: () => void;
+  onNavigateToArchitecture3D?: () => void;
 }
 
 export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
@@ -128,6 +130,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   onOpenPayments,
   onOpenAdminAccess,
   onNavigateToAdminHub,
+  onNavigateToArchitecture3D,
 }) => {
   const [matches, setMatches] = useState<CricketMatch[]>([]);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
@@ -444,6 +447,18 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               onClick: onNavigateToAiCommand || (() => {}),
             },
             {
+              id: 'architecture_3d',
+              target: 'architecture_3d',
+              category: 'admin' as const,
+              title: '3D Architecture Lab',
+              subtitle: 'Live workflow, overloads & weak pinpoint',
+              accentClass: 'hover:border-sky-400/60',
+              iconBgClass: 'bg-sky-500/15 text-sky-400 border-sky-400/30',
+              icon: <Cpu className="w-5 h-5" />,
+              adminOnly: true,
+              onClick: onNavigateToArchitecture3D || (() => {}),
+            },
+            {
               id: 'security_center',
               target: 'modal:security',
               category: 'admin' as const,
@@ -538,7 +553,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   const firstName = user?.name ? user.name.split(' ')[0] : 'Player';
 
   return (
-    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-5 sm:py-6 space-y-7">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-7">
       {/* ==================== 1. STADIUM HERO + KPI STRIP ==================== */}
       <section className="relative overflow-hidden rounded-3xl border border-cyan-500/25 bg-[#04091A] shadow-2xl">
         {/* Background Stadium Visual */}
@@ -561,12 +576,12 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
           }}
         />
 
-        <div className="relative z-10 p-5 sm:p-8 grid grid-cols-1 lg:grid-cols-12 items-center gap-6">
-          <div className="lg:col-span-7 space-y-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-cyan-300">
+        <div className="relative z-10 p-4 sm:p-7 lg:p-8 grid grid-cols-1 lg:grid-cols-12 items-center gap-5 lg:gap-6">
+          <div className="lg:col-span-7 space-y-2.5 sm:space-y-3 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-cyan-300">
               <span>{getGreeting()}</span>
               <span aria-hidden="true">·</span>
-              <span>{user?.organization || 'CricSphere'}</span>
+              <span className="truncate max-w-[180px] sm:max-w-none">{user?.organization || 'CricSphere'}</span>
               {user?.localMobile && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -579,16 +594,16 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               Welcome, {firstName}
             </h1>
 
-            <p className="text-sm sm:text-base font-medium text-emerald-300 leading-relaxed">
+            <p className="text-xs sm:text-base font-medium text-emerald-300 leading-relaxed">
               Cricket boards, top performers, board officials, live ball-by-ball scoring &amp; tournaments
             </p>
 
-            <div className="pt-2 flex flex-wrap items-center gap-3">
+            <div className="pt-1.5 flex flex-wrap items-center gap-2.5 sm:gap-3">
               {isTargetActive('live_match') && (
                 <button
                   type="button"
                   onClick={onOpenCreateMatch}
-                  className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:via-teal-400 hover:to-cyan-400 text-slate-950 font-extrabold text-sm transition flex items-center gap-2 shadow-lg whitespace-nowrap shrink-0"
+                  className="min-h-[44px] sm:min-h-[48px] px-4 sm:px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:via-teal-400 hover:to-cyan-400 text-slate-950 font-extrabold text-xs sm:text-sm transition flex items-center gap-2 shadow-lg whitespace-nowrap shrink-0"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   <span>Start Live Match</span>
@@ -599,7 +614,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={onNavigateToBoards}
-                  className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-sm transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="min-h-[44px] sm:min-h-[48px] px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-xs sm:text-sm transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <span>Explore Boards</span>
                   <ArrowRight className="w-4 h-4" />
@@ -609,7 +624,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
           </div>
 
           {/* Right Cricket Boards Slideshow */}
-          <div className="lg:col-span-5 w-full">
+          <div className="lg:col-span-5 w-full min-w-0">
             <HeroBoardsSlider
               boardSlides={boardSlides}
               onSelectBoard={onSelectBoard}
@@ -623,15 +638,15 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         </div>
 
         {/* Unified 4-Column Stadium KPI Strip */}
-        <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 border-t border-white/10 bg-[#071128]/90 divide-y sm:divide-y-0 sm:divide-x divide-white/10">
+        <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 border-t border-white/10 bg-[#071128]/90">
           <button
             type="button"
             onClick={onNavigateToMatches}
-            className="p-4 text-left hover:bg-white/5 transition flex items-center justify-between gap-2"
+            className="p-3.5 sm:p-4 text-left hover:bg-white/5 transition flex items-center justify-between gap-2 min-w-0 border-b border-r sm:border-b-0 border-white/10"
           >
-            <div>
-              <div className="text-[11px] font-medium text-slate-400">Live Matches</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-rose-400 tabular-nums mt-0.5">
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-400 truncate">Live Matches</div>
+              <div className="text-lg sm:text-2xl font-extrabold text-rose-400 tabular-nums mt-0.5">
                 {liveMatches.length}
               </div>
             </div>
@@ -641,11 +656,11 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
           <button
             type="button"
             onClick={onNavigateToCompetitions}
-            className="p-4 text-left hover:bg-white/5 transition flex items-center justify-between gap-2"
+            className="p-3.5 sm:p-4 text-left hover:bg-white/5 transition flex items-center justify-between gap-2 min-w-0 border-b sm:border-b-0 sm:border-r border-white/10"
           >
-            <div>
-              <div className="text-[11px] font-medium text-slate-400">Tournaments &amp; Leagues</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-amber-400 tabular-nums mt-0.5">
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-400 truncate">Tournaments &amp; Leagues</div>
+              <div className="text-lg sm:text-2xl font-extrabold text-amber-400 tabular-nums mt-0.5">
                 {tournaments.length + leagues.length}
               </div>
             </div>
@@ -655,11 +670,11 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
           <button
             type="button"
             onClick={onOpenRegisterTeam}
-            className="p-4 text-left hover:bg-white/5 transition flex items-center justify-between gap-2"
+            className="p-3.5 sm:p-4 text-left hover:bg-white/5 transition flex items-center justify-between gap-2 min-w-0 border-r border-white/10"
           >
-            <div>
-              <div className="text-[11px] font-medium text-slate-400">Teams &amp; Clubs</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-emerald-400 tabular-nums mt-0.5">
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-400 truncate">Teams &amp; Clubs</div>
+              <div className="text-lg sm:text-2xl font-extrabold text-emerald-400 tabular-nums mt-0.5">
                 {Math.max(teams.length, boardTeams.length)}
               </div>
             </div>
@@ -669,11 +684,11 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
           <button
             type="button"
             onClick={onNavigateToMyCricket}
-            className="p-4 text-left hover:bg-white/5 transition flex items-center justify-between gap-2"
+            className="p-3.5 sm:p-4 text-left hover:bg-white/5 transition flex items-center justify-between gap-2 min-w-0"
           >
-            <div>
-              <div className="text-[11px] font-medium text-slate-400">Players &amp; Boards</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-cyan-400 tabular-nums mt-0.5">
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-400 truncate">Players &amp; Boards</div>
+              <div className="text-lg sm:text-2xl font-extrabold text-cyan-400 tabular-nums mt-0.5">
                 {mergedPlayersCount + mergedBoardsCount}
               </div>
             </div>
@@ -682,43 +697,20 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         </div>
       </section>
 
-      {/* ==================== 2. TOP PERFORMERS & OFFICIALS SLIDERS ==================== */}
-      <HomeShowcaseCarousels
-        boards={boardsList}
-        selectedBoardFilter={selectedBoardFilter}
-        onChangeBoardFilter={setSelectedBoardFilter}
-        topPerformerSlides={topPerformerSlides}
-        officialSlides={officialSlides}
-        onSelectBoard={onSelectBoard}
-        onSelectPlayer={onSelectPlayer}
-        onNavigateToBoards={onNavigateToBoards}
-        onNavigateToPlayers={onNavigateToPlayers || onNavigateToMyCricket}
-        onNavigateToCompetitions={onNavigateToCompetitions}
-        onNavigateToMatches={onNavigateToMatches}
-        onOpenCreateMatch={onOpenCreateMatch}
-        canOpenBoards={isTargetActive('boards')}
-        canOpenPlayers={isTargetActive('players') || isTargetActive('my_cricket')}
-        canOpenCompetitions={isTargetActive('tournaments')}
-        canOpenMatches={isTargetActive('matches')}
-        canOpenLiveMatch={isTargetActive('live_match')}
-        slidePreset={slidePreset}
-        onChangeSlidePreset={setSlidePreset}
-      />
-
-      {/* ==================== 3. ORGANIZED CRICKET FUNCTIONS & HUB GRID ==================== */}
-      <section className="rounded-3xl border border-slate-800 bg-[#071128]/90 p-5 sm:p-6 space-y-5 shadow-xl">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-slate-800/90">
-          <div>
-            <h2 className="font-display text-lg sm:text-xl font-bold text-white">
+      {/* ==================== 2. ORGANIZED CRICKET FUNCTIONS & HUB GRID ==================== */}
+      <section className="rounded-3xl border border-slate-800 bg-[#071128]/90 p-4 sm:p-6 space-y-4 sm:space-y-5 shadow-xl">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 sm:pb-4 border-b border-slate-800/90">
+          <div className="min-w-0">
+            <h2 className="font-display text-base sm:text-xl font-bold text-white">
               Cricket Modules &amp; Functions
             </h2>
             <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
-              Scoring, leagues, teams, player stats &amp; boards
+              Quick access to scoring, leagues, teams, player stats &amp; boards
             </p>
           </div>
 
           {/* Interactive Category Tabs */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#04091A] border border-slate-800 overflow-x-auto scrollbar-none">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#04091A] border border-slate-800 overflow-x-auto scrollbar-none max-w-full">
             {categoryTabs.map((tab) => {
               const active = functionCategory === tab.id;
               return (
@@ -726,7 +718,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setFunctionCategory(tab.id)}
-                  className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                  className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                     active
                       ? 'bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-bold shadow'
                       : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
@@ -744,28 +736,28 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
             No active modules available in this category right now.
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
             {organizedFunctions.map((fn) => (
               <button
                 key={fn.id}
                 type="button"
                 onClick={fn.onClick}
-                className={`group min-h-[78px] p-4 rounded-2xl bg-[#0B1733]/90 border border-slate-800 ${fn.accentClass} hover:bg-[#0F1F44] transition text-left flex items-center justify-between gap-3`}
+                className={`group min-h-[68px] sm:min-h-[78px] p-3 sm:p-4 rounded-2xl bg-[#0B1733]/90 border border-slate-800 ${fn.accentClass} hover:bg-[#0F1F44] transition text-left flex items-center justify-between gap-2 sm:gap-3 min-w-0`}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                   <div
-                    className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${fn.iconBgClass}`}
+                    className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${fn.iconBgClass}`}
                   >
                     {fn.icon}
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-white truncate">{fn.title}</div>
-                    <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs sm:text-sm font-bold text-white truncate">{fn.title}</div>
+                    <div className="text-[10px] sm:text-[11px] text-slate-400 truncate mt-0.5">
                       {fn.subtitle}
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-cyan-300 shrink-0 transition-colors" />
+                <ChevronRight className="hidden sm:block w-4 h-4 text-slate-500 group-hover:text-cyan-300 shrink-0 transition-colors" />
               </button>
             ))}
           </div>
@@ -926,34 +918,38 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
       </section>
 
       {/* ==================== 4. FIXTURES, RESULTS & COMPETITIONS / BOARDS ==================== */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
         {/* Left 7 Cols: Upcoming Fixtures & Recent Results with Segmented Tabs */}
-        <div className="lg:col-span-7 rounded-3xl border border-slate-800 bg-[#071128] p-5 sm:p-6 space-y-4 shadow-xl">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
-            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#04091A] border border-slate-800">
+        <div className="lg:col-span-7 rounded-3xl border border-slate-800 bg-[#071128] p-4 sm:p-6 space-y-4 shadow-xl min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-800">
+            <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-1 p-1 rounded-xl bg-[#04091A] border border-slate-800">
               <button
                 type="button"
                 onClick={() => setScheduleTab('upcoming')}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap ${
+                className={`min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
                   scheduleTab === 'upcoming'
                     ? 'bg-cyan-500 text-slate-950 font-bold'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <Calendar className="w-3.5 h-3.5" />
-                <span>Upcoming Fixtures ({upcomingMatches.length})</span>
+                <Calendar className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  Upcoming<span className="hidden sm:inline"> Fixtures</span> ({upcomingMatches.length})
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => setScheduleTab('results')}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap ${
+                className={`min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
                   scheduleTab === 'results'
                     ? 'bg-emerald-500 text-slate-950 font-bold'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Recent Results ({recentCompletedMatches.length})</span>
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  <span className="hidden sm:inline">Recent </span>Results ({recentCompletedMatches.length})
+                </span>
               </button>
             </div>
 
@@ -961,7 +957,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               <button
                 type="button"
                 onClick={onNavigateToMatches}
-                className="text-xs font-semibold text-slate-300 hover:text-cyan-300 flex items-center gap-1 transition whitespace-nowrap"
+                className="text-xs font-semibold text-slate-300 hover:text-cyan-300 flex items-center gap-1 transition whitespace-nowrap ml-auto sm:ml-0"
               >
                 <span>All Matches</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -1128,6 +1124,29 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
           )}
         </div>
       </section>
+
+      {/* ==================== 5. TOP PERFORMERS & OFFICIALS SLIDERS ==================== */}
+      <HomeShowcaseCarousels
+        boards={boardsList}
+        selectedBoardFilter={selectedBoardFilter}
+        onChangeBoardFilter={setSelectedBoardFilter}
+        topPerformerSlides={topPerformerSlides}
+        officialSlides={officialSlides}
+        onSelectBoard={onSelectBoard}
+        onSelectPlayer={onSelectPlayer}
+        onNavigateToBoards={onNavigateToBoards}
+        onNavigateToPlayers={onNavigateToPlayers || onNavigateToMyCricket}
+        onNavigateToCompetitions={onNavigateToCompetitions}
+        onNavigateToMatches={onNavigateToMatches}
+        onOpenCreateMatch={onOpenCreateMatch}
+        canOpenBoards={isTargetActive('boards')}
+        canOpenPlayers={isTargetActive('players') || isTargetActive('my_cricket')}
+        canOpenCompetitions={isTargetActive('tournaments')}
+        canOpenMatches={isTargetActive('matches')}
+        canOpenLiveMatch={isTargetActive('live_match')}
+        slidePreset={slidePreset}
+        onChangeSlidePreset={setSlidePreset}
+      />
     </div>
   );
 };

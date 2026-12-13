@@ -246,12 +246,16 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
   };
 
   return (
-    <div className="fixed z-40 bottom-20 right-3 lg:bottom-5 lg:right-5 flex flex-col items-end">
+    <div
+      className={`fixed z-40 right-3 bottom-[calc(var(--bottom-nav-height,62px)+env(safe-area-inset-bottom,0px)+10px)] lg:bottom-5 lg:right-5 flex flex-col items-end ${
+        isOpen ? '!z-50' : ''
+      }`}
+    >
       {isOpen && (
         <section
           role="dialog"
           aria-label="CricSphere Classic Help Desk"
-          className="mb-2.5 w-[calc(100vw-28px)] sm:w-[325px] max-h-[min(430px,65dvh)] flex flex-col rounded-xl bg-[#0B1325] border border-[#C8A45D]/55 shadow-[0_18px_48px_rgba(2,6,23,0.78)] overflow-hidden text-[#F5EFE2]"
+          className="mb-2 w-[calc(100vw-24px)] sm:w-[325px] max-h-[min(420px,62dvh)] flex flex-col rounded-xl bg-[#0B1325] border border-[#C8A45D]/55 shadow-[0_18px_48px_rgba(2,6,23,0.78)] overflow-hidden text-[#F5EFE2]"
         >
           {/* Classic Editorial Header */}
           <header className="px-3 py-2 bg-[#070D1B] border-b border-[#C8A45D]/30 flex items-center justify-between gap-2 shrink-0">

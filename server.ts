@@ -86,6 +86,11 @@ import {
   executeRobotDevWorkflow,
 } from './serverAiRobotService';
 import { getSmsGatewayStatus, sendSmsOtp } from './serverSmsGateway';
+import {
+  architectureTelemetry,
+  type ServerEntitySnapshotContext,
+} from './serverArchitectureTelemetry';
+import { adaptiveShieldEngine } from './serverAdaptiveShield';
 
 dotenv.config();
 
@@ -106,6 +111,79 @@ const PORT = (() => {
 })();
 
 app.use(express.json({ limit: '25mb' }));
+
+// Global Moving-Target Multi-Shield Perimeter, Payload & Forensics Middleware
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Shield-Epoch', String(adaptiveShieldEngine.getEpoch()));
+  res.setHeader('X-Shield-Posture', adaptiveShieldEngine.getPosture());
+
+  const reqPath = (req.originalUrl || req.url || req.path || '').split('?')[0];
+  const isStaticOrDevAsset =
+    reqPath.startsWith('/src/') ||
+    reqPath.startsWith('/@') ||
+    reqPath.startsWith('/node_modules/') ||
+    reqPath.startsWith('/assets/');
+
+  // Always inspect /.env / /.git / traversal / decoy probes even outside /api
+  const quickProbeCheck =
+    reqPath.includes('..') ||
+    reqPath.toLowerCase().includes('/.env') ||
+    reqPath.toLowerCase().includes('/.git') ||
+    reqPath.toLowerCase().includes('/data/');
+
+  if (isStaticOrDevAsset && !quickProbeCheck) {
+    return next();
+  }
+
+  let isAuthAdmin = false;
+  try {
+    const authUser = getAuthenticatedUser(req);
+    isAuthAdmin = Boolean(authUser && isAuthoritativeAppAdmin(authUser));
+  } catch {
+    isAuthAdmin = false;
+  }
+
+  const verdict = adaptiveShieldEngine.inspectHttpRequest(req, {
+    isAuthoritativeAdmin: isAuthAdmin,
+  });
+
+  if (verdict.blocked && verdict.incident) {
+    const inc = verdict.incident;
+    res.setHeader('X-Shield-Epoch', String(inc.epochAfter));
+    res.setHeader('X-Shield-Posture', adaptiveShieldEngine.getPosture());
+    res.setHeader('X-Shield-Topology', adaptiveShieldEngine.getTopologyDigest());
+
+    recordSecurityEvent({
+      eventType: `SHIELD_${inc.attackVector}`,
+      ipAddress: inc.footprint.ipAddress,
+      userAgent: inc.footprint.userAgent,
+      details: `[${inc.shieldTrippedName}] ${inc.howItHappened} | From: ${inc.whereFromSummary} | Epoch ${inc.epochBefore} -> ${inc.epochAfter}`,
+      status: 'BLOCKED',
+      severity: inc.severity === 'CRITICAL' ? 'CRITICAL' : 'WARN',
+    });
+
+    architectureTelemetry.recordClientTelemetryEvent({
+      target: 'modal:security',
+      action: 'error',
+      detail: `Blocked ${inc.attackVector} from ${inc.footprint.ipAddress} (${inc.footprint.country}) -> Shifted Epoch ${inc.epochAfter}`,
+    });
+
+    return res.status(verdict.httpStatus).json({
+      success: false,
+      blockedByAdaptiveShield: true,
+      shieldTripped: inc.shieldTrippedName,
+      attackVector: inc.attackVector,
+      mutationEpoch: inc.epochAfter,
+      posture: adaptiveShieldEngine.getPosture(),
+      incidentId: inc.id,
+      error: verdict.errorMessage || 'Blocked by Adaptive Multi-Shield Defense.',
+    });
+  }
+
+  return next();
+});
 
 // Database path for server-side persistence
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -641,6 +719,27 @@ app.get('/api/health', (req, res) => {
     serviceWorkerAllowed: boundary.isProduction,
     isSharedPreview: boundary.isSharedPreview,
   });
+});
+
+// Real-Time API Latency, Throughput & Error Telemetry Middleware
+app.use('/api', (req, res, next) => {
+  const fullPath = req.originalUrl || `/api${req.path}`;
+  const timing = architectureTelemetry.recordApiRequestStart(req.method, fullPath);
+  if (timing.nodeId) {
+    res.on('finish', () => {
+      const token = extractSessionToken(req);
+      const sessionKey = token ? token.slice(0, 12) : getClientIp(req);
+      architectureTelemetry.recordApiRequestFinish({
+        nodeId: timing.nodeId,
+        startNs: timing.startNs,
+        method: req.method,
+        reqPath: fullPath,
+        statusCode: res.statusCode,
+        sessionKey,
+      });
+    });
+  }
+  next();
 });
 
 // Live App Functions Enforcement Middleware (blocks disabled/deleted module APIs in real time)
@@ -2555,6 +2654,11 @@ app.post('/api/auth/login', (req, res) => {
     }
 
     if (!passwordMatches) {
+      adaptiveShieldEngine.recordAuthOrPrivilegeAnomaly(
+        req,
+        'AUTH_FAIL',
+        `Failed password attempt for identifier "${String(identifier).slice(0, 48)}"`
+      );
       user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
       user.securityMetadata.failedLoginAttempts = (user.securityMetadata.failedLoginAttempts || 0) + 1;
 
@@ -11173,6 +11277,11 @@ export function requireStrictAppAdmin(req: express.Request): {
     };
   }
   if (!isAuthoritativeAppAdmin(authUser)) {
+    adaptiveShieldEngine.recordAuthOrPrivilegeAnomaly(
+      req,
+      'PRIVILEGE_PROBE',
+      `Non-admin account "${authUser.email || authUser.id}" (${authUser.role}) probed ${req.originalUrl}`
+    );
     return {
       status: 403,
       error: 'Forbidden: This sensitive operation is strictly restricted to App Administrators.',
@@ -13797,6 +13906,7 @@ function buildBroadcastMatchState(match: any, token: string): any {
 
 function emitBroadcastStateUpdate(token: string, match: any, event?: any) {
   if (!token) return;
+  architectureTelemetry.recordWsBroadcastEvent('broadcast', `Broadcast state v${broadcastStateVersions.get(token) ? (broadcastStateVersions.get(token)! + 1) : 1} pushed for match ${match?.id || 'live'}`);
   const state = buildBroadcastMatchState(match, token);
   const currentVer = (broadcastStateVersions.get(token) || 0) + 1;
   broadcastStateVersions.set(token, currentVer);
@@ -13886,6 +13996,7 @@ function getActiveMatchScorersSummary(matchId: string) {
 
 function emitMatchScorerSync(match: any, event?: any) {
   if (!match?.id) return;
+  architectureTelemetry.recordWsBroadcastEvent('matchScorer', `Co-scorer sync (${event?.type || 'MATCH_STATE_UPDATED'}) for ${match.id}`);
   const sockets = matchScorerSockets.get(match.id);
   if (!sockets || sockets.size === 0) return;
 
@@ -13921,6 +14032,139 @@ function emitMatchScorerSync(match: any, event?: any) {
 const wss = new WebSocketServer({ noServer: true });
 const researchWss = new WebSocketServer({ noServer: true });
 const matchScorerWss = new WebSocketServer({ noServer: true });
+const telemetryWss = new WebSocketServer({ noServer: true });
+const activeTelemetrySockets = new Set<WebSocket>();
+
+function buildTelemetryEntityContext() {
+  let broadcastCount = 0;
+  for (const set of broadcastSockets.values()) {
+    broadcastCount += set.size;
+  }
+  let matchScorerCount = 0;
+  for (const set of matchScorerSockets.values()) {
+    matchScorerCount += set.size;
+  }
+
+  const sessions = loadSessions();
+  const now = Date.now();
+  const activeSessionsCount = Object.values(sessions).filter((s: any) => s && Number(s.expiresAt) > now).length;
+  const users = loadUsers();
+  const matches = loadCricketMatches();
+  const liveMatchesCount = matches.filter((m: any) => {
+    const st = String(m?.status || '').toLowerCase();
+    return st === 'live' || st === 'in_progress' || st === 'innings_break';
+  }).length;
+  const tournaments = loadCricketTournaments();
+  const teams = loadCricketTeams();
+  const boards = loadCricketBoards();
+  const players = loadCricketPlayers();
+  const adCampaigns = Object.values(loadAdCampaigns() || {});
+  const paymentsStore = loadPaymentsStore();
+  const paymentsCount =
+    Object.keys(paymentsStore?.orders || {}).length + Object.keys(paymentsStore?.transactions || {}).length;
+  const securityEvents = loadSecurityAuditEvents();
+
+  return {
+    activeSessionsCount,
+    registeredUsersCount: users.length,
+    matchesCount: matches.length,
+    liveMatchesCount,
+    tournamentsCount: tournaments.length,
+    teamsCount: teams.length,
+    boardsCount: boards.length,
+    playersCount: players.length,
+    adCampaignsCount: adCampaigns.length,
+    paymentsCount,
+    securityEventsCount: securityEvents.length,
+    activeWsClients: {
+      broadcast: broadcastCount,
+      matchScorer: matchScorerCount,
+      research: researchWss.clients.size,
+      telemetry: activeTelemetrySockets.size,
+    },
+    hasGeminiApiKey: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0),
+  };
+}
+
+let telemetryBroadcastUnsubscribe: (() => void) | null = null;
+function ensureTelemetryBroadcastLoop() {
+  if (telemetryBroadcastUnsubscribe) return;
+  telemetryBroadcastUnsubscribe = architectureTelemetry.subscribe(() => {
+    if (activeTelemetrySockets.size === 0) return;
+    const snapshot = architectureTelemetry.buildSnapshot(buildTelemetryEntityContext());
+    const payload = JSON.stringify({ type: 'TELEMETRY_SNAPSHOT', snapshot });
+    for (const client of activeTelemetrySockets) {
+      if (client.readyState === WebSocket.OPEN) {
+        try {
+          client.send(payload);
+        } catch {
+          // ignore closed socket error
+        }
+      }
+    }
+  });
+}
+
+// Live 3D App Architecture Telemetry WebSocket (Strictly App Admin Only)
+telemetryWss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
+  try {
+    const url = new URL(req.url || '', `http://${req.headers.host}`);
+    const authUser = getAuthenticatedUserFromWsUpgrade(req, url);
+    if (!authUser || !isAuthoritativeAppAdmin(authUser)) {
+      adaptiveShieldEngine.recordAuthOrPrivilegeAnomaly(
+        req,
+        'WS_PROBE',
+        `Unauthorized WebSocket upgrade probe on ${url.pathname}`
+      );
+      ws.close(1008, 'App Admin authentication required');
+      return;
+    }
+
+    activeTelemetrySockets.add(ws);
+    ensureTelemetryBroadcastLoop();
+
+    const initialSnapshot = architectureTelemetry.buildSnapshot(buildTelemetryEntityContext());
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'TELEMETRY_SNAPSHOT', snapshot: initialSnapshot }));
+    }
+
+    // Periodic heartbeat snapshot so time-window RPM / weak-node scores decay cleanly in real time
+    let isAlive = true;
+    ws.on('pong', () => {
+      isAlive = true;
+    });
+    const heartbeatTimer = setInterval(() => {
+      if (!isAlive) {
+        ws.terminate();
+        return;
+      }
+      isAlive = false;
+      ws.ping();
+      if (ws.readyState === WebSocket.OPEN) {
+        try {
+          const snapshot = architectureTelemetry.buildSnapshot(buildTelemetryEntityContext());
+          ws.send(JSON.stringify({ type: 'TELEMETRY_SNAPSHOT', snapshot }));
+        } catch {
+          // ignore
+        }
+      }
+    }, 5000);
+
+    const cleanup = () => {
+      clearInterval(heartbeatTimer);
+      activeTelemetrySockets.delete(ws);
+    };
+    ws.on('close', cleanup);
+    ws.on('error', cleanup);
+  } catch (err) {
+    console.error('[Telemetry WS Error]', err);
+    try {
+      ws.close(1011, 'Internal WebSocket error');
+    } catch {
+      // ignore
+    }
+  }
+});
 
 httpServer.on('upgrade', (request, socket, head) => {
   try {
@@ -13936,6 +14180,10 @@ httpServer.on('upgrade', (request, socket, head) => {
     } else if (url.pathname === '/api/matches/ws') {
       matchScorerWss.handleUpgrade(request, socket, head, (ws) => {
         matchScorerWss.emit('connection', ws, request);
+      });
+    } else if (url.pathname === '/api/telemetry/ws') {
+      telemetryWss.handleUpgrade(request, socket, head, (ws) => {
+        telemetryWss.emit('connection', ws, request);
       });
     }
   } catch {
@@ -14738,6 +14986,159 @@ app.get('/api/admin/analytics/users', (req, res) => {
   return res.json({
     success: true,
     ...analytics,
+  });
+});
+
+// Real-Time Client Workflow Telemetry Ingestion (validated & bounded)
+const telemetryClientRateMap = new Map<string, { count: number; resetAt: number }>();
+app.post('/api/telemetry/track', (req, res) => {
+  if (hasForgedRoleHeader(req)) {
+    return res.status(403).json({ success: false, error: 'Invalid request headers' });
+  }
+  const ip = getClientIp(req);
+  const now = Date.now();
+  const bucket = telemetryClientRateMap.get(ip);
+  if (!bucket || bucket.resetAt < now) {
+    telemetryClientRateMap.set(ip, { count: 1, resetAt: now + 60_000 });
+  } else {
+    bucket.count++;
+    if (bucket.count > 180) {
+      return res.status(429).json({ success: false, error: 'Telemetry rate limit exceeded' });
+    }
+  }
+
+  const rawTarget = typeof req.body?.target === 'string' ? req.body.target.trim().slice(0, 64) : '';
+  const rawAction = req.body?.action;
+  const action: 'view' | 'action' | 'error' =
+    rawAction === 'action' || rawAction === 'error' ? rawAction : 'view';
+  const detail =
+    typeof req.body?.detail === 'string' ? req.body.detail.replace(/[\r\n<>]/g, ' ').trim().slice(0, 140) : undefined;
+  const latencyMs =
+    typeof req.body?.latencyMs === 'number' && Number.isFinite(req.body.latencyMs) && req.body.latencyMs >= 0
+      ? req.body.latencyMs
+      : undefined;
+
+  if (!rawTarget || !/^[a-zA-Z0-9_:-]{2,64}$/.test(rawTarget)) {
+    return res.status(400).json({ success: false, error: 'Invalid telemetry target' });
+  }
+
+  const token = extractSessionToken(req);
+  const sessionKey = token ? token.slice(0, 12) : ip;
+
+  architectureTelemetry.recordClientTelemetryEvent({
+    target: rawTarget,
+    action,
+    detail,
+    latencyMs,
+    sessionKey,
+  });
+
+  return res.json({ success: true });
+});
+
+// Real-Time 3D App Architecture & Overload / Weak Diagnostics Snapshot (Strictly App Admin Only)
+app.get('/api/admin/architecture/telemetry', (req, res) => {
+  setNoStoreHeaders(res);
+  const authCheck = requireStrictAppAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+
+  const snapshot = architectureTelemetry.buildSnapshot(buildTelemetryEntityContext());
+  return res.json({
+    success: true,
+    snapshot,
+  });
+});
+
+// Safe Non-Secret Public Moving-Target Defense Pulse (Epoch & Posture only)
+app.get('/api/shields/matrix-pulse', (_req, res) => {
+  setNoStoreHeaders(res);
+  const snap = adaptiveShieldEngine.getStatusSnapshot();
+  return res.json({
+    success: true,
+    mutationEpoch: snap.mutationEpoch,
+    posture: snap.posture,
+    topologyDigest: snap.topologyDigest,
+    shieldsActive: snap.shields.length,
+    totalAttacksBlocked: snap.totalAttacksBlocked,
+    lastRotatedAt: snap.lastRotatedAt,
+  });
+});
+
+// Live 7-Shield Defense Topology & Digital Intrusion Forensics (Strictly App Admin Only)
+app.get('/api/admin/shields/status', (req, res) => {
+  setNoStoreHeaders(res);
+  const authCheck = requireStrictAppAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+  return res.json({
+    success: true,
+    status: adaptiveShieldEngine.getStatusSnapshot(),
+  });
+});
+
+// Manually Force Immediate Moving-Target Permutation & Polymorphic Key Shift (Strictly App Admin Only)
+app.post('/api/admin/shields/rotate', (req, res) => {
+  setNoStoreHeaders(res);
+  const authCheck = requireStrictAppAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+
+  const rawReason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 120) : '';
+  const reason = rawReason || `Manual App Admin polymorphic shift by ${authCheck.user.name}`;
+  const rotation = adaptiveShieldEngine.rotateShieldMatrix(reason);
+
+  recordSecurityEvent({
+    eventType: 'SHIELD_MATRIX_SHIFTED',
+    userId: authCheck.user.id,
+    userEmailOrPhone: authCheck.user.email || authCheck.user.normalizedPhone,
+    userRole: authCheck.user.role,
+    ipAddress: getClientIp(req),
+    userAgent: req.headers['user-agent'] as string,
+    details: `Epoch ${rotation.epochBefore} -> ${rotation.epochAfter}: ${reason}`,
+    status: 'SUCCESS',
+    severity: 'INFO',
+  });
+
+  return res.json({
+    success: true,
+    rotation,
+    status: adaptiveShieldEngine.getStatusSnapshot(),
+  });
+});
+
+// Release a Quarantined IP Address (Strictly App Admin Only)
+app.post('/api/admin/shields/unblock', (req, res) => {
+  setNoStoreHeaders(res);
+  const authCheck = requireStrictAppAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+
+  const ipAddress = typeof req.body?.ipAddress === 'string' ? req.body.ipAddress.trim().slice(0, 80) : '';
+  if (!ipAddress) {
+    return res.status(400).json({ success: false, error: 'ipAddress is required' });
+  }
+
+  const unblocked = adaptiveShieldEngine.unblockIp(ipAddress);
+  recordSecurityEvent({
+    eventType: 'SHIELD_IP_UNBLOCKED',
+    userId: authCheck.user.id,
+    userEmailOrPhone: authCheck.user.email || authCheck.user.normalizedPhone,
+    userRole: authCheck.user.role,
+    ipAddress: getClientIp(req),
+    details: `Released IP ${ipAddress} from Adaptive Shield quarantine (existed=${unblocked}).`,
+    status: 'SUCCESS',
+    severity: 'INFO',
+  });
+
+  return res.json({
+    success: true,
+    unblocked,
+    status: adaptiveShieldEngine.getStatusSnapshot(),
   });
 });
 

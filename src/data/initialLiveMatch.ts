@@ -64,7 +64,7 @@ export const INITIAL_LIVE_MATCH: LiveMatch = {
       strikeRate: 128.5,
       isStriker: false,
       isOut: true,
-      dismissalInfo: 'c Wicketkeeper b Shah 18 (14b 2x4)',
+      dismissalInfo: 'c Wicketkeeper b Shah',
     },
     {
       id: 'bat-4',
@@ -76,7 +76,7 @@ export const INITIAL_LIVE_MATCH: LiveMatch = {
       strikeRate: 126.3,
       isStriker: false,
       isOut: true,
-      dismissalInfo: 'lbw b Afridi 24 (19b 3x4)',
+      dismissalInfo: 'lbw b Afridi',
     },
     {
       id: 'bat-5',
@@ -88,7 +88,7 @@ export const INITIAL_LIVE_MATCH: LiveMatch = {
       strikeRate: 114.2,
       isStriker: false,
       isOut: true,
-      dismissalInfo: 'bowled b Shah 8 (7b 1x4)',
+      dismissalInfo: 'b Shah',
     },
   ],
   currentBowler: {

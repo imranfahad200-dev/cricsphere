@@ -47,6 +47,7 @@ import {
   DUPLICATE_ERROR_MESSAGE,
 } from '../utils/duplicatePrevention';
 import { normalizeManualPlayerName } from '../utils/playerName';
+import { formatDismissalLine } from '../utils/scorecardShare';
 
 function checkEngineAuthorization(
   record: { ownerId?: string; createdBy?: string; ownerMobile?: string },
@@ -4075,13 +4076,22 @@ class CricketMatchEngine {
         const outPlayer = innings.batsmen.find((b) => b.playerId === outPlayerId);
         if (outPlayer) {
           outPlayer.isOut = true;
+          const wType = ball.wicketDetails?.type || 'Bowled';
+          const cleanDesc = formatDismissalLine(
+            {
+              type: wType,
+              bowlerName: bowler.name,
+              fielderName: ball.wicketDetails?.fielderName,
+            },
+            true
+          );
           outPlayer.dismissal = {
-            type: ball.wicketDetails?.type || 'Bowled',
+            type: wType,
             bowlerId: bowler.playerId,
             bowlerName: bowler.name,
             fielderId: ball.wicketDetails?.fielderId,
             fielderName: ball.wicketDetails?.fielderName,
-            description: `${ball.wicketDetails?.type || 'b'} ${bowler.name} ${outPlayer.runs} (${outPlayer.balls}b)`,
+            description: cleanDesc,
           };
         }
 

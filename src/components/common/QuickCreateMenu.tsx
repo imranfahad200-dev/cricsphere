@@ -51,7 +51,7 @@ export const QuickCreateMenu: React.FC<QuickCreateMenuProps> = ({
     <div className={`relative inline-block ${className}`} ref={menuRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition flex items-center gap-1.5 shadow-md shadow-cyan-500/20 active:scale-95 shrink-0"
+        className="min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition flex items-center gap-1.5 shadow-md shadow-cyan-500/20 active:scale-95 shrink-0"
         title="Quick Create Action"
       >
         <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -60,7 +60,7 @@ export const QuickCreateMenu: React.FC<QuickCreateMenuProps> = ({
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-56 bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-100 space-y-1">
+        <div className="absolute right-0 mt-2 w-56 max-w-[calc(100vw-24px)] max-h-[75dvh] overflow-y-auto bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-100 space-y-1">
           <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
             Quick Actions
           </div>

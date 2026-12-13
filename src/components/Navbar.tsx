@@ -33,6 +33,7 @@ import {
   Zap,
   ShoppingBag,
   SlidersHorizontal,
+  Cpu,
 } from 'lucide-react';
 import {
   canAccessAdminHub,
@@ -139,174 +140,124 @@ export const Navbar: React.FC<NavbarProps> = ({
   const badge = getRoleBadge();
 
   return (
-    <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-emerald-900/40 px-3 py-2 shadow-lg">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
-        {/* Brand Logo & Name */}
-        <div
+    <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-emerald-900/40 px-3 sm:px-5 py-2 shadow-lg">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4 min-w-0">
+        {/* Zone 1: Brand Wordmark */}
+        <button
+          type="button"
           onClick={() => onNavigate('workspace')}
-          className="flex items-center gap-2 cursor-pointer select-none shrink-0"
+          className="flex items-center cursor-pointer select-none shrink-0 min-h-[40px] rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+          aria-label="Go to CricSphere Home"
         >
-          <CricSphereLogo size={36} variant="horizontal" showText={true} />
-        </div>
+          <span className="sm:hidden">
+            <CricSphereLogo size={32} variant="icon" showText={false} />
+          </span>
+          <span className="hidden sm:inline-flex">
+            <CricSphereLogo size={34} variant="horizontal" showText={true} />
+          </span>
+        </button>
 
-        {/* Global Search / Command Bar & Quick Create */}
-        <div className="flex-1 max-w-xs sm:max-w-sm md:max-w-md flex items-center gap-2">
-          <GlobalCommandBar
-            user={user}
-            onSelectMatch={onSelectMatch}
-            onSelectTournament={onSelectTournament}
-            onSelectBoard={onSelectBoard}
-            onSelectPlayer={onSelectPlayer}
-            onOpenCreateMatch={onOpenCreateMatch}
-            onOpenCreateTournament={onOpenCreateTournament}
-            onOpenBroadcast={hasBroadcastAccess ? () => onNavigate('broadcast_center') : undefined}
-            onOpenAiCommand={hasAiAccess ? () => onNavigate('ai_command_center') : undefined}
-            onOpenThemeManager={hasThemeAccess ? onOpenThemeManager : undefined}
-            className="w-full"
-          />
-
-          {onOpenCreateMatch && onOpenCreateTournament && (
-            <QuickCreateMenu
-              user={user}
-              onOpenCreateMatch={onOpenCreateMatch}
-              onOpenCreateTournament={onOpenCreateTournament}
-              onOpenCreateLeague={onOpenCreateLeague || (() => {})}
-              onOpenRegisterTeam={onOpenRegisterTeam || (() => {})}
-              onOpenCreateBoard={onOpenCreateBoard}
-              onOpenNewPlayer={() => onNavigate('players')}
-            />
-          )}
-        </div>
-
-        {/* Desktop Primary Navigation Links (Crickslab Order) */}
-        <nav className="hidden lg:flex items-center gap-1 text-xs font-semibold">
+        {/* Zone 2: Smart 5 Main Tabs (Desktop) */}
+        <nav
+          aria-label="Main navigation"
+          className="hidden lg:flex items-center gap-1 bg-slate-950/70 border border-slate-800/90 p-1 rounded-xl text-xs font-semibold min-w-0"
+        >
           <button
+            type="button"
             onClick={() => onNavigate('workspace')}
-            className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+            className={`min-h-[36px] px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeNav === 'workspace' || activeNav === 'home' || activeNav === 'dashboard'
-                ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 font-bold'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/35 font-bold'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
             }`}
           >
-            <LayoutDashboard className="w-3.5 h-3.5 text-cyan-400" />
+            <LayoutDashboard className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
             <span>Home</span>
           </button>
 
           {isTargetActive('matches') && (
             <button
+              type="button"
               onClick={() => onNavigate('matches')}
-              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeNav === 'live_match' || activeNav === 'matches'
-                  ? 'bg-rose-950/80 text-rose-300 border border-rose-500/40 font-bold'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                  ? 'bg-rose-500/15 text-rose-300 border border-rose-500/35 font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
               }`}
             >
-              <Radio className="w-3.5 h-3.5 text-rose-400" />
+              <Radio className="w-3.5 h-3.5 text-rose-400 shrink-0" />
               <span>Matches</span>
             </button>
           )}
 
           {isTargetActive('tournaments') && (
             <button
+              type="button"
               onClick={() => onNavigate('competitions')}
-              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeNav === 'tournaments' || activeNav === 'competitions'
-                  ? 'bg-amber-950/80 text-amber-300 border border-amber-500/40 font-bold'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/35 font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
               }`}
             >
-              <Trophy className="w-3.5 h-3.5 text-amber-400" />
+              <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>Leagues</span>
             </button>
           )}
 
           {isTargetActive('players') && (
             <button
+              type="button"
               onClick={() => onNavigate('my_cricket')}
-              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeNav === 'my_cricket' || activeNav === 'players'
-                  ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 font-bold'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
               }`}
             >
-              <Users className="w-3.5 h-3.5 text-emerald-400" />
+              <Users className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               <span>My Cricket</span>
             </button>
           )}
 
           {isTargetActive('boards') && (
             <button
+              type="button"
               onClick={() => onNavigate('boards')}
-              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeNav === 'boards' || activeNav === 'board_dashboard'
-                  ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 font-bold'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
               }`}
             >
-              <Building className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Clubs &amp; Boards</span>
+              <Building className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>Boards</span>
             </button>
           )}
 
-          {/* App Admin System: Strictly Authoritative App Admin Only */}
-          {canAccessAdminHub(user) && (
-            <button
-              onClick={() => onNavigate('admin_hub')}
-              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeNav === 'admin_hub'
-                  ? 'bg-emerald-950/90 text-emerald-300 border border-emerald-500/50 font-bold'
-                  : 'text-amber-300 hover:text-amber-200 hover:bg-amber-950/40 border border-amber-500/30'
-              }`}
-              title="App Admin Control System"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-              <span>App Admin</span>
-            </button>
-          )}
-
-          {/* Broadcast Center: STRICTLY GUARDED. APP ADMIN ONLY BY DEFAULT */}
-          {hasBroadcastAccess && (
-            <button
-              onClick={() => onNavigate('broadcast_center')}
-              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeNav === 'broadcast_center' || activeNav === 'broadcast'
-                  ? 'bg-rose-950/80 text-rose-300 border border-rose-500/40 font-bold'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
-              }`}
-              title="Broadcast Center & Live Overlay OBS Sources"
-            >
-              <Tv className="w-3.5 h-3.5 text-rose-400" />
-              <span>Broadcast</span>
-            </button>
-          )}
-
-          {/* AI Command Center: Permission-Controlled */}
-          {hasAiAccess && (
-            <button
-              onClick={() => onNavigate('ai_command_center')}
-              className={`px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeNav === 'ai_command_center' || activeNav === 'ai_command'
-                  ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 font-bold'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
-              }`}
-              title="CricSphere AI Command Center"
-            >
-              <Terminal className="w-3.5 h-3.5 text-cyan-400" />
-              <span>AI Command</span>
-            </button>
-          )}
-
-          {/* Desktop "More" Dropdown */}
+          {/* Desktop "More" Dropdown (Secondary, Admin, Broadcast, Academy) */}
           <div className="relative">
             <button
+              type="button"
               onClick={() => setShowMoreMenu(!showMoreMenu)}
-              className={`px-2.5 py-1.5 rounded-xl transition flex items-center gap-1 text-slate-300 hover:text-white hover:bg-slate-800 ${
-                showMoreMenu ? 'bg-slate-800 text-white' : ''
+              className={`min-h-[36px] px-2.5 py-1.5 rounded-lg transition flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                showMoreMenu ||
+                activeNav === 'admin_hub' ||
+                activeNav === 'broadcast_center' ||
+                activeNav === 'ai_command_center' ||
+                activeNav === 'sessions' ||
+                activeNav === 'plans' ||
+                activeNav === 'ai_coach' ||
+                activeNav === 'advertising' ||
+                activeNav === 'app_functions' ||
+                activeNav === 'architecture_3d'
+                  ? 'bg-slate-800 text-white font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
               }`}
             >
-              <MoreHorizontal className="w-4 h-4" />
+              <MoreHorizontal className="w-4 h-4 shrink-0" />
               <span>More</span>
-              <ChevronDown className="w-3 h-3 opacity-60" />
+              <ChevronDown className="w-3 h-3 opacity-60 shrink-0" />
             </button>
 
             {showMoreMenu && (
@@ -315,13 +266,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                   className="fixed inset-0 z-40"
                   onClick={() => setShowMoreMenu(false)}
                 />
-                <div className="absolute right-0 mt-2 w-56 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100 space-y-1">
+                <div className="absolute right-0 mt-2 w-60 max-h-[75vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100 space-y-1">
                   <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                     Academy &amp; Coaching
                   </div>
 
                   {isTargetActive('players') && (
                     <button
+                      type="button"
                       onClick={() => {
                         setShowMoreMenu(false);
                         onNavigate('players');
@@ -335,6 +287,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                   {isTargetActive('sessions') && (
                     <button
+                      type="button"
                       onClick={() => {
                         setShowMoreMenu(false);
                         onNavigate('sessions');
@@ -348,6 +301,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                   {isTargetActive('plans') && (
                     <button
+                      type="button"
                       onClick={() => {
                         setShowMoreMenu(false);
                         onNavigate('plans');
@@ -361,6 +315,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                   {isTargetActive('ai_coach') && (
                     <button
+                      type="button"
                       onClick={() => {
                         setShowMoreMenu(false);
                         onNavigate('ai_coach');
@@ -372,9 +327,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </button>
                   )}
 
-                  {/* Live Ad Marketplace */}
                   {isTargetActive('advertising') && (
                     <button
+                      type="button"
                       onClick={() => {
                         setShowMoreMenu(false);
                         onNavigate('advertising');
@@ -382,29 +337,85 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-amber-300 hover:bg-amber-950/40 flex items-center gap-2 transition"
                     >
                       <Radio className="w-4 h-4 text-amber-400" />
-                      <span>Live Ad Marketplace</span>
+                      <span>Sponsor &amp; Ad Hub</span>
                     </button>
                   )}
 
-                  {/* App Functions Control Dashboard (App Admin Only) */}
-                  {canAccessAppFunctionsControl(user) && (
-                    <div className="pt-1.5 border-t border-slate-800 mt-1">
+                  {canAccessAdminHub(user) && (
+                    <div className="pt-1.5 border-t border-slate-800 mt-1 space-y-1">
+                      <div className="px-3 py-1 text-[10px] font-bold text-emerald-400 uppercase tracking-wider">
+                        Admin &amp; Studio
+                      </div>
                       <button
+                        type="button"
                         onClick={() => {
                           setShowMoreMenu(false);
-                          onNavigate('app_functions');
+                          onNavigate('admin_hub');
                         }}
-                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:bg-emerald-950/40 flex items-center gap-2 transition"
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-emerald-300 hover:bg-emerald-950/40 flex items-center gap-2 transition"
                       >
-                        <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
-                        <span>App Functions Control</span>
+                        <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                        <span>App Admin Control System</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowMoreMenu(false);
+                          onNavigate('architecture_3d');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-sky-300 hover:bg-sky-950/40 flex items-center gap-2 transition"
+                      >
+                        <Cpu className="w-4 h-4 text-sky-400" />
+                        <span>3D Architecture &amp; Diagnostics</span>
                       </button>
                     </div>
                   )}
 
-                  {/* Admin Advertising Control Center */}
+                  {hasBroadcastAccess && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        onNavigate('broadcast_center');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-rose-300 hover:bg-rose-950/40 flex items-center gap-2 transition"
+                    >
+                      <Tv className="w-4 h-4 text-rose-400" />
+                      <span>Broadcast Center</span>
+                    </button>
+                  )}
+
+                  {hasAiAccess && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        onNavigate('ai_command_center');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-cyan-300 hover:bg-cyan-950/40 flex items-center gap-2 transition"
+                    >
+                      <Terminal className="w-4 h-4 text-cyan-400" />
+                      <span>AI Command Center</span>
+                    </button>
+                  )}
+
+                  {canAccessAppFunctionsControl(user) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        onNavigate('app_functions');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:bg-emerald-950/40 flex items-center gap-2 transition"
+                    >
+                      <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
+                      <span>App Functions Control</span>
+                    </button>
+                  )}
+
                   {isAppAdmin(user) && onOpenAdminAdvertising && isTargetActive('advertising') && (
                     <button
+                      type="button"
                       onClick={() => {
                         setShowMoreMenu(false);
                         onOpenAdminAdvertising();
@@ -416,26 +427,24 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </button>
                   )}
 
-                  {/* Admin Theme Manager */}
                   {hasThemeAccess && onOpenThemeManager && (
-                    <div className="pt-1.5 border-t border-slate-800 mt-1">
-                      <button
-                        onClick={() => {
-                          setShowMoreMenu(false);
-                          onOpenThemeManager();
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:bg-emerald-950/40 flex items-center gap-2 transition"
-                      >
-                        <Palette className="w-4 h-4 text-emerald-400" />
-                        <span>Admin Theme Manager</span>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        onOpenThemeManager();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:bg-emerald-950/40 flex items-center gap-2 transition"
+                    >
+                      <Palette className="w-4 h-4 text-emerald-400" />
+                      <span>Admin Theme Manager</span>
+                    </button>
                   )}
 
-                  {/* Brand Identity & Logo Showcase */}
                   {onOpenBrandIdentity && (
                     <div className="pt-1.5 border-t border-slate-800 mt-1">
                       <button
+                        type="button"
                         onClick={() => {
                           setShowMoreMenu(false);
                           onOpenBrandIdentity();
@@ -453,13 +462,39 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </nav>
 
-        {/* Right Section: Sync Badge, Notifications, User Profile */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Cloud Sync Status */}
+        {/* Zone 3: Search, Quick Create, Status & Account */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
+          <GlobalCommandBar
+            user={user}
+            onSelectMatch={onSelectMatch}
+            onSelectTournament={onSelectTournament}
+            onSelectBoard={onSelectBoard}
+            onSelectPlayer={onSelectPlayer}
+            onOpenCreateMatch={onOpenCreateMatch}
+            onOpenCreateTournament={onOpenCreateTournament}
+            onOpenBroadcast={hasBroadcastAccess ? () => onNavigate('broadcast_center') : undefined}
+            onOpenAiCommand={hasAiAccess ? () => onNavigate('ai_command_center') : undefined}
+            onOpenThemeManager={hasThemeAccess ? onOpenThemeManager : undefined}
+            className="min-h-[38px] shrink-0"
+          />
+
+          {onOpenCreateMatch && onOpenCreateTournament && (
+            <QuickCreateMenu
+              user={user}
+              onOpenCreateMatch={onOpenCreateMatch}
+              onOpenCreateTournament={onOpenCreateTournament}
+              onOpenCreateLeague={onOpenCreateLeague || (() => {})}
+              onOpenRegisterTeam={onOpenRegisterTeam || (() => {})}
+              onOpenCreateBoard={onOpenCreateBoard}
+              onOpenNewPlayer={() => onNavigate('players')}
+            />
+          )}
+
+          {/* Sync Status (Compact icon on mobile, pill on xl+) */}
           <div
-            className={`hidden sm:flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-medium border ${
+            className={`hidden md:flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium border shrink-0 ${
               !isOnline || syncStatus === 'OFFLINE'
-                ? 'bg-amber-950/60 text-amber-400 border-amber-800/40 animate-pulse'
+                ? 'bg-amber-950/60 text-amber-400 border-amber-800/40'
                 : syncStatus === 'SYNCING'
                 ? 'bg-blue-950/60 text-blue-400 border-blue-800/40'
                 : 'bg-emerald-950/60 text-emerald-400 border-emerald-800/40'
@@ -468,18 +503,18 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             {!isOnline ? (
               <>
-                <WifiOff className="w-3 h-3" />
-                <span>Offline</span>
+                <WifiOff className="w-3 h-3 shrink-0" />
+                <span className="hidden xl:inline">Offline</span>
               </>
             ) : syncStatus === 'SYNCING' ? (
               <>
-                <RefreshCw className="w-3 h-3 animate-spin" />
-                <span>Syncing</span>
+                <RefreshCw className="w-3 h-3 animate-spin shrink-0" />
+                <span className="hidden xl:inline">Syncing</span>
               </>
             ) : (
               <>
-                <CheckCircle2 className="w-3 h-3" />
-                <span>Synced</span>
+                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                <span className="hidden xl:inline">Synced</span>
               </>
             )}
           </div>
@@ -487,21 +522,24 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Upgrade / Pro Button */}
           {onOpenCheckout && isTargetActive('modal:payments') && (
             <button
+              type="button"
               onClick={() => onOpenCheckout()}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-emerald-500/20 hover:from-amber-500/30 hover:to-emerald-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition shadow-sm"
+              className="hidden sm:flex min-h-[38px] items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-emerald-500/20 hover:from-amber-500/30 hover:to-emerald-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition shadow-sm whitespace-nowrap shrink-0"
               title="CricSphere Pro Plans & Checkout"
             >
-              <Zap className="w-3.5 h-3.5 text-amber-400" />
-              <span className="hidden sm:inline">Upgrade</span>
+              <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="hidden xl:inline">Upgrade</span>
             </button>
           )}
 
           {/* Notifications Button */}
           {isTargetActive('modal:notifications') && (
             <button
+              type="button"
               onClick={onOpenNotifications}
-              className="relative p-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 border border-slate-700 transition"
+              className="relative min-h-[38px] min-w-[38px] p-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 border border-slate-700 flex items-center justify-center transition shrink-0"
               title="Notifications"
+              aria-label="Notifications"
             >
               <Bell className="w-4 h-4" />
               {unreadNotificationsCount > 0 && (
@@ -514,16 +552,17 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* User Profile / Auth State */}
           {user ? (
-            <div className="relative">
+            <div className="relative shrink-0">
               <button
+                type="button"
                 onClick={() => setShowUserMenu(!showUserMenu)}
-                className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${badge.color}`}
+                className={`min-h-[38px] flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition whitespace-nowrap ${badge.color}`}
               >
-                <div className="w-5 h-5 rounded-full bg-emerald-700 text-amber-300 flex items-center justify-center font-bold text-[10px]">
+                <div className="w-5 h-5 rounded-full bg-emerald-700 text-amber-300 flex items-center justify-center font-bold text-[10px] shrink-0">
                   {user.name.split(' ').map((w) => w[0]).join('').substring(0, 2).toUpperCase()}
                 </div>
-                <span className="hidden sm:inline max-w-[90px] truncate">{user.name}</span>
-                <ChevronDown className="w-3 h-3 opacity-70" />
+                <span className="hidden sm:inline max-w-[84px] truncate">{user.name}</span>
+                <ChevronDown className="w-3 h-3 opacity-70 shrink-0" />
               </button>
 
               {showUserMenu && (
@@ -532,11 +571,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className="fixed inset-0 z-40"
                     onClick={() => setShowUserMenu(false)}
                   />
-                  <div className="absolute right-0 mt-2 w-64 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
+                  <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-24px)] max-h-[78dvh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
                     <div className="px-3 py-2 border-b border-slate-800 mb-1">
                       <div className="text-xs font-bold text-white truncate">{user.name}</div>
                       <div className="text-[11px] text-slate-400 truncate">{user.email}</div>
-                      <div className="flex items-center gap-1.5 mt-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                         <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold uppercase ${badge.color}`}>
                           {badge.label}
                         </span>
@@ -549,6 +588,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </div>
 
                     <button
+                      type="button"
                       onClick={() => {
                         setShowUserMenu(false);
                         onNavigate('workspace');
@@ -561,6 +601,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                     {onOpenSecurityCenter && (
                       <button
+                        type="button"
                         onClick={() => {
                           setShowUserMenu(false);
                           onOpenSecurityCenter('overview');
@@ -574,6 +615,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                     {onOpenPurchases && isTargetActive('modal:payments') && (
                       <button
+                        type="button"
                         onClick={() => {
                           setShowUserMenu(false);
                           onOpenPurchases();
@@ -587,6 +629,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                     {canAccessAdminHub(user) && (
                       <button
+                        type="button"
                         onClick={() => {
                           setShowUserMenu(false);
                           onNavigate('admin_hub');
@@ -600,6 +643,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                     {isAppAdmin(user) && onOpenSecurityCenter && (
                       <button
+                        type="button"
                         onClick={() => {
                           setShowUserMenu(false);
                           onOpenSecurityCenter('admin');
@@ -613,6 +657,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                     {onOpenAdminAccess && isAppAdmin(user) && (
                       <button
+                        type="button"
                         onClick={() => {
                           setShowUserMenu(false);
                           onOpenAdminAccess();
@@ -626,6 +671,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                     {isAppAdmin(user) && onOpenAdminPayments && isTargetActive('modal:payments') && (
                       <button
+                        type="button"
                         onClick={() => {
                           setShowUserMenu(false);
                           onOpenAdminPayments();
@@ -639,6 +685,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                     {isAppAdmin(user) && onOpenAdminAdvertising && isTargetActive('advertising') && (
                       <button
+                        type="button"
                         onClick={() => {
                           setShowUserMenu(false);
                           onOpenAdminAdvertising();
@@ -652,6 +699,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                     {hasThemeAccess && onOpenThemeManager && (
                       <button
+                        type="button"
                         onClick={() => {
                           setShowUserMenu(false);
                           onOpenThemeManager();
@@ -671,6 +719,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     )}
 
                     <button
+                      type="button"
                       onClick={() => {
                         setShowUserMenu(false);
                         onLogout();
@@ -685,18 +734,20 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </div>
           ) : (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
+                type="button"
                 onClick={() => onOpenAuth('login')}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition"
+                className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition"
               >
-                <LogIn className="w-3.5 h-3.5 text-emerald-400" />
+                <LogIn className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span className="hidden sm:inline">Log In</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => onOpenAuth('signup')}
-                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md transition"
+                className="min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md whitespace-nowrap transition"
               >
                 Sign Up
               </button>

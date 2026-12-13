@@ -912,7 +912,14 @@ class AcademyDatabase {
       const outPlayer = striker;
       if (outPlayer) {
         outPlayer.isOut = true;
-        outPlayer.dismissalInfo = `${input.wicketType || 'Out'} b ${bowler.name.split(' ')[0]} ${outPlayer.runs} (${outPlayer.balls}b ${outPlayer.fours}x4 ${outPlayer.sixes}x6)`;
+        outPlayer.dismissalInfo =
+          input.wicketType === 'Bowled'
+            ? `b ${bowler.name}`
+            : input.wicketType === 'LBW'
+            ? `lbw b ${bowler.name}`
+            : input.wicketType === 'Run Out'
+            ? 'run out'
+            : `${(input.wicketType || 'out').toLowerCase()} b ${bowler.name}`;
         m.fallOfWickets.push({
           wicket: battingTeam.wickets,
           score: battingTeam.score,

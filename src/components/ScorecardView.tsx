@@ -18,6 +18,7 @@ import { ShareScorecardModal } from './ShareScorecardModal';
 import { formatDeliveryBadge } from '../utils/deliveryNotation';
 import {
   computeInningsAnalytics,
+  formatDismissalLine,
   InningsAnalytics,
   resolveSafeBatterName,
   resolveSafeBowlerName,
@@ -194,10 +195,19 @@ const SingleTeamScorecardSheet: React.FC<{
                 (innings.batsmen || []).map((b) => {
                   const roleTag = getPlayerRoleTags(battingSquad, b.playerId);
                   const dismissalText = b.isOut
-                    ? b.dismissal?.description ||
-                      (b.dismissal as any)?.text ||
-                      (b.dismissal as any)?.howOut ||
-                      'out'
+                    ? formatDismissalLine(
+                        {
+                          type: b.dismissal?.type,
+                          bowlerName: b.dismissal?.bowlerName,
+                          fielderName: b.dismissal?.fielderName,
+                          description: b.dismissal?.description || (b as any).dismissalInfo,
+                          text: (b.dismissal as any)?.text,
+                          howOut: (b.dismissal as any)?.howOut,
+                        },
+                        true
+                      )
+                    : b.dismissal?.type === 'Retired Hurt'
+                    ? 'retired hurt'
                     : 'Not out';
                   const isRowExpanded = expandedBatterId === b.playerId;
                   const boundaryRuns = (b.fours ?? 0) * 4 + (b.sixes ?? 0) * 6;

@@ -181,11 +181,11 @@ export const TournamentHubView: React.FC<TournamentHubViewProps> = ({
         </div>
       )}
       {/* Header Banner */}
-      <div className="p-6 rounded-2xl bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-900 border border-slate-800 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
+      <div className="p-4 sm:p-6 rounded-2xl bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-900 border border-slate-800 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="min-w-0">
           <div className="flex items-center gap-2 mb-1.5 flex-wrap">
             <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
-              <Trophy className="w-3.5 h-3.5" />
+              <Trophy className="w-3.5 h-3.5 shrink-0" />
               Tournament & Match Hub
             </span>
             <span className="text-xs text-slate-400">• Offline-First Engine</span>
@@ -196,33 +196,33 @@ export const TournamentHubView: React.FC<TournamentHubViewProps> = ({
               tournamentId={selectedTournId}
             />
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+          <h1 className="text-xl sm:text-3xl font-black text-white tracking-tight">
             CRICSPHERE Tournaments & Scoring
           </h1>
-          <p className="text-sm text-slate-300 mt-1 max-w-xl">
+          <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-xl">
             Official match fixtures, playing XI enforcement, ball-by-ball scoring, live public broadcast, and tournament standings.
           </p>
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={() => setIsSponsorRequestModalOpen(true)}
-            className="px-3.5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-lg shadow-amber-400/20 transition"
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-lg shadow-amber-400/20 transition whitespace-nowrap"
           >
-            <Sparkles className="w-4 h-4" />
+            <Sparkles className="w-4 h-4 shrink-0" />
             + Sponsor Tournament
           </button>
           <button
             onClick={() => setIsNewFixtureModalOpen(true)}
-            className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-emerald-500/20 transition"
+            className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-emerald-500/20 transition whitespace-nowrap"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4 shrink-0" />
             + New Fixture
           </button>
           <button
             onClick={() => setIsNewTeamModalOpen(true)}
-            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs sm:text-sm border border-slate-700 transition"
+            className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs sm:text-sm border border-slate-700 transition whitespace-nowrap"
           >
             + Register Team
           </button>
@@ -239,7 +239,7 @@ export const TournamentHubView: React.FC<TournamentHubViewProps> = ({
       />
 
       {/* Main Tabs Navigation */}
-      <div className="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto no-scrollbar">
+      <div className="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto scrollbar-none max-w-full">
         {[
           { id: 'live', label: 'Live Matches', icon: Radio, count: liveMatches.length },
           { id: 'fixtures', label: 'Fixtures & Schedule', icon: Calendar, count: upcomingFixtures.length },
@@ -254,13 +254,13 @@ export const TournamentHubView: React.FC<TournamentHubViewProps> = ({
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 whitespace-nowrap ${
+              className={`min-h-[38px] px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 whitespace-nowrap shrink-0 ${
                 isActive
                   ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-4 h-4 shrink-0" />
               <span>{tab.label}</span>
               {typeof tab.count === 'number' && tab.count > 0 && (
                 <span
@@ -288,27 +288,27 @@ export const TournamentHubView: React.FC<TournamentHubViewProps> = ({
                     key={m.id}
                     className="p-5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 transition shadow-lg space-y-4 text-white"
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
                         <span className="text-xs font-black uppercase tracking-wider text-rose-400">
                           {m.status}
                         </span>
                         <span className="text-xs text-slate-500">• {m.format}</span>
                       </div>
-                      <span className="text-xs text-slate-400 font-mono flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5" />
-                        {m.venue.split(',')[0]}
+                      <span className="text-xs text-slate-400 font-mono flex items-center gap-1 min-w-0 truncate">
+                        <MapPin className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{m.venue.split(',')[0]}</span>
                       </span>
                     </div>
 
-                    <h3 className="font-bold text-base text-white">{m.matchTitle}</h3>
+                    <h3 className="font-bold text-base text-white truncate">{m.matchTitle}</h3>
 
                     {/* Scores Section */}
-                    <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-sm text-slate-200">{m.teamA.teamName}</span>
-                        <span className="font-mono font-bold text-white">
+                    <div className="p-3.5 sm:p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="font-bold text-sm text-slate-200 truncate">{m.teamA.teamName}</span>
+                        <span className="font-mono font-bold text-xs sm:text-sm text-white tabular-nums shrink-0">
                           {m.innings1.battingTeamId === m.teamA.teamId
                             ? `${m.innings1.totalRuns}/${m.innings1.wickets} (${m.innings1.oversBowled} ov)`
                             : m.innings2
@@ -316,9 +316,9 @@ export const TournamentHubView: React.FC<TournamentHubViewProps> = ({
                             : 'Yet to bat'}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-sm text-slate-200">{m.teamB.teamName}</span>
-                        <span className="font-mono font-bold text-white">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="font-bold text-sm text-slate-200 truncate">{m.teamB.teamName}</span>
+                        <span className="font-mono font-bold text-xs sm:text-sm text-white tabular-nums shrink-0">
                           {m.innings1.battingTeamId === m.teamB.teamId
                             ? `${m.innings1.totalRuns}/${m.innings1.wickets} (${m.innings1.oversBowled} ov)`
                             : m.innings2
@@ -331,17 +331,17 @@ export const TournamentHubView: React.FC<TournamentHubViewProps> = ({
                     <p className="text-xs text-emerald-400 font-medium">{m.statusNote}</p>
 
                     {/* Actions */}
-                    <div className="flex items-center gap-2 pt-2 border-t border-slate-800">
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800">
                       <button
                         onClick={() => onOpenLiveScoring(m.id)}
-                        className="flex-1 py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 transition"
+                        className="flex-1 min-w-[150px] min-h-[38px] py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 transition whitespace-nowrap"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         Official Scorer Console
                       </button>
                       <button
                         onClick={() => setBroadcastMatch(m)}
-                        className="py-2 px-3 rounded-xl bg-indigo-950/70 hover:bg-indigo-900/80 text-indigo-300 font-semibold text-xs flex items-center gap-1.5 border border-indigo-500/40 transition"
+                        className="min-h-[38px] py-2 px-3 rounded-xl bg-indigo-950/70 hover:bg-indigo-900/80 text-indigo-300 font-semibold text-xs flex items-center gap-1.5 border border-indigo-500/40 transition whitespace-nowrap"
                         title="Broadcast & Stream Overlay (OBS / Prism)"
                       >
                         <Tv className="w-3.5 h-3.5 text-indigo-400" />
@@ -349,7 +349,7 @@ export const TournamentHubView: React.FC<TournamentHubViewProps> = ({
                       </button>
                       <button
                         onClick={() => onOpenPublicMatch(m.id)}
-                        className="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs flex items-center gap-1.5 border border-slate-700 transition"
+                        className="min-h-[38px] py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs flex items-center gap-1.5 border border-slate-700 transition whitespace-nowrap"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         Public View

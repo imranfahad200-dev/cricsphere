@@ -75,14 +75,14 @@ export const CricketBoardsView: React.FC<CricketBoardsViewProps> = ({
         </div>
       )}
       {/* Header Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-900 border border-emerald-500/30 p-6 sm:p-8 shadow-2xl">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div>
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-900 border border-emerald-500/30 p-5 sm:p-8 shadow-2xl">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
+          <div className="min-w-0">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold uppercase tracking-wider mb-3">
-              <Building className="w-3.5 h-3.5" />
+              <Building className="w-3.5 h-3.5 shrink-0" />
               <span>Cricket Boards & Governing Authorities</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+            <h1 className="text-xl sm:text-3xl font-black text-white tracking-tight">
               {isUserAppAdmin ? 'Cricket Boards Management' : 'Official Cricket Boards'}
             </h1>
             <p className="text-slate-300 text-xs sm:text-sm mt-1 max-w-2xl leading-relaxed">
@@ -95,13 +95,13 @@ export const CricketBoardsView: React.FC<CricketBoardsViewProps> = ({
           {isUserAppAdmin ? (
             <button
               onClick={() => setIsCreateOpen(true)}
-              className="px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition-all shrink-0"
+              className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition-all shrink-0 self-start md:self-auto"
             >
               <Plus className="w-5 h-5" />
               <span>Establish Board</span>
             </button>
           ) : (
-            <div className="px-4 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 flex items-center gap-2 shrink-0">
+            <div className="px-4 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 flex items-center gap-2 shrink-0 self-start md:self-auto">
               <Lock className="w-4 h-4 text-emerald-400 shrink-0" />
               <div>
                 <div className="font-bold text-white">View-Only Access</div>
@@ -113,11 +113,11 @@ export const CricketBoardsView: React.FC<CricketBoardsViewProps> = ({
       </div>
 
       {/* Navigation Controls & Filters */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900 p-4 rounded-2xl border border-slate-800">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-900 p-3.5 sm:p-4 rounded-2xl border border-slate-800">
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none max-w-full">
           <button
             onClick={() => setActiveTab('active')}
-            className={`px-4 py-2 rounded-xl text-xs font-black tracking-wider transition-all ${
+            className={`min-h-[38px] px-4 py-2 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap shrink-0 ${
               activeTab === 'active'
                 ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
                 : 'bg-slate-800 text-slate-400 hover:text-white'
@@ -128,7 +128,7 @@ export const CricketBoardsView: React.FC<CricketBoardsViewProps> = ({
           {isUserAppAdmin && (
             <button
               onClick={() => setActiveTab('all')}
-              className={`px-4 py-2 rounded-xl text-xs font-black tracking-wider transition-all ${
+              className={`min-h-[38px] px-4 py-2 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap shrink-0 ${
                 activeTab === 'all'
                   ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
                   : 'bg-slate-800 text-slate-400 hover:text-white'
@@ -139,16 +139,16 @@ export const CricketBoardsView: React.FC<CricketBoardsViewProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
           {/* Search */}
-          <div className="relative min-w-[200px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
+          <div className="relative flex-1 min-w-0 sm:w-52">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
             <input
               type="text"
               placeholder="Search board, city, reg..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 bg-slate-950 border border-slate-750 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500"
+              className="w-full min-h-[36px] pl-8 pr-3 py-1.5 bg-slate-950 border border-slate-750 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500"
             />
           </div>
 
@@ -157,7 +157,7 @@ export const CricketBoardsView: React.FC<CricketBoardsViewProps> = ({
             <select
               value={countryFilter}
               onChange={(e) => setCountryFilter(e.target.value)}
-              className="px-3 py-1.5 bg-slate-950 border border-slate-750 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-emerald-500"
+              className="min-h-[36px] px-3 py-1.5 bg-slate-950 border border-slate-750 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-emerald-500 shrink-0"
             >
               <option value="ALL">All Countries</option>
               {allCountries.map((c) => (
@@ -201,24 +201,24 @@ export const CricketBoardsView: React.FC<CricketBoardsViewProps> = ({
               <div
                 key={board.id}
                 onClick={() => onSelectBoard(board.id)}
-                className="bg-slate-900 border border-slate-800 hover:border-emerald-500/50 rounded-3xl p-6 transition-all cursor-pointer group shadow-lg flex flex-col justify-between"
+                className="bg-slate-900 border border-slate-800 hover:border-emerald-500/50 rounded-3xl p-4 sm:p-6 transition-all cursor-pointer group shadow-lg flex flex-col justify-between min-w-0"
               >
-                <div>
+                <div className="min-w-0">
                   {/* Top Bar */}
-                  <div className="flex items-start justify-between gap-4 mb-4">
-                    <div className="flex items-center gap-3.5">
+                  <div className="flex items-start justify-between gap-3 sm:gap-4 mb-4">
+                    <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
                       <img
                         src={board.logo || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=200&auto=format&fit=crop&q=80'}
                         alt={board.name}
-                        className="w-14 h-14 rounded-2xl object-cover border border-emerald-500/30 group-hover:scale-105 transition-transform"
+                        className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover border border-emerald-500/30 group-hover:scale-105 transition-transform shrink-0"
                       />
-                      <div>
-                        <div className="flex items-center gap-2 mb-0.5">
-                          <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-0.5">
+                          <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 truncate max-w-full">
                             {board.registrationNumber}
                           </span>
                           <span
-                            className={`text-[10px] font-black px-2 py-0.5 rounded uppercase ${
+                            className={`text-[10px] font-black px-2 py-0.5 rounded uppercase shrink-0 ${
                               board.status === 'ACTIVE'
                                 ? 'text-emerald-400 bg-emerald-500/15'
                                 : 'text-rose-400 bg-rose-500/15'
@@ -227,12 +227,12 @@ export const CricketBoardsView: React.FC<CricketBoardsViewProps> = ({
                             {board.status}
                           </span>
                         </div>
-                        <h3 className="text-lg font-black text-white group-hover:text-emerald-300 transition-colors leading-snug">
+                        <h3 className="text-base sm:text-lg font-black text-white group-hover:text-emerald-300 transition-colors leading-snug truncate">
                           {board.name}
                         </h3>
-                        <span className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
-                          <MapPin className="w-3.5 h-3.5 text-emerald-400" />
-                          {board.city}, {board.region} • {board.country}
+                        <span className="text-xs text-slate-400 flex items-center gap-1 mt-0.5 min-w-0">
+                          <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          <span className="truncate">{board.city}, {board.region} • {board.country}</span>
                         </span>
                       </div>
                     </div>
@@ -264,12 +264,12 @@ export const CricketBoardsView: React.FC<CricketBoardsViewProps> = ({
 
                 {/* Bottom Row */}
                 <div className="pt-4 mt-4 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-3 text-slate-400">
-                    <span>
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-slate-400 min-w-0">
+                    <span className="truncate">
                       Admin: <strong className="text-slate-200">{board.contactPerson}</strong>
                     </span>
                     <span className="inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded">
-                      <Eye className="w-3 h-3" />
+                      <Eye className="w-3 h-3 shrink-0" />
                       {(reach?.totalViews ?? 0).toLocaleString()} views · {(reach?.uniqueViewers ?? 0).toLocaleString()} viewers
                     </span>
                   </div>

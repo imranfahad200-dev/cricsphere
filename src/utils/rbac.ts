@@ -257,6 +257,7 @@ export function canAccessFunctionTarget(
     normalized === 'admin_hub' ||
     normalized === 'app_functions' ||
     normalized === 'ai_command_center' ||
+    normalized === 'architecture_3d' ||
     normalized === 'modal:themes' ||
     normalized === 'modal:admin_payments' ||
     normalized === 'modal:admin_ads'

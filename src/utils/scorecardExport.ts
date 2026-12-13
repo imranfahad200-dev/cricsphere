@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import { CricketMatch, MatchInnings, MatchSquad } from '../types';
 import {
   computeInningsAnalytics,
+  formatDismissalLine,
   InningsAnalytics,
   resolveSafeBatterName,
   resolveSafeBowlerName,
@@ -541,7 +542,19 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
         ctx.fillText(fitCanvasText(ctx, bName, 620), colBatterX, cy + 14);
 
         const dismissalStr = b.isOut
-          ? b.dismissal?.description || (b.dismissal as any)?.text || (b.dismissal as any)?.howOut || 'out'
+          ? formatDismissalLine(
+              {
+                type: b.dismissal?.type,
+                bowlerName: b.dismissal?.bowlerName,
+                fielderName: b.dismissal?.fielderName,
+                description: b.dismissal?.description || (b as any).dismissalInfo,
+                text: (b.dismissal as any)?.text,
+                howOut: (b.dismissal as any)?.howOut,
+              },
+              true
+            )
+          : b.dismissal?.type === 'Retired Hurt'
+          ? 'retired hurt'
           : 'Not out';
         ctx.font = b.isOut ? `500 12px ${fontSans}` : `700 12px ${fontSans}`;
         ctx.fillStyle = b.isOut ? '#94a3b8' : '#34d399';

@@ -65,11 +65,11 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
     <div className="space-y-4 pb-4 px-3 pt-3 max-w-5xl mx-auto">
       {/* Header bar */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-start sm:items-center gap-3">
+        <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
           {onBack && <Back3DButton onClick={onBack} label="Back" />}
-          <div>
-            <h2 className="text-lg font-black text-white flex items-center gap-2">
-              Academy Players
+          <div className="min-w-0">
+            <h2 className="text-lg font-black text-white flex flex-wrap items-center gap-2">
+              <span>Academy Players</span>
               <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
                 {players.length} Total
               </span>
@@ -85,13 +85,13 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
         {canManagePlayers ? (
           <button
             onClick={() => setIsAddModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-950 transition active:scale-95"
+            className="min-h-[38px] flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-950 transition active:scale-95 shrink-0"
           >
             <UserPlus className="w-4 h-4" />
             <span className="hidden xs:inline">Add Player</span>
           </button>
         ) : (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-semibold text-slate-400">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-semibold text-slate-400 shrink-0">
             <Shield className="w-3.5 h-3.5 text-slate-500" />
             <span>Read-Only</span>
           </span>
