@@ -43,6 +43,8 @@ if (typeof window !== 'undefined') {
     if (navigator.onLine && 'caches' in window) {
       caches.delete('app-code-cache').catch(() => {});
       caches.delete('html-navigation-cache').catch(() => {});
+      caches.delete('app-code-cache-v2').catch(() => {});
+      caches.delete('html-navigation-cache-v2').catch(() => {});
     }
     if ('serviceWorker' in navigator) {
       registerSW({

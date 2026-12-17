@@ -1133,7 +1133,7 @@ class BoardService {
     this.persist();
 
     try {
-      db.addPlayer(newPlayer);
+      db.addPlayer(JSON.parse(JSON.stringify(newPlayer)));
     } catch (e) {
       console.warn('Synced new board player to db', e);
     }

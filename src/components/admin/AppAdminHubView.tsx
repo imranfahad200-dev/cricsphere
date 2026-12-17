@@ -5,9 +5,12 @@ import {
   ArrowLeft,
   CheckCircle2,
   CreditCard,
+  Database,
+  Edit3,
   LayoutDashboard,
   Link2,
   Lock,
+  Mail,
   MapPin,
   Palette,
   Radio,
@@ -28,7 +31,12 @@ import {
 } from 'lucide-react';
 import type { SecurityAuditEvent, UserAccount } from '../../types';
 import type { AppThemeId } from '../../types/aiAgentTypes';
-import { AdminSystemOverview, adminSystemService } from '../../services/adminSystemService';
+import {
+  AdminDataCollectionKey,
+  AdminSystemOverview,
+  UnifiedAdminDataRecord,
+  adminSystemService,
+} from '../../services/adminSystemService';
 import { authService } from '../../services/authService';
 import { securityService } from '../../services/securityService';
 import { themeService } from '../../services/themeService';
@@ -43,6 +51,7 @@ export type AdminHubSection =
   | 'overview'
   | 'analytics'
   | 'functions'
+  | 'data_control'
   | 'users'
   | 'payments_ads'
   | 'appearance'
@@ -84,6 +93,11 @@ const NAV_ITEMS: Array<{
     icon: <SlidersHorizontal className="w-4 h-4 shrink-0" />,
   },
   {
+    id: 'data_control',
+    label: 'All App Data',
+    icon: <Database className="w-4 h-4 shrink-0" />,
+  },
+  {
     id: 'users',
     label: 'Users & Admins',
     icon: <Users className="w-4 h-4 shrink-0" />,
@@ -103,6 +117,25 @@ const NAV_ITEMS: Array<{
     label: 'Security & Logs',
     icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
   },
+];
+
+const DATA_COLLECTION_FILTERS: Array<{ id: 'all' | AdminDataCollectionKey; label: string }> = [
+  { id: 'all', label: 'All Data' },
+  { id: 'matches', label: 'Matches' },
+  { id: 'tournaments', label: 'Tournaments' },
+  { id: 'leagues', label: 'Leagues' },
+  { id: 'teams', label: 'Teams' },
+  { id: 'boards', label: 'Cricket Boards' },
+  { id: 'board_players', label: 'Board Players' },
+  { id: 'academy_players', label: 'Academy Players' },
+  { id: 'training_sessions', label: 'Training Sessions' },
+  { id: 'targets', label: 'Smart Targets' },
+  { id: 'bowling_plans', label: 'Bowling Plans' },
+  { id: 'assessments', label: 'Assessments' },
+  { id: 'sponsors', label: 'Sponsors' },
+  { id: 'ad_campaigns', label: 'Ad Campaigns' },
+  { id: 'orders', label: 'Payment Orders' },
+  { id: 'users', label: 'Users' },
 ];
 
 export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
@@ -153,6 +186,22 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
     callback: (token: string) => Promise<void>;
   } | null>(null);
 
+  const [dataRecords, setDataRecords] = useState<UnifiedAdminDataRecord[]>([]);
+  const [dataCounts, setDataCounts] = useState<Record<string, number>>({});
+  const [dataTotalMatched, setDataTotalMatched] = useState(0);
+  const [dataCollectionFilter, setDataCollectionFilter] = useState<'all' | AdminDataCollectionKey>('all');
+  const [dataSearch, setDataSearch] = useState('');
+  const [loadingData, setLoadingData] = useState(false);
+  const [editingDataRecord, setEditingDataRecord] = useState<UnifiedAdminDataRecord | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editStatus, setEditStatus] = useState('');
+  const [editVenue, setEditVenue] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [editOwnerId, setEditOwnerId] = useState('');
+  const [savingDataEdit, setSavingDataEdit] = useState(false);
+  const [confirmDeleteDataRecord, setConfirmDeleteDataRecord] = useState<UnifiedAdminDataRecord | null>(null);
+  const [deletingDataRecord, setDeletingDataRecord] = useState(false);
+
   const showNotice = (type: 'success' | 'error', text: string) => {
     setBanner({ type, text });
     if (type === 'success') {
@@ -201,6 +250,29 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
     }
   };
 
+  const loadDataExplorer = async (
+    collectionOverride?: 'all' | AdminDataCollectionKey,
+    searchOverride?: string
+  ) => {
+    if (!userIsAdmin) return;
+    setLoadingData(true);
+    try {
+      const col = collectionOverride ?? dataCollectionFilter;
+      const q = searchOverride !== undefined ? searchOverride : dataSearch;
+      const res = await adminSystemService.fetchDataExplorer({
+        collection: col,
+        q,
+      });
+      setDataRecords(res.records);
+      setDataCounts(res.counts || {});
+      setDataTotalMatched(res.totalMatched || 0);
+    } catch (err: any) {
+      showNotice('error', err?.message || 'Could not load All App Data explorer.');
+    } finally {
+      setLoadingData(false);
+    }
+  };
+
   useEffect(() => {
     if (!userIsAdmin) return;
     loadOverview();
@@ -210,11 +282,14 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
 
   useEffect(() => {
     if (!userIsAdmin) return;
-    if (section === 'users' && usersList.length === 0) {
+    if ((section === 'users' || section === 'data_control') && usersList.length === 0) {
       loadUsers();
     }
     if (section === 'security' && auditEvents.length === 0) {
       loadAudit();
+    }
+    if (section === 'data_control') {
+      loadDataExplorer();
     }
   }, [section, userIsAdmin]);
 
@@ -373,6 +448,66 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
     }
   };
 
+  const openEditDataModal = (record: UnifiedAdminDataRecord) => {
+    setEditingDataRecord(record);
+    setEditName(record.editableFields.name ?? '');
+    setEditStatus(record.editableFields.status ?? record.status ?? '');
+    setEditVenue(record.editableFields.venue ?? '');
+    setEditNotes(record.editableFields.notes ?? '');
+    setEditOwnerId(record.editableFields.ownerId ?? record.ownerId ?? '');
+  };
+
+  const handleSaveDataRecord = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDataRecord) return;
+    setSavingDataEdit(true);
+    try {
+      const updates: {
+        name?: string;
+        status?: string;
+        venue?: string;
+        notes?: string;
+        ownerId?: string;
+      } = {};
+      if (editingDataRecord.editableFields.name !== undefined) updates.name = editName;
+      if (editingDataRecord.editableFields.status !== undefined) updates.status = editStatus;
+      if (editingDataRecord.editableFields.venue !== undefined) updates.venue = editVenue;
+      if (editingDataRecord.editableFields.notes !== undefined) updates.notes = editNotes;
+      if (editingDataRecord.editableFields.ownerId !== undefined && editOwnerId) updates.ownerId = editOwnerId;
+
+      await adminSystemService.updateAdminDataRecord(
+        editingDataRecord.collection,
+        editingDataRecord.id,
+        updates
+      );
+      showNotice('success', `${editingDataRecord.collectionLabel} updated by App Admin.`);
+      setEditingDataRecord(null);
+      await Promise.all([loadDataExplorer(), loadOverview()]);
+    } catch (err: any) {
+      showNotice('error', err?.message || 'Failed to save changes.');
+    } finally {
+      setSavingDataEdit(false);
+    }
+  };
+
+  const handleConfirmDeleteDataRecord = async () => {
+    if (!confirmDeleteDataRecord) return;
+    setDeletingDataRecord(true);
+    try {
+      await adminSystemService.deleteAdminDataRecord(
+        confirmDeleteDataRecord.collection,
+        confirmDeleteDataRecord.id
+      );
+      showNotice('success', `${confirmDeleteDataRecord.collectionLabel} deleted permanently.`);
+      setConfirmDeleteDataRecord(null);
+      await Promise.all([loadDataExplorer(), loadOverview()]);
+    } catch (err: any) {
+      showNotice('error', err?.message || 'Failed to delete record.');
+    } finally {
+      setDeletingDataRecord(false);
+    }
+  };
+
   // Strict Fail-Closed Gate: Never render App Admin Hub to non-admins
   if (!userIsAdmin) {
     return (
@@ -443,6 +578,7 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
               loadOverview();
               if (section === 'users') loadUsers();
               if (section === 'security') loadAudit();
+              if (section === 'data_control') loadDataExplorer();
             }}
             disabled={loadingOverview}
             className="min-h-[40px] px-4 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold transition flex items-center gap-2 whitespace-nowrap shrink-0"
@@ -780,6 +916,20 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-800">
                   <button
                     type="button"
+                    onClick={() => setSection('data_control')}
+                    className="p-5 text-left hover:bg-slate-800/40 transition flex items-start gap-3"
+                  >
+                    <Database className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-sm font-bold text-white">All App Data Control</div>
+                      <div className="text-xs text-slate-400 mt-0.5">
+                        Inspect, search, edit, reassign owners, or delete every match, tournament, player, board, and order entered in the app.
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => onOpenTarget?.('boards')}
                     className="p-5 text-left hover:bg-slate-800/40 transition flex items-start gap-3"
                   >
@@ -791,7 +941,9 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                       </div>
                     </div>
                   </button>
+                </div>
 
+                <div className="grid grid-cols-1 divide-y divide-slate-800">
                   <button
                     type="button"
                     onClick={() => onOpenTarget?.('players')}
@@ -830,6 +982,193 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                 onOpenTarget={onOpenTarget}
                 onRequireAuth={onRequireAuth}
               />
+            </div>
+          )}
+
+          {/* 2B. ALL APP DATA CONTROL */}
+          {section === 'data_control' && (
+            <div className="space-y-5">
+              {/* Top Summary & Search Bar */}
+              <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Database className="w-5 h-5 text-emerald-400 shrink-0" />
+                      <h2 className="text-base font-bold text-white">All App Data Explorer</h2>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Every record entered by general users or admins across all collections, with owner mobile &amp; Gmail attribution.
+                    </p>
+                  </div>
+                  <div className="text-xs font-mono tabular-nums px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-emerald-300 shrink-0 self-start sm:self-auto">
+                    {dataCounts.all ?? dataTotalMatched} total records · {dataTotalMatched} shown
+                  </div>
+                </div>
+
+                {/* Search Form */}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    loadDataExplorer(dataCollectionFilter, dataSearch);
+                  }}
+                  className="flex flex-col sm:flex-row gap-2.5"
+                >
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={dataSearch}
+                      onChange={(e) => setDataSearch(e.target.value)}
+                      placeholder="Search by title, ID, owner name, mobile number, or Gmail..."
+                      className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="submit"
+                      disabled={loadingData}
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-xs transition whitespace-nowrap"
+                    >
+                      {loadingData ? 'Loading...' : 'Search'}
+                    </button>
+                    {dataSearch && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDataSearch('');
+                          loadDataExplorer(dataCollectionFilter, '');
+                        }}
+                        className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 hover:bg-slate-800 text-slate-300 text-xs font-semibold transition whitespace-nowrap"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </form>
+
+                {/* Collection Filter Chips */}
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {DATA_COLLECTION_FILTERS.map((col) => {
+                    const active = dataCollectionFilter === col.id;
+                    const count = dataCounts[col.id] ?? 0;
+                    return (
+                      <button
+                        key={col.id}
+                        type="button"
+                        onClick={() => {
+                          setDataCollectionFilter(col.id);
+                          loadDataExplorer(col.id, dataSearch);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap ${
+                          active
+                            ? 'bg-emerald-500 text-slate-950 font-bold'
+                            : 'bg-slate-950 border border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white'
+                        }`}
+                      >
+                        <span>{col.label}</span>
+                        <span
+                          className={`font-mono tabular-nums text-[11px] ${
+                            active ? 'text-slate-900' : 'text-slate-500'
+                          }`}
+                        >
+                          ({count})
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Records Table */}
+              <div className="rounded-2xl bg-slate-900/90 border border-slate-800 overflow-hidden">
+                {loadingData ? (
+                  <div className="p-10 text-center text-xs text-slate-400">Loading all app records...</div>
+                ) : dataRecords.length === 0 ? (
+                  <div className="p-10 text-center text-xs text-slate-400">
+                    No records match the current filter.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-800 text-slate-400 bg-slate-950/60">
+                          <th className="py-3 px-4 font-semibold">Collection</th>
+                          <th className="py-3 px-4 font-semibold">Record Details</th>
+                          <th className="py-3 px-4 font-semibold">Submitted By (Mobile / Gmail)</th>
+                          <th className="py-3 px-4 font-semibold">Status</th>
+                          <th className="py-3 px-4 font-semibold">Updated</th>
+                          <th className="py-3 px-4 font-semibold text-right">Admin Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/80">
+                        {dataRecords.map((rec) => (
+                          <tr key={`${rec.collection}:${rec.id}`} className="hover:bg-slate-800/30 transition-colors">
+                            <td className="py-3 px-4 whitespace-nowrap align-top">
+                              <span className="px-2 py-1 rounded-md bg-slate-950 border border-slate-700 text-[11px] font-semibold text-cyan-300">
+                                {rec.collectionLabel}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 align-top max-w-xs">
+                              <div className="font-semibold text-white break-words">{rec.title}</div>
+                              {rec.subtitle && (
+                                <div className="text-[11px] text-slate-400 mt-0.5 break-words">{rec.subtitle}</div>
+                              )}
+                              <div className="text-[10px] font-mono text-slate-500 mt-1 truncate">ID: {rec.id}</div>
+                            </td>
+                            <td className="py-3 px-4 align-top">
+                              <div className="font-medium text-slate-200">{rec.ownerName || 'Workspace User'}</div>
+                              {rec.ownerMobile && (
+                                <div className="text-[11px] font-mono tabular-nums text-emerald-300 mt-0.5">
+                                  {rec.ownerMobile}
+                                </div>
+                              )}
+                              {rec.ownerEmail && (
+                                <div className="text-[11px] font-mono text-sky-300 mt-0.5 inline-flex items-center gap-1 break-all">
+                                  <Mail className="w-3 h-3 shrink-0" />
+                                  <span>{rec.ownerEmail}</span>
+                                </div>
+                              )}
+                              {!rec.ownerMobile && !rec.ownerEmail && rec.ownerId && (
+                                <div className="text-[10px] font-mono text-slate-500 mt-0.5">{rec.ownerId}</div>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap align-top">
+                              <span className="px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-[11px] font-semibold text-slate-200">
+                                {rec.status}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 font-mono tabular-nums text-[11px] text-slate-400 whitespace-nowrap align-top">
+                              {rec.updatedAt || rec.createdAt
+                                ? new Date(rec.updatedAt || rec.createdAt).toLocaleString()
+                                : '—'}
+                            </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap align-top">
+                              <div className="inline-flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditDataModal(rec)}
+                                  className="px-2.5 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 font-medium inline-flex items-center gap-1"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5 text-cyan-400" />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteDataRecord(rec)}
+                                  aria-label={`Delete ${rec.title}`}
+                                  className="p-1.5 rounded-lg border border-rose-500/30 hover:bg-rose-950/50 text-rose-300"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -1309,6 +1648,158 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white"
               >
                 {busyUserId === confirmDeleteUser.id ? 'Deleting...' : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit App Data Record Modal */}
+      {editingDataRecord && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
+          <form
+            onSubmit={handleSaveDataRecord}
+            className="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4 shadow-2xl"
+          >
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                {editingDataRecord.collectionLabel} · {editingDataRecord.id}
+              </div>
+              <h3 className="text-base font-bold text-white mt-0.5">Edit App Data Record</h3>
+            </div>
+
+            <div className="space-y-3">
+              {editingDataRecord.editableFields.name !== undefined && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Title / Name
+                  </label>
+                  <input
+                    type="text"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+              )}
+
+              {editingDataRecord.editableFields.status !== undefined && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Status
+                  </label>
+                  <input
+                    type="text"
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value)}
+                    className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+              )}
+
+              {editingDataRecord.editableFields.venue !== undefined && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Venue / City
+                  </label>
+                  <input
+                    type="text"
+                    value={editVenue}
+                    onChange={(e) => setEditVenue(e.target.value)}
+                    className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+              )}
+
+              {editingDataRecord.editableFields.notes !== undefined && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Notes / Description
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={editNotes}
+                    onChange={(e) => setEditNotes(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+              )}
+
+              {editingDataRecord.editableFields.ownerId !== undefined && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Assigned Owner
+                  </label>
+                  <select
+                    value={editOwnerId}
+                    onChange={(e) => setEditOwnerId(e.target.value)}
+                    className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-400"
+                  >
+                    {!editOwnerId && <option value="">Select owner...</option>}
+                    {editOwnerId && !usersList.some((u) => u.id === editOwnerId) && (
+                      <option value={editOwnerId}>
+                        {editingDataRecord.ownerName || editOwnerId}
+                      </option>
+                    )}
+                    {usersList.map((u) => {
+                      const contact =
+                        u.localMobile ||
+                        (u.email && !u.email.endsWith('@cricsphere.phone') ? u.email : u.id);
+                      return (
+                        <option key={u.id} value={u.id}>
+                          {u.name} ({contact})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingDataRecord(null)}
+                className="px-4 py-2 rounded-xl border border-slate-700 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingDataEdit}
+                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-xs font-bold text-slate-950"
+              >
+                {savingDataEdit ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Delete App Data Record Confirmation */}
+      {confirmDeleteDataRecord && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-rose-500/40 p-6 space-y-4 shadow-2xl">
+            <h3 className="text-base font-bold text-white">Delete {confirmDeleteDataRecord.collectionLabel}</h3>
+            <p className="text-xs text-slate-300">
+              Are you sure you want to permanently delete <strong>{confirmDeleteDataRecord.title}</strong> (ID:{' '}
+              <span className="font-mono">{confirmDeleteDataRecord.id}</span>)?
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteDataRecord(null)}
+                className="px-4 py-2 rounded-xl border border-slate-700 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingDataRecord}
+                onClick={handleConfirmDeleteDataRecord}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-xs font-bold text-white"
+              >
+                {deletingDataRecord ? 'Deleting...' : 'Delete Permanently'}
               </button>
             </div>
           </div>

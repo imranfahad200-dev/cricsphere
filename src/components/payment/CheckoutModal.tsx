@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { PaymentProduct, PaymentOrder, PaymentProviderType, UserAccount } from '../../types';
 import { paymentService } from '../../services/paymentService';
+import { authService } from '../../services/authService';
 import { getProviderAdapter, ALL_PAYMENT_PROVIDERS } from '../../services/paymentProviders';
 
 interface CheckoutModalProps {
@@ -85,8 +86,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   const handleInitiateOrder = async () => {
     if (!currentUser) {
-      onClose();
-      if (onOpenAuth) onOpenAuth('login');
+      setErrorMessage('Please sign in with your Mobile Number or Gmail before completing checkout.');
+      onOpenAuth?.('signup');
       return;
     }
 

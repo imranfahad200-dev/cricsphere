@@ -186,8 +186,8 @@
     "adminBackendLink": "/api/admin/mobile/03026527624",
     "phoneVerified": true,
     "emailVerified": false,
-    "passwordHash": "89d8a0820f4e0c7abdce010be0784b04cb12873a985586e9b65329139c99962e841ec843662c59935048163d34325627cbf2a63fd0942f663ffbd61b617a96b1",
-    "salt": "80bb35973b50d4fdbeb68bc7cfc6b8e5",
+    "passwordHash": "24858d2349f25736f7afdb3e3eac9ab8a981482adfa9f08bd95057dab7e6fd477ce350616de21b53be66c16b93df6d0e5c9accb2aded3609ee256bcd06534d23",
+    "salt": "fef033246b37020687b2ce3a48bd586c",
     "role": "super_admin",
     "isAppAdmin": true,
     "appAdminLevel": "SUPER_APP_ADMIN",
@@ -213,28 +213,28 @@
     "securityMetadata": {
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "lastLoginAt": "2026-12-10T09:04:37.190Z",
+      "lastLoginAt": "2026-12-13T12:08:58.944Z",
       "mfaEnabled": false,
-      "passwordChangedAt": "2026-12-10T08:17:34.126Z",
-      "lastLoginIp": "127.0.0.1"
+      "passwordChangedAt": "2026-12-13T11:52:49.000Z",
+      "lastLoginIp": "39.42.100.15"
     },
     "authProvider": "password",
     "createdAt": "2026-12-07T10:20:21.337Z",
-    "updatedAt": "2026-12-10T08:17:34.126Z",
+    "updatedAt": "2026-12-13T11:52:49.000Z",
     "locationTelemetry": {
       "country": "Pakistan",
       "countryCode": "PK",
       "city": "City Pending Sync",
       "language": "*",
-      "ipAddress": "127.0.0.1",
-      "maskedIp": "Localhost",
-      "deviceType": "API",
-      "os": "Server / Client",
-      "browser": "API Client",
-      "userAgent": "node",
+      "ipAddress": "39.42.100.15",
+      "maskedIp": "39.42.***.15",
+      "deviceType": "Mobile",
+      "os": "Android",
+      "browser": "Chrome",
+      "userAgent": "Mozilla/5.0 (Linux; Android 14) Chrome/131.0.0.0 Mobile Safari/537.36",
       "source": "phone_prefix",
       "firstSeenAt": "2026-12-10T09:04:37.190Z",
-      "lastSeenAt": "2026-12-10T09:04:37.190Z"
+      "lastSeenAt": "2026-12-13T12:08:58.944Z"
     }
   },
   {

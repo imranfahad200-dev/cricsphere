@@ -260,7 +260,7 @@ export interface UserSessionRecord {
   lastActivityAt: string;
   expiresAt: number;
   deviceInfo?: string;
-  authMethod: 'password' | 'phone_otp' | 'admin_sms_otp' | 'trusted_device' | 'google' | 'apple' | 'passkey' | 'mfa_totp';
+  authMethod: 'password' | 'phone_otp' | 'admin_sms_otp' | 'trusted_device' | 'google' | 'apple' | 'passkey' | 'mfa_totp' | 'gmail_signup';
   ipAddress?: string;
   isCurrent?: boolean;
   isPrivileged?: boolean;
@@ -301,6 +301,7 @@ export interface UserAccount {
   normalizedPhone?: string;
   localMobile?: string;
   mobileBackendLink?: string;
+  gmailBackendLink?: string;
   adminBackendLink?: string;
   phoneVerified?: boolean;
   emailVerified?: boolean;
@@ -308,7 +309,7 @@ export interface UserAccount {
   securityMetadata?: UserSecurityMetadata;
   avatar?: string;
   organization?: string;
-  authProvider?: 'password' | 'phone_otp' | 'name_signup' | 'google' | 'apple' | 'passkey';
+  authProvider?: 'password' | 'phone_otp' | 'name_signup' | 'gmail_signup' | 'google' | 'apple' | 'passkey' | 'guest_auto';
   mfaEnabled?: boolean;
   totpConfigured?: boolean;
   passkeyConfigured?: boolean;
@@ -1099,6 +1100,7 @@ export interface TournamentTeam {
   createdBy?: string;
   ownerId?: string;
   ownerMobile?: string;
+  ownerEmail?: string;
   isArchived?: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -1290,6 +1292,7 @@ export interface Tournament {
   ownerId?: string;
   ownerName?: string;
   ownerMobile?: string;
+  ownerEmail?: string;
   createdAt?: string;
   isDemo?: boolean;
   isArchived?: boolean;
@@ -1334,6 +1337,7 @@ export interface League {
   ownerId: string;
   ownerName?: string;
   ownerMobile?: string;
+  ownerEmail?: string;
   createdAt: string;
   isDemo?: boolean;
   isArchived?: boolean;
@@ -1612,6 +1616,7 @@ export interface CricketMatch {
   ownerId?: string;
   ownerName?: string;
   ownerMobile?: string;
+  ownerEmail?: string;
   matchNumber: number;
   matchTitle: string;
   venue: string;

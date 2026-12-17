@@ -12,11 +12,30 @@ import {
 
 const LEGACY_TOKEN_KEYS = ['cricsphere_auth_token_v1', 'cricsphere_auth_user_v1'];
 const OFFLINE_PROFILE_CACHE_KEY = 'cricsphere_offline_profile_v1';
+const KNOWN_ADMIN_DEVICE_KEY = 'cricsphere_known_admin_device_v1';
 
 export function isValidMobileInput(rawPhone: string): boolean {
   const normalized = normalizePhone(rawPhone);
   const digits = normalized.replace(/\D/g, '');
   return Boolean(normalized && digits.length >= 10 && digits.length <= 15);
+}
+
+export function normalizeEmailInput(rawEmail: string): string {
+  return String(rawEmail || '').trim().toLowerCase();
+}
+
+export function isValidEmailInput(rawEmail: string): boolean {
+  const cleaned = normalizeEmailInput(rawEmail);
+  if (!cleaned || cleaned.length > 160) return false;
+  if (cleaned.endsWith('@cricsphere.phone') || cleaned.endsWith('@member.cricsphere.local')) {
+    return false;
+  }
+  return /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(cleaned);
+}
+
+export function buildGmailBackendLinkPreview(rawEmail: string): string {
+  const cleaned = normalizeEmailInput(rawEmail);
+  return cleaned ? `/api/users/gmail/${encodeURIComponent(cleaned)}` : '/api/users/gmail/you@gmail.com';
 }
 
 export function normalizePhone(rawPhone: string): string {
@@ -128,6 +147,7 @@ class AuthService {
   private authInitialized = false;
   private deviceResumePromise: Promise<UserAccount | null> | null = null;
   private deviceBindPromise: Promise<boolean> | null = null;
+  private autoMemberPromise: Promise<UserAccount> | null = null;
   private lastPresenceSentAt = 0;
   public lastResumeMethod: 'session' | 'trusted_device' | null = null;
   private listeners: Set<(user: UserAccount | null) => void> = new Set();
@@ -135,7 +155,11 @@ class AuthService {
   constructor() {
     this.purgeLegacyStorageTokens();
     const cached = this.loadCachedOfflineProfile();
-    if (cached && !this.isAdminMobileCandidate(cached.phone || cached.localMobile || cached.normalizedPhone)) {
+    if (
+      cached &&
+      !this.isAdminMobileCandidate(cached.phone || cached.localMobile || cached.normalizedPhone) &&
+      !this.isAdminEmailCandidate(cached.email)
+    ) {
       this.currentUser = cached;
     }
   }
@@ -145,6 +169,34 @@ class AuthService {
     const digitsOnly = rawPhone.replace(/\D/g, '');
     const normalizedCandidate = normalizePhone(rawPhone);
     return digitsOnly.endsWith('3026527624') || normalizedCandidate === '+923026527624';
+  }
+
+  private isAdminEmailCandidate(rawEmail?: string): boolean {
+    if (!rawEmail) return false;
+    const clean = normalizeEmailInput(rawEmail);
+    return clean === 'imranfahad200@gmail.com' || clean === 'admin@cricsphere.com';
+  }
+
+  public isKnownAdminDevice(): boolean {
+    if (isAppAdmin(this.currentUser)) return true;
+    if (typeof window === 'undefined') return false;
+    try {
+      if (localStorage.getItem(KNOWN_ADMIN_DEVICE_KEY) === '1') return true;
+      const qs = new URLSearchParams(window.location.search || '');
+      if (qs.get('admin') === '1' || window.location.hash === '#admin') return true;
+    } catch {
+      // Ignore storage access errors
+    }
+    return false;
+  }
+
+  public markKnownAdminDevice(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(KNOWN_ADMIN_DEVICE_KEY, '1');
+    } catch {
+      // Ignore storage restrictions
+    }
   }
 
   private purgeLegacyStorageTokens() {
@@ -245,7 +297,11 @@ class AuthService {
   private cacheOfflineProfile(user: UserAccount) {
     if (typeof window === 'undefined') return;
     // App Administrators must never auto-resume from client storage; always require server password session
-    if (isAppAdmin(user) || this.isAdminMobileCandidate(user.phone || user.localMobile || user.normalizedPhone)) {
+    if (
+      isAppAdmin(user) ||
+      this.isAdminMobileCandidate(user.phone || user.localMobile || user.normalizedPhone) ||
+      this.isAdminEmailCandidate(user.email)
+    ) {
       this.clearCachedOfflineProfile();
       return;
     }
@@ -260,6 +316,7 @@ class AuthService {
         normalizedPhone: user.normalizedPhone,
         localMobile: user.localMobile,
         mobileBackendLink: user.mobileBackendLink,
+        gmailBackendLink: user.gmailBackendLink,
         avatar: user.avatar,
         organization: user.organization,
         authProvider: user.authProvider || 'name_signup',
@@ -279,7 +336,8 @@ class AuthService {
       (parsed.role as string) === 'admin' ||
       (parsed.role as string) === 'super_admin' ||
       parsed.isAppAdmin ||
-      this.isAdminMobileCandidate(parsed.phone || parsed.localMobile || parsed.normalizedPhone)
+      this.isAdminMobileCandidate(parsed.phone || parsed.localMobile || parsed.normalizedPhone) ||
+      this.isAdminEmailCandidate(parsed.email)
     ) {
       return null;
     }
@@ -337,6 +395,9 @@ class AuthService {
       this.authToken = token;
     }
     this.authInitialized = true;
+    if (isAppAdmin(user)) {
+      this.markKnownAdminDevice();
+    }
     this.cacheOfflineProfile(user);
     this.notify();
   }
@@ -735,7 +796,172 @@ class AuthService {
   }
 
   /**
-   * Registers an offline-created profile onto the server once internet reconnects.
+   * 1-step permanent account creation requiring Name and Gmail address.
+   * Your Gmail is linked directly on the backend (/api/users/gmail/<email>); stays logged in permanently.
+   */
+  public async quickGmailSignup(
+    name: string,
+    email: string,
+    rememberDevice: boolean = true
+  ): Promise<{ success: boolean; isNewUser: boolean; user: UserAccount; token: string; message?: string }> {
+    const trimmedName = name.trim();
+    const cleanEmail = normalizeEmailInput(email);
+
+    if (trimmedName.length < 2) {
+      const err: any = new Error('Please enter your name (at least 2 characters).');
+      err.code = 'NAME_REQUIRED';
+      throw err;
+    }
+    if (!cleanEmail) {
+      const err: any = new Error('Gmail address is required to create an account.');
+      err.code = 'GMAIL_REQUIRED';
+      throw err;
+    }
+    if (!isValidEmailInput(cleanEmail)) {
+      const err: any = new Error('Please enter a valid Gmail address (e.g., name@gmail.com).');
+      err.code = 'INVALID_EMAIL';
+      throw err;
+    }
+
+    const isAdminEmail = this.isAdminEmailCandidate(cleanEmail);
+    const createOfflineGmailResult = () => {
+      if (isAdminEmail) {
+        const err: any = new Error('App Admin login requires the registered password and network verification.');
+        err.code = 'PASSWORD_LOGIN_REQUIRED';
+        err.requiresPassword = true;
+        throw err;
+      }
+      const offlineUser: UserAccount = {
+        id: `offline_user_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: trimmedName,
+        email: cleanEmail,
+        role: 'user',
+        gmailBackendLink: `/api/users/gmail/${encodeURIComponent(cleanEmail)}`,
+        authProvider: 'gmail_signup',
+        offlinePendingSync: true,
+        offlineSession: true,
+        createdAt: new Date().toISOString(),
+      };
+      this.saveAuthSession(offlineUser);
+      return {
+        success: true,
+        isNewUser: true,
+        user: offlineUser,
+        token: '',
+        message: 'Saved offline — will sync to server automatically when online.',
+      };
+    };
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return createOfflineGmailResult();
+    }
+
+    const telemetry = this.getClientTelemetryPayload();
+    try {
+      const res = await fetch('/api/auth/gmail-signup', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+          ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          name: trimmedName,
+          email: cleanEmail,
+          clientTelemetry: telemetry,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        const err: any = new Error(data.error || 'Gmail sign up failed.');
+        err.code = data.code;
+        err.requiresPassword = !!data.requiresPassword || data.code === 'PASSWORD_LOGIN_REQUIRED';
+        throw err;
+      }
+
+      this.saveAuthSession(data.user, data.token);
+      if (rememberDevice && !isAppAdmin(data.user)) {
+        await this.bindTrustedDevice(data.user);
+      } else if (!rememberDevice) {
+        await clearTrustedDeviceIdentity();
+      }
+      return {
+        success: true,
+        isNewUser: !!data.isNewUser,
+        user: data.user,
+        token: data.token,
+        message: data.message,
+      };
+    } catch (err: any) {
+      if (err?.requiresPassword || err?.code === 'PASSWORD_LOGIN_REQUIRED') {
+        throw err;
+      }
+      if (err instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        return createOfflineGmailResult();
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * 1-step returning login using ONLY a registered Gmail address for general users.
+   * App Admin / privileged emails always require password authentication.
+   */
+  public async loginByGmail(
+    email: string,
+    rememberDevice: boolean = true
+  ): Promise<{ success: boolean; isNewUser: boolean; user: UserAccount; token: string; message?: string }> {
+    const cleanEmail = normalizeEmailInput(email);
+    if (!cleanEmail) {
+      const err: any = new Error('Please enter your registered Gmail address.');
+      err.code = 'GMAIL_REQUIRED';
+      throw err;
+    }
+    if (!isValidEmailInput(cleanEmail)) {
+      const err: any = new Error('Please enter a valid Gmail address (e.g., name@gmail.com).');
+      err.code = 'INVALID_EMAIL';
+      throw err;
+    }
+
+    const telemetry = this.getClientTelemetryPayload();
+    const res = await fetch('/api/auth/gmail-login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+        ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify({ email: cleanEmail, clientTelemetry: telemetry }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      const err: any = new Error(data.error || 'Gmail sign-in failed.');
+      err.code = data.code;
+      err.requiresPassword = !!data.requiresPassword || data.code === 'PASSWORD_LOGIN_REQUIRED';
+      err.needsSignup = !!data.needsSignup || data.code === 'ACCOUNT_NOT_FOUND';
+      err.backendLink = data.backendLink;
+      throw err;
+    }
+
+    this.saveAuthSession(data.user, data.token);
+    if (rememberDevice && !isAppAdmin(data.user)) {
+      await this.bindTrustedDevice(data.user);
+    } else if (!rememberDevice) {
+      await clearTrustedDeviceIdentity();
+    }
+    return {
+      success: true,
+      isNewUser: !!data.isNewUser,
+      user: data.user,
+      token: data.token,
+      message: data.message,
+    };
+  }
+
+  /**
+   * Registers an offline-created Mobile or Gmail profile onto the server once internet reconnects.
    */
   public async syncPendingOfflineProfile(): Promise<UserAccount | null> {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
@@ -746,10 +972,15 @@ class AuthService {
       return null;
     }
     const mobileCandidate = candidate.phone || candidate.localMobile || candidate.normalizedPhone;
-    if (!mobileCandidate) return null;
+    const gmailCandidate = isValidEmailInput(candidate.email) ? normalizeEmailInput(candidate.email) : '';
+    if (!mobileCandidate && !gmailCandidate) return null;
     try {
       const telemetry = this.getClientTelemetryPayload();
-      const res = await fetch('/api/auth/quick-signup', {
+      const endpoint = mobileCandidate ? '/api/auth/quick-signup' : '/api/auth/gmail-signup';
+      const payload = mobileCandidate
+        ? { name: candidate.name, phone: mobileCandidate, clientTelemetry: telemetry }
+        : { name: candidate.name, email: gmailCandidate, clientTelemetry: telemetry };
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -757,11 +988,7 @@ class AuthService {
           ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
         },
         credentials: 'same-origin',
-        body: JSON.stringify({
-          name: candidate.name,
-          phone: mobileCandidate,
-          clientTelemetry: telemetry,
-        }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) return null;
       const data = await res.json().catch(() => ({}));
@@ -958,19 +1185,28 @@ class AuthService {
     password: string;
   }): Promise<{ user?: UserAccount; token?: string; mfaRequired?: boolean; tempToken?: string; message?: string }> {
     const telemetry = this.getClientTelemetryPayload();
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
-        ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
-      },
-      credentials: 'same-origin',
-      body: JSON.stringify({ ...payload, clientTelemetry: telemetry }),
-    });
-    const data = await res.json().catch(() => ({}));
+    let res: Response;
+    try {
+      res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+          ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({ ...payload, clientTelemetry: telemetry }),
+      });
+    } catch {
+      throw new Error('Cannot reach login server. Check internet connection and try again.');
+    }
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    const data = contentType.includes('application/json') ? await res.json().catch(() => ({})) : {};
     if (!res.ok || !data.success) {
-      const err: any = new Error(data.error || 'Login failed.');
+      const fallbackError = !contentType.includes('application/json')
+        ? `Login server returned an unexpected page (HTTP ${res.status}). Refresh or open the latest published app.`
+        : `Login failed (HTTP ${res.status}).`;
+      const err: any = new Error(data.error || fallbackError);
       err.code = data.code;
       err.remainingAttempts = data.remainingAttempts;
       err.requiresAdminSetup = !!data.requiresAdminSetup || data.code === 'ADMIN_SETUP_REQUIRED';
@@ -1176,19 +1412,29 @@ class AuthService {
   }
 
   /**
-   * Silently re-links a previously signed-in non-admin mobile user if cookies or server sessions
+   * Silently re-links a previously signed-in non-admin mobile or Gmail user if cookies or server sessions
    * were lost across container restarts or iframe cookie restrictions, keeping them permanently logged in.
    */
   private async reestablishStandardUserSession(
     cached: UserAccount
   ): Promise<{ user: UserAccount | null; accountInvalidated: boolean }> {
     const mobileCandidate = cached.localMobile || cached.normalizedPhone || cached.phone;
-    if (!mobileCandidate || this.isAdminMobileCandidate(mobileCandidate) || isAppAdmin(cached)) {
+    const gmailCandidate = isValidEmailInput(cached.email) ? normalizeEmailInput(cached.email) : '';
+    if (
+      (!mobileCandidate && !gmailCandidate) ||
+      this.isAdminMobileCandidate(mobileCandidate) ||
+      this.isAdminEmailCandidate(gmailCandidate) ||
+      isAppAdmin(cached)
+    ) {
       return { user: null, accountInvalidated: false };
     }
     try {
       const telemetry = this.getClientTelemetryPayload();
-      const res = await fetch('/api/auth/quick-signup', {
+      const endpoint = mobileCandidate ? '/api/auth/quick-signup' : '/api/auth/gmail-signup';
+      const payload = mobileCandidate
+        ? { name: cached.name, phone: mobileCandidate, clientTelemetry: telemetry }
+        : { name: cached.name, email: gmailCandidate, clientTelemetry: telemetry };
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1196,11 +1442,7 @@ class AuthService {
           ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
         },
         credentials: 'same-origin',
-        body: JSON.stringify({
-          name: cached.name,
-          phone: mobileCandidate,
-          clientTelemetry: telemetry,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success && data.user) {
@@ -1229,7 +1471,7 @@ class AuthService {
   /**
    * Restores & validates the active server session via HttpOnly session cookie, in-memory token,
    * cryptographic trusted-device challenge-response, or durable non-admin local profile recovery.
-   * Never forces general users to log in again once their account is saved on the device.
+   * Returns null when no signed-in user exists so the simple Mobile/Gmail Sign-Up & Login screen appears cleanly.
    */
   public async validateSession(): Promise<UserAccount | null> {
     const cachedProfile = await this.loadCachedOfflineProfileDurable();
@@ -1270,7 +1512,7 @@ class AuthService {
             if (relinked.user) {
               return relinked.user;
             }
-            // Preserve non-admin user locally even if server re-link failed temporarily or profile lacked phone (legacy)
+            // Preserve non-admin user locally even if server re-link failed temporarily
             this.saveAuthSession({ ...cachedProfile, offlineSession: true });
             return this.currentUser;
           }
@@ -1298,13 +1540,8 @@ class AuthService {
         this.saveAuthSession({ ...cachedProfile, offlineSession: true });
         return this.currentUser;
       }
-      if (!this.currentUser) {
-        this.clearAuthSession();
-        return null;
-      }
-      this.authInitialized = true;
-      this.notify();
-      return this.currentUser;
+      this.clearAuthSession(false);
+      return null;
     } catch {
       const resumed = await this.resumeWithTrustedDevice();
       if (resumed) {
@@ -1318,6 +1555,138 @@ class AuthService {
       this.notify();
       return this.currentUser;
     }
+  }
+
+  private getOrCreateGuestDeviceKey(): string {
+    const STORAGE_KEY = 'cricsphere_member_device_key_v1';
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      try {
+        const existing = localStorage.getItem(STORAGE_KEY);
+        if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
+          return existing;
+        }
+        const generated = `mem_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+        localStorage.setItem(STORAGE_KEY, generated);
+        return generated;
+      } catch {
+        // Fallback when localStorage is unavailable
+      }
+    }
+    return `mem_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  /**
+   * Automatically establishes a standard Cricket Member session without showing any sign-up or login screen.
+   */
+  public async ensureAutoMemberSession(): Promise<UserAccount> {
+    if (this.currentUser) {
+      this.authInitialized = true;
+      return this.currentUser;
+    }
+    if (this.autoMemberPromise) {
+      return this.autoMemberPromise;
+    }
+
+    this.autoMemberPromise = (async () => {
+      const clientKey = this.getOrCreateGuestDeviceKey();
+      const buildLocalMember = (): UserAccount => ({
+        id: `usr_${clientKey}`,
+        name: 'Cricket Player',
+        email: `${clientKey}@member.cricsphere.local`,
+        role: 'user',
+        isAppAdmin: false,
+        appAdminLevel: 'NONE',
+        broadcastPermission: 'NONE',
+        organization: 'CricSphere Club Member',
+        accountStatus: 'ACTIVE',
+        authProvider: 'guest_auto',
+        offlineSession: true,
+        createdAt: new Date().toISOString(),
+      });
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const localMember = buildLocalMember();
+        this.saveAuthSession(localMember);
+        return localMember;
+      }
+
+      try {
+        const telemetry = this.getClientTelemetryPayload();
+        const res = await fetch('/api/auth/auto-member', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+            ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
+          },
+          credentials: 'same-origin',
+          body: JSON.stringify({ clientKey, clientTelemetry: telemetry }),
+        });
+        const contentType = (res.headers.get('content-type') || '').toLowerCase();
+        const data = contentType.includes('application/json') ? await res.json().catch(() => ({})) : {};
+        if (res.ok && data.success && data.user) {
+          this.saveAuthSession(data.user, data.token);
+          return data.user;
+        }
+      } catch {
+        // Fall through to instant local member profile
+      }
+
+      const fallbackMember = buildLocalMember();
+      this.saveAuthSession(fallbackMember);
+      return fallbackMember;
+    })().finally(() => {
+      this.autoMemberPromise = null;
+    });
+
+    return this.autoMemberPromise;
+  }
+
+  /**
+   * One-step App Admin passcode unlock (no separate login page required).
+   */
+  public async unlockAppAdmin(passcode: string): Promise<{ user: UserAccount; token: string }> {
+    const cleanPasscode = String(passcode || '');
+    if (!cleanPasscode) {
+      throw new Error('Enter App Admin passcode.');
+    }
+    const telemetry = this.getClientTelemetryPayload();
+    let res: Response;
+    try {
+      res = await fetch('/api/auth/admin/unlock', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
+          ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({ passcode: cleanPasscode, clientTelemetry: telemetry }),
+      });
+    } catch {
+      throw new Error('Cannot reach server. Check internet connection and try again.');
+    }
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    const data = contentType.includes('application/json') ? await res.json().catch(() => ({})) : {};
+    if (!res.ok || !data.success || !data.user) {
+      const fallbackMsg = !contentType.includes('application/json')
+        ? `Server returned unexpected response (HTTP ${res.status}).`
+        : `Unlock failed (HTTP ${res.status}).`;
+      const err: any = new Error(data.error || fallbackMsg);
+      err.code = data.code;
+      throw err;
+    }
+
+    this.saveAuthSession(data.user, data.token);
+    return { user: data.user, token: data.token };
+  }
+
+  /**
+   * Exits App Admin mode and seamlessly restores the standard Member session without showing any login screen.
+   */
+  public async exitAdminMode(): Promise<UserAccount> {
+    await this.logout();
+    return this.ensureAutoMemberSession();
   }
 
   public async fetchCurrentUser(): Promise<UserAccount | null> {

@@ -29,6 +29,8 @@ import {
   Copy,
   Check,
   Cpu,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { UserAccount } from '../../types';
 import {
@@ -41,12 +43,13 @@ import {
   isAppAdmin,
 } from '../../utils/rbac';
 import { appFunctionsService } from '../../services/appFunctionsService';
+import { authService } from '../../services/authService';
 
 interface MoreDrawerModalProps {
   isOpen: boolean;
   onClose: () => void;
   user: UserAccount | null;
-  onOpenAuth: (mode?: 'login' | 'signup') => void;
+  onOpenAuth?: (mode?: 'login' | 'signup') => void;
   onLogout: () => void;
   onOpenNotifications: () => void;
   onOpenSecurityCenter?: (initialTab?: 'overview' | 'factors' | 'sessions' | 'audit' | 'admin') => void;
@@ -90,6 +93,11 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
   onOpenAdminAccess,
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
+  const [showAdminUnlock, setShowAdminUnlock] = useState(false);
+  const [adminPasscode, setAdminPasscode] = useState('');
+  const [showPasscode, setShowPasscode] = useState(false);
+  const [unlockLoading, setUnlockLoading] = useState(false);
+  const [unlockError, setUnlockError] = useState<string | null>(null);
   const [, setFnRevision] = useState(0);
 
   useEffect(() => {
@@ -103,12 +111,33 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
   const hasAiAccess = canAccessAiCommand(user) && isTargetActive('ai_command_center');
   const hasAppAdminAccess = isAppAdmin(user);
 
+  const handleUnlockAppAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUnlockError(null);
+    if (!adminPasscode) {
+      setUnlockError('Enter App Admin passcode.');
+      return;
+    }
+    setUnlockLoading(true);
+    try {
+      await authService.unlockAppAdmin(adminPasscode);
+      setAdminPasscode('');
+      setShowAdminUnlock(false);
+    } catch (err: any) {
+      setUnlockError(err?.message || 'Invalid App Admin passcode.');
+    } finally {
+      setUnlockLoading(false);
+    }
+  };
+
+  const linkedEndpointPath = user?.mobileBackendLink || user?.gmailBackendLink;
+
   const handleCopyMobileLink = () => {
-    if (!user?.mobileBackendLink) return;
+    if (!linkedEndpointPath) return;
     const fullUrl =
       typeof window !== 'undefined'
-        ? `${window.location.origin}${user.mobileBackendLink}`
-        : user.mobileBackendLink;
+        ? `${window.location.origin}${linkedEndpointPath}`
+        : linkedEndpointPath;
     navigator.clipboard?.writeText(fullUrl).then(() => {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 1800);
@@ -151,47 +180,48 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-600 to-blue-800 text-white font-black text-lg flex items-center justify-center border border-cyan-400/40 shrink-0">
                 {user?.name
                   ? user.name.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase()
-                  : 'G'}
+                  : 'CP'}
               </div>
               <div className="overflow-hidden">
                 <div className="font-bold text-sm text-white truncate">
-                  {user ? user.name : 'Guest User'}
+                  {user ? user.name : 'Cricket Player'}
                 </div>
                 <div className="text-[11px] text-slate-400 truncate">
-                  {user?.localMobile || user?.phone || user?.email || 'Sign in to sync matches across devices'}
+                  {user?.localMobile ||
+                    (user?.email && !user.email.endsWith('@member.cricsphere.local') && !user.email.endsWith('@cricsphere.phone')
+                      ? user.email
+                      : 'Mobile & Gmail Linked Account')}
                 </div>
                 <div className="mt-1">
                   <span className="px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-slate-800 text-slate-300 border border-slate-700">
-                    {user?.role ? user.role.toUpperCase() : 'MEMBER'}
+                    {hasAppAdminAccess ? 'APP ADMIN ACTIVE' : 'CRICSPHERE MEMBER'}
                   </span>
                 </div>
               </div>
             </div>
 
-            {user?.mobileBackendLink && (
-              <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2">
+            {linkedEndpointPath && (
+              <div className="px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2 text-[10px]">
                 <div className="min-w-0">
-                  <div className="text-[10px] font-semibold text-emerald-400 flex items-center gap-1">
-                    <Link2 className="w-3 h-3 shrink-0" />
-                    <span>Personal Mobile Backend Link</span>
+                  <div className="text-slate-400 font-semibold">
+                    {user?.mobileBackendLink ? 'Backend Mobile Link' : 'Backend Gmail Link'}
                   </div>
-                  <div className="text-[11px] font-mono text-cyan-300 truncate mt-0.5">
-                    {user.mobileBackendLink}
-                  </div>
+                  <div className="font-mono text-cyan-300 truncate">{linkedEndpointPath}</div>
                 </div>
                 <button
                   type="button"
                   onClick={handleCopyMobileLink}
+                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 shrink-0"
                   title="Copy backend link"
-                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition shrink-0"
                 >
                   {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
               </div>
             )}
 
-            {user ? (
+            {hasAppAdminAccess ? (
               <button
+                type="button"
                 onClick={() => {
                   onClose();
                   onLogout();
@@ -199,19 +229,86 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
                 className="w-full py-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border border-rose-800/40 font-bold text-xs transition flex items-center justify-center gap-2"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span>Log Out of CricSphere</span>
+                <span>Sign Out Admin</span>
               </button>
             ) : (
-              <button
-                onClick={() => {
-                  onClose();
-                  onOpenAuth('login');
-                }}
-                className="w-full py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition flex items-center justify-center gap-2 shadow"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>Sign In or Register</span>
-              </button>
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  {onOpenAuth && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenAuth('login');
+                      }}
+                      className="py-2 px-2.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-200 border border-cyan-500/35 font-bold text-xs transition flex items-center justify-center gap-1.5"
+                    >
+                      <LogIn className="w-3.5 h-3.5 shrink-0" />
+                      <span>Switch Account</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onLogout();
+                    }}
+                    className="py-2 px-2.5 rounded-xl bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 border border-rose-800/40 font-bold text-xs transition flex items-center justify-center gap-1.5"
+                  >
+                    <LogOut className="w-3.5 h-3.5 shrink-0" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+
+                {authService.isKnownAdminDevice() && (!showAdminUnlock ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUnlockError(null);
+                      setShowAdminUnlock(true);
+                    }}
+                    className="w-full py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/35 font-bold text-xs transition flex items-center justify-center gap-2"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>App Admin Sign In</span>
+                  </button>
+                ) : (
+                  <form onSubmit={handleUnlockAppAdmin} className="space-y-2 pt-1">
+                    {unlockError && (
+                      <div className="px-2.5 py-1.5 rounded-lg bg-rose-950/70 border border-rose-500/40 text-[11px] text-rose-200">
+                        {unlockError}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-1.5">
+                      <div className="relative flex-1">
+                        <input
+                          type={showPasscode ? 'text' : 'password'}
+                          value={adminPasscode}
+                          onChange={(e) => setAdminPasscode(e.target.value)}
+                          placeholder="App Admin passcode"
+                          autoFocus
+                          className="w-full pl-3 pr-8 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPasscode((p) => !p)}
+                          aria-label={showPasscode ? 'Hide passcode' : 'Show passcode'}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                        >
+                          {showPasscode ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={unlockLoading}
+                        className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-bold text-xs transition shrink-0"
+                      >
+                        {unlockLoading ? '...' : 'Unlock'}
+                      </button>
+                    </div>
+                  </form>
+                ))}
+              </div>
             )}
           </div>
 

@@ -69,8 +69,8 @@ export default defineConfig(() => {
               urlPattern: ({ request }) => request.mode === 'navigate',
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'html-navigation-cache-v2',
-                networkTimeoutSeconds: 10,
+                cacheName: 'html-navigation-cache-v3',
+                networkTimeoutSeconds: 5,
                 cacheableResponse: {
                   statuses: [0, 200],
                 },
@@ -84,8 +84,8 @@ export default defineConfig(() => {
                   request.destination === 'worker'),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'app-code-cache-v2',
-                networkTimeoutSeconds: 10,
+                cacheName: 'app-code-cache-v3',
+                networkTimeoutSeconds: 5,
                 expiration: {
                   maxEntries: 250,
                   maxAgeSeconds: 60 * 60 * 24 * 30,

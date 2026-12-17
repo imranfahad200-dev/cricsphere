@@ -50,7 +50,7 @@ interface NavbarProps {
   activeNav: string;
   onNavigate: (nav: string) => void;
   unreadNotificationsCount: number;
-  onOpenAuth: (mode?: 'login' | 'signup') => void;
+  onOpenAuth?: (mode?: 'login' | 'signup') => void;
   onLogout: () => void;
   onOpenNotifications: () => void;
   onOpenSecurityCenter?: (initialTab?: 'overview' | 'factors' | 'sessions' | 'audit' | 'admin') => void;
@@ -550,7 +550,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          {/* User Profile / Auth State */}
+          {/* User Profile & Account Switcher */}
           {user ? (
             <div className="relative shrink-0">
               <button
@@ -574,7 +574,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-24px)] max-h-[78dvh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
                     <div className="px-3 py-2 border-b border-slate-800 mb-1">
                       <div className="text-xs font-bold text-white truncate">{user.name}</div>
-                      <div className="text-[11px] text-slate-400 truncate">{user.email}</div>
+                      {(user.localMobile || user.phone) && (
+                        <div className="text-[11px] font-mono text-cyan-300 truncate">{user.localMobile || user.phone}</div>
+                      )}
+                      {user.email && !user.email.endsWith('@member.cricsphere.local') && !user.email.endsWith('@cricsphere.phone') && (
+                        <div className="text-[11px] text-emerald-300 truncate">{user.email}</div>
+                      )}
                       <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                         <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold uppercase ${badge.color}`}>
                           {badge.label}
@@ -599,7 +604,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <span>My Workspace &amp; Matches</span>
                     </button>
 
-                    {onOpenSecurityCenter && (
+                    {onOpenSecurityCenter && isAppAdmin(user) && (
                       <button
                         type="button"
                         onClick={() => {
@@ -609,7 +614,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-cyan-300 hover:bg-slate-800 flex items-center gap-2 transition"
                       >
                         <ShieldCheck className="w-4 h-4 text-cyan-400" />
-                        <span>Security &amp; 2FA Protection</span>
+                        <span>Security &amp; Shield Protection</span>
                       </button>
                     )}
 
@@ -718,40 +723,53 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </div>
                     )}
 
+                    {user.gmailBackendLink && (
+                      <div className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-[10px] space-y-0.5 my-1">
+                        <div className="text-slate-400 font-medium">Linked Gmail Endpoint</div>
+                        <div className="font-mono text-emerald-300 truncate">{user.gmailBackendLink}</div>
+                      </div>
+                    )}
+
+                    {onOpenAuth && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowUserMenu(false);
+                          onOpenAuth('login');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-cyan-300 hover:bg-cyan-950/40 flex items-center gap-2 transition mt-1 border-t border-slate-800 pt-2"
+                      >
+                        <LogIn className="w-4 h-4 text-cyan-400" />
+                        <span>Switch Account</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => {
                         setShowUserMenu(false);
                         onLogout();
                       }}
-                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-red-400 hover:bg-red-950/40 flex items-center gap-2 transition mt-1 border-t border-slate-800 pt-2"
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-red-400 hover:bg-red-950/40 flex items-center gap-2 transition mt-1"
                     >
                       <LogOut className="w-4 h-4" />
-                      <span>Sign Out</span>
+                      <span>{isAppAdmin(user) ? 'Sign Out Admin' : 'Sign Out'}</span>
                     </button>
                   </div>
                 </>
               )}
             </div>
           ) : (
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => onOpenAuth('login')}
-                className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition"
-              >
-                <LogIn className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span className="hidden sm:inline">Log In</span>
-              </button>
-
+            onOpenAuth && (
               <button
                 type="button"
                 onClick={() => onOpenAuth('signup')}
-                className="min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md whitespace-nowrap transition"
+                className="min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition whitespace-nowrap shrink-0"
               >
-                Sign Up
+                <LogIn className="w-3.5 h-3.5 shrink-0" />
+                <span>Sign In</span>
               </button>
-            </div>
+            )
           )}
         </div>
       </div>

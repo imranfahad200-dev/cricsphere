@@ -157,6 +157,52 @@ export interface AdminUsersAnalytics {
   generatedAt: string;
 }
 
+export type AdminDataCollectionKey =
+  | 'matches'
+  | 'tournaments'
+  | 'leagues'
+  | 'teams'
+  | 'boards'
+  | 'board_players'
+  | 'academy_players'
+  | 'training_sessions'
+  | 'targets'
+  | 'bowling_plans'
+  | 'assessments'
+  | 'sponsors'
+  | 'ad_campaigns'
+  | 'orders'
+  | 'users';
+
+export interface UnifiedAdminDataRecord {
+  id: string;
+  collection: AdminDataCollectionKey;
+  collectionLabel: string;
+  title: string;
+  subtitle: string;
+  status: string;
+  ownerId: string;
+  ownerName: string;
+  ownerMobile: string;
+  ownerEmail: string;
+  createdAt: string;
+  updatedAt: string;
+  editableFields: {
+    name?: string;
+    status?: string;
+    venue?: string;
+    notes?: string;
+    ownerId?: string;
+  };
+}
+
+export interface AdminDataExplorerResponse {
+  success: boolean;
+  counts: Record<string, number>;
+  totalMatched: number;
+  records: UnifiedAdminDataRecord[];
+}
+
 class AdminSystemService {
   public async fetchOverview(): Promise<AdminSystemOverview> {
     const res = await fetch('/api/admin/system/overview', {
@@ -182,6 +228,67 @@ class AdminSystemService {
       throw new Error(data.error || 'Failed to load user & location analytics.');
     }
     return data as AdminUsersAnalytics;
+  }
+
+  public async fetchDataExplorer(params?: {
+    collection?: string;
+    q?: string;
+    ownerId?: string;
+  }): Promise<AdminDataExplorerResponse> {
+    const qs = new URLSearchParams();
+    if (params?.collection && params.collection !== 'all') qs.set('collection', params.collection);
+    if (params?.q?.trim()) qs.set('q', params.q.trim());
+    if (params?.ownerId?.trim()) qs.set('ownerId', params.ownerId.trim());
+    const url = `/api/admin/data/explorer${qs.toString() ? `?${qs.toString()}` : ''}`;
+
+    const res = await fetch(url, {
+      headers: authService.getAuthHeaders(false),
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Failed to load App Admin data explorer.');
+    }
+    return data as AdminDataExplorerResponse;
+  }
+
+  public async updateAdminDataRecord(
+    collection: AdminDataCollectionKey,
+    id: string,
+    updates: {
+      name?: string;
+      status?: string;
+      venue?: string;
+      notes?: string;
+      ownerId?: string;
+    }
+  ): Promise<void> {
+    const res = await fetch(`/api/admin/data/${encodeURIComponent(collection)}/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: authService.getAuthHeaders(true),
+      credentials: 'same-origin',
+      body: JSON.stringify(updates),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Failed to update record.');
+    }
+  }
+
+  public async deleteAdminDataRecord(
+    collection: AdminDataCollectionKey,
+    id: string
+  ): Promise<void> {
+    const res = await fetch(`/api/admin/data/${encodeURIComponent(collection)}/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: authService.getAuthHeaders(false),
+      credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Failed to delete record.');
+    }
   }
 }
 

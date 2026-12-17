@@ -718,5 +718,32 @@
       "lastSeenAt": "2026-12-13T10:43:30.214Z"
     },
     "authMethod": "name_signup"
+  },
+  "8e99e81cd20e7be9ac95b558e5a0f219672b09ee39800bb73cd478c51bde8ca9": {
+    "token": "8e99e81cd20e7be9ac95b558e5a0f219672b09ee39800bb73cd478c51bde8ca9",
+    "userId": "usr_cricsphere_mobile_admin",
+    "createdAt": "2026-12-13T12:08:58.949Z",
+    "lastActivityAt": "2026-12-13T12:08:58.949Z",
+    "expiresAt": 1828699738949,
+    "deviceInfo": "Mozilla/5.0 (Linux; Android 14) Chrome/131.0.0.0 Mobile Safari/537.36",
+    "ipAddress": "39.42.100.15",
+    "locationTelemetry": {
+      "country": "Pakistan",
+      "countryCode": "PK",
+      "city": "City Pending Sync",
+      "language": "*",
+      "ipAddress": "39.42.100.15",
+      "maskedIp": "39.42.***.15",
+      "deviceType": "Mobile",
+      "os": "Android",
+      "browser": "Chrome",
+      "userAgent": "Mozilla/5.0 (Linux; Android 14) Chrome/131.0.0.0 Mobile Safari/537.36",
+      "source": "phone_prefix",
+      "firstSeenAt": "2026-12-10T09:04:37.190Z",
+      "lastSeenAt": "2026-12-13T12:08:58.944Z"
+    },
+    "authMethod": "password",
+    "isPrivileged": true,
+    "stepUpVerifiedUntil": "2027-12-13T12:08:58.949Z"
   }
 }

@@ -49,12 +49,21 @@ import {
 import { normalizeManualPlayerName } from '../utils/playerName';
 import { formatDismissalLine } from '../utils/scorecardShare';
 
+function getRealOwnerEmail(user: any): string | undefined {
+  const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+  if (!email || email.endsWith('@cricsphere.phone') || email.endsWith('@member.cricsphere.local')) {
+    return undefined;
+  }
+  return email;
+}
+
 function checkEngineAuthorization(
-  record: { ownerId?: string; createdBy?: string; ownerMobile?: string },
+  record: { ownerId?: string; createdBy?: string; ownerMobile?: string; ownerEmail?: string },
   user: any,
   entityName: string
 ): void {
   if (!user) return;
+  const userEmail = getRealOwnerEmail(user);
   const isAuthorized =
     user.isAppAdmin === true ||
     user.role === 'admin' ||
@@ -62,6 +71,7 @@ function checkEngineAuthorization(
     user.id === record.ownerId ||
     user.id === record.createdBy ||
     (user.localMobile && record.ownerMobile === user.localMobile) ||
+    (userEmail && record.ownerEmail?.toLowerCase() === userEmail) ||
     user.id === 'usr_muhammad_imran' ||
     user.id === 'user-imran';
 
@@ -1094,10 +1104,12 @@ class CricketMatchEngine {
       // 3. Push any user-created local records up to the backend if they aren't saved remotely yet
       const userId = user.id;
       const userMobile = user.localMobile || user.normalizedPhone;
-      const isOwnedByCurrentUser = (rec: { ownerId?: string; createdBy?: string; ownerMobile?: string }) =>
+      const userEmail = getRealOwnerEmail(user);
+      const isOwnedByCurrentUser = (rec: { ownerId?: string; createdBy?: string; ownerMobile?: string; ownerEmail?: string }) =>
         rec.ownerId === userId ||
         rec.createdBy === userId ||
-        (userMobile && rec.ownerMobile === userMobile);
+        (userMobile && rec.ownerMobile === userMobile) ||
+        (userEmail && rec.ownerEmail?.toLowerCase() === userEmail);
 
       const postHeaders = authService.getAuthHeaders(true);
       for (const m of this.matches.filter(isOwnedByCurrentUser)) {
@@ -1337,6 +1349,7 @@ class CricketMatchEngine {
           ownerId: match.ownerId || user.id,
           ownerName: match.ownerName || user.name,
           ownerMobile: match.ownerMobile || user.localMobile || user.normalizedPhone,
+          ownerEmail: match.ownerEmail || getRealOwnerEmail(user),
           expectedSyncSeq: match.syncSeq ?? 0,
           _isUndo: isUndo,
         }
@@ -1619,6 +1632,7 @@ class CricketMatchEngine {
   }): CricketMatch {
     const user = authService.getUser();
     const ownerMobile = user?.localMobile || user?.normalizedPhone;
+    const ownerEmail = getRealOwnerEmail(user);
     const matchId = `match_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
 
     // Resolve authoritative existing teams by ID or name
@@ -1673,6 +1687,7 @@ class CricketMatchEngine {
         createdBy: user?.id,
         ownerId: user?.id,
         ownerMobile,
+        ownerEmail,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         stats: { matchesPlayed: 0, matchesWon: 0, matchesLost: 0, matchesTied: 0, noResult: 0, points: 0, netRunRate: 0, runsScored: 0, oversFaced: 0, runsConceded: 0, oversBowled: 0 },
@@ -1692,6 +1707,7 @@ class CricketMatchEngine {
         createdBy: user?.id,
         ownerId: user?.id,
         ownerMobile,
+        ownerEmail,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         stats: { matchesPlayed: 0, matchesWon: 0, matchesLost: 0, matchesTied: 0, noResult: 0, points: 0, netRunRate: 0, runsScored: 0, oversFaced: 0, runsConceded: 0, oversBowled: 0 },
@@ -1760,6 +1776,7 @@ class CricketMatchEngine {
       ownerId: user?.id,
       ownerName: user?.name,
       ownerMobile,
+      ownerEmail,
       matchNumber: this.matches.length + 1,
       matchTitle: params.matchTitle || `${params.teamAName} vs ${params.teamBName}`,
       venue: params.venue || 'Club Cricket Ground',
@@ -1913,6 +1930,7 @@ class CricketMatchEngine {
       ownerId: user?.id,
       ownerName: user?.name,
       ownerMobile: user?.localMobile || user?.normalizedPhone,
+      ownerEmail: getRealOwnerEmail(user),
       organizer: params.organizer || user?.name || 'Tournament Director',
       createdAt: new Date().toISOString(),
       bannerImage: params.bannerImage,
@@ -2026,6 +2044,7 @@ class CricketMatchEngine {
       ownerId: user?.id || 'admin',
       ownerName: user?.name,
       ownerMobile: user?.localMobile || user?.normalizedPhone,
+      ownerEmail: getRealOwnerEmail(user),
       createdAt: new Date().toISOString(),
       logo: params.logo,
       banner: params.banner,
@@ -2181,6 +2200,7 @@ class CricketMatchEngine {
       createdBy: user?.id,
       ownerId: user?.id,
       ownerMobile: user?.localMobile || user?.normalizedPhone,
+      ownerEmail: getRealOwnerEmail(user),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       stats: {

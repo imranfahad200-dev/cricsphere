@@ -1,78 +1,78 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-13T10:52:44.883Z",
+  "updatedAt": "2026-12-14T12:43:06.431Z",
   "nodes": {
     "fn_app_functions": {
-      "hitsTotal": 53,
+      "hitsTotal": 82,
       "clientViewsTotal": 0,
       "errorCountTotal": 0,
-      "latencySumMs": 160.08589899999998,
-      "latencyCount": 53,
+      "latencySumMs": 255.432033,
+      "latencyCount": 82,
       "maxLatencyMs": 38.1,
-      "lastActiveAt": "2026-12-13T10:52:43.956Z"
+      "lastActiveAt": "2026-12-14T12:43:03.930Z"
     },
     "core_api_gateway": {
-      "hitsTotal": 178,
+      "hitsTotal": 482,
       "clientViewsTotal": 0,
-      "errorCountTotal": 59,
-      "latencySumMs": 10274.813322000002,
-      "latencyCount": 178,
+      "errorCountTotal": 174,
+      "latencySumMs": 14621.57044499999,
+      "latencyCount": 482,
       "maxLatencyMs": 3075.8,
-      "lastActiveAt": "2026-12-13T10:52:43.956Z"
+      "lastActiveAt": "2026-12-14T12:43:03.930Z"
     },
     "store_ai_registry": {
-      "hitsTotal": 110,
+      "hitsTotal": 157,
       "clientViewsTotal": 0,
       "errorCountTotal": 0,
-      "latencySumMs": 3875.512577199999,
-      "latencyCount": 110,
+      "latencySumMs": 5160.3738355999985,
+      "latencyCount": 157,
       "maxLatencyMs": 0,
-      "lastActiveAt": "2026-12-13T10:52:43.956Z"
+      "lastActiveAt": "2026-12-14T12:43:03.930Z"
     },
     "fn_ai_command_center": {
-      "hitsTotal": 48,
+      "hitsTotal": 63,
       "clientViewsTotal": 0,
-      "errorCountTotal": 38,
-      "latencySumMs": 9512.587053000001,
-      "latencyCount": 48,
+      "errorCountTotal": 50,
+      "latencySumMs": 12624.364282000002,
+      "latencyCount": 63,
       "maxLatencyMs": 3075.8,
-      "lastActiveAt": "2026-12-13T10:52:42.463Z"
+      "lastActiveAt": "2026-12-13T12:33:00.967Z"
     },
     "fn_global_themes": {
-      "hitsTotal": 9,
+      "hitsTotal": 12,
       "clientViewsTotal": 0,
-      "errorCountTotal": 5,
-      "latencySumMs": 16.108491,
-      "latencyCount": 9,
+      "errorCountTotal": 6,
+      "latencySumMs": 21.138274,
+      "latencyCount": 12,
       "maxLatencyMs": 3.4,
-      "lastActiveAt": "2026-12-13T10:52:42.467Z"
+      "lastActiveAt": "2026-12-14T12:40:27.237Z"
     },
     "core_auth_gateway": {
-      "hitsTotal": 25,
+      "hitsTotal": 183,
       "clientViewsTotal": 0,
-      "errorCountTotal": 3,
-      "latencySumMs": 275.309445,
-      "latencyCount": 25,
+      "errorCountTotal": 76,
+      "latencySumMs": 896.7351760000003,
+      "latencyCount": 183,
       "maxLatencyMs": 79.5,
-      "lastActiveAt": "2026-12-13T10:52:43.791Z"
+      "lastActiveAt": "2026-12-14T12:43:02.297Z"
     },
     "store_users_auth": {
-      "hitsTotal": 28,
+      "hitsTotal": 186,
       "clientViewsTotal": 0,
       "errorCountTotal": 0,
-      "latencySumMs": 113.08659440000005,
-      "latencyCount": 28,
+      "latencySumMs": 361.6568868000002,
+      "latencyCount": 186,
       "maxLatencyMs": 0,
-      "lastActiveAt": "2026-12-13T10:52:43.791Z"
+      "lastActiveAt": "2026-12-14T12:43:02.297Z"
     },
     "fn_security_center": {
       "hitsTotal": 2,
-      "clientViewsTotal": 12,
-      "errorCountTotal": 13,
+      "clientViewsTotal": 27,
+      "errorCountTotal": 28,
       "latencySumMs": 5.146179,
       "latencyCount": 2,
       "maxLatencyMs": 3.4,
-      "lastActiveAt": "2026-12-13T10:52:37.510Z"
+      "lastActiveAt": "2026-12-13T12:32:54.093Z"
     },
     "fn_payments_billing": {
       "hitsTotal": 1,
@@ -85,30 +85,30 @@
     },
     "client_web_spa": {
       "hitsTotal": 0,
-      "clientViewsTotal": 12,
+      "clientViewsTotal": 27,
       "errorCountTotal": 0,
       "latencySumMs": 0,
       "latencyCount": 0,
       "maxLatencyMs": 0,
-      "lastActiveAt": "2026-12-13T10:52:37.510Z"
+      "lastActiveAt": "2026-12-13T12:32:54.093Z"
     },
     "fn_matches_center": {
-      "hitsTotal": 8,
-      "clientViewsTotal": 2,
-      "errorCountTotal": 0,
-      "latencySumMs": 9.601122000000002,
-      "latencyCount": 8,
-      "maxLatencyMs": 2.2,
-      "lastActiveAt": "2026-12-13T10:52:43.814Z"
+      "hitsTotal": 36,
+      "clientViewsTotal": 3,
+      "errorCountTotal": 5,
+      "latencySumMs": 154.389294,
+      "latencyCount": 36,
+      "maxLatencyMs": 50.5,
+      "lastActiveAt": "2026-12-14T12:43:02.455Z"
     },
     "store_cricket_data": {
-      "hitsTotal": 10,
+      "hitsTotal": 39,
       "clientViewsTotal": 0,
       "errorCountTotal": 0,
-      "latencySumMs": 5.0968251,
-      "latencyCount": 10,
+      "latencySumMs": 70.82946945000002,
+      "latencyCount": 39,
       "maxLatencyMs": 0,
-      "lastActiveAt": "2026-12-13T10:52:43.817Z"
+      "lastActiveAt": "2026-12-14T12:43:02.455Z"
     },
     "client_scoring_console": {
       "hitsTotal": 0,
@@ -120,12 +120,12 @@
     },
     "client_public_scoreboard": {
       "hitsTotal": 0,
-      "clientViewsTotal": 2,
+      "clientViewsTotal": 3,
       "errorCountTotal": 0,
       "latencySumMs": 0,
       "latencyCount": 0,
       "maxLatencyMs": 0,
-      "lastActiveAt": "2026-12-13T10:52:43.814Z"
+      "lastActiveAt": "2026-12-13T12:33:02.518Z"
     },
     "client_broadcast_obs": {
       "hitsTotal": 0,
@@ -136,12 +136,13 @@
       "maxLatencyMs": 0
     },
     "core_realtime_ws": {
-      "hitsTotal": 0,
+      "hitsTotal": 20,
       "clientViewsTotal": 0,
       "errorCountTotal": 0,
       "latencySumMs": 0,
       "latencyCount": 0,
-      "maxLatencyMs": 0
+      "maxLatencyMs": 0,
+      "lastActiveAt": "2026-12-14T12:43:02.400Z"
     },
     "fn_home_workspace": {
       "hitsTotal": 0,
@@ -176,13 +177,13 @@
       "maxLatencyMs": 0
     },
     "fn_cricket_boards": {
-      "hitsTotal": 2,
+      "hitsTotal": 3,
       "clientViewsTotal": 0,
-      "errorCountTotal": 2,
-      "latencySumMs": 1.7251560000000001,
-      "latencyCount": 2,
-      "maxLatencyMs": 0.9,
-      "lastActiveAt": "2026-12-13T10:52:43.817Z"
+      "errorCountTotal": 3,
+      "latencySumMs": 3.0095270000000003,
+      "latencyCount": 3,
+      "maxLatencyMs": 1.3,
+      "lastActiveAt": "2026-12-13T12:33:02.525Z"
     },
     "fn_academy_players": {
       "hitsTotal": 0,

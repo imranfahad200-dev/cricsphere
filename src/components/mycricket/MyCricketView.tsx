@@ -35,7 +35,7 @@ interface MyCricketViewProps {
   onViewPublicScoreboard: (matchId: string) => void;
   onSelectTournament: (tournamentId: string) => void;
   onSelectPlayer: (playerId: string) => void;
-  onOpenAuth: (mode?: 'login' | 'signup') => void;
+  onOpenAuth?: (mode?: 'login' | 'signup') => void;
   onOpenAiCoach?: () => void;
   onBack?: () => void;
 }
@@ -151,15 +151,6 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
               {user?.bio && <p className="text-xs text-slate-400 italic max-w-xl line-clamp-2">{user.bio}</p>}
             </div>
           </div>
-
-          {!user && (
-            <button
-              onClick={() => onOpenAuth('login')}
-              className="min-h-[40px] px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition shadow-lg shrink-0 self-start sm:self-auto"
-            >
-              Sign In to Save Your Cricket Records
-            </button>
-          )}
         </div>
 
         {/* Quick Stats Strip */}

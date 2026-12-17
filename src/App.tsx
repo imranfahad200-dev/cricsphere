@@ -56,9 +56,9 @@ import {
   popViewHistory,
 } from './utils/navigationHistory';
 
-// Modals
-import { AuthModal } from './components/AuthModal';
+// Modals & Auth
 import { AuthPortal } from './components/auth/AuthPortal';
+import { AuthModal } from './components/AuthModal';
 import { AdminAccessModal } from './components/auth/AdminAccessModal';
 import { CrickslabStartupSplash } from './components/auth/CrickslabStartupSplash';
 import { CreateMatchModal } from './components/CreateMatchModal';
@@ -243,6 +243,9 @@ export default function App() {
   });
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
+  const [inlineAdminPasscode, setInlineAdminPasscode] = useState('');
+  const [inlineAdminError, setInlineAdminError] = useState<string | null>(null);
+  const [inlineAdminLoading, setInlineAdminLoading] = useState(false);
   const [isAdminAccessModalOpen, setIsAdminAccessModalOpen] = useState(false);
   const [isCreateMatchModalOpen, setIsCreateMatchModalOpen] = useState(false);
   const [isCreateTournamentModalOpen, setIsCreateTournamentModalOpen] = useState(false);
@@ -434,16 +437,30 @@ export default function App() {
     themeService.fetchServerConfig().catch(() => {});
   }, [currentUser?.id, currentUser?.localMobile, currentUser?.offlinePendingSync, isOnline]);
 
-  const handleOpenAuth = (mode: 'login' | 'signup' = 'login') => {
-    setAuthModalMode(mode);
-    setIsAuthModalOpen(true);
+  const handleInlineAdminUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setInlineAdminError(null);
+    if (!inlineAdminPasscode) {
+      setInlineAdminError('Enter App Admin passcode.');
+      return;
+    }
+    setInlineAdminLoading(true);
+    try {
+      const res = await authService.unlockAppAdmin(inlineAdminPasscode);
+      setCurrentUser(res.user);
+      setInlineAdminPasscode('');
+    } catch (err: any) {
+      setInlineAdminError(err?.message || 'Invalid App Admin passcode.');
+    } finally {
+      setInlineAdminLoading(false);
+    }
   };
 
   const handleLogout = async () => {
-    cricketEngine.resetWorkspaceOnLogout();
     await authService.logout();
+    cricketEngine.resetWorkspaceOnLogout();
     setCurrentUser(null);
-    // Keep persisted Function Control & Global Theme active & freshly synced after logout
+    // Keep persisted Function Control & Global Theme active & freshly synced
     appFunctionsService.fetchFunctions().catch(() => {});
     themeService.fetchServerConfig().catch(() => {});
   };
@@ -679,7 +696,7 @@ export default function App() {
                     }
                   : undefined
               }
-              canScore={!!currentUser}
+              canScore={true}
             />
           )}
         </main>
@@ -687,26 +704,13 @@ export default function App() {
     );
   }
 
-  // Colorful Crickslab-style startup splash on initial launch while checking session
+  // Colorful Crickslab-style startup splash on initial launch while preparing workspace
   if (!authChecked || (showStartupSplash && !minSplashDone)) {
     return (
       <CrickslabStartupSplash
         onSkip={() => {
           setMinSplashDone(true);
           setShowStartupSplash(false);
-        }}
-      />
-    );
-  }
-
-  if (!currentUser) {
-    return (
-      <AuthPortal
-        isGate
-        initialMode={authModalMode}
-        coScorerInviteMatchId={sharedScorerToken && selectedMatchId ? selectedMatchId : undefined}
-        onSuccess={(user) => {
-          setCurrentUser(user);
         }}
       />
     );
@@ -727,6 +731,19 @@ export default function App() {
       <BroadcastOverlayView
         matchId={selectedMatchId || undefined}
         onBack={goBack}
+      />
+    );
+  }
+
+  // Dedicated Simple Sign-Up / Login Gate (Mobile Number or Gmail for General Users; Password for App Admin)
+  if (!currentUser) {
+    return (
+      <AuthPortal
+        isGate={true}
+        coScorerInviteMatchId={sharedScorerToken && selectedMatchId ? selectedMatchId : undefined}
+        onSuccess={(user) => {
+          setCurrentUser(user);
+        }}
       />
     );
   }
@@ -761,7 +778,10 @@ export default function App() {
             navigateTo(nav as any);
           }}
           unreadNotificationsCount={(state.notifications || []).filter((n) => !n.isRead).length}
-          onOpenAuth={handleOpenAuth}
+          onOpenAuth={(mode) => {
+            setAuthModalMode(mode || 'login');
+            setIsAuthModalOpen(true);
+          }}
           onLogout={handleLogout}
           onOpenNotifications={() => setIsNotificationsModalOpen(true)}
           onOpenSecurityCenter={(tab) => {
@@ -787,34 +807,10 @@ export default function App() {
             navigateTo('board_dashboard', { boardId: bId });
           }}
           onSelectPlayer={handleSelectPlayer}
-          onOpenCreateMatch={() => {
-            if (!currentUser) {
-              handleOpenAuth('login');
-            } else {
-              setIsCreateMatchModalOpen(true);
-            }
-          }}
-          onOpenCreateTournament={() => {
-            if (!currentUser) {
-              handleOpenAuth('login');
-            } else {
-              setIsCreateTournamentModalOpen(true);
-            }
-          }}
-          onOpenCreateLeague={() => {
-            if (!currentUser) {
-              handleOpenAuth('login');
-            } else {
-              setIsCreateLeagueModalOpen(true);
-            }
-          }}
-          onOpenRegisterTeam={() => {
-            if (!currentUser) {
-              handleOpenAuth('login');
-            } else {
-              setIsRegisterTeamModalOpen(true);
-            }
-          }}
+          onOpenCreateMatch={() => setIsCreateMatchModalOpen(true)}
+          onOpenCreateTournament={() => setIsCreateTournamentModalOpen(true)}
+          onOpenCreateLeague={() => setIsCreateLeagueModalOpen(true)}
+          onOpenRegisterTeam={() => setIsRegisterTeamModalOpen(true)}
           onOpenCreateBoard={
             isAppAdmin(currentUser)
               ? () => {
@@ -908,19 +904,35 @@ export default function App() {
                 <h2 className="text-lg font-bold text-white">
                   {roleAccess.requiresAdmin
                     ? 'App Administrator Access Only'
-                    : 'Authorized Sign In Required'}
+                    : 'Administrator Permission Required'}
                 </h2>
                 <p className="text-sm text-slate-300">{roleAccess.reasonEn}</p>
+                {roleAccess.requiresAdmin && !isAppAdmin(currentUser) && authService.isKnownAdminDevice() && (
+                  <form onSubmit={handleInlineAdminUnlock} className="max-w-xs mx-auto space-y-2.5 pt-1">
+                    {inlineAdminError && (
+                      <div className="px-3 py-1.5 rounded-lg bg-rose-950/70 border border-rose-500/40 text-xs text-rose-200">
+                        {inlineAdminError}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="password"
+                        value={inlineAdminPasscode}
+                        onChange={(e) => setInlineAdminPasscode(e.target.value)}
+                        placeholder="Enter App Admin passcode"
+                        className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                      />
+                      <button
+                        type="submit"
+                        disabled={inlineAdminLoading}
+                        className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-bold text-xs transition shrink-0"
+                      >
+                        {inlineAdminLoading ? '...' : 'Unlock'}
+                      </button>
+                    </div>
+                  </form>
+                )}
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                  {!currentUser && (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenAuth('login')}
-                      className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
-                    >
-                      Sign In
-                    </button>
-                  )}
                   {currentView !== 'workspace' && (
                     <Back3DButton onClick={goBack} label="Go Back" />
                   )}
@@ -936,34 +948,10 @@ export default function App() {
         {appFunctionsService.isTargetEnabled(currentView).allowed && (currentView === 'home' || currentView === 'workspace' || currentView === 'dashboard') && (
           <HomeDashboardView
             user={currentUser}
-            onOpenCreateMatch={() => {
-              if (!currentUser) {
-                handleOpenAuth('login');
-              } else {
-                setIsCreateMatchModalOpen(true);
-              }
-            }}
-            onOpenCreateTournament={() => {
-              if (!currentUser) {
-                handleOpenAuth('login');
-              } else {
-                setIsCreateTournamentModalOpen(true);
-              }
-            }}
-            onOpenCreateLeague={() => {
-              if (!currentUser) {
-                handleOpenAuth('login');
-              } else {
-                setIsCreateLeagueModalOpen(true);
-              }
-            }}
-            onOpenRegisterTeam={() => {
-              if (!currentUser) {
-                handleOpenAuth('login');
-              } else {
-                setIsRegisterTeamModalOpen(true);
-              }
-            }}
+            onOpenCreateMatch={() => setIsCreateMatchModalOpen(true)}
+            onOpenCreateTournament={() => setIsCreateTournamentModalOpen(true)}
+            onOpenCreateLeague={() => setIsCreateLeagueModalOpen(true)}
+            onOpenRegisterTeam={() => setIsRegisterTeamModalOpen(true)}
             onScoreMatch={(mId) => navigateTo('live_match', { matchId: mId })}
             onViewPublicScoreboard={(mId) => navigateTo('public_scoreboard', { matchId: mId })}
             onNavigateToMatches={() => navigateTo('matches')}
@@ -1010,7 +998,10 @@ export default function App() {
           <AppAdminHubView
             user={currentUser}
             onBackHome={goBack}
-            onRequireAuth={() => handleOpenAuth('login')}
+            onRequireAuth={() => {
+              setAuthModalMode('login');
+              setIsAuthModalOpen(true);
+            }}
             onOpenTarget={(target) => {
               if (target === 'modal:register_team') {
                 setIsRegisterTeamModalOpen(true);
@@ -1045,7 +1036,10 @@ export default function App() {
           <AppFunctionsDashboardView
             user={currentUser}
             onBackHome={goBack}
-            onRequireAuth={() => handleOpenAuth('login')}
+            onRequireAuth={() => {
+              setAuthModalMode('login');
+              setIsAuthModalOpen(true);
+            }}
             onOpenTarget={(target) => {
               if (target === 'modal:register_team') {
                 setIsRegisterTeamModalOpen(true);
@@ -1070,7 +1064,10 @@ export default function App() {
           <Architecture3DView
             user={currentUser}
             onBack={goBack}
-            onRequireAuth={() => handleOpenAuth('login')}
+            onRequireAuth={() => {
+              setAuthModalMode('login');
+              setIsAuthModalOpen(true);
+            }}
             onOpenTarget={(target) => {
               if (target === 'modal:register_team') {
                 setIsRegisterTeamModalOpen(true);
@@ -1096,13 +1093,7 @@ export default function App() {
             user={currentUser}
             selectedMatchId={selectedMatchId}
             onBack={goBack}
-            onOpenCreateMatch={() => {
-              if (!currentUser) {
-                handleOpenAuth('login');
-              } else {
-                setIsCreateMatchModalOpen(true);
-              }
-            }}
+            onOpenCreateMatch={() => setIsCreateMatchModalOpen(true)}
             onScoreMatch={(mId) => navigateTo('live_match', { matchId: mId })}
             onViewPublicScoreboard={(mId) => navigateTo('public_scoreboard', { matchId: mId })}
           />
@@ -1113,39 +1104,14 @@ export default function App() {
           <MyCricketView
             user={currentUser}
             onBack={goBack}
-            onOpenCreateMatch={() => {
-              if (!currentUser) {
-                handleOpenAuth('login');
-              } else {
-                setIsCreateMatchModalOpen(true);
-              }
-            }}
-            onOpenCreateTournament={() => {
-              if (!currentUser) {
-                handleOpenAuth('login');
-              } else {
-                setIsCreateTournamentModalOpen(true);
-              }
-            }}
-            onOpenCreateLeague={() => {
-              if (!currentUser) {
-                handleOpenAuth('login');
-              } else {
-                setIsCreateLeagueModalOpen(true);
-              }
-            }}
-            onOpenRegisterTeam={() => {
-              if (!currentUser) {
-                handleOpenAuth('login');
-              } else {
-                setIsRegisterTeamModalOpen(true);
-              }
-            }}
+            onOpenCreateMatch={() => setIsCreateMatchModalOpen(true)}
+            onOpenCreateTournament={() => setIsCreateTournamentModalOpen(true)}
+            onOpenCreateLeague={() => setIsCreateLeagueModalOpen(true)}
+            onOpenRegisterTeam={() => setIsRegisterTeamModalOpen(true)}
             onScoreMatch={(mId) => navigateTo('live_match', { matchId: mId })}
             onViewPublicScoreboard={(mId) => navigateTo('public_scoreboard', { matchId: mId })}
             onSelectTournament={(_tournId) => navigateTo('competitions')}
             onSelectPlayer={handleSelectPlayer}
-            onOpenAuth={handleOpenAuth}
             onOpenAiCoach={() => navigateTo('ai_coach')}
           />
         )}
@@ -1158,7 +1124,7 @@ export default function App() {
               onBack={goBack}
               onOpenScoring={() => navigateTo('live_match')}
               onOpenAdvertising={(mId) => navigateTo('advertising', { matchId: mId || selectedMatchId })}
-              canScore={!!currentUser}
+              canScore={true}
             />
           </div>
         )}
@@ -1201,7 +1167,10 @@ export default function App() {
                 navigateTo('boards');
               }
             }}
-            onRequireAuth={() => handleOpenAuth('login')}
+            onRequireAuth={() => {
+              setAuthModalMode('login');
+              setIsAuthModalOpen(true);
+            }}
             onOpenSecurityCenter={(tab) => {
               setSecurityCenterTab(tab || 'admin');
               setIsSecurityCenterOpen(true);
@@ -1232,9 +1201,7 @@ export default function App() {
               onBack={goBack}
               onSelectBoard={(bId) => navigateTo('board_dashboard', { boardId: bId })}
               onCreateBoardClick={() => {
-                if (!currentUser) {
-                  handleOpenAuth('login');
-                } else if (isAppAdmin(currentUser)) {
+                if (isAppAdmin(currentUser)) {
                   setIsCreateBoardModalOpen(true);
                 }
               }}
@@ -1436,15 +1403,6 @@ export default function App() {
       )}
 
       {/* MODALS */}
-      {/* Real Auth Modal */}
-      <AuthModal
-        isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
-        initialMode={authModalMode}
-        onSuccess={(user) => {
-          setCurrentUser(user);
-        }}
-      />
 
       {/* App Admin Access / Add Mobile Admin Modal (Strictly App Admin Only) */}
       <AdminAccessModal
@@ -1616,7 +1574,10 @@ export default function App() {
         isOpen={isMoreDrawerOpen}
         onClose={() => setIsMoreDrawerOpen(false)}
         user={currentUser}
-        onOpenAuth={handleOpenAuth}
+        onOpenAuth={(mode) => {
+          setAuthModalMode(mode || 'login');
+          setIsAuthModalOpen(true);
+        }}
         onLogout={handleLogout}
         onOpenNotifications={() => setIsNotificationsModalOpen(true)}
         onOpenSecurityCenter={(tab) => {
@@ -1668,7 +1629,11 @@ export default function App() {
         onClose={() => setIsCheckoutModalOpen(false)}
         currentUser={currentUser}
         preSelectedProductId={checkoutProductId}
-        onOpenAuth={(mode) => handleOpenAuth(mode)}
+        onOpenAuth={(mode) => {
+          setIsCheckoutModalOpen(false);
+          setAuthModalMode(mode);
+          setIsAuthModalOpen(true);
+        }}
         onSuccess={() => {
           // Re-fetch user session and state
           authService.validateSession().catch(() => {});
@@ -1706,6 +1671,17 @@ export default function App() {
         }
         onClose={() => setIsAdminAdvertisingModalOpen(false)}
         currentUser={currentUser}
+      />
+
+      {/* Account Switch / Sign-In Modal */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        initialMode={authModalMode}
+        onSuccess={(user) => {
+          setCurrentUser(user);
+          setIsAuthModalOpen(false);
+        }}
       />
 
       {/* Bilingual Urdu & English In-App Help Chatbot Corner Popup (hidden on scoring engine) */}

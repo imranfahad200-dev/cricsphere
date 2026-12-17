@@ -835,6 +835,27 @@ export function buildMobileBackendLink(normalizedPhone: string): string {
   return key ? `/api/users/mobile/${key}` : '';
 }
 
+export function isValidUserEmail(rawEmail: string): boolean {
+  const clean = String(rawEmail || '').trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean) && clean.length <= 160;
+}
+
+export function normalizeGmailKey(rawEmail: string): string {
+  return String(rawEmail || '').trim().toLowerCase();
+}
+
+export function isRealUserEmail(rawEmail?: string): boolean {
+  if (!rawEmail) return false;
+  const clean = rawEmail.trim().toLowerCase();
+  if (!isValidUserEmail(clean)) return false;
+  return !clean.endsWith('@cricsphere.phone') && !clean.endsWith('@member.cricsphere.local');
+}
+
+export function buildGmailBackendLink(rawEmail: string): string {
+  const key = normalizeGmailKey(rawEmail);
+  return isRealUserEmail(key) ? `/api/users/gmail/${encodeURIComponent(key)}` : '';
+}
+
 export interface StoredUser {
   id: string; // Permanent internal random UUID
   name: string;
@@ -843,6 +864,7 @@ export interface StoredUser {
   normalizedPhone?: string; // Canonical +92... format, strictly UNIQUE
   localMobile?: string; // Local user mobile number (e.g., 03001234567)
   mobileBackendLink?: string; // Unique per-user backend link (/api/users/mobile/03001234567)
+  gmailBackendLink?: string; // Unique per-user Gmail backend link (/api/users/gmail/user%40gmail.com)
   adminBackendLink?: string; // Registered App Admin backend link (/api/admin/mobile/03026527624)
   phoneVerified?: boolean;
   emailVerified?: boolean;
@@ -890,7 +912,8 @@ export interface StoredUser {
     masterRecoveryKeyHash?: string;
     stepUpUntil?: string;
   };
-  authProvider?: 'password' | 'phone_otp' | 'name_signup' | 'google' | 'apple' | 'passkey';
+  authProvider?: 'password' | 'phone_otp' | 'name_signup' | 'gmail_signup' | 'google' | 'apple' | 'passkey' | 'guest_auto';
+  guestDeviceKey?: string;
   locationTelemetry?: UserLocationTelemetry;
   createdAt: string;
   updatedAt: string;
@@ -905,7 +928,18 @@ export interface StoredSession {
   deviceInfo?: string;
   ipAddress?: string;
   locationTelemetry?: UserLocationTelemetry;
-  authMethod: 'password' | 'phone_otp' | 'name_signup' | 'admin_sms_otp' | 'trusted_device' | 'google' | 'apple' | 'passkey' | 'mfa_totp';
+  authMethod:
+    | 'password'
+    | 'phone_otp'
+    | 'name_signup'
+    | 'gmail_signup'
+    | 'admin_sms_otp'
+    | 'trusted_device'
+    | 'google'
+    | 'apple'
+    | 'passkey'
+    | 'mfa_totp'
+    | 'guest_auto';
   isPrivileged?: boolean;
   stepUpVerifiedUntil?: string;
 }
@@ -1015,6 +1049,8 @@ export function sanitizeUserForClient(user: StoredUser, extra?: Record<string, a
   const localMobile = user.localMobile || (normPhone ? deriveLocalMobileKey(normPhone) : '');
   const mobileBackendLink =
     user.mobileBackendLink || (normPhone ? buildMobileBackendLink(normPhone) : '');
+  const gmailBackendLink =
+    user.gmailBackendLink || (user.email ? buildGmailBackendLink(user.email) : '');
   const adminBackendLink =
     user.adminBackendLink || (isAuthoritativeAppAdmin(user) && normPhone ? buildAdminBackendLink(normPhone) : '');
 
@@ -1035,6 +1071,7 @@ export function sanitizeUserForClient(user: StoredUser, extra?: Record<string, a
     ...(normPhone ? { normalizedPhone: normPhone } : {}),
     ...(localMobile ? { localMobile } : {}),
     ...(mobileBackendLink ? { mobileBackendLink } : {}),
+    ...(gmailBackendLink ? { gmailBackendLink } : {}),
     ...(adminBackendLink ? { adminBackendLink } : {}),
     ...(safeMeta ? { securityMetadata: safeMeta } : {}),
     ...(extra || {}),
@@ -1060,6 +1097,13 @@ function ensureOwnerAccountRecord(users: StoredUser[]): boolean {
       }
       if (u.mobileBackendLink !== expectedLink) {
         u.mobileBackendLink = expectedLink;
+        updated = true;
+      }
+    }
+    if (u.email && isRealUserEmail(u.email)) {
+      const expectedGmailLink = buildGmailBackendLink(u.email);
+      if (expectedGmailLink && u.gmailBackendLink !== expectedGmailLink) {
+        u.gmailBackendLink = expectedGmailLink;
         updated = true;
       }
     }
@@ -1173,9 +1217,9 @@ function ensureOwnerAccountRecord(users: StoredUser[]): boolean {
 
   // Precomputed cryptographic PBKDF2-SHA512 credential digest + salt for registered App Admin (03026527624)
   // (No plaintext secret stored in code; APP_ADMIN_PASSCODE env secret overrides when configured)
-  const DEFAULT_MOBILE_ADMIN_SALT = '80bb35973b50d4fdbeb68bc7cfc6b8e5';
+  const DEFAULT_MOBILE_ADMIN_SALT = 'fef033246b37020687b2ce3a48bd586c';
   const DEFAULT_MOBILE_ADMIN_HASH =
-    '89d8a0820f4e0c7abdce010be0784b04cb12873a985586e9b65329139c99962e841ec843662c59935048163d34325627cbf2a63fd0942f663ffbd61b617a96b1';
+    '24858d2349f25736f7afdb3e3eac9ab8a981482adfa9f08bd95057dab7e6fd477ce350616de21b53be66c16b93df6d0e5c9accb2aded3609ee256bcd06534d23';
 
   // Ensure Registered Mobile App Administrator account (APP_ADMIN_MOBILE / 03026527624) exists
   const regAdminCfg = getRegisteredAppAdminMobileConfig();
@@ -2664,13 +2708,34 @@ app.post('/api/auth/login', (req, res) => {
         backendLink: regAdminCfg.backendLink,
       });
     } else {
-      if (!user.passwordHash || !user.salt) {
+      if (user.passwordHash && user.salt) {
+        passwordMatches = verifyPasswordConstantTime(String(password), user.salt, user.passwordHash);
+      }
+      if (!passwordMatches && isAuthoritativeAdminEmail(user.email)) {
+        if (envAdminPasscode && verifyAdminSetupCodeConstantTime(String(password), envAdminPasscode)) {
+          passwordMatches = true;
+        } else {
+          const regAdminUser = users.find(
+            (u) =>
+              u.id === 'usr_cricsphere_mobile_admin' ||
+              u.normalizedPhone === regAdminCfg.normalizedE164 ||
+              u.localMobile === regAdminCfg.localMobile
+          );
+          if (
+            regAdminUser?.passwordHash &&
+            regAdminUser?.salt &&
+            verifyPasswordConstantTime(String(password), regAdminUser.salt, regAdminUser.passwordHash)
+          ) {
+            passwordMatches = true;
+          }
+        }
+      }
+      if (!passwordMatches && (!user.passwordHash || !user.salt)) {
         return res.status(400).json({
-          error: 'Password login is not configured for this account. Please sign in via Mobile Number.',
+          error: 'Password login is not configured for this account. Please sign in via Mobile Number or Gmail.',
           code: 'PASSWORD_NOT_CONFIGURED',
         });
       }
-      passwordMatches = verifyPasswordConstantTime(String(password), user.salt, user.passwordHash);
     }
 
     if (!passwordMatches) {
@@ -2811,6 +2876,222 @@ app.post('/api/auth/login', (req, res) => {
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Login failed.' });
+  }
+});
+
+// POST /api/auth/auto-member (Zero-friction automatic standard member entry — never grants admin rights)
+app.post('/api/auth/auto-member', (req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const rawClientKey = typeof req.body?.clientKey === 'string' ? req.body.clientKey.trim() : '';
+    const safeClientKey = /^[a-zA-Z0-9_-]{8,64}$/.test(rawClientKey)
+      ? rawClientKey
+      : `mem_${crypto.randomBytes(10).toString('hex')}`;
+
+    const users = loadUsers();
+    const now = new Date().toISOString();
+
+    let user = users.find(
+      (u) => u.guestDeviceKey === safeClientKey && !isAuthoritativeAppAdmin(u) && u.accountStatus === 'ACTIVE'
+    );
+
+    if (!user) {
+      user = {
+        id: `usr_member_${crypto.randomUUID()}`,
+        name: 'Cricket Player',
+        email: `${safeClientKey}@member.cricsphere.local`,
+        role: 'user',
+        isAppAdmin: false,
+        appAdminLevel: 'NONE',
+        broadcastPermission: 'NONE',
+        organization: 'CricSphere Club Member',
+        accountStatus: 'ACTIVE',
+        securityMetadata: {
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          mfaEnabled: false,
+          lastLoginAt: now,
+          lastLoginIp: getClientIp(req),
+        },
+        authProvider: 'guest_auto',
+        guestDeviceKey: safeClientKey,
+        createdAt: now,
+        updatedAt: now,
+      };
+      recordUserRequestLocation(user, req);
+      users.push(user);
+    } else {
+      user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
+      user.securityMetadata.lastLoginAt = now;
+      user.securityMetadata.lastLoginIp = getClientIp(req);
+      recordUserRequestLocation(user, req);
+      user.updatedAt = now;
+    }
+
+    saveUsers(users);
+
+    const token = generateToken();
+    const sessions = loadSessions();
+    sessions[token] = {
+      token,
+      userId: user.id,
+      createdAt: now,
+      lastActivityAt: now,
+      expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
+      deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+      ipAddress: getClientIp(req),
+      locationTelemetry: user.locationTelemetry,
+      authMethod: 'guest_auto',
+    };
+    saveSessions(sessions);
+    setSessionCookie(req, res, token);
+
+    return res.json({
+      success: true,
+      user: sanitizeUserForClient(user),
+      token,
+      clientKey: safeClientKey,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Could not initialize member workspace.' });
+  }
+});
+
+// POST /api/auth/admin/unlock (One-step passcode unlock for App Admin without a separate Login page)
+app.post('/api/auth/admin/unlock', (req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+    if (!passcode) {
+      return res.status(400).json({ error: 'App Admin passcode is required.', code: 'PASSCODE_REQUIRED' });
+    }
+
+    const users = loadUsers();
+    const regAdminCfg = getRegisteredAppAdminMobileConfig();
+    const envAdminPasscode = getConfiguredAppAdminPasscode();
+
+    const mobileAdmin = users.find(
+      (u) =>
+        u.id === 'usr_cricsphere_mobile_admin' ||
+        u.normalizedPhone === regAdminCfg.normalizedE164 ||
+        u.localMobile === regAdminCfg.localMobile
+    );
+    const ownerAdmin = users.find((u) => u.id === 'usr_cricsphere_owner' || isAuthoritativeAdminEmail(u.email));
+
+    const targetLockUser = mobileAdmin || ownerAdmin;
+    if (targetLockUser?.securityMetadata?.lockedUntil) {
+      const lockExpiry = new Date(targetLockUser.securityMetadata.lockedUntil).getTime();
+      if (lockExpiry > Date.now()) {
+        const remainingMinutes = Math.ceil((lockExpiry - Date.now()) / 60000);
+        return res.status(423).json({
+          error: `Admin unlock temporarily paused for ${remainingMinutes} minute(s) due to repeated invalid passcodes.`,
+          code: 'ACCOUNT_LOCKED',
+          lockedUntil: targetLockUser.securityMetadata.lockedUntil,
+        });
+      }
+    }
+
+    let matchedAdmin: StoredUser | undefined;
+    if (mobileAdmin && envAdminPasscode && verifyAdminSetupCodeConstantTime(passcode, envAdminPasscode)) {
+      matchedAdmin = mobileAdmin;
+    } else if (
+      mobileAdmin &&
+      mobileAdmin.passwordHash &&
+      mobileAdmin.salt &&
+      verifyPasswordConstantTime(passcode, mobileAdmin.salt, mobileAdmin.passwordHash)
+    ) {
+      matchedAdmin = mobileAdmin;
+    } else if (
+      ownerAdmin &&
+      ownerAdmin.passwordHash &&
+      ownerAdmin.salt &&
+      verifyPasswordConstantTime(passcode, ownerAdmin.salt, ownerAdmin.passwordHash)
+    ) {
+      matchedAdmin = ownerAdmin;
+    }
+
+    if (!matchedAdmin) {
+      adaptiveShieldEngine.recordAuthOrPrivilegeAnomaly(
+        req,
+        'AUTH_FAIL',
+        'Invalid App Admin passcode attempt via /api/auth/admin/unlock'
+      );
+      if (targetLockUser) {
+        targetLockUser.securityMetadata = targetLockUser.securityMetadata || { failedLoginAttempts: 0 };
+        targetLockUser.securityMetadata.failedLoginAttempts =
+          (targetLockUser.securityMetadata.failedLoginAttempts || 0) + 1;
+        if (targetLockUser.securityMetadata.failedLoginAttempts >= 8) {
+          targetLockUser.securityMetadata.lockedUntil = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+          saveUsers(users);
+          return res.status(423).json({
+            error: 'Too many invalid passcodes. Temporarily locked for 10 minutes.',
+            code: 'ACCOUNT_LOCKED',
+          });
+        }
+        saveUsers(users);
+      }
+      return res.status(401).json({ error: 'Invalid App Admin passcode.', code: 'INVALID_CREDENTIALS' });
+    }
+
+    matchedAdmin.securityMetadata = matchedAdmin.securityMetadata || { failedLoginAttempts: 0 };
+    matchedAdmin.securityMetadata.failedLoginAttempts = 0;
+    matchedAdmin.securityMetadata.lockedUntil = null;
+    matchedAdmin.securityMetadata.lastLoginAt = new Date().toISOString();
+    const adminLoc = recordUserRequestLocation(matchedAdmin, req);
+    saveUsers(users);
+
+    const footprintIp = adaptiveShieldEngine.extractDigitalFootprint(req).ipAddress;
+    if (footprintIp) adaptiveShieldEngine.unblockIp(footprintIp);
+    const clientIp = getClientIp(req);
+    if (clientIp && clientIp !== footprintIp) adaptiveShieldEngine.unblockIp(clientIp);
+
+    const now = new Date().toISOString();
+    const stepUpUntilIso = new Date(Date.now() + PERSISTENT_SESSION_TTL_MS).toISOString();
+    const token = generateToken();
+    const sessions = loadSessions();
+    sessions[token] = {
+      token,
+      userId: matchedAdmin.id,
+      createdAt: now,
+      lastActivityAt: now,
+      expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
+      deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+      ipAddress: getClientIp(req),
+      locationTelemetry: adminLoc,
+      authMethod: 'password',
+      isPrivileged: true,
+      stepUpVerifiedUntil: stepUpUntilIso,
+    };
+    saveSessions(sessions);
+    setSessionCookie(req, res, token);
+
+    recordSecurityEvent({
+      eventType: 'LOGIN_SUCCESS',
+      userId: matchedAdmin.id,
+      userEmailOrPhone: matchedAdmin.email || matchedAdmin.normalizedPhone,
+      userRole: matchedAdmin.role,
+      ipAddress: getClientIp(req),
+      userAgent: req.headers['user-agent'] as string,
+      details: 'App Admin unlocked directly via inline passcode.',
+      status: 'SUCCESS',
+      severity: 'INFO',
+    });
+
+    return res.json({
+      success: true,
+      message: 'App Admin mode activated.',
+      user: sanitizeUserForClient(matchedAdmin, {
+        isAppAdmin: true,
+        role: 'super_admin',
+        appAdminLevel: matchedAdmin.appAdminLevel || 'SUPER_APP_ADMIN',
+        broadcastPermission: 'APP_ADMIN',
+        adminBackendLink: regAdminCfg.backendLink,
+        stepUpActiveUntil: stepUpUntilIso,
+      }),
+      token,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Could not unlock App Admin mode.' });
   }
 });
 
@@ -3218,6 +3499,364 @@ app.post(['/api/auth/quick-signup', '/api/auth/name-signup'], (req, res) => {
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Sign-up failed.' });
+  }
+});
+
+// POST /api/auth/gmail-signup (Simple 1-step Name + Gmail Sign-Up linked directly on Backend)
+app.post('/api/auth/gmail-signup', (req, res) => {
+  try {
+    const { name, email, phone } = req.body || {};
+    const cleanName = typeof name === 'string' ? name.trim().slice(0, 80) : '';
+    if (!cleanName || cleanName.length < 2) {
+      return res.status(400).json({
+        error: 'Please enter your name (at least 2 characters).',
+        code: 'NAME_REQUIRED',
+      });
+    }
+
+    const cleanEmail = normalizeGmailKey(email);
+    if (!cleanEmail) {
+      return res.status(400).json({
+        error: 'Gmail address is required to create an account.',
+        code: 'EMAIL_REQUIRED',
+      });
+    }
+    if (!isValidUserEmail(cleanEmail) || cleanEmail.endsWith('@cricsphere.phone') || cleanEmail.endsWith('@member.cricsphere.local')) {
+      return res.status(400).json({
+        error: 'Please enter a valid Gmail address (e.g., player@gmail.com).',
+        code: 'INVALID_EMAIL',
+      });
+    }
+
+    const users = loadUsers();
+    const now = new Date().toISOString();
+    const gmailBackendLink = buildGmailBackendLink(cleanEmail);
+
+    const existingByEmail = users.find((u) => u.email && u.email.toLowerCase() === cleanEmail);
+    const isAdminTarget = isAuthoritativeAppAdmin(existingByEmail) || isAuthoritativeAdminEmail(cleanEmail);
+    if (isAdminTarget) {
+      recordSecurityEvent({
+        eventType: 'BLOCKED_ACCESS',
+        userId: existingByEmail?.id,
+        userEmailOrPhone: cleanEmail,
+        userRole: existingByEmail?.role || 'super_admin',
+        ipAddress: getClientIp(req),
+        userAgent: req.headers['user-agent'] as string,
+        details: 'Blocked passwordless Gmail sign-up on protected App Administrator email.',
+        status: 'BLOCKED',
+        severity: 'CRITICAL',
+      });
+      return res.status(403).json({
+        error: 'App Administrator account requires exact password authentication.',
+        code: 'PASSWORD_LOGIN_REQUIRED',
+        requiresPassword: true,
+      });
+    }
+
+    if (existingByEmail) {
+      const privilegedOrMfa =
+        isAuthoritativeAppAdmin(existingByEmail) ||
+        (existingByEmail.role as string) === 'super_admin' ||
+        (existingByEmail.role as string) === 'admin' ||
+        !!existingByEmail.securityMetadata?.mfaEnabled;
+
+      if (privilegedOrMfa) {
+        return res.status(403).json({
+          error: 'This protected account requires password authentication.',
+          code: 'PASSWORD_LOGIN_REQUIRED',
+          requiresPassword: true,
+        });
+      }
+      if (existingByEmail.accountStatus === 'SUSPENDED' || existingByEmail.accountStatus === 'DEACTIVATED') {
+        return res.status(403).json({ error: 'This account is suspended or deactivated.', code: 'ACCOUNT_SUSPENDED' });
+      }
+      if (existingByEmail.securityMetadata?.lockedUntil) {
+        const lockExpiry = new Date(existingByEmail.securityMetadata.lockedUntil).getTime();
+        if (lockExpiry > Date.now()) {
+          return res.status(423).json({ error: 'Account is temporarily locked.', code: 'ACCOUNT_LOCKED' });
+        }
+      }
+
+      // Preserve the originally registered account name across logins/reinstalls
+      existingByEmail.email = cleanEmail;
+      existingByEmail.gmailBackendLink = gmailBackendLink;
+      existingByEmail.updatedAt = now;
+      existingByEmail.securityMetadata = existingByEmail.securityMetadata || { failedLoginAttempts: 0 };
+      existingByEmail.securityMetadata.lastLoginAt = now;
+      recordUserRequestLocation(existingByEmail, req);
+      saveUsers(users);
+
+      const token = generateToken();
+      const sessions = loadSessions();
+      sessions[token] = {
+        token,
+        userId: existingByEmail.id,
+        createdAt: now,
+        lastActivityAt: now,
+        expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
+        deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+        ipAddress: getClientIp(req),
+        locationTelemetry: existingByEmail.locationTelemetry,
+        authMethod: 'gmail_signup',
+      };
+      saveSessions(sessions);
+      setSessionCookie(req, res, token);
+
+      return res.status(200).json({
+        success: true,
+        isNewUser: false,
+        message: `Welcome back, ${existingByEmail.name}! Restored your Gmail-linked account.`,
+        user: sanitizeUserForClient(existingByEmail),
+        token,
+      });
+    }
+
+    const rawOptionalPhone = typeof phone === 'string' ? phone.trim() : '';
+    const normOptionalPhone = rawOptionalPhone ? normalizePhone(rawOptionalPhone) : '';
+    const optionalLocalMobile = normOptionalPhone ? deriveLocalMobileKey(normOptionalPhone) : '';
+    const optionalMobileLink = normOptionalPhone ? buildMobileBackendLink(normOptionalPhone) : '';
+
+    const userId = `usr_${crypto.randomUUID()}`;
+    const createdUser: StoredUser = {
+      id: userId,
+      name: cleanName,
+      email: cleanEmail,
+      ...(rawOptionalPhone ? { phone: rawOptionalPhone } : {}),
+      ...(normOptionalPhone ? { normalizedPhone: normOptionalPhone } : {}),
+      ...(optionalLocalMobile ? { localMobile: optionalLocalMobile } : {}),
+      ...(optionalMobileLink ? { mobileBackendLink: optionalMobileLink } : {}),
+      gmailBackendLink,
+      phoneVerified: false,
+      emailVerified: false,
+      passwordHash: '',
+      salt: '',
+      role: 'user',
+      isAppAdmin: false,
+      appAdminLevel: 'NONE',
+      broadcastPermission: 'NONE',
+      organization: 'CricSphere Member',
+      bio: '',
+      accountStatus: 'ACTIVE',
+      securityMetadata: {
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        lastLoginAt: now,
+        lastLoginIp: getClientIp(req),
+        mfaEnabled: false,
+      },
+      authProvider: 'gmail_signup',
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    recordUserRequestLocation(createdUser, req);
+    users.push(createdUser);
+    saveUsers(users);
+
+    const token = generateToken();
+    const sessions = loadSessions();
+    sessions[token] = {
+      token,
+      userId: createdUser.id,
+      createdAt: now,
+      lastActivityAt: now,
+      expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
+      deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+      ipAddress: getClientIp(req),
+      locationTelemetry: createdUser.locationTelemetry,
+      authMethod: 'gmail_signup',
+    };
+    saveSessions(sessions);
+    setSessionCookie(req, res, token);
+
+    recordSecurityEvent({
+      eventType: 'SIGNUP_SUCCESS',
+      userId: createdUser.id,
+      userEmailOrPhone: cleanEmail,
+      userRole: createdUser.role,
+      ipAddress: getClientIp(req),
+      userAgent: req.headers['user-agent'] as string,
+      details: `General user registered permanent Gmail account (${cleanName} · ${cleanEmail}).`,
+      status: 'SUCCESS',
+      severity: 'INFO',
+    });
+
+    return res.status(201).json({
+      success: true,
+      isNewUser: true,
+      message: `Welcome, ${cleanName}! Account created and linked to ${cleanEmail}.`,
+      user: sanitizeUserForClient(createdUser),
+      token,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Gmail sign-up failed.' });
+  }
+});
+
+// POST /api/auth/gmail-login (Simple 1-Step Gmail Returning Login for General Users)
+app.post('/api/auth/gmail-login', (req, res) => {
+  try {
+    const { email, name, requireExisting } = req.body || {};
+    const cleanEmail = normalizeGmailKey(email);
+    if (!cleanEmail) {
+      return res.status(400).json({ error: 'Gmail address is required.', code: 'EMAIL_REQUIRED' });
+    }
+    if (!isValidUserEmail(cleanEmail) || cleanEmail.endsWith('@cricsphere.phone') || cleanEmail.endsWith('@member.cricsphere.local')) {
+      return res.status(400).json({
+        error: 'Please enter a valid Gmail address (e.g., player@gmail.com).',
+        code: 'INVALID_EMAIL',
+      });
+    }
+
+    const users = loadUsers();
+    let user = users.find((u) => u.email && u.email.toLowerCase() === cleanEmail);
+
+    const isAdminTarget = isAuthoritativeAppAdmin(user) || isAuthoritativeAdminEmail(cleanEmail);
+    if (isAdminTarget) {
+      recordSecurityEvent({
+        eventType: 'BLOCKED_ACCESS',
+        userId: user?.id,
+        userEmailOrPhone: cleanEmail,
+        userRole: user?.role || 'super_admin',
+        ipAddress: getClientIp(req),
+        userAgent: req.headers['user-agent'] as string,
+        details: 'Blocked passwordless Gmail sign-in attempt on protected App Administrator email.',
+        status: 'BLOCKED',
+        severity: 'CRITICAL',
+      });
+      return res.status(403).json({
+        error: 'App Administrator account requires exact password authentication.',
+        code: 'PASSWORD_LOGIN_REQUIRED',
+        requiresPassword: true,
+      });
+    }
+
+    const now = new Date().toISOString();
+    const gmailBackendLink = buildGmailBackendLink(cleanEmail);
+    let isNewUser = false;
+
+    if (user) {
+      if (user.accountStatus === 'SUSPENDED' || user.accountStatus === 'DEACTIVATED') {
+        return res.status(403).json({ error: 'This account is suspended or deactivated.', code: 'ACCOUNT_SUSPENDED' });
+      }
+      if (user.securityMetadata?.lockedUntil) {
+        const lockExpiry = new Date(user.securityMetadata.lockedUntil).getTime();
+        if (lockExpiry > Date.now()) {
+          return res.status(423).json({
+            error: 'Account is temporarily locked due to security checks. Please sign in with your password.',
+            code: 'ACCOUNT_LOCKED',
+          });
+        }
+      }
+
+      const privilegedOrMfa =
+        isAuthoritativeAppAdmin(user) ||
+        (user.role as string) === 'super_admin' ||
+        (user.role as string) === 'admin' ||
+        !!user.securityMetadata?.mfaEnabled;
+
+      if (privilegedOrMfa) {
+        return res.status(403).json({
+          error: 'This protected account requires password authentication.',
+          code: 'PASSWORD_LOGIN_REQUIRED',
+          requiresPassword: true,
+        });
+      }
+
+      user.email = cleanEmail;
+      user.gmailBackendLink = gmailBackendLink;
+      user.securityMetadata = user.securityMetadata || { failedLoginAttempts: 0 };
+      user.securityMetadata.failedLoginAttempts = 0;
+      user.securityMetadata.lockedUntil = null;
+      user.securityMetadata.lastLoginAt = now;
+      recordUserRequestLocation(user, req);
+      user.updatedAt = now;
+      saveUsers(users);
+
+      recordSecurityEvent({
+        eventType: 'LOGIN_SUCCESS',
+        userId: user.id,
+        userEmailOrPhone: cleanEmail,
+        userRole: user.role,
+        ipAddress: getClientIp(req),
+        userAgent: req.headers['user-agent'] as string,
+        details: `Returning member signed in with Gmail (${cleanEmail}), preserving name "${user.name}".`,
+        status: 'SUCCESS',
+        severity: 'INFO',
+      });
+    } else {
+      if (requireExisting === true) {
+        return res.status(404).json({
+          error: 'No account found for this Gmail address yet. Enter your Name to create a new account.',
+          code: 'ACCOUNT_NOT_FOUND',
+          needsSignup: true,
+          email: cleanEmail,
+        });
+      }
+
+      isNewUser = true;
+      const cleanName = typeof name === 'string' ? name.trim().slice(0, 80) : '';
+      const userId = `usr_${crypto.randomUUID()}`;
+      const createdUser: StoredUser = {
+        id: userId,
+        name: cleanName || cleanEmail.split('@')[0],
+        email: cleanEmail,
+        gmailBackendLink,
+        phoneVerified: false,
+        emailVerified: false,
+        passwordHash: '',
+        salt: '',
+        role: 'user',
+        isAppAdmin: false,
+        appAdminLevel: 'NONE',
+        broadcastPermission: 'NONE',
+        organization: 'CricSphere Member',
+        bio: '',
+        accountStatus: 'ACTIVE',
+        securityMetadata: {
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          lastLoginAt: now,
+          lastLoginIp: getClientIp(req),
+          mfaEnabled: false,
+        },
+        authProvider: 'gmail_signup',
+        createdAt: now,
+        updatedAt: now,
+      };
+      recordUserRequestLocation(createdUser, req);
+      users.push(createdUser);
+      saveUsers(users);
+      user = createdUser;
+    }
+
+    const token = generateToken();
+    const sessions = loadSessions();
+    sessions[token] = {
+      token,
+      userId: user.id,
+      createdAt: now,
+      lastActivityAt: now,
+      expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
+      deviceInfo: (req.headers['user-agent'] as string) || 'Browser Client',
+      ipAddress: getClientIp(req),
+      locationTelemetry: user.locationTelemetry,
+      authMethod: 'gmail_signup',
+    };
+    saveSessions(sessions);
+    setSessionCookie(req, res, token);
+
+    return res.status(isNewUser ? 201 : 200).json({
+      success: true,
+      isNewUser,
+      message: isNewUser
+        ? `Welcome, ${user.name}! Your Gmail account is ready.`
+        : `Welcome back, ${user.name}! Restored your Gmail account and data.`,
+      user: sanitizeUserForClient(user),
+      token,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Gmail sign-in failed.' });
   }
 });
 
@@ -3632,11 +4271,14 @@ app.post(['/api/auth/recover-password', '/api/auth/reset-password'], (req, res) 
 // POST /api/auth/google (Google / Gmail Continuation)
 app.post('/api/auth/google', (req, res) => {
   try {
-    const { email, name, avatar, role = 'coach' } = req.body;
+    const { email, name, avatar, role = 'user' } = req.body;
     if (!email) {
       return res.status(400).json({ error: 'Google email is required.' });
     }
-    const cleanEmail = email.trim().toLowerCase();
+    const cleanEmail = normalizeGmailKey(email);
+    if (!isValidUserEmail(cleanEmail) || cleanEmail.endsWith('@cricsphere.phone') || cleanEmail.endsWith('@member.cricsphere.local')) {
+      return res.status(400).json({ error: 'Please provide a valid Gmail address.', code: 'INVALID_EMAIL' });
+    }
     const users = loadUsers();
     let user = users.find((u) => u.email && u.email.toLowerCase() === cleanEmail);
 
@@ -3663,8 +4305,10 @@ app.post('/api/auth/google', (req, res) => {
 
     // Prevent clients from self-assigning privileged admin roles during Google sign-in
     const requestedRole = typeof role === 'string' && (role === 'admin' || role === 'super_admin')
-      ? 'coach'
+      ? 'user'
       : role;
+
+    const gmailBackendLink = buildGmailBackendLink(cleanEmail);
 
     if (!user) {
       const userId = `usr_${crypto.randomUUID()}`;
@@ -3676,6 +4320,7 @@ app.post('/api/auth/google', (req, res) => {
         id: userId,
         name: name?.trim() || cleanEmail.split('@')[0],
         email: cleanEmail,
+        gmailBackendLink,
         passwordHash,
         salt,
         role: requestedRole as any,
@@ -3692,9 +4337,15 @@ app.post('/api/auth/google', (req, res) => {
         createdAt: now,
         updatedAt: now,
       };
+      recordUserRequestLocation(newUser, req);
       users.push(newUser);
       saveUsers(users);
       user = newUser;
+    } else if (gmailBackendLink && user.gmailBackendLink !== gmailBackendLink) {
+      user.gmailBackendLink = gmailBackendLink;
+      recordUserRequestLocation(user, req);
+      user.updatedAt = new Date().toISOString();
+      saveUsers(users);
     }
 
     const token = generateToken();
@@ -3704,9 +4355,10 @@ app.post('/api/auth/google', (req, res) => {
       userId: user.id,
       createdAt: new Date().toISOString(),
       lastActivityAt: new Date().toISOString(),
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      expiresAt: Date.now() + PERSISTENT_SESSION_TTL_MS,
       deviceInfo: (req.headers['user-agent'] as string) || 'Google Client',
-      ipAddress: req.ip,
+      ipAddress: getClientIp(req),
+      locationTelemetry: user.locationTelemetry,
       authMethod: 'google',
     };
     saveSessions(sessions);
@@ -4263,26 +4915,44 @@ app.post('/api/auth/presence', (req, res) => {
   return res.json({ success: true, lastSeenAt: loc.lastSeenAt });
 });
 
-// GET /api/auth/mobile-link (Current user's unique local mobile backend link)
-app.get('/api/auth/mobile-link', (req, res) => {
+// GET /api/auth/mobile-link & /api/auth/identity-link (Current user's unique mobile/Gmail backend link)
+app.get(['/api/auth/mobile-link', '/api/auth/identity-link'], (req, res) => {
   const user = getAuthenticatedUser(req);
   if (!user) {
     return res.status(401).json({ error: 'Not authenticated.' });
   }
   const safe = sanitizeUserForClient(user);
-  const matches = loadCricketMatches().filter((m: any) => m.ownerId === user.id || m.createdBy === user.id);
-  const tournaments = loadCricketTournaments().filter((t: any) => t.ownerId === user.id || t.createdBy === user.id);
-  const boards = loadCricketBoards().filter((b: any) => b.ownerId === user.id || b.createdBy === user.id);
+  const matches = loadCricketMatches().filter(
+    (m: any) =>
+      m.ownerId === user.id ||
+      m.createdBy === user.id ||
+      (safe.email && m.ownerEmail && m.ownerEmail.toLowerCase() === safe.email.toLowerCase())
+  );
+  const tournaments = loadCricketTournaments().filter(
+    (t: any) =>
+      t.ownerId === user.id ||
+      t.createdBy === user.id ||
+      (safe.email && t.ownerEmail && t.ownerEmail.toLowerCase() === safe.email.toLowerCase())
+  );
+  const boards = loadCricketBoards().filter(
+    (b: any) =>
+      b.ownerId === user.id ||
+      b.createdBy === user.id ||
+      (safe.email && b.ownerEmail && b.ownerEmail.toLowerCase() === safe.email.toLowerCase())
+  );
 
   res.json({
     success: true,
     userId: safe.id,
     name: safe.name,
+    email: isRealUserEmail(safe.email) ? safe.email : null,
     phone: safe.phone || null,
     normalizedPhone: safe.normalizedPhone || null,
     localMobile: safe.localMobile || null,
     mobileBackendLink: safe.mobileBackendLink || null,
+    gmailBackendLink: safe.gmailBackendLink || null,
     phoneVerified: !!safe.phoneVerified,
+    emailVerified: !!safe.emailVerified,
     workspaceSummary: {
       matchesCount: matches.length,
       tournamentsCount: tournaments.length,
@@ -4307,6 +4977,37 @@ function resolveTargetUserByMobileParam(rawMobileKey: string): StoredUser | null
   );
 }
 
+function resolveTargetUserByGmailParam(rawEmailKey: string): StoredUser | null {
+  let cleanKey = String(rawEmailKey || '').trim();
+  try {
+    cleanKey = decodeURIComponent(cleanKey);
+  } catch {
+    // Use raw value if already decoded
+  }
+  cleanKey = normalizeGmailKey(cleanKey);
+  if (!isRealUserEmail(cleanKey)) return null;
+  const users = loadUsers();
+  return users.find((u) => u.email && u.email.toLowerCase() === cleanKey) || null;
+}
+
+function collectOwnedWorkspaceForTarget(targetUser: StoredUser) {
+  const realEmail = isRealUserEmail(targetUser.email) ? targetUser.email!.toLowerCase() : '';
+  const isOwnedByTarget = (item: any) =>
+    item.ownerId === targetUser.id ||
+    item.createdBy === targetUser.id ||
+    (targetUser.localMobile && item.ownerMobile === targetUser.localMobile) ||
+    (targetUser.normalizedPhone && item.ownerMobile === targetUser.normalizedPhone) ||
+    (realEmail && typeof item.ownerEmail === 'string' && item.ownerEmail.toLowerCase() === realEmail);
+
+  return {
+    matches: loadCricketMatches().filter(isOwnedByTarget),
+    tournaments: loadCricketTournaments().filter(isOwnedByTarget),
+    leagues: loadCricketLeagues().filter(isOwnedByTarget),
+    teams: loadCricketTeams().filter(isOwnedByTarget),
+    boards: loadCricketBoards().filter(isOwnedByTarget),
+  };
+}
+
 // GET /api/users/mobile/:mobileKey (Per-user mobile-linked backend profile)
 app.get('/api/users/mobile/:mobileKey', (req, res) => {
   const authUser = getAuthenticatedUser(req);
@@ -4328,6 +5029,7 @@ app.get('/api/users/mobile/:mobileKey', (req, res) => {
     success: true,
     profile: safe,
     mobileBackendLink: safe.mobileBackendLink,
+    gmailBackendLink: safe.gmailBackendLink,
     localMobile: safe.localMobile,
     normalizedPhone: safe.normalizedPhone,
   });
@@ -4350,29 +5052,62 @@ app.get('/api/users/mobile/:mobileKey/workspace', (req, res) => {
     });
   }
 
-  const isOwnedByTarget = (item: any) =>
-    item.ownerId === targetUser.id ||
-    item.createdBy === targetUser.id ||
-    (targetUser.localMobile && item.ownerMobile === targetUser.localMobile) ||
-    (targetUser.normalizedPhone && item.ownerMobile === targetUser.normalizedPhone);
-
-  const matches = loadCricketMatches().filter(isOwnedByTarget);
-  const tournaments = loadCricketTournaments().filter(isOwnedByTarget);
-  const leagues = loadCricketLeagues().filter(isOwnedByTarget);
-  const teams = loadCricketTeams().filter(isOwnedByTarget);
-  const boards = loadCricketBoards().filter(isOwnedByTarget);
-
   res.json({
     success: true,
     owner: sanitizeUserForClient(targetUser),
     mobileBackendLink: targetUser.mobileBackendLink || buildMobileBackendLink(targetUser.normalizedPhone || ''),
-    workspace: {
-      matches,
-      tournaments,
-      leagues,
-      teams,
-      boards,
-    },
+    workspace: collectOwnedWorkspaceForTarget(targetUser),
+  });
+});
+
+// GET /api/users/gmail/:emailKey (Per-user Gmail-linked backend profile)
+app.get('/api/users/gmail/:emailKey', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  const targetUser = resolveTargetUserByGmailParam(req.params.emailKey);
+  if (!targetUser) {
+    return res.status(404).json({ error: 'No user account linked to this Gmail address.' });
+  }
+  if (targetUser.id !== authUser.id && !isAuthoritativeAppAdmin(authUser)) {
+    return res.status(403).json({
+      error: 'Forbidden: You may only access the backend link belonging to your own Gmail account.',
+      code: 'GMAIL_LINK_FORBIDDEN',
+    });
+  }
+  const safe = sanitizeUserForClient(targetUser);
+  res.json({
+    success: true,
+    profile: safe,
+    gmailBackendLink: safe.gmailBackendLink,
+    mobileBackendLink: safe.mobileBackendLink,
+    email: safe.email,
+  });
+});
+
+// GET /api/users/gmail/:emailKey/workspace (Per-user Gmail-linked workspace data)
+app.get('/api/users/gmail/:emailKey/workspace', (req, res) => {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  const targetUser = resolveTargetUserByGmailParam(req.params.emailKey);
+  if (!targetUser) {
+    return res.status(404).json({ error: 'No user account linked to this Gmail address.' });
+  }
+  if (targetUser.id !== authUser.id && !isAuthoritativeAppAdmin(authUser)) {
+    return res.status(403).json({
+      error: 'Forbidden: You may only access workspace data linked to your own Gmail account.',
+      code: 'GMAIL_LINK_FORBIDDEN',
+    });
+  }
+
+  res.json({
+    success: true,
+    owner: sanitizeUserForClient(targetUser),
+    gmailBackendLink: targetUser.gmailBackendLink || buildGmailBackendLink(targetUser.email || ''),
+    workspace: collectOwnedWorkspaceForTarget(targetUser),
   });
 });
 
@@ -7410,11 +8145,16 @@ app.post('/api/ads/campaigns/create-order', (req, res) => {
 
   saveAdWallets(walletsStore);
 
-  // Create Campaign Record with full 13-state lifecycle
+  // Create Campaign Record with full 13-state lifecycle & creator attribution
   const campaignRecord = {
     id: campaignId,
     userId,
-    userEmailOrPhone: authUser ? (authUser.email || authUser.normalizedPhone) : undefined,
+    createdBy: userId,
+    ownerId: userId,
+    ownerName: authUser?.name || 'Guest Advertiser',
+    ownerMobile: authUser?.localMobile || authUser?.normalizedPhone,
+    ownerEmail: isRealUserEmail(authUser?.email) ? authUser?.email : undefined,
+    userEmailOrPhone: authUser ? (authUser.localMobile || authUser.email || authUser.normalizedPhone) : undefined,
     matchId,
     templateId,
     themeId,
@@ -8340,6 +9080,9 @@ app.post('/api/matches', (req, res) => {
       match.ownerId = match.ownerId || authUser.id;
       match.ownerName = match.ownerName || authUser.name;
       match.ownerMobile = match.ownerMobile || authUser.localMobile || authUser.normalizedPhone;
+      if (isRealUserEmail(authUser.email)) {
+        match.ownerEmail = match.ownerEmail || authUser.email;
+      }
     }
     match.lastUpdated = new Date().toISOString();
 
@@ -8448,6 +9191,9 @@ app.put('/api/matches/:id', (req, res) => {
       updated.ownerName = existing.ownerName || updated.ownerName || authUser?.name;
       updated.ownerMobile =
         existing.ownerMobile || updated.ownerMobile || authUser?.localMobile || authUser?.normalizedPhone;
+      if (!updated.ownerEmail && (existing.ownerEmail || isRealUserEmail(authUser?.email))) {
+        updated.ownerEmail = existing.ownerEmail || authUser?.email;
+      }
       // Preserve server-authoritative coScorerAccess registry
       if (existing.coScorerAccess) {
         updated.coScorerAccess = existing.coScorerAccess;
@@ -8468,6 +9214,9 @@ app.put('/api/matches/:id', (req, res) => {
         updated.ownerId = updated.ownerId || authUser.id;
         updated.ownerName = updated.ownerName || authUser.name;
         updated.ownerMobile = updated.ownerMobile || authUser.localMobile || authUser.normalizedPhone;
+        if (isRealUserEmail(authUser.email)) {
+          updated.ownerEmail = updated.ownerEmail || authUser.email;
+        }
       }
       updated.syncSeq = 1;
       updated.lastScoredBy = {
@@ -8638,6 +9387,9 @@ app.post('/api/tournaments', (req, res) => {
       tournament.ownerId = tournament.ownerId || authUser.id;
       tournament.ownerName = tournament.ownerName || authUser.name;
       tournament.ownerMobile = tournament.ownerMobile || authUser.localMobile || authUser.normalizedPhone;
+      if (isRealUserEmail(authUser.email)) {
+        tournament.ownerEmail = tournament.ownerEmail || authUser.email;
+      }
       tournament.organizer = tournament.organizer || authUser.name;
     }
     tournament.createdAt = tournament.createdAt || new Date().toISOString();
@@ -8815,6 +9567,9 @@ app.post('/api/leagues', (req, res) => {
       league.ownerId = league.ownerId || authUser.id;
       league.ownerName = league.ownerName || authUser.name;
       league.ownerMobile = league.ownerMobile || authUser.localMobile || authUser.normalizedPhone;
+      if (isRealUserEmail(authUser.email)) {
+        league.ownerEmail = league.ownerEmail || authUser.email;
+      }
       league.organizer = league.organizer || authUser.name;
     }
     league.createdAt = league.createdAt || new Date().toISOString();
@@ -8986,6 +9741,9 @@ app.post('/api/teams', (req, res) => {
       team.ownerId = team.ownerId || authUser.id;
       team.ownerName = team.ownerName || authUser.name;
       team.ownerMobile = team.ownerMobile || authUser.localMobile || authUser.normalizedPhone;
+      if (isRealUserEmail(authUser.email)) {
+        team.ownerEmail = team.ownerEmail || authUser.email;
+      }
     }
     team.createdAt = team.createdAt || new Date().toISOString();
     team.updatedAt = new Date().toISOString();
@@ -9641,6 +10399,9 @@ app.post('/api/boards', (req, res) => {
     board.ownerId = board.ownerId || authUser.id;
     board.ownerName = board.ownerName || authUser.name;
     board.ownerMobile = board.ownerMobile || authUser.localMobile || authUser.normalizedPhone;
+    if (isRealUserEmail(authUser.email)) {
+      board.ownerEmail = board.ownerEmail || authUser.email;
+    }
     board.createdAt = board.createdAt || new Date().toISOString();
     board.updatedAt = new Date().toISOString();
     board.status = board.status || 'ACTIVE';
@@ -10399,9 +11160,50 @@ app.post('/api/sync', (req, res) => {
       return res.json({ success: true, action: 'server_updated', data: state });
     }
 
-    // Authenticated non-admin users can safely merge their offline training logs, targets, assessments, fitness, match logs & media by ID,
+    // Authenticated non-admin users can safely merge their offline training logs, targets, assessments, fitness, match logs, drills & media by ID,
     // without touching or elevating server-authoritative players.
-    if (state && callerUser && !callerIsAdmin && serverDb) {
+    if (state && callerUser && !callerIsAdmin) {
+      const baseDb = serverDb || {
+        players: [],
+        coaches: [],
+        sessions: [],
+        targets: [],
+        bowlingPlans: [],
+        battingAssessments: [],
+        bowlingAssessments: [],
+        fieldingAssessments: [],
+        wicketkeepingAssessments: [],
+        fitnessRecords: [],
+        disciplineRecords: [],
+        matches: [],
+        drills: [],
+        media: [],
+        notifications: [],
+        evaluationWeights: {
+          attendance: 20,
+          warmupFitness: 15,
+          matchPerformance: 25,
+          fieldingAttitude: 15,
+          disciplineConduct: 10,
+          academyResponsibilities: 15,
+        },
+        deletedDemoPlayerIds: [],
+        lastSyncTimestamp: 0,
+      };
+
+      const stampAttribution = (rec: any) => {
+        if (!rec || typeof rec !== 'object') return rec;
+        const copy = { ...rec };
+        copy.createdBy = copy.createdBy || callerUser.id;
+        copy.ownerId = copy.ownerId || callerUser.id;
+        copy.ownerName = copy.ownerName || callerUser.name;
+        copy.ownerMobile = copy.ownerMobile || callerUser.localMobile || callerUser.normalizedPhone;
+        if (isRealUserEmail(callerUser.email) && !copy.ownerEmail) {
+          copy.ownerEmail = callerUser.email;
+        }
+        return copy;
+      };
+
       const mergeByIdSafe = (existingArr: any[] = [], incomingArr: any[] = []) => {
         const map = new Map<string, any>();
         for (const item of existingArr) {
@@ -10414,7 +11216,7 @@ app.post('/api/sync', (req, res) => {
             const incTs = new Date(inc.updatedAt || inc.date || inc.createdAt || 0).getTime();
             const curTs = cur ? new Date(cur.updatedAt || cur.date || cur.createdAt || 0).getTime() : -1;
             if (!cur || incTs >= curTs) {
-              map.set(key, inc);
+              map.set(key, stampAttribution(inc));
             }
           }
         }
@@ -10422,16 +11224,17 @@ app.post('/api/sync', (req, res) => {
       };
 
       const mergedDb: any = {
-        ...serverDb,
-        sessions: mergeByIdSafe(serverDb.sessions, Array.isArray(state.sessions) ? state.sessions : []),
-        targets: mergeByIdSafe(serverDb.targets, Array.isArray(state.targets) ? state.targets : []),
-        bowlingPlans: mergeByIdSafe(serverDb.bowlingPlans, Array.isArray(state.bowlingPlans) ? state.bowlingPlans : []),
-        battingAssessments: mergeByIdSafe(serverDb.battingAssessments, Array.isArray(state.battingAssessments) ? state.battingAssessments : []),
-        bowlingAssessments: mergeByIdSafe(serverDb.bowlingAssessments, Array.isArray(state.bowlingAssessments) ? state.bowlingAssessments : []),
-        fieldingAssessments: mergeByIdSafe(serverDb.fieldingAssessments, Array.isArray(state.fieldingAssessments) ? state.fieldingAssessments : []),
-        fitnessRecords: mergeByIdSafe(serverDb.fitnessRecords, Array.isArray(state.fitnessRecords) ? state.fitnessRecords : []),
-        matchRecords: mergeByIdSafe(serverDb.matchRecords, Array.isArray(state.matchRecords) ? state.matchRecords : []),
-        media: mergeByIdSafe(serverDb.media, Array.isArray(state.media) ? state.media : []),
+        ...baseDb,
+        sessions: mergeByIdSafe(baseDb.sessions, Array.isArray(state.sessions) ? state.sessions : []),
+        targets: mergeByIdSafe(baseDb.targets, Array.isArray(state.targets) ? state.targets : []),
+        bowlingPlans: mergeByIdSafe(baseDb.bowlingPlans, Array.isArray(state.bowlingPlans) ? state.bowlingPlans : []),
+        battingAssessments: mergeByIdSafe(baseDb.battingAssessments, Array.isArray(state.battingAssessments) ? state.battingAssessments : []),
+        bowlingAssessments: mergeByIdSafe(baseDb.bowlingAssessments, Array.isArray(state.bowlingAssessments) ? state.bowlingAssessments : []),
+        fieldingAssessments: mergeByIdSafe(baseDb.fieldingAssessments, Array.isArray(state.fieldingAssessments) ? state.fieldingAssessments : []),
+        fitnessRecords: mergeByIdSafe(baseDb.fitnessRecords, Array.isArray(state.fitnessRecords) ? state.fitnessRecords : []),
+        matchRecords: mergeByIdSafe(baseDb.matchRecords, Array.isArray(state.matchRecords) ? state.matchRecords : []),
+        drills: mergeByIdSafe(baseDb.drills, Array.isArray(state.drills) ? state.drills : []),
+        media: mergeByIdSafe(baseDb.media, Array.isArray(state.media) ? state.media : []),
         lastSyncTimestamp: Date.now(),
       };
       saveDatabase(mergedDb);
@@ -10463,6 +11266,874 @@ app.post('/api/sync', (req, res) => {
     res.json({ success: true, action: 'client_updated', data: responseData });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Sync failed' });
+  }
+});
+
+// ======================== APP ADMIN UNIFIED DATA CONTROL EXPLORER ========================
+
+type AdminDataCollectionKey =
+  | 'matches'
+  | 'tournaments'
+  | 'leagues'
+  | 'teams'
+  | 'boards'
+  | 'board_players'
+  | 'academy_players'
+  | 'training_sessions'
+  | 'targets'
+  | 'bowling_plans'
+  | 'assessments'
+  | 'sponsors'
+  | 'ad_campaigns'
+  | 'orders'
+  | 'users';
+
+const ALLOWED_ADMIN_DATA_COLLECTIONS = new Set<AdminDataCollectionKey>([
+  'matches',
+  'tournaments',
+  'leagues',
+  'teams',
+  'boards',
+  'board_players',
+  'academy_players',
+  'training_sessions',
+  'targets',
+  'bowling_plans',
+  'assessments',
+  'sponsors',
+  'ad_campaigns',
+  'orders',
+  'users',
+]);
+
+interface UnifiedAdminDataRecord {
+  id: string;
+  collection: AdminDataCollectionKey;
+  collectionLabel: string;
+  title: string;
+  subtitle: string;
+  status: string;
+  ownerId: string;
+  ownerName: string;
+  ownerMobile: string;
+  ownerEmail: string;
+  createdAt: string;
+  updatedAt: string;
+  editableFields: {
+    name?: string;
+    status?: string;
+    venue?: string;
+    notes?: string;
+    ownerId?: string;
+  };
+}
+
+function resolveAttributionMeta(rec: any, userById: Map<string, StoredUser>) {
+  const ownerId = String(rec?.ownerId || rec?.createdBy || rec?.userId || '').trim();
+  const matchedUser = ownerId ? userById.get(ownerId) : undefined;
+  const ownerName = String(
+    rec?.ownerName || matchedUser?.name || rec?.organizer || (ownerId ? ownerId : 'Platform / Unassigned')
+  );
+  const ownerMobile = String(
+    rec?.ownerMobile ||
+      matchedUser?.localMobile ||
+      matchedUser?.normalizedPhone ||
+      rec?.userPhone ||
+      rec?.contactNumber ||
+      ''
+  );
+  const rawEmail = String(
+    rec?.ownerEmail || (matchedUser && isRealUserEmail(matchedUser.email) ? matchedUser.email : '') || rec?.userEmail || ''
+  );
+  const ownerEmail = isRealUserEmail(rawEmail) ? rawEmail : '';
+  return { ownerId, ownerName, ownerMobile, ownerEmail };
+}
+
+function buildUnifiedAdminDataList(): {
+  records: UnifiedAdminDataRecord[];
+  counts: Record<string, number>;
+} {
+  const users = loadUsers();
+  const userById = new Map<string, StoredUser>();
+  for (const u of users) userById.set(u.id, u);
+
+  const dbState = loadDatabase() || {};
+  const matches = loadCricketMatches();
+  const tournaments = loadCricketTournaments();
+  const leagues = loadCricketLeagues();
+  const teams = loadCricketTeams();
+  const boards = loadCricketBoards();
+  const boardPlayers = loadCricketPlayers();
+  const sponsors = loadSponsors();
+  const adCampaignsObj = loadAdCampaigns();
+  const adCampaigns = Object.values(adCampaignsObj || {});
+  const paymentsStore = loadPaymentsStore();
+  const orders = Object.values(paymentsStore.orders || {});
+
+  const academyPlayers = Array.isArray(dbState.players) ? dbState.players : [];
+  const trainingSessions = Array.isArray(dbState.sessions) ? dbState.sessions : [];
+  const targets = Array.isArray(dbState.targets) ? dbState.targets : [];
+  const bowlingPlans = Array.isArray(dbState.bowlingPlans) ? dbState.bowlingPlans : [];
+  const battingAssessments = Array.isArray(dbState.battingAssessments) ? dbState.battingAssessments : [];
+  const bowlingAssessments = Array.isArray(dbState.bowlingAssessments) ? dbState.bowlingAssessments : [];
+  const fieldingAssessments = Array.isArray(dbState.fieldingAssessments) ? dbState.fieldingAssessments : [];
+
+  const records: UnifiedAdminDataRecord[] = [];
+  const pushRec = (rec: UnifiedAdminDataRecord) => records.push(rec);
+
+  for (const m of matches) {
+    if (!m?.id) continue;
+    const attr = resolveAttributionMeta(m, userById);
+    const title = m.matchTitle || m.title || `${m.teamA?.teamName || m.teams?.A?.name || 'Team A'} vs ${m.teamB?.teamName || m.teams?.B?.name || 'Team B'}`;
+    pushRec({
+      id: String(m.id),
+      collection: 'matches',
+      collectionLabel: 'Match',
+      title,
+      subtitle: `${m.format || m.matchType || 'T20'}${m.venue ? ` · ${m.venue}` : ''}`,
+      status: String(m.status || 'Upcoming'),
+      ...attr,
+      createdAt: String(m.createdAt || m.date || m.lastUpdated || ''),
+      updatedAt: String(m.lastUpdated || m.updatedAt || m.createdAt || ''),
+      editableFields: {
+        name: title,
+        status: String(m.status || 'Upcoming'),
+        venue: String(m.venue || ''),
+        notes: String(m.statusNote || ''),
+        ownerId: attr.ownerId,
+      },
+    });
+  }
+
+  for (const t of tournaments) {
+    if (!t?.id) continue;
+    const attr = resolveAttributionMeta(t, userById);
+    pushRec({
+      id: String(t.id),
+      collection: 'tournaments',
+      collectionLabel: 'Tournament',
+      title: String(t.name || t.id),
+      subtitle: `${t.format || 'T20'} · ${t.venueCity || 'Open City'} · ${t.season || '2026'}`,
+      status: String(t.status || 'Upcoming'),
+      ...attr,
+      createdAt: String(t.createdAt || t.startDate || ''),
+      updatedAt: String(t.updatedAt || t.createdAt || ''),
+      editableFields: {
+        name: String(t.name || ''),
+        status: String(t.status || 'Upcoming'),
+        venue: String(t.venueCity || ''),
+        ownerId: attr.ownerId,
+      },
+    });
+  }
+
+  for (const l of leagues) {
+    if (!l?.id) continue;
+    const attr = resolveAttributionMeta(l, userById);
+    pushRec({
+      id: String(l.id),
+      collection: 'leagues',
+      collectionLabel: 'League',
+      title: String(l.name || l.id),
+      subtitle: `${l.format || 'League'} · ${l.venueCity || l.location || 'Regional'}`,
+      status: String(l.status || 'Upcoming'),
+      ...attr,
+      createdAt: String(l.createdAt || ''),
+      updatedAt: String(l.updatedAt || l.createdAt || ''),
+      editableFields: {
+        name: String(l.name || ''),
+        status: String(l.status || 'Upcoming'),
+        venue: String(l.venueCity || l.location || ''),
+        notes: String(l.description || ''),
+        ownerId: attr.ownerId,
+      },
+    });
+  }
+
+  for (const tm of teams) {
+    if (!tm?.id) continue;
+    const attr = resolveAttributionMeta(tm, userById);
+    pushRec({
+      id: String(tm.id),
+      collection: 'teams',
+      collectionLabel: 'Team',
+      title: String(tm.name || tm.id),
+      subtitle: `${tm.shortName || ''} · ${tm.location || tm.clubName || 'Registered Club'}`.replace(/^ · /, ''),
+      status: String(tm.status || 'ACTIVE'),
+      ...attr,
+      createdAt: String(tm.createdAt || ''),
+      updatedAt: String(tm.updatedAt || tm.createdAt || ''),
+      editableFields: {
+        name: String(tm.name || ''),
+        status: String(tm.status || 'ACTIVE'),
+        venue: String(tm.location || ''),
+        ownerId: attr.ownerId,
+      },
+    });
+  }
+
+  for (const b of boards) {
+    if (!b?.id) continue;
+    const attr = resolveAttributionMeta(b, userById);
+    pushRec({
+      id: String(b.id),
+      collection: 'boards',
+      collectionLabel: 'Cricket Board',
+      title: String(b.name || b.id),
+      subtitle: `${b.city || ''}${b.region ? `, ${b.region}` : ''}${b.country ? ` · ${b.country}` : ''}`,
+      status: String(b.status || 'ACTIVE'),
+      ...attr,
+      createdAt: String(b.createdAt || ''),
+      updatedAt: String(b.updatedAt || b.createdAt || ''),
+      editableFields: {
+        name: String(b.name || ''),
+        status: String(b.status || 'ACTIVE'),
+        venue: String(b.city || ''),
+        notes: String(b.description || ''),
+        ownerId: attr.ownerId,
+      },
+    });
+  }
+
+  for (const bp of boardPlayers) {
+    if (!bp?.id) continue;
+    const attr = resolveAttributionMeta(bp, userById);
+    pushRec({
+      id: String(bp.id),
+      collection: 'board_players',
+      collectionLabel: 'Board Player',
+      title: String(bp.name || bp.id),
+      subtitle: `${bp.primaryRole || 'Player'}${bp.teamId ? ` · Team ${bp.teamId}` : ''}`,
+      status: String(bp.status || 'ACTIVE'),
+      ...attr,
+      createdAt: String(bp.createdAt || ''),
+      updatedAt: String(bp.updatedAt || bp.createdAt || ''),
+      editableFields: {
+        name: String(bp.name || ''),
+        status: String(bp.status || 'ACTIVE'),
+        notes: String(bp.coachNotes || ''),
+        ownerId: attr.ownerId,
+      },
+    });
+  }
+
+  for (const ap of academyPlayers) {
+    if (!ap?.id) continue;
+    const attr = resolveAttributionMeta(ap, userById);
+    pushRec({
+      id: String(ap.id),
+      collection: 'academy_players',
+      collectionLabel: 'Academy Player',
+      title: String(ap.name || ap.id),
+      subtitle: `${ap.primaryRole || 'Player'} · Group: ${ap.group || 'Academy'}`,
+      status: String(ap.status || 'ACTIVE'),
+      ...attr,
+      createdAt: String(ap.createdAt || ap.joiningDate || ''),
+      updatedAt: String(ap.updatedAt || ap.createdAt || ''),
+      editableFields: {
+        name: String(ap.name || ''),
+        status: String(ap.status || 'ACTIVE'),
+        notes: String(ap.coachNotes || ''),
+        ownerId: attr.ownerId,
+      },
+    });
+  }
+
+  for (const s of trainingSessions) {
+    if (!s?.id) continue;
+    const attr = resolveAttributionMeta(s, userById);
+    pushRec({
+      id: String(s.id),
+      collection: 'training_sessions',
+      collectionLabel: 'Training Session',
+      title: `${s.sessionType || 'Session'}: ${s.objective || s.id}`,
+      subtitle: `Group: ${s.group || 'All'} · Coach: ${s.coachName || 'Staff'} · ${s.date || ''}`,
+      status: 'RECORDED',
+      ...attr,
+      createdAt: String(s.date || ''),
+      updatedAt: String(s.updatedAt || s.date || ''),
+      editableFields: {
+        name: String(s.objective || ''),
+        notes: String(s.notes || ''),
+        ownerId: attr.ownerId,
+      },
+    });
+  }
+
+  for (const tg of targets) {
+    if (!tg?.id) continue;
+    const attr = resolveAttributionMeta(tg, userById);
+    pushRec({
+      id: String(tg.id),
+      collection: 'targets',
+      collectionLabel: 'Smart Target',
+      title: String(tg.objective || tg.problem || tg.id),
+      subtitle: `${tg.category || 'Skill'} · Priority: ${tg.priority || 'Medium'} · Progress ${tg.progress ?? 0}%`,
+      status: String(tg.status || 'In Progress'),
+      ...attr,
+      createdAt: String(tg.createdAt || ''),
+      updatedAt: String(tg.updatedAt || tg.createdAt || ''),
+      editableFields: {
+        name: String(tg.objective || ''),
+        status: String(tg.status || 'In Progress'),
+        notes: String(tg.notes || ''),
+        ownerId: attr.ownerId,
+      },
+    });
+  }
+
+  for (const bp of bowlingPlans) {
+    if (!bp?.id) continue;
+    const attr = resolveAttributionMeta(bp, userById);
+    pushRec({
+      id: String(bp.id),
+      collection: 'bowling_plans',
+      collectionLabel: 'Bowling Plan',
+      title: String(bp.problem || bp.correction || bp.id),
+      subtitle: `Severity: ${bp.severity || 'Medium'} · Progress ${bp.progress ?? 0}%`,
+      status: String(bp.status || 'In Progress'),
+      ...attr,
+      createdAt: String(bp.createdAt || ''),
+      updatedAt: String(bp.updatedAt || bp.createdAt || ''),
+      editableFields: {
+        name: String(bp.problem || ''),
+        status: String(bp.status || 'In Progress'),
+        notes: String(bp.coachNotes || ''),
+        ownerId: attr.ownerId,
+      },
+    });
+  }
+
+  const pushAssessment = (a: any, kind: string) => {
+    if (!a?.id) return;
+    const attr = resolveAttributionMeta(a, userById);
+    pushRec({
+      id: String(a.id),
+      collection: 'assessments',
+      collectionLabel: `${kind} Assessment`,
+      title: `${kind} Assessment · Player ${a.playerId || ''}`,
+      subtitle: `Coach: ${a.coachName || 'Staff'} · Date: ${a.date || ''}`,
+      status: 'RECORDED',
+      ...attr,
+      createdAt: String(a.date || ''),
+      updatedAt: String(a.date || ''),
+      editableFields: {
+        notes: String(a.notes || ''),
+        ownerId: attr.ownerId,
+      },
+    });
+  };
+  battingAssessments.forEach((a: any) => pushAssessment(a, 'Batting'));
+  bowlingAssessments.forEach((a: any) => pushAssessment(a, 'Bowling'));
+  fieldingAssessments.forEach((a: any) => pushAssessment(a, 'Fielding'));
+
+  for (const sp of sponsors) {
+    if (!sp?.id) continue;
+    const attr = resolveAttributionMeta(sp, userById);
+    pushRec({
+      id: String(sp.id),
+      collection: 'sponsors',
+      collectionLabel: 'Sponsor',
+      title: String(sp.businessName || sp.name || sp.id),
+      subtitle: `${sp.packageName || sp.packageTier || 'Sponsor'} · PKR ${sp.sponsorshipAmount || 0}`,
+      status: String(sp.status || 'Approved'),
+      ...attr,
+      createdAt: String(sp.createdAt || ''),
+      updatedAt: String(sp.updatedAt || sp.createdAt || ''),
+      editableFields: {
+        name: String(sp.businessName || sp.name || ''),
+        status: String(sp.status || 'Approved'),
+        notes: String(sp.adminNotes || ''),
+        ownerId: attr.ownerId,
+      },
+    });
+  }
+
+  for (const camp of adCampaigns) {
+    if (!camp?.id) continue;
+    const attr = resolveAttributionMeta(camp, userById);
+    const biz = camp.creativeSnapshot?.businessOrPersonName || camp.creativeSnapshot?.headline || camp.id;
+    pushRec({
+      id: String(camp.id),
+      collection: 'ad_campaigns',
+      collectionLabel: 'Ad Campaign',
+      title: String(biz),
+      subtitle: `Match ${camp.matchId || ''} · ${camp.totalCoinsSpent || 0} Coins · ${camp.purchasedDurationSeconds || 0}s`,
+      status: String(camp.status || 'APPROVED'),
+      ...attr,
+      createdAt: String(camp.createdAt || ''),
+      updatedAt: String(camp.updatedAt || camp.createdAt || ''),
+      editableFields: {
+        name: String(biz),
+        status: String(camp.status || 'APPROVED'),
+        ownerId: attr.ownerId,
+      },
+    });
+  }
+
+  for (const ord of orders) {
+    if (!ord?.id) continue;
+    const attr = resolveAttributionMeta(ord, userById);
+    pushRec({
+      id: String(ord.id),
+      collection: 'orders',
+      collectionLabel: 'Payment Order',
+      title: `${ord.productName || ord.productId || 'Plan'} (${ord.currency || 'PKR'} ${ord.amount || 0})`,
+      subtitle: `${ord.provider || 'Sandbox'} · ${ord.userPhone || ord.userEmail || ord.userId}`,
+      status: String(ord.status || 'PENDING'),
+      ...attr,
+      createdAt: String(ord.createdAt || ''),
+      updatedAt: String(ord.updatedAt || ord.createdAt || ''),
+      editableFields: {
+        status: String(ord.status || 'PENDING'),
+        ownerId: attr.ownerId,
+      },
+    });
+  }
+
+  for (const u of users) {
+    const safeEmail = isRealUserEmail(u.email) ? u.email! : '';
+    pushRec({
+      id: u.id,
+      collection: 'users',
+      collectionLabel: isAuthoritativeAppAdmin(u) ? 'App Admin' : 'User Account',
+      title: u.name,
+      subtitle: `${u.role} · ${u.localMobile || safeEmail || u.authProvider || 'member'}`,
+      status: String(u.accountStatus || 'ACTIVE'),
+      ownerId: u.id,
+      ownerName: u.name,
+      ownerMobile: u.localMobile || u.normalizedPhone || '',
+      ownerEmail: safeEmail,
+      createdAt: u.createdAt,
+      updatedAt: u.updatedAt || u.createdAt,
+      editableFields: {
+        name: u.name,
+        status: String(u.accountStatus || 'ACTIVE'),
+      },
+    });
+  }
+
+  records.sort((a, b) => {
+    const ta = new Date(a.updatedAt || a.createdAt || 0).getTime() || 0;
+    const tb = new Date(b.updatedAt || b.createdAt || 0).getTime() || 0;
+    return tb - ta;
+  });
+
+  const counts: Record<string, number> = { all: records.length };
+  for (const col of ALLOWED_ADMIN_DATA_COLLECTIONS) {
+    counts[col] = 0;
+  }
+  for (const rec of records) {
+    counts[rec.collection] = (counts[rec.collection] || 0) + 1;
+  }
+
+  return { records, counts };
+}
+
+// GET /api/admin/data/explorer (Strictly App Admin Only — full centralized view over ALL data entered in the app)
+app.get('/api/admin/data/explorer', (req, res) => {
+  const adminCheck = requireStrictAppAdmin(req);
+  if ('status' in adminCheck) {
+    return res.status(adminCheck.status).json({ error: adminCheck.error });
+  }
+  setNoStoreHeaders(res);
+
+  const collectionParam = typeof req.query.collection === 'string' ? req.query.collection.trim() : 'all';
+  const queryParam = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
+  const ownerFilter = typeof req.query.ownerId === 'string' ? req.query.ownerId.trim() : '';
+
+  const { records, counts } = buildUnifiedAdminDataList();
+  let filtered = records;
+
+  if (collectionParam && collectionParam !== 'all') {
+    if (!ALLOWED_ADMIN_DATA_COLLECTIONS.has(collectionParam as AdminDataCollectionKey)) {
+      return res.status(400).json({ error: 'Invalid collection filter.', code: 'INVALID_COLLECTION' });
+    }
+    filtered = filtered.filter((r) => r.collection === collectionParam);
+  }
+
+  if (ownerFilter) {
+    filtered = filtered.filter((r) => r.ownerId === ownerFilter);
+  }
+
+  if (queryParam) {
+    filtered = filtered.filter((r) =>
+      [r.id, r.title, r.subtitle, r.ownerName, r.ownerMobile, r.ownerEmail, r.status, r.collectionLabel]
+        .join(' ')
+        .toLowerCase()
+        .includes(queryParam)
+    );
+  }
+
+  return res.json({
+    success: true,
+    counts,
+    totalMatched: filtered.length,
+    records: filtered.slice(0, 400),
+  });
+});
+
+// PATCH /api/admin/data/:collection/:id (Strictly App Admin Only — edit/reassign any record)
+app.patch('/api/admin/data/:collection/:id', (req, res) => {
+  const adminCheck = requireStrictAppAdmin(req);
+  if ('status' in adminCheck) {
+    return res.status(adminCheck.status).json({ error: adminCheck.error });
+  }
+  const adminUser = adminCheck.user;
+  const col = String(req.params.collection || '').trim() as AdminDataCollectionKey;
+  const targetId = String(req.params.id || '').trim();
+  if (!ALLOWED_ADMIN_DATA_COLLECTIONS.has(col) || !targetId) {
+    return res.status(400).json({ error: 'Invalid collection or record ID.', code: 'INVALID_DATA_TARGET' });
+  }
+
+  const body = req.body || {};
+  const nextName = typeof body.name === 'string' ? body.name.trim().slice(0, 140) : undefined;
+  const nextStatus = typeof body.status === 'string' ? body.status.trim().slice(0, 40) : undefined;
+  const nextVenue = typeof body.venue === 'string' ? body.venue.trim().slice(0, 140) : undefined;
+  const nextNotes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 600) : undefined;
+  const nextOwnerId = typeof body.ownerId === 'string' ? body.ownerId.trim().slice(0, 100) : undefined;
+  const now = new Date().toISOString();
+
+  const applyOwnerFields = (rec: any) => {
+    if (!nextOwnerId) return;
+    const owner = loadUsers().find((u) => u.id === nextOwnerId);
+    rec.ownerId = nextOwnerId;
+    rec.createdBy = rec.createdBy || nextOwnerId;
+    if (owner) {
+      rec.ownerName = owner.name;
+      rec.ownerMobile = owner.localMobile || owner.normalizedPhone || '';
+      if (isRealUserEmail(owner.email)) rec.ownerEmail = owner.email;
+    }
+  };
+
+  try {
+    let found = false;
+    if (col === 'matches') {
+      const list = loadCricketMatches();
+      const idx = list.findIndex((m: any) => m.id === targetId);
+      if (idx >= 0) {
+        found = true;
+        if (nextName) {
+          list[idx].matchTitle = nextName;
+          list[idx].title = nextName;
+        }
+        if (nextStatus) list[idx].status = nextStatus;
+        if (nextVenue !== undefined) list[idx].venue = nextVenue;
+        if (nextNotes !== undefined) list[idx].statusNote = nextNotes;
+        applyOwnerFields(list[idx]);
+        list[idx].lastUpdated = now;
+        saveCricketMatches(list);
+        emitMatchScorerSync(list[idx], { type: 'MATCH_STATE_UPDATED' });
+      }
+    } else if (col === 'tournaments') {
+      const list = loadCricketTournaments();
+      const idx = list.findIndex((t: any) => t.id === targetId);
+      if (idx >= 0) {
+        found = true;
+        if (nextName) list[idx].name = nextName;
+        if (nextStatus) list[idx].status = nextStatus;
+        if (nextVenue !== undefined) list[idx].venueCity = nextVenue;
+        applyOwnerFields(list[idx]);
+        list[idx].updatedAt = now;
+        saveCricketTournaments(list);
+      }
+    } else if (col === 'leagues') {
+      const list = loadCricketLeagues();
+      const idx = list.findIndex((l: any) => l.id === targetId);
+      if (idx >= 0) {
+        found = true;
+        if (nextName) list[idx].name = nextName;
+        if (nextStatus) list[idx].status = nextStatus;
+        if (nextVenue !== undefined) list[idx].venueCity = nextVenue;
+        if (nextNotes !== undefined) list[idx].description = nextNotes;
+        applyOwnerFields(list[idx]);
+        list[idx].updatedAt = now;
+        saveCricketLeagues(list);
+      }
+    } else if (col === 'teams') {
+      const list = loadCricketTeams();
+      const idx = list.findIndex((t: any) => t.id === targetId);
+      if (idx >= 0) {
+        found = true;
+        if (nextName) list[idx].name = nextName;
+        if (nextStatus) list[idx].status = nextStatus;
+        if (nextVenue !== undefined) list[idx].location = nextVenue;
+        applyOwnerFields(list[idx]);
+        list[idx].updatedAt = now;
+        saveCricketTeams(list);
+      }
+    } else if (col === 'boards') {
+      const list = loadCricketBoards();
+      const idx = list.findIndex((b: any) => b.id === targetId);
+      if (idx >= 0) {
+        found = true;
+        if (nextName) list[idx].name = nextName;
+        if (nextStatus) list[idx].status = nextStatus;
+        if (nextVenue !== undefined) list[idx].city = nextVenue;
+        if (nextNotes !== undefined) list[idx].description = nextNotes;
+        applyOwnerFields(list[idx]);
+        list[idx].updatedAt = now;
+        saveCricketBoards(list);
+      }
+    } else if (col === 'board_players') {
+      const list = loadCricketPlayers();
+      const idx = list.findIndex((p: any) => p.id === targetId);
+      if (idx >= 0) {
+        found = true;
+        if (nextName) list[idx].name = nextName;
+        if (nextStatus) list[idx].status = nextStatus;
+        if (nextNotes !== undefined) list[idx].coachNotes = nextNotes;
+        applyOwnerFields(list[idx]);
+        list[idx].updatedAt = now;
+        saveCricketPlayers(list);
+      }
+    } else if (col === 'academy_players' || col === 'training_sessions' || col === 'targets' || col === 'bowling_plans' || col === 'assessments') {
+      const dbState = loadDatabase() || {};
+      const keyMap: Record<string, string[]> = {
+        academy_players: ['players'],
+        training_sessions: ['sessions'],
+        targets: ['targets'],
+        bowling_plans: ['bowlingPlans'],
+        assessments: ['battingAssessments', 'bowlingAssessments', 'fieldingAssessments'],
+      };
+      for (const arrayKey of keyMap[col]) {
+        const arr = Array.isArray(dbState[arrayKey]) ? dbState[arrayKey] : [];
+        const idx = arr.findIndex((item: any) => item?.id === targetId);
+        if (idx >= 0) {
+          found = true;
+          if (col === 'academy_players' && nextName) arr[idx].name = nextName;
+          if (col === 'training_sessions' && nextName) arr[idx].objective = nextName;
+          if (col === 'targets' && nextName) arr[idx].objective = nextName;
+          if (col === 'bowling_plans' && nextName) arr[idx].problem = nextName;
+          if (nextStatus && col !== 'training_sessions' && col !== 'assessments') arr[idx].status = nextStatus;
+          if (nextNotes !== undefined) {
+            if (col === 'academy_players' || col === 'bowling_plans') arr[idx].coachNotes = nextNotes;
+            else arr[idx].notes = nextNotes;
+          }
+          applyOwnerFields(arr[idx]);
+          arr[idx].updatedAt = now;
+          dbState.lastSyncTimestamp = Date.now();
+          saveDatabase(dbState);
+          break;
+        }
+      }
+    } else if (col === 'sponsors') {
+      const list = loadSponsors();
+      const idx = list.findIndex((s: any) => s.id === targetId);
+      if (idx >= 0) {
+        found = true;
+        if (nextName) list[idx].businessName = nextName;
+        if (nextStatus) list[idx].status = nextStatus;
+        if (nextNotes !== undefined) list[idx].adminNotes = nextNotes;
+        applyOwnerFields(list[idx]);
+        list[idx].updatedAt = now;
+        saveSponsors(list);
+      }
+    } else if (col === 'ad_campaigns') {
+      const map = loadAdCampaigns();
+      if (map[targetId]) {
+        found = true;
+        if (nextName) {
+          map[targetId].creativeSnapshot = map[targetId].creativeSnapshot || {};
+          map[targetId].creativeSnapshot.businessOrPersonName = nextName;
+        }
+        if (nextStatus) map[targetId].status = nextStatus;
+        applyOwnerFields(map[targetId]);
+        map[targetId].updatedAt = now;
+        saveAdCampaigns(map);
+      }
+    } else if (col === 'orders') {
+      const store = loadPaymentsStore();
+      if (store.orders[targetId]) {
+        found = true;
+        if (nextStatus) store.orders[targetId].status = nextStatus;
+        applyOwnerFields(store.orders[targetId]);
+        store.orders[targetId].updatedAt = now;
+        savePaymentsStore(store);
+      }
+    } else if (col === 'users') {
+      const users = loadUsers();
+      const setupState = loadAdminSetupState();
+      const idx = users.findIndex((u) => u.id === targetId);
+      if (idx >= 0) {
+        const hierarchyCheck = evaluateAdminHierarchyAuthority(adminUser, users[idx], users, setupState, 'suspend');
+        if (!hierarchyCheck.allowed && nextStatus && nextStatus !== users[idx].accountStatus) {
+          return res.status(hierarchyCheck.statusCode).json({ error: hierarchyCheck.reason, code: hierarchyCheck.code });
+        }
+        found = true;
+        if (nextName) users[idx].name = nextName;
+        if (nextStatus && ['ACTIVE', 'SUSPENDED', 'LOCKED', 'DEACTIVATED'].includes(nextStatus)) {
+          users[idx].accountStatus = nextStatus as any;
+        }
+        users[idx].updatedAt = now;
+        saveUsers(users);
+      }
+    }
+
+    if (!found) {
+      return res.status(404).json({ error: 'Record not found in target collection.' });
+    }
+
+    recordSecurityEvent({
+      eventType: 'ADMIN_ACTION',
+      userId: adminUser.id,
+      userEmailOrPhone: adminUser.localMobile || adminUser.email,
+      userRole: adminUser.role,
+      ipAddress: getClientIp(req),
+      userAgent: req.headers['user-agent'] as string,
+      details: `App Admin updated ${col}/${targetId}.`,
+      status: 'SUCCESS',
+      severity: 'INFO',
+    });
+
+    return res.json({ success: true, message: 'Record updated by App Admin.' });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to update record.' });
+  }
+});
+
+// DELETE /api/admin/data/:collection/:id (Strictly App Admin Only — delete any record across collections)
+app.delete('/api/admin/data/:collection/:id', (req, res) => {
+  const adminCheck = requireStrictAppAdmin(req);
+  if ('status' in adminCheck) {
+    return res.status(adminCheck.status).json({ error: adminCheck.error });
+  }
+  const adminUser = adminCheck.user;
+  const col = String(req.params.collection || '').trim() as AdminDataCollectionKey;
+  const targetId = String(req.params.id || '').trim();
+  if (!ALLOWED_ADMIN_DATA_COLLECTIONS.has(col) || !targetId) {
+    return res.status(400).json({ error: 'Invalid collection or record ID.', code: 'INVALID_DATA_TARGET' });
+  }
+
+  try {
+    let removed = false;
+    if (col === 'matches') {
+      const list = loadCricketMatches();
+      const next = list.filter((m: any) => m.id !== targetId);
+      if (next.length < list.length) {
+        removed = true;
+        saveCricketMatches(next);
+      }
+    } else if (col === 'tournaments') {
+      const list = loadCricketTournaments();
+      const next = list.filter((t: any) => t.id !== targetId);
+      if (next.length < list.length) {
+        removed = true;
+        saveCricketTournaments(next);
+      }
+    } else if (col === 'leagues') {
+      const list = loadCricketLeagues();
+      const next = list.filter((l: any) => l.id !== targetId);
+      if (next.length < list.length) {
+        removed = true;
+        saveCricketLeagues(next);
+      }
+    } else if (col === 'teams') {
+      const list = loadCricketTeams();
+      const next = list.filter((t: any) => t.id !== targetId);
+      if (next.length < list.length) {
+        removed = true;
+        saveCricketTeams(next);
+      }
+    } else if (col === 'boards') {
+      const list = loadCricketBoards();
+      const next = list.filter((b: any) => b.id !== targetId);
+      if (next.length < list.length) {
+        removed = true;
+        saveCricketBoards(next);
+      }
+    } else if (col === 'board_players') {
+      const list = loadCricketPlayers();
+      const next = list.filter((p: any) => p.id !== targetId);
+      if (next.length < list.length) {
+        removed = true;
+        saveCricketPlayers(next);
+      }
+    } else if (col === 'academy_players' || col === 'training_sessions' || col === 'targets' || col === 'bowling_plans' || col === 'assessments') {
+      const dbState = loadDatabase() || {};
+      const keyMap: Record<string, string[]> = {
+        academy_players: ['players'],
+        training_sessions: ['sessions'],
+        targets: ['targets'],
+        bowling_plans: ['bowlingPlans'],
+        assessments: ['battingAssessments', 'bowlingAssessments', 'fieldingAssessments'],
+      };
+      for (const arrayKey of keyMap[col]) {
+        const arr = Array.isArray(dbState[arrayKey]) ? dbState[arrayKey] : [];
+        const target = arr.find((item: any) => item?.id === targetId);
+        if (target) {
+          removed = true;
+          dbState[arrayKey] = arr.filter((item: any) => item?.id !== targetId);
+          if (col === 'academy_players') {
+            dbState.deletedDemoPlayerIds = Array.from(
+              new Set([...(dbState.deletedDemoPlayerIds || []), targetId, ...(target.samplePlayerId ? [target.samplePlayerId] : [])])
+            );
+          }
+          dbState.lastSyncTimestamp = Date.now();
+          saveDatabase(dbState);
+          break;
+        }
+      }
+    } else if (col === 'sponsors') {
+      const list = loadSponsors();
+      const next = list.filter((s: any) => s.id !== targetId);
+      if (next.length < list.length) {
+        removed = true;
+        saveSponsors(next);
+      }
+    } else if (col === 'ad_campaigns') {
+      const map = loadAdCampaigns();
+      if (map[targetId]) {
+        removed = true;
+        delete map[targetId];
+        saveAdCampaigns(map);
+      }
+    } else if (col === 'orders') {
+      const store = loadPaymentsStore();
+      if (store.orders[targetId]) {
+        removed = true;
+        delete store.orders[targetId];
+        savePaymentsStore(store);
+      }
+    } else if (col === 'users') {
+      const users = loadUsers();
+      const setupState = loadAdminSetupState();
+      const idx = users.findIndex((u) => u.id === targetId);
+      if (idx >= 0) {
+        const hierarchyCheck = evaluateAdminHierarchyAuthority(adminUser, users[idx], users, setupState, 'delete');
+        if (!hierarchyCheck.allowed) {
+          return res.status(hierarchyCheck.statusCode).json({ error: hierarchyCheck.reason, code: hierarchyCheck.code });
+        }
+        removed = true;
+        users.splice(idx, 1);
+        saveUsers(users);
+        const sessions = loadSessions();
+        for (const tok of Object.keys(sessions)) {
+          if (sessions[tok].userId === targetId) delete sessions[tok];
+        }
+        saveSessions(sessions);
+      }
+    }
+
+    if (!removed) {
+      return res.status(404).json({ error: 'Record not found in target collection.' });
+    }
+
+    recordSecurityEvent({
+      eventType: 'ADMIN_ACTION',
+      userId: adminUser.id,
+      userEmailOrPhone: adminUser.localMobile || adminUser.email,
+      userRole: adminUser.role,
+      ipAddress: getClientIp(req),
+      userAgent: req.headers['user-agent'] as string,
+      details: `App Admin deleted ${col}/${targetId}.`,
+      status: 'SUCCESS',
+      severity: 'CRITICAL',
+    });
+
+    return res.json({ success: true, message: 'Record deleted permanently by App Admin.' });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to delete record.' });
   }
 });
 

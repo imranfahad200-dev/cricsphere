@@ -6,6 +6,8 @@ import {
   WifiOff,
   AlertCircle,
   BookOpen,
+  MessageCircleQuestion,
+  Minimize2,
 } from 'lucide-react';
 import { UserAccount } from '../../types';
 
@@ -247,45 +249,93 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
 
   return (
     <div
-      className={`fixed z-40 right-3 bottom-[calc(var(--bottom-nav-height,62px)+env(safe-area-inset-bottom,0px)+10px)] lg:bottom-5 lg:right-5 flex flex-col items-end ${
+      className={`fixed z-40 left-0 top-1/2 -translate-y-1/2 flex items-center pointer-events-none ${
         isOpen ? '!z-50' : ''
       }`}
     >
+      {/* Minimized Edge-Docked Vertical Tab on the Far Left Middle */}
+      <button
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        aria-expanded={isOpen}
+        aria-label={isOpen ? 'Minimize Help Bot' : 'Open Help Bot (Urdu & English)'}
+        className={`pointer-events-auto group relative min-h-[48px] w-9 sm:w-10 py-2.5 px-1 rounded-l-none rounded-r-2xl border border-l-0 flex flex-col items-center justify-center gap-2 transition-all duration-200 active:scale-95 backdrop-blur-xl ${
+          isOpen
+            ? 'bg-gradient-to-b from-emerald-500 via-teal-500 to-cyan-500 border-emerald-300/80 text-slate-950 shadow-[4px_0_24px_rgba(16,185,129,0.45)]'
+            : 'bg-gradient-to-b from-[#081726]/95 via-[#071220]/95 to-[#0b1f2c]/95 hover:from-[#0b2336] hover:to-[#0f2b3a] border-cyan-400/40 hover:border-emerald-400/75 text-slate-100 shadow-[4px_0_22px_rgba(6,182,212,0.22)] hover:w-11'
+        }`}
+      >
+        {/* Subtle Luminous Side Accent Strip */}
+        <span
+          aria-hidden="true"
+          className={`absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full transition-colors ${
+            isOpen
+              ? 'bg-slate-950/70'
+              : 'bg-gradient-to-b from-emerald-400 via-cyan-400 to-teal-300'
+          }`}
+        />
+
+        {/* Icon Badge */}
+        <span
+          className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
+            isOpen
+              ? 'bg-slate-950/15 text-slate-950'
+              : 'bg-gradient-to-br from-emerald-400 via-teal-400 to-cyan-400 text-slate-950 shadow-[0_2px_10px_rgba(16,185,129,0.35)]'
+          }`}
+        >
+          {isOpen ? (
+            <Minimize2 className="w-3.5 h-3.5" />
+          ) : (
+            <MessageCircleQuestion className="w-3.5 h-3.5" />
+          )}
+        </span>
+
+        {/* Compact Vertical Docked Label */}
+        <span
+          className={`[writing-mode:vertical-rl] rotate-180 text-[10px] font-display font-bold tracking-wider whitespace-nowrap leading-none select-none ${
+            isOpen ? 'text-slate-950' : 'text-cyan-100 group-hover:text-emerald-300'
+          }`}
+        >
+          {isOpen ? 'Hide' : 'Help · مدد'}
+        </span>
+      </button>
+
+      {/* Modernized Expandable Help Drawer docked next to the Left Edge Tab */}
       {isOpen && (
         <section
           role="dialog"
-          aria-label="CricSphere Classic Help Desk"
-          className="mb-2 w-[calc(100vw-24px)] sm:w-[325px] max-h-[min(420px,62dvh)] flex flex-col rounded-xl bg-[#0B1325] border border-[#C8A45D]/55 shadow-[0_18px_48px_rgba(2,6,23,0.78)] overflow-hidden text-[#F5EFE2]"
+          aria-label="CricSphere Help Assistant"
+          className="pointer-events-auto ml-2 w-[min(335px,calc(100vw-54px))] max-h-[min(460px,78dvh)] flex flex-col rounded-2xl bg-[#07111E]/95 backdrop-blur-2xl border border-cyan-400/35 shadow-[0_20px_56px_rgba(2,12,24,0.82)] overflow-hidden text-slate-100"
         >
-          {/* Classic Editorial Header */}
-          <header className="px-3 py-2 bg-[#070D1B] border-b border-[#C8A45D]/30 flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-[#121D36] border border-[#C8A45D]/60 text-[#E6C77D] flex items-center justify-center shrink-0 font-serif font-bold text-xs">
-                ?
+          {/* Modern Gradient Header */}
+          <header className="px-3.5 py-2.5 bg-gradient-to-r from-[#09192C] via-[#0B2234] to-[#081624] border-b border-cyan-500/20 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-400 text-slate-950 flex items-center justify-center shrink-0 shadow-[0_2px_10px_rgba(16,185,129,0.35)]">
+                <MessageCircleQuestion className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <h2 className="text-xs font-serif font-bold text-[#FAF3E3] leading-tight truncate tracking-wide">
+                <h2 className="text-xs font-display font-bold text-white leading-tight truncate">
                   CricSphere Help · مددگار
                 </h2>
-                <p className="text-[10px] text-[#C8A45D] leading-tight truncate">
-                  {!isOnline ? 'Offline Guide' : 'Urdu & English'}
+                <p className="text-[10px] text-emerald-300/90 leading-tight truncate">
+                  {!isOnline ? 'Offline Guide' : 'Urdu & English Assistant'}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
               <div
-                className="flex items-center rounded-md bg-[#111B33] border border-[#C8A45D]/30 p-0.5 text-[10px] font-semibold"
+                className="flex items-center rounded-lg bg-slate-950/80 border border-slate-700/80 p-0.5 text-[10px] font-semibold"
                 role="group"
                 aria-label="Reply language"
               >
                 <button
                   type="button"
                   onClick={() => setLanguage('auto')}
-                  className={`px-1.5 py-0.5 rounded transition ${
+                  className={`px-1.5 py-0.5 rounded-md transition ${
                     language === 'auto'
-                      ? 'bg-[#C8A45D] text-[#080F1E] font-bold'
-                      : 'text-[#D6CCB8] hover:text-white'
+                      ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
+                      : 'text-slate-300 hover:text-white'
                   }`}
                 >
                   Auto
@@ -293,10 +343,10 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
                 <button
                   type="button"
                   onClick={() => setLanguage('ur')}
-                  className={`px-1.5 py-0.5 rounded transition ${
+                  className={`px-1.5 py-0.5 rounded-md transition ${
                     language === 'ur'
-                      ? 'bg-[#C8A45D] text-[#080F1E] font-bold'
-                      : 'text-[#D6CCB8] hover:text-white'
+                      ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
+                      : 'text-slate-300 hover:text-white'
                   }`}
                 >
                   اردو
@@ -304,10 +354,10 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
                 <button
                   type="button"
                   onClick={() => setLanguage('en')}
-                  className={`px-1.5 py-0.5 rounded transition ${
+                  className={`px-1.5 py-0.5 rounded-md transition ${
                     language === 'en'
-                      ? 'bg-[#C8A45D] text-[#080F1E] font-bold'
-                      : 'text-[#D6CCB8] hover:text-white'
+                      ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
+                      : 'text-slate-300 hover:text-white'
                   }`}
                 >
                   EN
@@ -320,7 +370,7 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
                   onClick={handleReset}
                   title="Clear conversation"
                   aria-label="Clear conversation"
-                  className="w-7 h-7 rounded-md flex items-center justify-center text-[#C8A45D]/80 hover:text-white hover:bg-white/10 transition"
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 transition"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                 </button>
@@ -329,9 +379,9 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                title="Close help desk"
-                aria-label="Close help desk"
-                className="w-7 h-7 rounded-md flex items-center justify-center text-[#C8A45D]/80 hover:text-white hover:bg-white/10 transition"
+                title="Minimize help bot"
+                aria-label="Minimize help bot"
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 transition"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -339,10 +389,10 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
           </header>
 
           {/* Messages Body */}
-          <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-2.5 bg-[#0B1325]">
+          <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2.5 bg-[#060F1A]">
             {!isOnline && (
-              <div className="px-2.5 py-1.5 rounded-lg bg-amber-950/50 border border-[#C8A45D]/40 text-amber-200 text-[11px] flex items-center gap-2">
-                <WifiOff className="w-3.5 h-3.5 shrink-0 text-[#E6C77D]" />
+              <div className="px-2.5 py-1.5 rounded-lg bg-amber-950/50 border border-amber-400/35 text-amber-200 text-[11px] flex items-center gap-2">
+                <WifiOff className="w-3.5 h-3.5 shrink-0 text-amber-300" />
                 <span dir="auto">
                   آف لائن موڈ — بنیادی یوزر گائیڈ دستیاب ہے
                 </span>
@@ -351,28 +401,28 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
 
             {messages.length === 0 ? (
               <div className="space-y-2.5">
-                <div className="p-2.5 rounded-lg bg-[#111B33] border border-[#C8A45D]/25 space-y-1">
-                  <div className="flex items-center gap-1.5 text-[#E6C77D] text-[11px] font-serif font-semibold">
+                <div className="p-3 rounded-xl bg-gradient-to-br from-[#0D1E31] to-[#0A1828] border border-cyan-500/20 space-y-1">
+                  <div className="flex items-center gap-1.5 text-emerald-300 text-[11px] font-semibold">
                     <BookOpen className="w-3.5 h-3.5" />
-                    <span>Assalam-o-Alaikum · App Concierge</span>
+                    <span>Assalam-o-Alaikum · Help Bot</span>
                   </div>
-                  <p dir="rtl" className="text-[11px] text-[#EFE7D6] leading-relaxed">
+                  <p dir="rtl" className="text-[11px] text-slate-200 leading-relaxed">
                     ایپ کے بارے میں اردو یا انگلش میں کوئی بھی سوال پوچھیں۔
                   </p>
                 </div>
 
-                <div className="space-y-1">
-                  <div className="text-[10px] font-medium text-[#B8AE98] px-0.5">
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-medium text-slate-400 px-0.5">
                     Quick Topics · فوری رہنمائی
                   </div>
-                  <div className="grid grid-cols-1 gap-1">
+                  <div className="grid grid-cols-1 gap-1.5">
                     {STARTER_QUESTIONS.map((item) => (
                       <button
                         key={item.id}
                         type="button"
                         dir={item.dir}
                         onClick={() => void sendMessage(item.prompt)}
-                        className="w-full text-start px-2.5 py-2 rounded-lg bg-[#111B33] hover:bg-[#192646] border border-[#C8A45D]/25 hover:border-[#C8A45D]/60 text-[11px] text-[#F5EFE2] transition min-h-[36px]"
+                        className="w-full text-start px-3 py-2 rounded-xl bg-[#0B1726] hover:bg-[#112338] border border-slate-800 hover:border-emerald-400/45 text-[11px] text-slate-100 transition min-h-[38px]"
                       >
                         {item.label}
                       </button>
@@ -389,14 +439,14 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
                     className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
                   >
                     <div
-                      className={`max-w-[88%] rounded-xl px-3 py-2 text-[11px] leading-relaxed whitespace-pre-wrap break-words ${
+                      className={`max-w-[88%] rounded-2xl px-3 py-2 text-[11px] leading-relaxed whitespace-pre-wrap break-words ${
                         isUser
-                          ? 'bg-[#C8A45D] text-[#080F1E] font-semibold rounded-br-sm'
-                          : 'bg-[#121D36] border border-[#C8A45D]/25 text-[#F5EFE2] rounded-bl-sm'
+                          ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-semibold rounded-br-sm shadow-sm'
+                          : 'bg-[#0C192A] border border-slate-800 text-slate-100 rounded-bl-sm'
                       }`}
                     >
                       {msg.isOfflineGuide && (
-                        <div className="text-[10px] font-bold text-[#E6C77D] mb-0.5">
+                        <div className="text-[10px] font-bold text-emerald-300 mb-0.5">
                           Offline Guide · آف لائن گائیڈ
                         </div>
                       )}
@@ -409,14 +459,14 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
 
             {isLoading && (
               <div className="flex justify-start">
-                <div className="px-3 py-2 rounded-xl rounded-bl-sm bg-[#121D36] border border-[#C8A45D]/25 text-[11px] text-[#D6CCB8]">
+                <div className="px-3 py-2 rounded-2xl rounded-bl-sm bg-[#0C192A] border border-slate-800 text-[11px] text-cyan-200">
                   <span dir="auto">جواب تیار ہو رہا ہے... Thinking...</span>
                 </div>
               </div>
             )}
 
             {errorMsg && (
-              <div className="p-2 rounded-lg bg-rose-950/60 border border-rose-500/40 text-rose-200 text-[11px] flex items-start justify-between gap-2">
+              <div className="p-2.5 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-200 text-[11px] flex items-start justify-between gap-2">
                 <div className="flex items-start gap-1.5">
                   <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
                   <span dir="auto">{errorMsg}</span>
@@ -425,7 +475,7 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
                   <button
                     type="button"
                     onClick={() => void sendMessage(lastFailedPrompt, true)}
-                    className="px-2 py-1 rounded bg-rose-500 text-white font-semibold text-[10px] shrink-0 hover:bg-rose-400 transition"
+                    className="px-2 py-1 rounded-md bg-rose-500 text-white font-semibold text-[10px] shrink-0 hover:bg-rose-400 transition"
                   >
                     Retry
                   </button>
@@ -436,10 +486,10 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
             <div ref={listEndRef} />
           </div>
 
-          {/* Input Bar */}
+          {/* Modern Input Bar */}
           <form
             onSubmit={handleSubmit}
-            className="p-2 bg-[#070D1B] border-t border-[#C8A45D]/30 flex items-center gap-1.5 shrink-0"
+            className="p-2.5 bg-[#081322] border-t border-cyan-500/20 flex items-center gap-1.5 shrink-0"
           >
             <input
               ref={inputRef}
@@ -455,44 +505,19 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
                   ? 'Ask about any feature...'
                   : 'سوال لکھیں / Ask...'
               }
-              className="flex-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-[#111B33] border border-[#C8A45D]/30 focus:border-[#C8A45D] focus:outline-none text-xs text-[#FAF3E3] placeholder:text-[#988E7B]"
+              className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#0D1C2E] border border-slate-700/80 focus:border-emerald-400 focus:outline-none text-xs text-white placeholder:text-slate-400"
             />
             <button
               type="submit"
               disabled={!input.trim() || isLoading}
               aria-label="Send help message"
-              className="min-w-[38px] min-h-[38px] px-2.5 rounded-lg bg-[#C8A45D] hover:bg-[#D9B76F] disabled:opacity-45 text-[#080F1E] font-bold flex items-center justify-center transition shrink-0"
+              className="min-w-[38px] min-h-[38px] px-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 disabled:opacity-45 text-slate-950 font-bold flex items-center justify-center transition shrink-0 shadow-sm"
             >
               <Send className="w-3.5 h-3.5" />
             </button>
           </form>
         </section>
       )}
-
-      {/* Compact Classic Medallion Corner Trigger */}
-      <button
-        type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        aria-expanded={isOpen}
-        aria-label={isOpen ? 'Close Help Desk' : 'Open Help Desk (Urdu & English)'}
-        className="min-h-[48px] px-2.5 py-1.5 rounded-xl bg-[#0B1325]/95 hover:bg-[#131E3A] text-[#FAF3E3] border border-[#C8A45D]/65 ring-1 ring-[#C8A45D]/20 shadow-[0_8px_22px_rgba(2,6,23,0.65)] backdrop-blur-sm flex items-center gap-1.5 transition-transform active:scale-95"
-      >
-        {isOpen ? (
-          <>
-            <X className="w-3.5 h-3.5 text-[#E6C77D]" />
-            <span className="text-[11px] font-serif font-semibold tracking-wide">Close</span>
-          </>
-        ) : (
-          <>
-            <span className="w-5 h-5 rounded-md bg-[#162242] border border-[#C8A45D]/60 text-[#E6C77D] font-serif font-bold text-[11px] flex items-center justify-center shrink-0">
-              ?
-            </span>
-            <span className="text-[11px] font-serif font-semibold tracking-wide text-[#F5EFE2]">
-              Help · مدد
-            </span>
-          </>
-        )}
-      </button>
     </div>
   );
 };

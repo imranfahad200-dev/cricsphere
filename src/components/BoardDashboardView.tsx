@@ -589,7 +589,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           }`}
         >
           <Sun className="w-4 h-4" />
-          <span>Seasons ({seasons.length})</span>
+          <span>Seasons &amp; Rankings ({seasons.length})</span>
         </button>
       </div>
 
@@ -1234,12 +1234,33 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         </div>
       )}
 
-      {/* TAB 4: SEASONS & CALENDAR */}
+      {/* TAB 4: SEASONS & OFFICIAL RANKINGS */}
       {activeTab === 'seasons' && (
         <BoardSeasonsTab
           seasons={seasons}
           competitions={competitions}
-          board={board}
+          board={displayBoard}
+          teams={displayTeams}
+          players={displayPlayers}
+          matches={matches}
+          user={user}
+          isAuthorizedAdmin={canManageGovernance}
+          onSelectTeam={(tid) => {
+            if (onSelectTeam) {
+              onSelectTeam(tid);
+            } else {
+              setSelectedTeamId(tid);
+              setActiveTab('players');
+            }
+          }}
+          onSelectPlayer={(pid) => {
+            const matchedPlayer = displayPlayers.find((p) => p.id === pid);
+            if (isSharedView && matchedPlayer) {
+              setSharedPlayerPreview(matchedPlayer);
+            } else if (onSelectPlayer) {
+              onSelectPlayer(pid);
+            }
+          }}
         />
       )}
 

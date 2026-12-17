@@ -347,6 +347,11 @@ class SyncService {
                 : item.data.ownerId,
             ownerName: item.data.ownerName || user?.name,
             ownerMobile: item.data.ownerMobile || user?.localMobile || user?.normalizedPhone,
+            ownerEmail:
+              item.data.ownerEmail ||
+              (user?.email && !user.email.endsWith('@cricsphere.phone') && !user.email.endsWith('@member.cricsphere.local')
+                ? user.email
+                : undefined),
           };
           const res = await fetch(`/api/matches/${encodeURIComponent(match.id)}`, {
             method: 'PUT',
@@ -402,6 +407,11 @@ class SyncService {
                 : item.data.ownerId,
             ownerName: item.data.ownerName || user?.name,
             ownerMobile: item.data.ownerMobile || user?.localMobile || user?.normalizedPhone,
+            ownerEmail:
+              item.data.ownerEmail ||
+              (user?.email && !user.email.endsWith('@cricsphere.phone') && !user.email.endsWith('@member.cricsphere.local')
+                ? user.email
+                : undefined),
           };
           const targetUrl =
             item.action === 'create'
@@ -436,6 +446,11 @@ class SyncService {
                 : item.data.ownerId,
             ownerName: item.data.ownerName || user?.name,
             ownerMobile: item.data.ownerMobile || user?.localMobile || user?.normalizedPhone,
+            ownerEmail:
+              item.data.ownerEmail ||
+              (user?.email && !user.email.endsWith('@cricsphere.phone') && !user.email.endsWith('@member.cricsphere.local')
+                ? user.email
+                : undefined),
           };
           const targetUrl =
             item.action === 'create'
@@ -469,6 +484,11 @@ class SyncService {
                 ? user?.id
                 : item.data.ownerId,
             ownerMobile: item.data.ownerMobile || user?.localMobile || user?.normalizedPhone,
+            ownerEmail:
+              item.data.ownerEmail ||
+              (user?.email && !user.email.endsWith('@cricsphere.phone') && !user.email.endsWith('@member.cricsphere.local')
+                ? user.email
+                : undefined),
           };
           const targetUrl =
             item.action === 'create' ? '/api/teams' : `/api/teams/${encodeURIComponent(payload.id)}`;
