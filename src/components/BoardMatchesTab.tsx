@@ -15,7 +15,12 @@ import {
   Trophy,
   Activity,
   ArrowRight,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
+import { authService } from '../services/authService';
+import { canManageMatch, cricketEngine } from '../services/cricketEngine';
+import { EditMatchModal } from './matches/EditMatchModal';
 
 interface BoardMatchesTabProps {
   matches: CricketMatch[];
@@ -40,6 +45,23 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
   const [compFilter, setCompFilter] = useState<string>('ALL');
   const [ballTypeFilter, setBallTypeFilter] = useState<'ALL' | 'HARD_BALL' | 'TAPE_BALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [editingMatch, setEditingMatch] = useState<CricketMatch | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const currentUser = authService.getUser();
+
+  const handleDelete = (match: CricketMatch) => {
+    try {
+      cricketEngine.deleteMatch(match.id, currentUser);
+      setConfirmDeleteId(null);
+      setFeedback('Match deleted successfully.');
+      window.setTimeout(() => setFeedback(null), 3000);
+    } catch (err: any) {
+      setConfirmDeleteId(null);
+      setFeedback(err?.message || 'Unable to delete match.');
+      window.setTimeout(() => setFeedback(null), 3500);
+    }
+  };
 
   const filteredMatches = matches.filter((m) => {
     if (statusFilter === 'LIVE' && m.status !== 'Live' && m.status !== 'Innings Break') return false;
@@ -168,6 +190,12 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
           </div>
         </div>
       </div>
+
+      {feedback && (
+        <div className="px-4 py-2.5 rounded-xl bg-slate-900 border border-cyan-400/35 text-xs font-bold text-cyan-200">
+          {feedback}
+        </div>
+      )}
 
       {/* Matches List */}
       {filteredMatches.length === 0 ? (
@@ -372,12 +400,12 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
                 </div>
 
                 {/* Action Buttons */}
-                <div className="flex items-center gap-2 pt-2 border-t border-slate-800/60">
-                  {/* Start Scoring / Live Console (App Admin Only) */}
-                  {isAuthorizedAdmin && onOpenScoring && (
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/60">
+                  {/* Start Scoring / Live Console (Authorized Admin or Match Owner) */}
+                  {(isAuthorizedAdmin || canManageMatch(m, currentUser)) && onOpenScoring && (
                     <button
                       onClick={() => onOpenScoring(m.id)}
-                      className="flex-1 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow transition"
+                      className="flex-1 min-w-[130px] py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow transition"
                     >
                       <Play className="w-3.5 h-3.5 fill-current" />
                       <span>{isFixture ? 'Start Scoring' : 'Live Scoring Console'}</span>
@@ -397,12 +425,64 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
                       <span>Scorecard</span>
                     </button>
                   )}
+
+                  {(isAuthorizedAdmin || canManageMatch(m, currentUser)) && (
+                    confirmDeleteId === m.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(m)}
+                          className="px-2.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-[11px] transition whitespace-nowrap"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px] transition whitespace-nowrap"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setEditingMatch(m)}
+                          className="px-2.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 font-bold text-xs flex items-center gap-1 transition"
+                          title="Edit Match"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(m.id)}
+                          className="p-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-rose-300 transition"
+                          title="Delete Match"
+                          aria-label="Delete Match"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )
+                  )}
                 </div>
               </div>
             );
           })}
         </div>
       )}
+
+      <EditMatchModal
+        match={editingMatch}
+        user={currentUser}
+        onClose={() => setEditingMatch(null)}
+        onSaved={() => {
+          setFeedback('Match updated successfully.');
+          window.setTimeout(() => setFeedback(null), 3000);
+        }}
+      />
     </div>
   );
 };

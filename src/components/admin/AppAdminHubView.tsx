@@ -44,11 +44,13 @@ import { isAppAdmin } from '../../utils/rbac';
 import { AppFunctionsDashboardView } from '../AppFunctionsDashboardView';
 import { StepUpAuthModal } from '../security/StepUpAuthModal';
 import { UsersAnalyticsSection } from './UsersAnalyticsSection';
+import { LiveTrafficDashboard } from './LiveTrafficDashboard';
 import { Back3DButton } from '../common/Back3DButton';
 import { AdaptiveShieldPanel } from '../security/AdaptiveShieldPanel';
 
 export type AdminHubSection =
   | 'overview'
+  | 'live_traffic'
   | 'analytics'
   | 'functions'
   | 'data_control'
@@ -81,6 +83,11 @@ const NAV_ITEMS: Array<{
     id: 'overview',
     label: 'Overview',
     icon: <LayoutDashboard className="w-4 h-4 shrink-0" />,
+  },
+  {
+    id: 'live_traffic',
+    label: 'Live Traffic',
+    icon: <Activity className="w-4 h-4 shrink-0" />,
   },
   {
     id: 'analytics',
@@ -756,20 +763,20 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setSection('analytics')}
+                  onClick={() => setSection('live_traffic')}
                   className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-cyan-500/40 text-left transition space-y-2"
                 >
                   <div className="flex items-center justify-between text-xs text-slate-400">
-                    <span>Users &amp; Locations</span>
-                    <MapPin className="w-4 h-4 text-cyan-400" />
+                    <span>Live Traffic &amp; Users</span>
+                    <Activity className="w-4 h-4 text-cyan-400" />
                   </div>
                   <div className="text-2xl font-bold text-white font-mono tabular-nums">
-                    {overview ? overview.usersSummary.totalUsers : '—'}
+                    {overview ? overview.usersSummary.liveVisitorsNow ?? overview.usersSummary.onlineNowCount ?? 0 : '—'}
                   </div>
-                  <div className="text-xs text-slate-400">
+                  <div className="text-xs text-slate-400 font-mono tabular-nums">
                     {overview
-                      ? `${overview.usersSummary.onlineNowCount ?? 0} online · ${overview.usersSummary.countriesCount ?? 0} countries · ${overview.usersSummary.adminUsersCount} admins`
-                      : 'Loading users...'}
+                      ? `${overview.usersSummary.todayVisitors ?? 0} today (${(overview.usersSummary.todayVisitorsDelta ?? 0) >= 0 ? '+' : ''}${overview.usersSummary.todayVisitorsDelta ?? 0}) · ${overview.usersSummary.totalUsers} accounts`
+                      : 'Loading traffic...'}
                   </div>
                 </button>
 
@@ -960,6 +967,14 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                 </div>
               </div>
             </div>
+          )}
+
+          {/* 1A. LIVE TRAFFIC & AREA ANALYTICS */}
+          {section === 'live_traffic' && (
+            <LiveTrafficDashboard
+              onError={(msg) => showNotice('error', msg)}
+              onSuccess={(msg) => showNotice('success', msg)}
+            />
           )}
 
           {/* 1B. USERS & LIVE LOCATION ANALYTICS */}

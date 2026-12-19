@@ -75,6 +75,12 @@ import {
   UserLocationTelemetry,
 } from './serverLocationAnalytics';
 import {
+  isValidVisitorId,
+  parseSafeCoords,
+  sanitizeScreenName,
+  trafficAnalytics,
+} from './serverTrafficAnalytics';
+import {
   extractBoundaryRequestHost,
   hasForgedRoleHeader,
   checkAiExecutionBoundary,
@@ -16937,6 +16943,11 @@ app.get('/api/admin/system/overview', (req, res) => {
     isAdminFn: isAuthoritativeAppAdmin,
   });
 
+  const trafficSnapshot = trafficAnalytics.buildOverview({
+    range: '7d',
+    users: users.map((u) => ({ id: u.id, createdAt: u.createdAt, name: u.name, role: u.role })),
+  });
+
   return res.json({
     success: true,
     adminIdentity: {
@@ -16960,6 +16971,9 @@ app.get('/api/admin/system/overview', (req, res) => {
       activeTodayCount: userAnalytics.summary.activeTodayCount,
       countriesCount: userAnalytics.summary.countriesCount,
       citiesCount: userAnalytics.summary.citiesCount,
+      liveVisitorsNow: trafficSnapshot.live.activeNowCount,
+      todayVisitors: trafficSnapshot.today.visitors.current,
+      todayVisitorsDelta: trafficSnapshot.today.visitors.delta,
     },
     functionsSummary: fnSummary,
     paymentsSummary: {
@@ -17009,6 +17023,180 @@ app.get('/api/admin/analytics/users', (req, res) => {
   return res.json({
     success: true,
     ...analytics,
+  });
+});
+
+// =========================================================================
+// REAL-TIME VISITOR TRAFFIC & AREA-WISE ANALYTICS (Zero Mock Data)
+// =========================================================================
+const trafficPingRateMap = new Map<string, { count: number; resetAt: number }>();
+
+// POST /api/traffic/ping (Public lightweight visitor & signed-in user presence + area ping)
+app.post('/api/traffic/ping', (req, res) => {
+  setNoStoreHeaders(res);
+  if (hasForgedRoleHeader(req)) {
+    return res.status(403).json({ success: false, error: 'Invalid request headers' });
+  }
+  const ip = getClientIp(req);
+  const now = Date.now();
+  const bucket = trafficPingRateMap.get(ip);
+  if (!bucket || bucket.resetAt < now) {
+    trafficPingRateMap.set(ip, { count: 1, resetAt: now + 60_000 });
+  } else {
+    bucket.count++;
+    if (bucket.count > 90) {
+      return res.status(429).json({ success: false, error: 'Traffic ping rate limit exceeded' });
+    }
+  }
+
+  const visitorId = typeof req.body?.visitorId === 'string' ? req.body.visitorId.trim() : '';
+  if (!isValidVisitorId(visitorId)) {
+    return res.status(400).json({ success: false, error: 'Invalid visitor identifier' });
+  }
+
+  const screen = sanitizeScreenName(req.body?.screen);
+  const isView = req.body?.isView !== false;
+  const coords = parseSafeCoords(req.body?.coords);
+  const hints = extractClientTelemetryHint(req);
+  const authUser = getAuthenticatedUser(req);
+
+  const result = trafficAnalytics.recordPing({
+    visitorId,
+    screen,
+    isView,
+    headers: req.headers,
+    rawIp: ip,
+    clientHints: hints,
+    coords,
+    authUser: authUser
+      ? {
+          id: authUser.id,
+          name: authUser.name,
+          role: authUser.role,
+          isAppAdmin: isAuthoritativeAppAdmin(authUser),
+          normalizedPhone: authUser.normalizedPhone,
+        }
+      : null,
+  });
+
+  // Also sync authenticated user's locationTelemetry in users.json if a higher-accuracy area resolved
+  if (authUser && (result.source === 'gps_verified' || result.source === 'proxy_geo' || result.source === 'ip_geo')) {
+    try {
+      const users = loadUsers();
+      const idx = users.findIndex((u) => u.id === authUser.id);
+      if (idx !== -1) {
+        const nowIso = new Date().toISOString();
+        users[idx].locationTelemetry = mergeLocationTelemetry(users[idx].locationTelemetry, {
+          ...(users[idx].locationTelemetry || {
+            deviceType: 'Desktop',
+            os: 'Other',
+            browser: 'Other',
+            firstSeenAt: nowIso,
+          }),
+          country: result.country,
+          countryCode: result.countryCode,
+          region: result.region,
+          city: result.city,
+          source: result.source,
+          lastSeenAt: nowIso,
+        });
+        saveUsers(users);
+      }
+    } catch {
+      // Non-blocking sync
+    }
+  }
+
+  return res.json({
+    success: true,
+    location: {
+      area: result.area,
+      city: result.city,
+      region: result.region,
+      country: result.country,
+      countryCode: result.countryCode,
+      source: result.source,
+    },
+  });
+});
+
+// POST /api/traffic/leave (Best-effort sendBeacon departure signal when user closes tab)
+app.post('/api/traffic/leave', (req, res) => {
+  setNoStoreHeaders(res);
+  let visitorId = '';
+  if (req.body && typeof req.body === 'object' && typeof req.body.visitorId === 'string') {
+    visitorId = req.body.visitorId.trim();
+  } else if (typeof req.body === 'string') {
+    try {
+      const parsed = JSON.parse(req.body);
+      if (typeof parsed?.visitorId === 'string') visitorId = parsed.visitorId.trim();
+    } catch {
+      // ignore invalid beacon body
+    }
+  }
+  if (isValidVisitorId(visitorId)) {
+    trafficAnalytics.recordLeave(visitorId);
+  }
+  return res.json({ success: true });
+});
+
+// GET /api/admin/traffic/overview (Strictly App Admin Only: Live traffic, daily growth/decline, area breakdown)
+app.get('/api/admin/traffic/overview', (req, res) => {
+  setNoStoreHeaders(res);
+  const authCheck = requireStrictAppAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+  const rawRange = typeof req.query.range === 'string' ? req.query.range : '7d';
+  const users = loadUsers().map((u) => ({ id: u.id, createdAt: u.createdAt, name: u.name, role: u.role }));
+  const overview = trafficAnalytics.buildOverview({ range: rawRange, users });
+  return res.json({
+    success: true,
+    ...overview,
+  });
+});
+
+// GET /api/admin/traffic/stream (Strictly App Admin Only SSE Live Stream via Bearer Authorization header)
+app.get('/api/admin/traffic/stream', (req, res) => {
+  const authCheck = requireStrictAppAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+  const rawRange = typeof req.query.range === 'string' ? req.query.range : '7d';
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  let closed = false;
+  const sendSnapshot = () => {
+    if (closed) return;
+    try {
+      const users = loadUsers().map((u) => ({ id: u.id, createdAt: u.createdAt, name: u.name, role: u.role }));
+      const overview = trafficAnalytics.buildOverview({ range: rawRange, users });
+      res.write(`event: traffic\ndata: ${JSON.stringify(overview)}\n\n`);
+    } catch {
+      // ignore write errors
+    }
+  };
+
+  sendSnapshot();
+  const unsubscribe = trafficAnalytics.subscribe(sendSnapshot);
+  const keepAlive = setInterval(() => {
+    if (closed) return;
+    try {
+      res.write(': keepalive\n\n');
+    } catch {
+      // ignore
+    }
+  }, 15_000);
+
+  req.on('close', () => {
+    closed = true;
+    clearInterval(keepAlive);
+    unsubscribe();
   });
 });
 

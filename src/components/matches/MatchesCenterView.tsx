@@ -18,8 +18,12 @@ import {
   MapPin,
   ChevronRight,
   TrendingUp,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import { Back3DButton } from '../common/Back3DButton';
+import { EditMatchModal } from './EditMatchModal';
+import { canManageMatch } from '../../services/cricketEngine';
 
 interface MatchesCenterViewProps {
   user: UserAccount | null;
@@ -44,6 +48,28 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [matches, setMatches] = useState<CricketMatch[]>(() => cricketEngine.getMatches());
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [editingMatch, setEditingMatch] = useState<CricketMatch | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const showFeedback = (type: 'ok' | 'err', text: string) => {
+    setActionFeedback({ type, text });
+    window.setTimeout(() => {
+      setActionFeedback((prev) => (prev?.text === text ? null : prev));
+    }, 3200);
+  };
+
+  const handleDeleteMatch = (match: CricketMatch) => {
+    try {
+      cricketEngine.deleteMatch(match.id, user);
+      setConfirmDeleteId(null);
+      refreshMatches();
+      showFeedback('ok', 'Match deleted successfully.');
+    } catch (err: any) {
+      setConfirmDeleteId(null);
+      showFeedback('err', err?.message || 'Unable to delete match.');
+    }
+  };
 
   const refreshMatches = () => {
     setMatches(cricketEngine.getMatches());
@@ -220,6 +246,19 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
         </div>
       </div>
 
+      {/* Action Feedback Toast */}
+      {actionFeedback && (
+        <div
+          className={`px-4 py-2.5 rounded-2xl border text-xs font-bold ${
+            actionFeedback.type === 'ok'
+              ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+              : 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+          }`}
+        >
+          {actionFeedback.text}
+        </div>
+      )}
+
       {/* Match Cards Grid */}
       {filteredMatches.length === 0 ? (
         <div className="text-center py-16 cs-panel border border-dashed border-white/15 rounded-3xl space-y-3">
@@ -348,10 +387,51 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {canManageMatch(m, user) && (
+                      confirmDeleteId === m.id ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteMatch(m)}
+                            className="min-h-[36px] px-2.5 py-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-[11px] transition whitespace-nowrap"
+                          >
+                            Confirm Delete
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-[11px] transition whitespace-nowrap"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setEditingMatch(m)}
+                            className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 hover:text-white font-bold text-[11px] transition flex items-center gap-1 whitespace-nowrap"
+                            title="Update Match"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(m.id)}
+                            className="min-h-[36px] min-w-[36px] p-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-rose-300 hover:text-rose-100 transition flex items-center justify-center"
+                            title="Delete Match"
+                            aria-label="Delete Match"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )
+                    )}
                     <button
                       onClick={() => handleCopyLink(m.id)}
-                      className="min-h-[38px] min-w-[38px] p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition flex items-center justify-center"
+                      className="min-h-[36px] min-w-[36px] p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition flex items-center justify-center"
                       title="Copy Public Share Link"
                     >
                       <Share2 className="w-3.5 h-3.5" />
@@ -366,6 +446,16 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
           })}
         </div>
       )}
+
+      <EditMatchModal
+        match={editingMatch}
+        user={user}
+        onClose={() => setEditingMatch(null)}
+        onSaved={() => {
+          refreshMatches();
+          showFeedback('ok', 'Match updated successfully.');
+        }}
+      />
     </div>
   );
 };

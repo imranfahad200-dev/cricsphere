@@ -57,26 +57,54 @@ function getRealOwnerEmail(user: any): string | undefined {
   return email;
 }
 
+export interface MatchDetailsUpdate {
+  matchTitle?: string;
+  teamAName?: string;
+  teamBName?: string;
+  venue?: string;
+  city?: string;
+  date?: string;
+  time?: string;
+  scheduledDate?: string;
+  scheduledTime?: string;
+  format?: CricketMatch['format'];
+  totalOvers?: number;
+  maxOversPerBowler?: number;
+  ballType?: CricketMatch['ballType'];
+  status?: CricketMatch['status'];
+  statusNote?: string;
+}
+
+export function canManageMatch(
+  record: { ownerId?: string; createdBy?: string; ownerMobile?: string; ownerEmail?: string; scorerId?: string } | null | undefined,
+  user: any,
+): boolean {
+  if (!record || !user) return false;
+  const userEmail = getRealOwnerEmail(user);
+  return Boolean(
+    user.isAppAdmin === true ||
+      user.role === 'admin' ||
+      user.role === 'super_admin' ||
+      user.id === record.ownerId ||
+      user.id === record.createdBy ||
+      user.id === (record as any).scorerId ||
+      (user.localMobile && record.ownerMobile === user.localMobile) ||
+      (userEmail && record.ownerEmail?.toLowerCase() === userEmail) ||
+      user.id === 'usr_muhammad_imran' ||
+      user.id === 'user-imran',
+  );
+}
+
 function checkEngineAuthorization(
-  record: { ownerId?: string; createdBy?: string; ownerMobile?: string; ownerEmail?: string },
+  record: { ownerId?: string; createdBy?: string; ownerMobile?: string; ownerEmail?: string; scorerId?: string },
   user: any,
   entityName: string
 ): void {
-  if (!user) return;
-  const userEmail = getRealOwnerEmail(user);
-  const isAuthorized =
-    user.isAppAdmin === true ||
-    user.role === 'admin' ||
-    user.role === 'super_admin' ||
-    user.id === record.ownerId ||
-    user.id === record.createdBy ||
-    (user.localMobile && record.ownerMobile === user.localMobile) ||
-    (userEmail && record.ownerEmail?.toLowerCase() === userEmail) ||
-    user.id === 'usr_muhammad_imran' ||
-    user.id === 'user-imran';
-
-  if (!isAuthorized) {
-    throw new Error(`Unauthorized: Only the authenticated owner or administrator can modify or delete this ${entityName}.`);
+  if (!user) {
+    throw new Error(`Authentication required: Please sign in to modify or delete this ${entityName}.`);
+  }
+  if (!canManageMatch(record, user)) {
+    throw new Error(`Unauthorized: Only the match owner or an App Administrator can modify or delete this ${entityName}.`);
   }
 }
 
@@ -3127,17 +3155,130 @@ class CricketMatchEngine {
     return match?.broadcastOverlay || null;
   }
 
-  public deleteMatch(matchId: string) {
+  public updateMatchDetails(
+    matchId: string,
+    updates: MatchDetailsUpdate,
+    actingUser?: UserAccount | null,
+  ): CricketMatch {
+    const match = this.getMatch(matchId);
+    if (!match) {
+      throw new Error('Match not found.');
+    }
+    const user = actingUser !== undefined ? actingUser : authService.getUser();
+    checkEngineAuthorization(match as any, user, 'Match');
+
+    const prevTeamAName = match.teamA?.teamName;
+    const prevTeamBName = match.teamB?.teamName;
+
+    if (updates.teamAName !== undefined && updates.teamAName.trim()) {
+      const nextName = updates.teamAName.trim();
+      match.teamA = {
+        ...match.teamA,
+        teamName: nextName,
+        shortName:
+          match.teamA.shortName && match.teamA.teamName !== nextName
+            ? nextName.split(/\s+/).map((w) => w[0]).join('').slice(0, 4).toUpperCase() || match.teamA.shortName
+            : match.teamA.shortName,
+      };
+      if (match.innings1 && (match.innings1.battingTeamId === match.teamA.teamId || match.innings1.battingTeamName === prevTeamAName)) {
+        match.innings1.battingTeamName = nextName;
+      }
+      if (match.innings2 && (match.innings2.battingTeamId === match.teamA.teamId || match.innings2.battingTeamName === prevTeamAName)) {
+        match.innings2.battingTeamName = nextName;
+      }
+      if (match.innings1 && (match.innings1.bowlingTeamId === match.teamA.teamId || match.innings1.bowlingTeamName === prevTeamAName)) {
+        match.innings1.bowlingTeamName = nextName;
+      }
+      if (match.innings2 && (match.innings2.bowlingTeamId === match.teamA.teamId || match.innings2.bowlingTeamName === prevTeamAName)) {
+        match.innings2.bowlingTeamName = nextName;
+      }
+    }
+
+    if (updates.teamBName !== undefined && updates.teamBName.trim()) {
+      const nextName = updates.teamBName.trim();
+      match.teamB = {
+        ...match.teamB,
+        teamName: nextName,
+        shortName:
+          match.teamB.shortName && match.teamB.teamName !== nextName
+            ? nextName.split(/\s+/).map((w) => w[0]).join('').slice(0, 4).toUpperCase() || match.teamB.shortName
+            : match.teamB.shortName,
+      };
+      if (match.innings1 && (match.innings1.battingTeamId === match.teamB.teamId || match.innings1.battingTeamName === prevTeamBName)) {
+        match.innings1.battingTeamName = nextName;
+      }
+      if (match.innings2 && (match.innings2.battingTeamId === match.teamB.teamId || match.innings2.battingTeamName === prevTeamBName)) {
+        match.innings2.battingTeamName = nextName;
+      }
+      if (match.innings1 && (match.innings1.bowlingTeamId === match.teamB.teamId || match.innings1.bowlingTeamName === prevTeamBName)) {
+        match.innings1.bowlingTeamName = nextName;
+      }
+      if (match.innings2 && (match.innings2.bowlingTeamId === match.teamB.teamId || match.innings2.bowlingTeamName === prevTeamBName)) {
+        match.innings2.bowlingTeamName = nextName;
+      }
+    }
+
+    if (updates.matchTitle !== undefined && updates.matchTitle.trim()) {
+      match.matchTitle = updates.matchTitle.trim();
+    } else if (
+      (updates.teamAName && updates.teamAName.trim() !== prevTeamAName) ||
+      (updates.teamBName && updates.teamBName.trim() !== prevTeamBName)
+    ) {
+      match.matchTitle = `${match.teamA.teamName} vs ${match.teamB.teamName}`;
+    }
+
+    if (updates.venue !== undefined) match.venue = updates.venue.trim();
+    if (updates.city !== undefined) match.city = updates.city.trim();
+    if (updates.date !== undefined) match.date = updates.date.trim();
+    if (updates.time !== undefined) match.time = updates.time.trim();
+    if (updates.scheduledDate !== undefined) match.scheduledDate = updates.scheduledDate.trim();
+    if (updates.scheduledTime !== undefined) match.scheduledTime = updates.scheduledTime.trim();
+    if (updates.format !== undefined) match.format = updates.format;
+    if (updates.totalOvers !== undefined && Number.isFinite(updates.totalOvers) && updates.totalOvers >= 1) {
+      match.totalOvers = Math.max(1, Math.round(updates.totalOvers));
+    }
+    if (
+      updates.maxOversPerBowler !== undefined &&
+      Number.isFinite(updates.maxOversPerBowler) &&
+      updates.maxOversPerBowler >= 1
+    ) {
+      match.maxOversPerBowler = Math.max(1, Math.round(updates.maxOversPerBowler));
+    }
+    if (updates.ballType !== undefined) match.ballType = updates.ballType;
+    if (updates.status !== undefined) match.status = updates.status;
+    if (updates.statusNote !== undefined) match.statusNote = updates.statusNote.trim();
+
+    match.lastUpdated = new Date().toISOString();
+    this.persist({ onlyMatches: true, immediate: true, matchIdToSync: match.id });
+    return match;
+  }
+
+  public deleteMatch(matchId: string, actingUser?: UserAccount | null) {
+    const target = this.getMatch(matchId);
+    if (!target) return;
+
+    const user = actingUser !== undefined ? actingUser : authService.getUser();
+    checkEngineAuthorization(target as any, user, 'Match');
+
+    const snapshot = target;
     this.matches = this.matches.filter((m) => m.id !== matchId);
-    this.persist();
+    this.persist({ immediate: true });
     if (this.isOnline) {
-      fetch(`/api/matches/${matchId}`, {
+      fetch(`/api/matches/${encodeURIComponent(matchId)}`, {
         method: 'DELETE',
         headers: authService.getAuthHeaders(false),
         credentials: 'same-origin',
       })
         .then((res) => {
-          if (!res.ok && (res.status >= 500 || res.status === 401)) {
+          if (res.status === 403 || res.status === 401) {
+            // Roll back local removal if server authoritatively rejected deletion
+            if (!this.matches.some((m) => m.id === snapshot.id)) {
+              this.matches = [snapshot, ...this.matches];
+              this.persist({ immediate: true });
+            }
+            return;
+          }
+          if (!res.ok && res.status >= 500) {
             syncService.queueApiMutation({
               method: 'DELETE',
               url: `/api/matches/${encodeURIComponent(matchId)}`,

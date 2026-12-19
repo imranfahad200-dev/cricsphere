@@ -1,7 +1,9 @@
 import type { IncomingHttpHeaders } from 'http';
 
 export type LocationResolutionSource =
+  | 'gps_verified'
   | 'proxy_geo'
+  | 'ip_geo'
   | 'timezone_inferred'
   | 'phone_prefix'
   | 'local_network'
@@ -425,7 +427,9 @@ export function mergeLocationTelemetry(
   if (!existing) return fresh;
 
   const sourcePriority: Record<LocationResolutionSource, number> = {
+    gps_verified: 6,
     proxy_geo: 5,
+    ip_geo: 4.5,
     timezone_inferred: 4,
     phone_prefix: 3,
     network_ip: 2,

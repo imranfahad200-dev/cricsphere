@@ -42,6 +42,7 @@ import { Architecture3DView } from './components/architecture/Architecture3DView
 import { LinkedClubsView } from './components/linked/LinkedClubsView';
 import { appFunctionsService } from './services/appFunctionsService';
 import { telemetryService } from './services/telemetryService';
+import { trafficTracker } from './services/trafficTracker';
 import {
   canAccessAdminHub,
   canAccessFunctionTarget,
@@ -528,8 +529,21 @@ export default function App() {
 
   useEffect(() => {
     telemetryService.trackEvent(currentView, 'view');
+    const stopTraffic = trafficTracker.start(currentView);
+    return () => {
+      stopTraffic();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    void trafficTracker.sendPing(currentView, true);
+  }, [currentView]);
+
+  useEffect(() => {
+    void trafficTracker.sendPing(currentView, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.id]);
 
   const goBack = () => {
     const currentSnapshot: ViewHistorySnapshot = {
