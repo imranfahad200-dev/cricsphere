@@ -31,6 +31,7 @@ import {
   Cpu,
   Eye,
   EyeOff,
+  Flame,
 } from 'lucide-react';
 import { UserAccount } from '../../types';
 import {
@@ -61,12 +62,14 @@ interface MoreDrawerModalProps {
   onNavigateToAiCommand?: () => void;
   onNavigateToBroadcast?: () => void;
   onNavigateToBoards?: () => void;
+  onNavigateToLinkedClubs?: () => void;
   onNavigateToAdvertising?: () => void;
   onNavigateToAdminAdvertising?: () => void;
   onNavigateToAppFunctions?: () => void;
   onNavigateToAdminHub?: () => void;
   onNavigateToArchitecture3D?: () => void;
   onOpenAdminAccess?: () => void;
+  onOpenWhatsNew?: () => void;
 }
 
 export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
@@ -85,12 +88,14 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
   onNavigateToAiCommand,
   onNavigateToBroadcast,
   onNavigateToBoards,
+  onNavigateToLinkedClubs,
   onNavigateToAdvertising,
   onNavigateToAdminAdvertising,
   onNavigateToAppFunctions,
   onNavigateToAdminHub,
   onNavigateToArchitecture3D,
   onOpenAdminAccess,
+  onOpenWhatsNew,
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
   const [showAdminUnlock, setShowAdminUnlock] = useState(false);
@@ -318,6 +323,22 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               Platform Utilities
             </div>
 
+            {onOpenWhatsNew && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenWhatsNew();
+                }}
+                className="w-full p-2.5 rounded-xl bg-gradient-to-r from-amber-500/10 via-rose-500/10 to-cyan-500/10 border border-amber-500/30 hover:border-amber-400/55 flex items-center justify-between text-xs text-amber-200 transition my-1"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Flame className="w-4 h-4 text-amber-400" />
+                  <span className="font-bold">What&apos;s New &amp; Live Updates</span>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+            )}
+
             {isTargetActive('modal:notifications') && (
               <button
                 onClick={() => {
@@ -439,6 +460,22 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
                 <div className="flex items-center gap-2.5">
                   <Shield className="w-4 h-4 text-emerald-400" />
                   <span>Cricket Boards &amp; Governance</span>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+            )}
+
+            {onNavigateToLinkedClubs && isTargetActive('linked_clubs') && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onNavigateToLinkedClubs();
+                }}
+                className="w-full p-2.5 rounded-xl hover:bg-slate-800 flex items-center justify-between text-xs text-cyan-200 transition"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Link2 className="w-4 h-4 text-cyan-400" />
+                  <span className="font-semibold">Linked Clubs (Real-Time Mirror)</span>
                 </div>
                 <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
               </button>

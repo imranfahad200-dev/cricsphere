@@ -39,6 +39,7 @@ import { LiveAdMarketplaceView } from './components/advertising/LiveAdMarketplac
 import { AppFunctionsDashboardView } from './components/AppFunctionsDashboardView';
 import { AppAdminHubView } from './components/admin/AppAdminHubView';
 import { Architecture3DView } from './components/architecture/Architecture3DView';
+import { LinkedClubsView } from './components/linked/LinkedClubsView';
 import { appFunctionsService } from './services/appFunctionsService';
 import { telemetryService } from './services/telemetryService';
 import {
@@ -50,6 +51,7 @@ import {
 } from './utils/rbac';
 import { Back3DButton } from './components/common/Back3DButton';
 import { AppHelpChatbot } from './components/common/AppHelpChatbot';
+import { AppUpdatesBeacon } from './components/common/AppUpdatesBeacon';
 import {
   ViewHistorySnapshot,
   pushViewHistory,
@@ -160,7 +162,7 @@ export default function App() {
   });
 
   const [currentView, setCurrentView] = useState<
-    NavTab | 'player_detail' | 'tournaments' | 'public_scoreboard' | 'workspace' | 'boards' | 'board_dashboard' | 'ai_command_center' | 'broadcast_overlay' | 'broadcast_center' | 'app_functions' | 'admin_hub' | 'architecture_3d'
+    NavTab | 'player_detail' | 'tournaments' | 'public_scoreboard' | 'workspace' | 'boards' | 'board_dashboard' | 'ai_command_center' | 'broadcast_overlay' | 'broadcast_center' | 'app_functions' | 'admin_hub' | 'architecture_3d' | 'linked_clubs'
   >(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -202,6 +204,9 @@ export default function App() {
       }
       if (params.get('view') === 'board_dashboard') {
         return 'board_dashboard';
+      }
+      if (params.get('view') === 'linked_clubs') {
+        return 'linked_clubs';
       }
       if (params.get('view') === 'advertising' || params.get('view') === 'ads') {
         return 'advertising';
@@ -312,6 +317,7 @@ export default function App() {
   const [isNewPlayerModalOpen, setIsNewPlayerModalOpen] = useState(false);
   const [isCreateSessionModalOpen, setIsCreateSessionModalOpen] = useState(false);
   const [isNotificationsModalOpen, setIsNotificationsModalOpen] = useState(false);
+  const [manualUpdatesOpenTrigger, setManualUpdatesOpenTrigger] = useState(0);
   const [modalPlayerId, setModalPlayerId] = useState<string>('');
   const [isBattingModalOpen, setIsBattingModalOpen] = useState(false);
   const [isBowlingModalOpen, setIsBowlingModalOpen] = useState(false);
@@ -480,7 +486,8 @@ export default function App() {
       | 'broadcast_center'
       | 'app_functions'
       | 'admin_hub'
-      | 'architecture_3d',
+      | 'architecture_3d'
+      | 'linked_clubs',
     opts?: {
       matchId?: string | null;
       boardId?: string | null;
@@ -619,7 +626,7 @@ export default function App() {
   if (isSharedBoardMode && selectedBoardId) {
     const boardFeatureCheck = appFunctionsService.isTargetEnabled('board_dashboard');
     return (
-      <div className={`min-h-screen min-h-[100dvh] bg-slate-950 text-slate-100 font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-emerald-turf'}`}>
+      <div className={`min-h-screen min-h-[100dvh] font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-emerald-turf'}`}>
         <main className="max-w-6xl mx-auto px-3.5 py-5">
           {!boardFeatureCheck.allowed ? (
             <div className="p-8 text-center bg-slate-900 border border-slate-800 rounded-3xl">
@@ -658,7 +665,7 @@ export default function App() {
   if (isSharedMatchMode && selectedMatchId) {
     const publicScoreboardCheck = appFunctionsService.isTargetEnabled('public_scoreboard');
     return (
-      <div className={`min-h-screen min-h-[100dvh] bg-slate-950 text-slate-100 font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-emerald-turf'}`}>
+      <div className={`min-h-screen min-h-[100dvh] font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-emerald-turf'}`}>
         <main className="max-w-5xl mx-auto px-3.5 py-5">
           {!publicScoreboardCheck.allowed ? (
             <div className="p-8 text-center bg-slate-900 border border-slate-800 rounded-3xl">
@@ -749,7 +756,7 @@ export default function App() {
   }
 
   return (
-    <div className={`${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden' : 'min-h-screen min-h-[100dvh]'} bg-slate-950 text-slate-100 flex flex-col font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-emerald-turf'}`}>
+    <div className={`${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden' : 'min-h-screen min-h-[100dvh]'} flex flex-col font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-emerald-turf'}`}>
       {/* Staged App Mutation Banner (App Admin Only) */}
       {!isImmersiveScoringMode && isAppAdmin(currentUser) && settings?.stagedMutation && (
         <div className="bg-gradient-to-r from-amber-950/95 via-slate-900 to-amber-950/95 border-b border-amber-500/50 px-4 py-2 text-xs flex items-center justify-between gap-3 text-amber-200 z-40 shadow-lg">
@@ -824,6 +831,7 @@ export default function App() {
               ? () => setIsAdminAccessModalOpen(true)
               : undefined
           }
+          onOpenWhatsNew={() => setManualUpdatesOpenTrigger((c) => c + 1)}
           syncStatus={!isOnline ? 'OFFLINE' : syncStatus}
         />
       )}
@@ -958,6 +966,7 @@ export default function App() {
             onNavigateToCompetitions={() => navigateTo('competitions')}
             onNavigateToMyCricket={() => navigateTo('my_cricket')}
             onNavigateToBoards={() => navigateTo('boards')}
+            onNavigateToLinkedClubs={() => navigateTo('linked_clubs')}
             onSelectTournament={(_tournId) => navigateTo('competitions')}
             onSelectBoard={(bId) => navigateTo('board_dashboard', { boardId: bId })}
             onSelectPlayer={handleSelectPlayer}
@@ -1209,6 +1218,14 @@ export default function App() {
           </div>
         )}
 
+        {/* VIEW 4B2: LINKED CLUBS (REAL-TIME SOURCE-ONLY READ-ONLY MIRRORS) */}
+        {appFunctionsService.isTargetEnabled('linked_clubs').allowed && currentView === 'linked_clubs' && (
+          <LinkedClubsView
+            user={currentUser}
+            onBack={goBack}
+          />
+        )}
+
         {/* VIEW 4C: CRICKET BOARD DASHBOARD */}
         {appFunctionsService.isTargetEnabled('board_dashboard').allowed && currentView === 'board_dashboard' && selectedBoardId && (
           <div className="max-w-6xl mx-auto px-3.5 py-5">
@@ -1397,6 +1414,7 @@ export default function App() {
           onOpenThemeManager={() => setIsThemeModalOpen(true)}
           onOpenBrandIdentity={() => setIsBrandIdentityModalOpen(true)}
           onOpenNotifications={() => setIsNotificationsModalOpen(true)}
+          onOpenWhatsNew={() => setManualUpdatesOpenTrigger((c) => c + 1)}
           unreadCount={(state.notifications || []).filter((n) => !n.isRead).length}
           flawsCount={activeFlawsCount}
         />
@@ -1595,6 +1613,7 @@ export default function App() {
         onNavigateToAiCommand={() => navigateTo('ai_command_center')}
         onNavigateToBroadcast={() => navigateTo('broadcast_center')}
         onNavigateToBoards={() => navigateTo('boards')}
+        onNavigateToLinkedClubs={() => navigateTo('linked_clubs')}
         onNavigateToAdvertising={() => navigateTo('advertising')}
         onNavigateToAdminAdvertising={() => setIsAdminAdvertisingModalOpen(true)}
         onNavigateToAppFunctions={() => navigateTo('app_functions')}
@@ -1613,6 +1632,7 @@ export default function App() {
             ? () => setIsAdminAccessModalOpen(true)
             : undefined
         }
+        onOpenWhatsNew={() => setManualUpdatesOpenTrigger((c) => c + 1)}
       />
 
       {/* CricSphere Central Security Center & App Admin Master Modal */}
@@ -1690,6 +1710,19 @@ export default function App() {
         user={currentUser}
         isOnline={isOnline}
         isImmersiveScoringMode={isImmersiveScoringMode || currentView === 'live_match'}
+      />
+
+      {/* Colorful Auto-Hiding New Feature & Real-Time Updates Beacon */}
+      <AppUpdatesBeacon
+        user={currentUser}
+        isImmersiveScoringMode={isImmersiveScoringMode || currentView === 'live_match'}
+        manualOpenTrigger={manualUpdatesOpenTrigger}
+        onNavigateToFeature={(entry) => {
+          navigateTo(entry.viewTarget as any, {
+            boardId: entry.boardId ?? undefined,
+            matchId: entry.matchId ?? undefined,
+          });
+        }}
       />
     </div>
   );

@@ -1,5 +1,17 @@
 [
   {
+    "runId": "CYCLE-1797661401525",
+    "startedAt": "2026-12-19T06:23:21.525Z",
+    "completedAt": "2026-12-19T06:23:21.539Z",
+    "initiatedBy": "Autonomous Scheduler (STARTUP_CATCHUP)",
+    "overallStatus": "COMPLETED_NO_WORKTREE_CHANGE",
+    "selectedTaskTitle": "None",
+    "selectedTaskId": null,
+    "selectionRationale": "No eligible queued tasks found. All detected gaps are either staged, approved, or stopped at max retry limit.",
+    "changeRequestId": null,
+    "diffHash": null
+  },
+  {
     "runId": "CYCLE-1794792205286",
     "startedAt": "2026-11-16T01:23:25.286Z",
     "completedAt": "2026-11-16T01:23:25.299Z",
@@ -914,18 +926,6 @@
     "selectedTaskTitle": "None",
     "selectedTaskId": null,
     "selectionRationale": "No eligible queued tasks found. All detected gaps are either staged, approved, or stopped at max retry limit.",
-    "changeRequestId": null,
-    "diffHash": null
-  },
-  {
-    "runId": "CYCLE-1792915128860",
-    "startedAt": "2026-10-25T07:58:48.860Z",
-    "completedAt": "2026-10-25T07:58:48.862Z",
-    "initiatedBy": "App Administrator",
-    "overallStatus": "COMPLETED_NO_WORKTREE_CHANGE",
-    "selectedTaskTitle": "Automated Milestone Video Clip Reel Generator",
-    "selectedTaskId": "TASK-FEAT-VIDEO-HIGHLIGHTS-08",
-    "selectionRationale": "Selected 'Automated Milestone Video Clip Reel Generator' (Score: 25): P3 advanced backlog (+10); Target 'src/services/videoIngestionService.ts' requires Level 3 allowlist expansion; Active competitor benchmark: NV Play (Global (ECB Play-Cricket)) (+15)",
     "changeRequestId": null,
     "diffHash": null
   }

@@ -9,7 +9,7 @@ import {
   MoreHorizontal,
   Users,
   CalendarDays,
-  Sparkles,
+  Flame,
   Palette,
   X,
   Target,
@@ -22,6 +22,7 @@ import {
   SlidersHorizontal,
   ShieldCheck,
   Cpu,
+  Link2,
 } from 'lucide-react';
 import { UserAccount } from '../types';
 import {
@@ -56,7 +57,8 @@ export type NavTab =
   | 'advertising'
   | 'app_functions'
   | 'admin_hub'
-  | 'architecture_3d';
+  | 'architecture_3d'
+  | 'linked_clubs';
 
 export type MainTab = NavTab;
 
@@ -67,6 +69,7 @@ interface BottomNavProps {
   onOpenThemeManager?: () => void;
   onOpenBrandIdentity?: () => void;
   onOpenNotifications?: () => void;
+  onOpenWhatsNew?: () => void;
   flawsCount?: number;
   unreadCount?: number;
   pendingTargetsCount?: number;
@@ -80,6 +83,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onOpenThemeManager,
   onOpenBrandIdentity,
   onOpenNotifications,
+  onOpenWhatsNew,
   unreadCount = 0,
 }) => {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
@@ -209,7 +213,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     <>
       <nav
         ref={navRef}
-        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-900/95 backdrop-blur-lg border-t border-slate-800 px-2 py-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl transition-all duration-200 ${
+        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 cs-nav-surface backdrop-blur-xl border-t border-white/15 px-2 py-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-12px_36px_rgba(2,6,23,0.75)] transition-all duration-200 ${
           isKeyboardOpen ? 'translate-y-full opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
         }`}
       >
@@ -222,13 +226,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               !isTargetActive('home')
                 ? 'opacity-40 text-slate-600'
                 : isHomeActive
-                ? 'text-cyan-400 font-bold bg-cyan-950/50'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'text-slate-950 font-extrabold bg-gradient-to-b from-cyan-300 to-sky-400 shadow-[0_4px_14px_rgba(34,211,238,0.35)]'
+                : 'text-slate-200 hover:text-white hover:bg-white/10'
             }`}
           >
-            <LayoutDashboard className={`w-4 h-4 shrink-0 transition-transform ${isHomeActive && isTargetActive('home') ? 'scale-110 text-cyan-400' : ''}`} />
+            <LayoutDashboard className={`w-4 h-4 shrink-0 transition-transform ${isHomeActive && isTargetActive('home') ? 'scale-110 text-slate-950' : 'text-cyan-400'}`} />
             <span className={`text-[10px] leading-tight mt-0.5 tracking-tight whitespace-nowrap truncate max-w-full ${!isTargetActive('home') ? 'line-through' : ''}`}>Home</span>
-            {isHomeActive && isTargetActive('home') && <div className="w-3.5 h-0.5 bg-cyan-400 rounded-full mt-0.5" />}
           </button>
 
           {/* 2. Matches */}
@@ -239,13 +242,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               !isTargetActive('matches')
                 ? 'opacity-40 text-slate-600'
                 : isMatchesActive
-                ? 'text-rose-400 font-bold bg-rose-950/50'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'text-white font-extrabold bg-gradient-to-b from-rose-500 to-orange-500 shadow-[0_4px_14px_rgba(244,63,94,0.38)]'
+                : 'text-slate-200 hover:text-white hover:bg-white/10'
             }`}
           >
-            <Radio className={`w-4 h-4 shrink-0 transition-transform ${isMatchesActive && isTargetActive('matches') ? 'scale-110 text-rose-400' : ''}`} />
+            <Radio className={`w-4 h-4 shrink-0 transition-transform ${isMatchesActive && isTargetActive('matches') ? 'scale-110 text-white' : 'text-rose-400'}`} />
             <span className={`text-[10px] leading-tight mt-0.5 tracking-tight whitespace-nowrap truncate max-w-full ${!isTargetActive('matches') ? 'line-through' : ''}`}>Matches</span>
-            {isMatchesActive && isTargetActive('matches') && <div className="w-3.5 h-0.5 bg-rose-400 rounded-full mt-0.5" />}
           </button>
 
           {/* 3. Competitions */}
@@ -256,13 +258,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               !isTargetActive('tournaments')
                 ? 'opacity-40 text-slate-600'
                 : isCompetitionsActive
-                ? 'text-amber-400 font-bold bg-amber-950/50'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'text-slate-950 font-extrabold bg-gradient-to-b from-amber-300 to-yellow-400 shadow-[0_4px_14px_rgba(245,158,11,0.38)]'
+                : 'text-slate-200 hover:text-white hover:bg-white/10'
             }`}
           >
-            <Trophy className={`w-4 h-4 shrink-0 transition-transform ${isCompetitionsActive && isTargetActive('tournaments') ? 'scale-110 text-amber-400' : ''}`} />
+            <Trophy className={`w-4 h-4 shrink-0 transition-transform ${isCompetitionsActive && isTargetActive('tournaments') ? 'scale-110 text-slate-950' : 'text-amber-400'}`} />
             <span className={`text-[10px] leading-tight mt-0.5 tracking-tight whitespace-nowrap truncate max-w-full ${!isTargetActive('tournaments') ? 'line-through' : ''}`}>Leagues</span>
-            {isCompetitionsActive && isTargetActive('tournaments') && <div className="w-3.5 h-0.5 bg-amber-400 rounded-full mt-0.5" />}
           </button>
 
           {/* 4. My Cricket */}
@@ -273,13 +274,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               !isTargetActive('players')
                 ? 'opacity-40 text-slate-600'
                 : isMyCricketActive
-                ? 'text-emerald-400 font-bold bg-emerald-950/50'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'text-slate-950 font-extrabold bg-gradient-to-b from-emerald-300 to-teal-400 shadow-[0_4px_14px_rgba(16,185,129,0.38)]'
+                : 'text-slate-200 hover:text-white hover:bg-white/10'
             }`}
           >
-            <Users className={`w-4 h-4 shrink-0 transition-transform ${isMyCricketActive && isTargetActive('players') ? 'scale-110 text-emerald-400' : ''}`} />
+            <Users className={`w-4 h-4 shrink-0 transition-transform ${isMyCricketActive && isTargetActive('players') ? 'scale-110 text-slate-950' : 'text-emerald-400'}`} />
             <span className={`text-[10px] leading-tight mt-0.5 tracking-tight whitespace-nowrap truncate max-w-full ${!isTargetActive('players') ? 'line-through' : ''}`}>My Cricket</span>
-            {isMyCricketActive && isTargetActive('players') && <div className="w-3.5 h-0.5 bg-emerald-400 rounded-full mt-0.5" />}
           </button>
 
           {/* 5. More */}
@@ -288,8 +288,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             onClick={() => setIsMoreOpen(true)}
             className={`relative min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all ${
               isMoreOpen
-                ? 'text-white font-bold bg-slate-800'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'text-slate-950 font-extrabold bg-white shadow-md'
+                : 'text-slate-200 hover:text-white hover:bg-white/10'
             }`}
           >
             <div className="relative">
@@ -311,11 +311,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             onClick={() => setIsMoreOpen(false)}
           />
 
-          <div className="relative w-full max-w-lg max-h-[82dvh] overflow-y-auto bg-slate-900 border-t border-slate-700 rounded-t-3xl shadow-2xl px-4 pt-3 z-10 space-y-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-            <div className="w-10 h-1 bg-slate-700 rounded-full mx-auto" />
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="relative w-full max-w-lg max-h-[82dvh] overflow-y-auto cs-panel border-t border-white/15 rounded-t-3xl shadow-2xl px-4 pt-3 z-10 space-y-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+            <div className="w-10 h-1 bg-slate-600 rounded-full mx-auto" />
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-bold shrink-0">
+                <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-cyan-400 to-indigo-400 text-slate-950 flex items-center justify-center font-bold shrink-0">
                   +
                 </div>
                 <h3 className="text-sm font-bold text-white truncate">More Modules &amp; Controls</h3>
@@ -324,7 +324,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 type="button"
                 onClick={() => setIsMoreOpen(false)}
                 aria-label="Close drawer"
-                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800"
+                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -343,6 +343,21 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   <Building className="w-4 h-4 text-emerald-400" />
                   <div className="font-bold text-white">Cricket Boards</div>
                   <div className="text-[10px] text-slate-400">Governance &amp; Affiliations</div>
+                </button>
+              )}
+
+              {/* Linked Clubs */}
+              {isTargetActive('linked_clubs') && (
+                <button
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    onTabChange('linked_clubs');
+                  }}
+                  className="p-3 rounded-2xl bg-cyan-950/45 hover:bg-cyan-900/50 border border-cyan-500/35 text-left space-y-1 transition"
+                >
+                  <Link2 className="w-4 h-4 text-cyan-400" />
+                  <div className="font-bold text-cyan-200">Linked Clubs</div>
+                  <div className="text-[10px] text-slate-400">Real-Time Club Mirrors</div>
                 </button>
               )}
 
@@ -505,6 +520,21 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   <Bell className="w-4 h-4 text-amber-400" />
                   <div className="font-bold text-white">Notifications</div>
                   <div className="text-[10px] text-slate-400">Alerts &amp; Match Updates</div>
+                </button>
+              )}
+
+              {/* What's New & Updates */}
+              {onOpenWhatsNew && (
+                <button
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    onOpenWhatsNew();
+                  }}
+                  className="p-3 rounded-2xl bg-gradient-to-br from-amber-950/50 via-rose-950/40 to-indigo-950/50 hover:from-amber-900/50 border border-amber-400/40 text-left space-y-1 transition"
+                >
+                  <Flame className="w-4 h-4 text-amber-300" />
+                  <div className="font-bold text-amber-200">What&apos;s New</div>
+                  <div className="text-[10px] text-slate-300">Hourly &amp; Daily Updates</div>
                 </button>
               )}
 

@@ -64,17 +64,17 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
   return (
     <div className="space-y-4 pb-4 px-3 pt-3 max-w-5xl mx-auto">
       {/* Header bar */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-[#09142B] via-[#0F1F40] to-[#0A2530] border border-emerald-400/30 shadow-[0_18px_46px_rgba(2,6,23,0.6)] flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
           {onBack && <Back3DButton onClick={onBack} label="Back" />}
           <div className="min-w-0">
-            <h2 className="text-lg font-black text-white flex flex-wrap items-center gap-2">
+            <h2 className="text-lg sm:text-xl font-black text-white flex flex-wrap items-center gap-2">
               <span>Academy Players</span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 font-bold border border-emerald-400/35 tabular-nums">
                 {players.length} Total
               </span>
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-300 mt-0.5">
               {canManagePlayers
                 ? 'Manage development squads, ratings and technical profiles'
                 : 'Read-only directory · Controlled by App Admin'}
@@ -85,34 +85,34 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
         {canManagePlayers ? (
           <button
             onClick={() => setIsAddModalOpen(true)}
-            className="min-h-[38px] flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-950 transition active:scale-95 shrink-0"
+            className="min-h-[40px] flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-300 hover:from-emerald-300 hover:to-teal-200 text-slate-950 text-xs font-black shadow-lg shadow-emerald-500/20 transition active:scale-95 shrink-0"
           >
             <UserPlus className="w-4 h-4" />
             <span className="hidden xs:inline">Add Player</span>
           </button>
         ) : (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-semibold text-slate-400 shrink-0">
-            <Shield className="w-3.5 h-3.5 text-slate-500" />
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#050A17]/90 border border-white/12 text-[11px] font-bold text-slate-200 shrink-0">
+            <Shield className="w-3.5 h-3.5 text-emerald-300" />
             <span>Read-Only</span>
           </span>
         )}
       </div>
 
       {/* Search and Filters Bar */}
-      <div className="space-y-2">
+      <div className="cs-panel p-3.5 rounded-2xl border border-white/12 space-y-2.5">
         <div className="relative">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-300" />
           <input
             type="text"
             placeholder="Search by name, ID or contact..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition"
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#050A17] border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-400 transition"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 hover:text-white"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -120,20 +120,20 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
         </div>
 
         {/* Group chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
+        <div className="cs-tab-rail p-1 rounded-xl flex items-center gap-1.5 overflow-x-auto scrollbar-none text-xs">
           {groups.map((grp) => (
             <button
               key={grp}
               onClick={() => setSelectedGroup(grp)}
-              className={`px-3 py-1.5 rounded-xl whitespace-nowrap font-semibold text-xs transition ${
+              className={`px-3 py-1.5 rounded-lg whitespace-nowrap font-extrabold text-xs transition ${
                 selectedGroup === grp
-                  ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-900/50'
-                  : 'bg-slate-900 text-slate-400 border border-slate-800 hover:border-slate-700'
+                  ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 shadow-md shadow-emerald-500/20'
+                  : 'text-slate-100/90 hover:text-white hover:bg-white/10'
               }`}
             >
               {grp}
               {grp !== 'All' && (
-                <span className="ml-1.5 opacity-70 text-[10px]">
+                <span className="ml-1.5 opacity-80 text-[10px] tabular-nums">
                   ({players.filter((p) => p.group === grp).length})
                 </span>
               )}
@@ -142,15 +142,15 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
         </div>
 
         {/* Role sub-filter chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-[11px]">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none text-[11px]">
           {['All', 'Batter', 'Fast Bowler', 'Spin Bowler', 'All-rounder', 'Wicketkeeper'].map((role) => (
             <button
               key={role}
               onClick={() => setSelectedRoleFilter(role)}
-              className={`px-2.5 py-1 rounded-lg whitespace-nowrap font-medium transition ${
+              className={`px-2.5 py-1 rounded-lg whitespace-nowrap font-bold transition ${
                 selectedRoleFilter === role
-                  ? 'bg-slate-800 text-amber-300 border border-amber-500/40'
-                  : 'bg-slate-950/60 text-slate-500 border border-slate-900 hover:text-slate-300'
+                  ? 'bg-amber-400/20 text-amber-200 border border-amber-400/45'
+                  : 'bg-[#050A17]/80 text-slate-300 border border-white/10 hover:text-white'
               }`}
             >
               {role}
@@ -161,16 +161,16 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
 
       {/* Players List Grid */}
       {filteredPlayers.length === 0 ? (
-        <div className="text-center py-12 border border-dashed border-slate-800 rounded-2xl p-6">
-          <p className="text-sm font-semibold text-slate-300">No players match the criteria.</p>
-          <p className="text-xs text-slate-500 mt-1">Try resetting the search or group filter.</p>
+        <div className="cs-panel text-center py-12 border border-dashed border-white/15 rounded-2xl p-6">
+          <p className="text-sm font-semibold text-slate-200">No players match the criteria.</p>
+          <p className="text-xs text-slate-400 mt-1">Try resetting the search or group filter.</p>
           <button
             onClick={() => {
               setSearchQuery('');
               setSelectedGroup('All');
               setSelectedRoleFilter('All');
             }}
-            className="mt-3 text-xs text-emerald-400 font-bold hover:underline"
+            className="mt-3 text-xs text-emerald-300 font-bold hover:underline"
           >
             Clear all filters
           </button>
@@ -179,17 +179,17 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
         <div className="space-y-2.5">
           {filteredPlayers.map((player) => {
             const getRatingColor = (score: number) => {
-              if (score >= 90) return 'text-amber-400 bg-amber-500/10 border-amber-500/30';
-              if (score >= 80) return 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30';
-              if (score >= 70) return 'text-blue-400 bg-blue-500/10 border-blue-500/30';
-              return 'text-slate-300 bg-slate-800 border-slate-700';
+              if (score >= 90) return 'text-amber-300 bg-amber-400/15 border-amber-400/35';
+              if (score >= 80) return 'text-emerald-300 bg-emerald-400/15 border-emerald-400/35';
+              if (score >= 70) return 'text-cyan-300 bg-cyan-400/15 border-cyan-400/35';
+              return 'text-slate-200 bg-white/10 border-white/15';
             };
 
             return (
               <div
                 key={player.id}
                 onClick={() => onSelectPlayer(player.id)}
-                className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-emerald-700/60 transition cursor-pointer shadow-md hover:shadow-emerald-950/30 flex items-center justify-between gap-3 group active:scale-[0.99]"
+                className="cs-panel p-3.5 rounded-2xl border border-white/12 hover:border-emerald-400/50 transition cursor-pointer shadow-lg flex items-center justify-between gap-3 group active:scale-[0.99]"
               >
                 {/* Photo & Info */}
                 <div className="flex items-center gap-3 min-w-0">
@@ -197,9 +197,10 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
                     <img
                       src={player.photoUrl}
                       alt={player.name}
-                      className="w-13 h-13 rounded-2xl object-cover border border-slate-700 group-hover:border-emerald-500 transition shadow"
+                      referrerPolicy="no-referrer"
+                      className="w-13 h-13 rounded-2xl object-cover border border-white/15 group-hover:border-emerald-400 transition shadow"
                     />
-                    <div className="absolute -bottom-1 -right-1 px-1 py-0.2 rounded bg-slate-950 text-[9px] font-bold text-slate-300 border border-slate-800">
+                    <div className="absolute -bottom-1 -right-1 px-1 py-0.2 rounded bg-[#050A17] text-[9px] font-bold text-slate-200 border border-white/15 tabular-nums">
                       {player.age}y
                     </div>
                   </div>
@@ -209,16 +210,16 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
                       <h3 className="text-sm font-bold text-white truncate group-hover:text-emerald-300 transition">
                         {player.name}
                       </h3>
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-400 font-semibold border border-emerald-500/20">
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-400/15 text-emerald-300 font-bold border border-emerald-400/30">
                         {player.group}
                       </span>
                     </div>
 
-                    <p className="text-xs text-slate-300 font-medium truncate mt-0.5">
+                    <p className="text-xs text-slate-200 font-medium truncate mt-0.5">
                       {player.primaryRole}
                     </p>
 
-                    <div className="flex items-center gap-2 text-[10px] text-slate-400 mt-1 truncate">
+                    <div className="flex items-center gap-2 text-[10px] text-slate-300 mt-1 truncate">
                       <span>{player.battingStyle}</span>
                       <span>•</span>
                       <span className="truncate">{player.bowlingStyle}</span>
@@ -229,12 +230,12 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
                 {/* Score & Arrow */}
                 <div className="flex items-center gap-3 text-right shrink-0">
                   <div>
-                    <div className={`px-2 py-1 rounded-xl border text-sm font-black ${getRatingColor(player.overallRating)}`}>
+                    <div className={`px-2.5 py-1 rounded-xl border text-sm font-black tabular-nums ${getRatingColor(player.overallRating)}`}>
                       {player.overallRating}
                     </div>
-                    <div className="text-[9px] text-slate-400 mt-0.5">Rating / 100</div>
+                    <div className="text-[9px] text-slate-300 mt-0.5">Rating / 100</div>
                   </div>
-                  <ChevronRight className="w-5 h-5 text-slate-500 group-hover:text-emerald-400 transition transform group-hover:translate-x-0.5" />
+                  <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-emerald-300 transition transform group-hover:translate-x-0.5" />
                 </div>
               </div>
             );

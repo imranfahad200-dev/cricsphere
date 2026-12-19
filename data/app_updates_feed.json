@@ -1,0 +1,47 @@
+[
+  {
+    "id": "feat_linked_clubs_mirror",
+    "title": "Linked Clubs Live Mirror",
+    "summary": "Paste any external club URL to mirror matches, squads, standings, and real-time updates automatically.",
+    "category": "NEW_FEATURE",
+    "viewTarget": "linked_clubs",
+    "timestamp": "2026-12-17T12:08:32.352Z",
+    "accentHue": "cyan"
+  },
+  {
+    "id": "feat_board_season_rankings",
+    "title": "Board Season Official Rankings",
+    "summary": "Interactive Team, Batter, Bowler, All-Rounder & Wicketkeeper standings with pose emblems inside Boards.",
+    "category": "RANKINGS_BOARD",
+    "viewTarget": "boards",
+    "timestamp": "2026-12-17T11:50:32.352Z",
+    "accentHue": "amber"
+  },
+  {
+    "id": "feat_studio_contrast_upgrade",
+    "title": "Studio Stadium Theme & High-Contrast UI",
+    "summary": "Refined emerald-slate contrast surfaces across Home, Matches, Tournaments, and Academy pages.",
+    "category": "SYSTEM_UPGRADE",
+    "viewTarget": "workspace",
+    "timestamp": "2026-12-17T11:26:32.352Z",
+    "accentHue": "emerald"
+  },
+  {
+    "id": "feat_live_match_co_scorer",
+    "title": "Real-Time Match Center & Live Scorer",
+    "summary": "Track live ball-by-ball scorecards, instant shareable links, and synchronized scorer rooms.",
+    "category": "MATCH_UPDATE",
+    "viewTarget": "matches",
+    "timestamp": "2026-12-17T09:12:32.352Z",
+    "accentHue": "rose"
+  },
+  {
+    "id": "feat_sponsor_ad_marketplace",
+    "title": "Sponsor & Live Ad Marketplace",
+    "summary": "Book on-screen broadcast banners and live stadium sponsor slots directly from Matches or More.",
+    "category": "NEW_FEATURE",
+    "viewTarget": "advertising",
+    "timestamp": "2026-12-17T05:12:32.352Z",
+    "accentHue": "indigo"
+  }
+]

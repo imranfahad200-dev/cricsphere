@@ -147,6 +147,18 @@ export function buildDefaultAppFunctions(): AppFunctionRecord[] {
       probeEndpoint: '/api/boards',
     },
     {
+      id: 'fn_linked_clubs',
+      name: 'Linked Clubs Live Mirror',
+      nameUrdu: 'لنکڈ کلبز لائیو مرر',
+      description: 'Link external club URLs to display source-synced records in real time with read-only integrity.',
+      descriptionUrdu: 'کسی بھی بیرونی کلب لنک سے تمام ریکارڈز رئیل ٹائم میں منسلک کریں۔',
+      category: 'COMPETITIONS_BOARDS',
+      accessLevel: 'PUBLIC',
+      sensitive: false,
+      viewTarget: 'linked_clubs',
+      probeEndpoint: '/api/linked-clubs',
+    },
+    {
       id: 'fn_academy_players',
       name: 'Academy Players & Career Profiles',
       nameUrdu: 'اکیڈمی کھلاڑی اور پروفائلز',
@@ -571,8 +583,17 @@ function parseRegistryFile(filePath: string): AppFunctionsRegistryState | null {
     };
   });
 
+  const permDelIds = new Set(
+    Array.isArray(parsed.permanentlyDeletedFunctions)
+      ? parsed.permanentlyDeletedFunctions.map((p) => p?.id).filter(Boolean)
+      : []
+  );
+
   for (const def of defaults) {
-    if (def.id === 'fn_app_functions' && !existingIds.has(def.id)) {
+    if (
+      (def.id === 'fn_app_functions' || (def.id === 'fn_linked_clubs' && !permDelIds.has(def.id))) &&
+      !existingIds.has(def.id)
+    ) {
       merged.push({ ...def, order: merged.length + 1 });
     }
   }
@@ -931,6 +952,9 @@ export function resolveFunctionIdForApiRequest(_method: string, reqPath: string)
   }
   if (cleanPath === '/api/boards' || cleanPath.startsWith('/api/boards/')) {
     return 'fn_cricket_boards';
+  }
+  if (cleanPath === '/api/linked-clubs' || cleanPath.startsWith('/api/linked-clubs/')) {
+    return 'fn_linked_clubs';
   }
 
   // Academy Players & AI Coach

@@ -210,18 +210,18 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   if (!board) {
     if (loadingPublicBundle) {
       return (
-        <div className="p-8 text-center bg-slate-900 border border-slate-800 rounded-3xl">
-          <Building className="w-10 h-10 text-emerald-400 mx-auto mb-3 animate-pulse" />
+        <div className="cs-panel p-8 text-center border border-white/12 rounded-3xl">
+          <Building className="w-10 h-10 text-emerald-300 mx-auto mb-3" />
           <h2 className="text-lg font-bold text-white mb-1">Loading Cricket Board...</h2>
-          <p className="text-xs text-slate-400">Fetching official board teams, matches, and standings.</p>
+          <p className="text-xs text-slate-300">Fetching official board teams, matches, and standings.</p>
         </div>
       );
     }
     return (
-      <div className="p-8 text-center bg-slate-900 border border-slate-800 rounded-3xl">
-        <Building className="w-12 h-12 text-slate-500 mx-auto mb-3" />
+      <div className="cs-panel p-8 text-center border border-white/12 rounded-3xl">
+        <Building className="w-12 h-12 text-slate-400 mx-auto mb-3" />
         <h2 className="text-xl font-bold text-white mb-2">Cricket Board Not Found</h2>
-        <p className="text-sm text-slate-400 mb-4">The requested Cricket Board could not be located.</p>
+        <p className="text-sm text-slate-300 mb-4">The requested Cricket Board could not be located.</p>
         {!isSharedView && (
           <div className="flex justify-center">
             <Back3DButton onClick={onBack} label="Back" />
@@ -277,19 +277,19 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12 animate-in fade-in duration-200">
       {/* Top Breadcrumb & Navigation */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 backdrop-blur border border-slate-800 p-4 rounded-2xl">
+      <div className="cs-panel flex flex-wrap items-center justify-between gap-3 border border-white/12 p-4 rounded-2xl">
         <div className="flex items-center gap-3 min-w-0">
           {!isSharedView && (
             <>
               <Back3DButton onClick={onBack} label="Back" />
-              <div className="h-4 w-px bg-slate-800 hidden sm:block" />
+              <div className="h-4 w-px bg-white/15 hidden sm:block" />
             </>
           )}
           <div className="flex items-center gap-2 text-xs min-w-0">
-            <span className="text-slate-400 shrink-0">
+            <span className="text-slate-300 shrink-0">
               {isSharedView ? 'Shared Cricket Board' : 'Cricket Board'}
             </span>
-            <span className="text-slate-600">/</span>
+            <span className="text-slate-500">/</span>
             <span className="font-bold text-white truncate max-w-xs">{displayBoard.name}</span>
           </div>
         </div>
@@ -298,23 +298,23 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           <button
             type="button"
             onClick={() => setIsShareModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-bold flex items-center gap-1.5 transition-colors"
+            className="px-3.5 py-2 rounded-xl bg-emerald-400/15 hover:bg-emerald-400/25 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center gap-1.5 transition-colors"
             title="Share this Cricket Board"
           >
-            <Share2 className="w-3.5 h-3.5 text-emerald-400" />
+            <Share2 className="w-3.5 h-3.5 text-emerald-300" />
             <span>Share Board</span>
           </button>
           {canManageGovernance ? (
             <button
               onClick={() => setIsEditBoardOpen(true)}
-              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors"
+              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
             >
-              <Edit2 className="w-3.5 h-3.5 text-emerald-400" />
+              <Edit2 className="w-3.5 h-3.5 text-emerald-300" />
               <span>Edit Profile</span>
             </button>
           ) : (
-            <span className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-300 text-xs font-semibold flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="px-3 py-1.5 rounded-xl bg-[#050A17] border border-white/12 text-slate-200 text-xs font-semibold flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-emerald-300" />
               <span>{isSharedView ? 'Single Board Public View' : 'Read-Only View'}</span>
             </span>
           )}
@@ -322,7 +322,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
             <button
               type="button"
               onClick={onExitSharedView}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"
+              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold border border-white/15"
             >
               Exit Preview
             </button>
@@ -330,8 +330,8 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           <span
             className={`px-3 py-1 rounded-lg text-xs font-black tracking-wider uppercase ${
               displayBoard.status === 'ACTIVE'
-                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                ? 'bg-emerald-400/20 text-emerald-300 border border-emerald-400/35'
+                : 'bg-rose-500/20 text-rose-300 border border-rose-500/35'
             }`}
           >
             {displayBoard.status}
@@ -340,33 +340,40 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
       </div>
 
       {/* Board Profile Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/40 border border-slate-800 p-6 sm:p-8 shadow-xl">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#09142B] via-[#101F42] to-[#0B262B] border border-emerald-400/35 p-6 sm:p-8 shadow-[0_20px_54px_rgba(2,6,23,0.65)]">
         <div className="flex flex-col md:flex-row gap-6 items-start md:items-center justify-between">
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
             <div className="relative group">
-              <img
-                src={displayBoard.logo || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=200&auto=format&fit=crop&q=80'}
-                alt={displayBoard.name}
-                className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-emerald-500/30 shadow-lg"
-              />
-              <div className="absolute -bottom-1 -right-1 p-1 rounded-lg bg-slate-950 border border-emerald-500/50 text-emerald-400">
+              {displayBoard.logo ? (
+                <img
+                  src={displayBoard.logo}
+                  alt={displayBoard.name}
+                  referrerPolicy="no-referrer"
+                  className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-emerald-400/40 shadow-lg"
+                />
+              ) : (
+                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-br from-emerald-500/25 to-cyan-500/20 border-2 border-emerald-400/40 flex items-center justify-center shadow-lg">
+                  <Building className="w-10 h-10 text-emerald-300" />
+                </div>
+              )}
+              <div className="absolute -bottom-1 -right-1 p-1 rounded-lg bg-[#050A17] border border-emerald-400/50 text-emerald-300">
                 <Shield className="w-4 h-4" />
               </div>
             </div>
 
             <div>
               <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
-                <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-[11px] font-mono font-bold border border-emerald-500/30">
+                <span className="px-2.5 py-0.5 rounded-lg bg-emerald-400/20 text-emerald-200 text-[11px] font-mono font-bold border border-emerald-400/35">
                   {displayBoard.registrationNumber}
                 </span>
-                <span className="text-xs text-slate-400 flex items-center gap-1">
+                <span className="text-xs text-slate-200 flex items-center gap-1">
                   <MapPin className="w-3.5 h-3.5 text-emerald-400" />
                   {displayBoard.city}, {displayBoard.region} • {displayBoard.country}
                 </span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">{displayBoard.name}</h1>
               {displayBoard.description && (
-                <p className="text-xs sm:text-sm text-slate-300 mt-2 max-w-2xl leading-relaxed">
+                <p className="text-xs sm:text-sm text-slate-200/90 mt-2 max-w-2xl leading-relaxed">
                   {displayBoard.description}
                 </p>
               )}
@@ -374,20 +381,20 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           </div>
 
           {/* Contact Person Card */}
-          <div className="w-full md:w-auto bg-slate-950/70 border border-slate-800/80 p-4 rounded-2xl space-y-2 shrink-0">
+          <div className="w-full md:w-auto bg-[#050A17]/90 border border-white/12 p-4 rounded-2xl space-y-2 shrink-0">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-emerald-500/20 flex items-center justify-center text-emerald-400">
+              <div className="w-7 h-7 rounded-lg bg-emerald-400/20 flex items-center justify-center text-emerald-300">
                 <Users className="w-4 h-4" />
               </div>
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
+                <span className="text-[10px] uppercase font-bold text-slate-300 block tracking-wider">
                   Board Governance
                 </span>
                 <span className="text-xs font-bold text-white">{displayBoard.contactPerson || 'Board Office'}</span>
               </div>
             </div>
             {canViewSensitivePii ? (
-              <div className="grid grid-cols-1 gap-1 text-[11px] text-slate-400">
+              <div className="grid grid-cols-1 gap-1 text-[11px] text-slate-300">
                 <span className="flex items-center gap-1.5 truncate">
                   <Phone className="w-3 h-3 text-emerald-400" />
                   {displayBoard.mobile}
@@ -399,81 +406,81 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                   </span>
                 )}
                 {displayBoard.address && (
-                  <span className="flex items-center gap-1.5 truncate text-[10px] text-slate-400">
+                  <span className="flex items-center gap-1.5 truncate text-[10px] text-slate-300">
                     <Building className="w-3 h-3 text-emerald-400" />
                     {displayBoard.address}
                   </span>
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-1.5 text-[11px] text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-2.5 py-1.5">
-                <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
-                <span>Private phone, email & address protected</span>
+              <div className="flex items-center gap-1.5 text-[11px] text-emerald-200 bg-emerald-400/10 border border-emerald-400/25 rounded-xl px-2.5 py-1.5">
+                <Lock className="w-3 h-3 text-emerald-300 shrink-0" />
+                <span>Private phone, email &amp; address protected</span>
               </div>
             )}
           </div>
         </div>
 
         {/* Quick Stats Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-6 pt-6 border-t border-slate-800/70">
-          <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-6 pt-6 border-t border-white/10">
+          <div className="bg-[#050A17]/90 p-3.5 rounded-2xl border border-white/12">
+            <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
               Registered Teams
             </span>
-            <div className="flex items-baseline gap-2">
+            <div className="flex items-baseline gap-2 tabular-nums">
               <span className="text-2xl font-black text-white">{teams.length}</span>
-              <span className="text-xs text-emerald-400 font-bold">{activeTeamsCount} Active</span>
+              <span className="text-xs text-emerald-300 font-bold">{activeTeamsCount} Active</span>
             </div>
           </div>
-          <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+          <div className="bg-[#050A17]/90 p-3.5 rounded-2xl border border-white/12">
+            <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
               Active Teams
             </span>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-black text-emerald-400">{activeTeamsCount}</span>
-              <span className="text-[11px] text-slate-400">Match Ready</span>
+            <div className="flex items-baseline gap-2 tabular-nums">
+              <span className="text-2xl font-black text-emerald-300">{activeTeamsCount}</span>
+              <span className="text-[11px] text-slate-300">Match Ready</span>
             </div>
           </div>
-          <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+          <div className="bg-[#050A17]/90 p-3.5 rounded-2xl border border-white/12">
+            <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
               Registered Players
             </span>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-black text-teal-300">{players.length}</span>
-              <span className="text-xs text-emerald-400 font-bold">{activePlayersCount} Active</span>
+            <div className="flex items-baseline gap-2 tabular-nums">
+              <span className="text-2xl font-black text-cyan-300">{players.length}</span>
+              <span className="text-xs text-emerald-300 font-bold">{activePlayersCount} Active</span>
             </div>
           </div>
-          <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+          <div className="bg-[#050A17]/90 p-3.5 rounded-2xl border border-white/12">
+            <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
               Competitions
             </span>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-black text-amber-400">{competitions.length}</span>
-              <span className="text-[11px] text-slate-400">Sanctioned</span>
+            <div className="flex items-baseline gap-2 tabular-nums">
+              <span className="text-2xl font-black text-amber-300">{competitions.length}</span>
+              <span className="text-[11px] text-slate-300">Sanctioned</span>
             </div>
           </div>
-          <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+          <div className="bg-[#050A17]/90 p-3.5 rounded-2xl border border-white/12">
+            <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
               Board Officials
             </span>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-black text-indigo-400">{officials.length}</span>
-              <span className="text-[11px] text-slate-400">Executive & Panels</span>
+            <div className="flex items-baseline gap-2 tabular-nums">
+              <span className="text-2xl font-black text-indigo-300">{officials.length}</span>
+              <span className="text-[11px] text-slate-300">Executive &amp; Panels</span>
             </div>
           </div>
-          <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800 col-span-2 sm:col-span-1">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+          <div className="bg-[#050A17]/90 p-3.5 rounded-2xl border border-white/12 col-span-2 sm:col-span-1">
+            <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
               Board Matches
             </span>
-            <div className="flex items-baseline gap-2">
+            <div className="flex items-baseline gap-2 tabular-nums">
               <span className="text-2xl font-black text-white">{matches.length}</span>
               {matches.filter((m) => m.status === 'Live').length > 0 ? (
-                <span className="text-xs text-rose-400 font-black animate-pulse flex items-center gap-1">
+                <span className="text-xs text-rose-300 font-black flex items-center gap-1">
                   <Radio className="w-2.5 h-2.5" />
                   {matches.filter((m) => m.status === 'Live').length} Live
                 </span>
               ) : (
-                <span className="text-xs text-slate-400 font-semibold">
+                <span className="text-xs text-slate-300 font-semibold">
                   {matches.filter((m) => m.status === 'Fixture').length} Fixtures
                 </span>
               )}
@@ -492,28 +499,28 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
       />
 
       {/* Tabs Navigation */}
-      <div className="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto">
+      <div className="cs-tab-rail p-1.5 rounded-2xl flex items-center gap-1.5 overflow-x-auto scrollbar-none">
         <button
           onClick={() => setActiveTab('matches')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold tracking-wider transition-all whitespace-nowrap flex items-center gap-2 shrink-0 ${
             activeTab === 'matches'
-              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+              ? 'bg-gradient-to-r from-rose-500 to-orange-400 text-white shadow-lg shadow-rose-500/25'
+              : 'text-slate-100/90 hover:text-white hover:bg-white/10'
           }`}
         >
           <Radio className="w-4 h-4" />
-          <span>Matches & Scoring ({matches.length})</span>
+          <span>Matches &amp; Scoring ({matches.length})</span>
           {matches.filter((m) => m.status === 'Live').length > 0 && (
-            <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+            <span className="w-2 h-2 rounded-full bg-rose-400" />
           )}
         </button>
 
         <button
           onClick={() => setActiveTab('competitions')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold tracking-wider transition-all whitespace-nowrap flex items-center gap-2 shrink-0 ${
             activeTab === 'competitions'
-              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+              ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow-lg shadow-amber-400/25'
+              : 'text-slate-100/90 hover:text-white hover:bg-white/10'
           }`}
         >
           <Trophy className="w-4 h-4" />
@@ -522,10 +529,10 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
 
         <button
           onClick={() => setActiveTab('pools')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold tracking-wider transition-all whitespace-nowrap flex items-center gap-2 shrink-0 ${
             activeTab === 'pools'
-              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+              ? 'bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 shadow-lg shadow-cyan-500/25'
+              : 'text-slate-100/90 hover:text-white hover:bg-white/10'
           }`}
         >
           <Layers className="w-4 h-4" />
@@ -534,10 +541,10 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
 
         <button
           onClick={() => setActiveTab('teams')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold tracking-wider transition-all whitespace-nowrap flex items-center gap-2 shrink-0 ${
             activeTab === 'teams'
-              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+              ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 shadow-lg shadow-emerald-500/25'
+              : 'text-slate-100/90 hover:text-white hover:bg-white/10'
           }`}
         >
           <Users className="w-4 h-4" />
@@ -546,10 +553,10 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
 
         <button
           onClick={() => setActiveTab('players')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold tracking-wider transition-all whitespace-nowrap flex items-center gap-2 shrink-0 ${
             activeTab === 'players'
-              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+              ? 'bg-gradient-to-r from-teal-400 to-emerald-300 text-slate-950 shadow-lg shadow-teal-500/25'
+              : 'text-slate-100/90 hover:text-white hover:bg-white/10'
           }`}
         >
           <UserCheck className="w-4 h-4" />
@@ -558,34 +565,34 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
 
         <button
           onClick={() => setActiveTab('officials')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold tracking-wider transition-all whitespace-nowrap flex items-center gap-2 shrink-0 ${
             activeTab === 'officials'
-              ? 'bg-indigo-500 text-white shadow-md shadow-indigo-500/20'
-              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+              ? 'bg-gradient-to-r from-indigo-400 to-cyan-300 text-slate-950 shadow-lg shadow-indigo-500/25'
+              : 'text-slate-100/90 hover:text-white hover:bg-white/10'
           }`}
         >
-          <Shield className="w-4 h-4 text-indigo-400" />
+          <Shield className={`w-4 h-4 ${activeTab === 'officials' ? 'text-slate-950' : 'text-indigo-300'}`} />
           <span>Board Officials ({officials.length})</span>
         </button>
 
         <button
           onClick={() => setActiveTab('stats')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold tracking-wider transition-all whitespace-nowrap flex items-center gap-2 shrink-0 ${
             activeTab === 'stats'
-              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+              ? 'bg-gradient-to-r from-sky-400 to-blue-400 text-slate-950 shadow-lg shadow-sky-500/25'
+              : 'text-slate-100/90 hover:text-white hover:bg-white/10'
           }`}
         >
           <Activity className="w-4 h-4" />
-          <span>Points Table & Standings</span>
+          <span>Points Table &amp; Standings</span>
         </button>
 
         <button
           onClick={() => setActiveTab('seasons')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wider transition-all whitespace-nowrap flex items-center gap-2 ${
+          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold tracking-wider transition-all whitespace-nowrap flex items-center gap-2 shrink-0 ${
             activeTab === 'seasons'
-              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-              : 'text-slate-400 hover:text-white hover:bg-slate-850'
+              ? 'bg-gradient-to-r from-amber-300 to-orange-400 text-slate-950 shadow-lg shadow-amber-500/25'
+              : 'text-slate-100/90 hover:text-white hover:bg-white/10'
           }`}
         >
           <Sun className="w-4 h-4" />

@@ -91,6 +91,22 @@ import {
   type ServerEntitySnapshotContext,
 } from './serverArchitectureTelemetry';
 import { adaptiveShieldEngine } from './serverAdaptiveShield';
+import {
+  loadLinkedClubs,
+  getLinkedClubById,
+  linkExternalClubUrl,
+  syncLinkedClubById,
+  updateLinkedClubSettings,
+  removeLinkedClub,
+  startLinkedClubsWatcher,
+  linkedClubsBus,
+  registerSelfHost,
+} from './serverLinkedClubsService';
+import {
+  buildAggregatedUpdatesFeed,
+  initUpdatesFeedRealtimeBridge,
+  updatesFeedBus,
+} from './serverUpdatesFeedService';
 
 dotenv.config();
 
@@ -10485,6 +10501,166 @@ app.delete('/api/boards/:id', (req, res) => {
   }
 });
 
+// ======================== LINKED CLUBS (READ-ONLY EXTERNAL MIRRORS) ========================
+
+// GET /api/linked-clubs
+app.get('/api/linked-clubs', (_req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const clubs = loadLinkedClubs();
+    return res.json({ success: true, data: clubs });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message || 'Failed to load linked clubs' });
+  }
+});
+
+// GET /api/linked-clubs/:id
+app.get('/api/linked-clubs/:id', (req, res) => {
+  setNoStoreHeaders(res);
+  const clubId = String(req.params.id || '').trim();
+  if (!/^[a-zA-Z0-9_-]{3,80}$/.test(clubId)) {
+    return res.status(400).json({ success: false, error: 'Invalid linked club ID' });
+  }
+  const club = getLinkedClubById(clubId);
+  if (!club) {
+    return res.status(404).json({ success: false, error: 'Linked club not found' });
+  }
+  return res.json({ success: true, data: club });
+});
+
+// POST /api/linked-clubs (Link any external club URL and pull live snapshot)
+app.post('/api/linked-clubs', async (req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+    const sourceUrl = typeof req.body?.sourceUrl === 'string' ? req.body.sourceUrl.trim() : '';
+    const syncIntervalSec = req.body?.syncIntervalSec;
+    registerSelfHost(req.get('x-forwarded-host') || req.get('host'));
+    if (!sourceUrl) {
+      return res.status(400).json({ success: false, error: 'Please paste a valid club URL.' });
+    }
+    const result = await linkExternalClubUrl({
+      sourceUrl,
+      syncIntervalSec,
+      linkedByUserId: authUser?.id || null,
+    });
+    return res.status(result.created ? 201 : 200).json({
+      success: true,
+      created: result.created,
+      data: result.club,
+    });
+  } catch (err: any) {
+    const msg = err?.message || 'Unable to link external club URL';
+    const isValidation = /http|localhost|private|invalid|paste|blocked|length|url/i.test(msg);
+    return res.status(isValidation ? 400 : 502).json({ success: false, error: msg });
+  }
+});
+
+// POST /api/linked-clubs/:id/sync (Manual source check — only updates if upstream source data changed)
+app.post('/api/linked-clubs/:id/sync', async (req, res) => {
+  setNoStoreHeaders(res);
+  const clubId = String(req.params.id || '').trim();
+  if (!/^[a-zA-Z0-9_-]{3,80}$/.test(clubId)) {
+    return res.status(400).json({ success: false, error: 'Invalid linked club ID' });
+  }
+  try {
+    registerSelfHost(req.get('x-forwarded-host') || req.get('host'));
+    const result = await syncLinkedClubById(clubId, Boolean(req.body?.force));
+    return res.json({
+      success: true,
+      changed: result.changed,
+      newUpdates: result.newUpdates,
+      data: result.club,
+    });
+  } catch (err: any) {
+    const msg = err?.message || 'Failed to sync linked club';
+    return res.status(msg === 'Linked club not found.' ? 404 : 502).json({
+      success: false,
+      error: msg,
+    });
+  }
+});
+
+// PATCH /api/linked-clubs/:id/settings (Auto-sync toggle / interval only — never alters mirrored records)
+app.patch('/api/linked-clubs/:id/settings', (req, res) => {
+  setNoStoreHeaders(res);
+  const clubId = String(req.params.id || '').trim();
+  if (!/^[a-zA-Z0-9_-]{3,80}$/.test(clubId)) {
+    return res.status(400).json({ success: false, error: 'Invalid linked club ID' });
+  }
+  try {
+    const updated = updateLinkedClubSettings(clubId, {
+      autoSyncEnabled: req.body?.autoSyncEnabled,
+      syncIntervalSec: req.body?.syncIntervalSec,
+    });
+    return res.json({ success: true, data: updated });
+  } catch (err: any) {
+    return res.status(404).json({ success: false, error: err?.message || 'Linked club not found' });
+  }
+});
+
+// Strict Read-Only Mirror Guard: Block any local editing of mirrored club records
+app.all('/api/linked-clubs/:id/records*', (_req, res) => {
+  setNoStoreHeaders(res);
+  return res.status(403).json({
+    success: false,
+    error: 'Linked club records are strictly read-only mirrors and only update when the external source app updates.',
+  });
+});
+
+app.put('/api/linked-clubs/:id', (_req, res) => {
+  setNoStoreHeaders(res);
+  return res.status(403).json({
+    success: false,
+    error: 'Linked club records are strictly read-only mirrors and cannot be modified locally.',
+  });
+});
+
+// DELETE /api/linked-clubs/:id (Strictly App Admin only + explicit unlink confirmation)
+app.delete('/api/linked-clubs/:id', (req, res) => {
+  setNoStoreHeaders(res);
+  const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+  if (!authUser || !isAuthoritativeAppAdmin(authUser)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Only an authenticated App Admin can unlink a linked club.',
+    });
+  }
+  const confirmed =
+    req.get('x-admin-unlink-confirm') === 'true' ||
+    String(req.query?.confirm || '') === 'true';
+  if (!confirmed) {
+    return res.status(400).json({
+      success: false,
+      error: 'Explicit unlink confirmation is required to remove a linked club.',
+    });
+  }
+  const clubId = String(req.params.id || '').trim();
+  if (!/^[a-zA-Z0-9_-]{3,80}$/.test(clubId)) {
+    return res.status(400).json({ success: false, error: 'Invalid linked club ID' });
+  }
+  const removed = removeLinkedClub(clubId);
+  if (!removed) {
+    return res.status(404).json({ success: false, error: 'Linked club not found' });
+  }
+  return res.json({ success: true, removedId: clubId });
+});
+
+// ======================== APP UPDATES & NEW FEATURES FEED ========================
+
+// GET /api/app/updates-feed (Returns 1h & 24h update counts + feature discovery items)
+app.get('/api/app/updates-feed', (req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+    const includeAdmin = Boolean(authUser && isAuthoritativeAppAdmin(authUser));
+    const payload = buildAggregatedUpdatesFeed({ includeAdmin });
+    return res.json({ success: true, data: payload });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Failed to load app updates feed' });
+  }
+});
+
 // ======================== PLAYERS APIS ========================
 
 // GET /api/players (Public/General Read-Only with CNIC masked for non-App-Admins)
@@ -15734,7 +15910,11 @@ const wss = new WebSocketServer({ noServer: true });
 const researchWss = new WebSocketServer({ noServer: true });
 const matchScorerWss = new WebSocketServer({ noServer: true });
 const telemetryWss = new WebSocketServer({ noServer: true });
+const linkedClubsWss = new WebSocketServer({ noServer: true });
+const appUpdatesWss = new WebSocketServer({ noServer: true });
 const activeTelemetrySockets = new Set<WebSocket>();
+const activeLinkedClubsSockets = new Set<WebSocket>();
+const activeAppUpdatesSockets = new Map<WebSocket, boolean>();
 
 function buildTelemetryEntityContext() {
   let broadcastCount = 0;
@@ -15886,9 +16066,151 @@ httpServer.on('upgrade', (request, socket, head) => {
       telemetryWss.handleUpgrade(request, socket, head, (ws) => {
         telemetryWss.emit('connection', ws, request);
       });
+    } else if (url.pathname === '/api/linked-clubs/ws') {
+      linkedClubsWss.handleUpgrade(request, socket, head, (ws) => {
+        linkedClubsWss.emit('connection', ws, request);
+      });
+    } else if (url.pathname === '/api/app/updates/ws') {
+      appUpdatesWss.handleUpgrade(request, socket, head, (ws) => {
+        appUpdatesWss.emit('connection', ws, request);
+      });
     }
   } catch {
     socket.destroy();
+  }
+});
+
+// Linked Clubs Real-Time Source Mirror WebSocket Stream
+let linkedClubsBusWired = false;
+function ensureLinkedClubsWsBridge() {
+  if (linkedClubsBusWired) return;
+  linkedClubsBusWired = true;
+  linkedClubsBus.on('event', (evt: any) => {
+    if (activeLinkedClubsSockets.size === 0) return;
+    const payload = JSON.stringify(evt);
+    for (const client of activeLinkedClubsSockets) {
+      if (client.readyState === WebSocket.OPEN) {
+        try {
+          client.send(payload);
+        } catch {
+          // ignore closed socket
+        }
+      }
+    }
+  });
+}
+
+linkedClubsWss.on('connection', (ws: WebSocket) => {
+  try {
+    ensureLinkedClubsWsBridge();
+    activeLinkedClubsSockets.add(ws);
+
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(
+        JSON.stringify({
+          type: 'LINKED_CLUBS_INITIAL',
+          clubs: loadLinkedClubs(),
+          serverTime: new Date().toISOString(),
+        })
+      );
+    }
+
+    let isAlive = true;
+    ws.on('pong', () => {
+      isAlive = true;
+    });
+    const pingTimer = setInterval(() => {
+      if (!isAlive) {
+        ws.terminate();
+        return;
+      }
+      isAlive = false;
+      ws.ping();
+    }, 20000);
+
+    const cleanup = () => {
+      clearInterval(pingTimer);
+      activeLinkedClubsSockets.delete(ws);
+    };
+    ws.on('close', cleanup);
+    ws.on('error', cleanup);
+  } catch {
+    try {
+      ws.close(1011, 'Internal WebSocket error');
+    } catch {
+      // ignore
+    }
+  }
+});
+
+// Real-Time App Updates & Feature Discovery WebSocket Stream
+let updatesBusWired = false;
+function ensureAppUpdatesWsBridge() {
+  if (updatesBusWired) return;
+  updatesBusWired = true;
+  updatesFeedBus.on('event', (evt: any) => {
+    if (activeAppUpdatesSockets.size === 0) return;
+    for (const [client, includeAdmin] of activeAppUpdatesSockets.entries()) {
+      if (client.readyState !== WebSocket.OPEN) continue;
+      if (evt?.newestEntry?.adminOnly && !includeAdmin) continue;
+      try {
+        const scopedPayload = buildAggregatedUpdatesFeed({ includeAdmin });
+        client.send(
+          JSON.stringify({
+            type: 'UPDATES_CHANGED',
+            payload: scopedPayload,
+            newestEntry: evt?.newestEntry,
+          })
+        );
+      } catch {
+        // ignore closed socket
+      }
+    }
+  });
+}
+
+appUpdatesWss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
+  try {
+    ensureAppUpdatesWsBridge();
+    const url = new URL(req.url || '', `http://${req.headers.host}`);
+    const authUser = getAuthenticatedUserFromWsUpgrade(req, url);
+    const includeAdmin = Boolean(authUser && isAuthoritativeAppAdmin(authUser));
+    activeAppUpdatesSockets.set(ws, includeAdmin);
+
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(
+        JSON.stringify({
+          type: 'UPDATES_INITIAL',
+          payload: buildAggregatedUpdatesFeed({ includeAdmin }),
+        })
+      );
+    }
+
+    let isAlive = true;
+    ws.on('pong', () => {
+      isAlive = true;
+    });
+    const pingTimer = setInterval(() => {
+      if (!isAlive) {
+        ws.terminate();
+        return;
+      }
+      isAlive = false;
+      ws.ping();
+    }, 25000);
+
+    const cleanup = () => {
+      clearInterval(pingTimer);
+      activeAppUpdatesSockets.delete(ws);
+    };
+    ws.on('close', cleanup);
+    ws.on('error', cleanup);
+  } catch {
+    try {
+      ws.close(1011, 'Internal WebSocket error');
+    } catch {
+      // ignore
+    }
   }
 });
 
@@ -16967,6 +17289,8 @@ async function startServer() {
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`[CricSphere Professional Broadcast Engine] Server running at http://0.0.0.0:${PORT}`);
+    startLinkedClubsWatcher();
+    initUpdatesFeedRealtimeBridge();
   });
 }
 

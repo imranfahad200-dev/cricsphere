@@ -25,6 +25,8 @@ export * from './types/aiAgentTypes';
 export * from './types/broadcastTypes';
 export * from './types/autoGraphicsTypes';
 export * from './types/aiCoachTypes';
+export * from './types/linkedClubTypes';
+export * from './types/appUpdatesTypes';
 
 export type AccountStatus =
   | 'ACTIVE'

@@ -18,20 +18,20 @@ import {
   computeBoardSeasonRankings,
 } from '../services/boardSeasonRankingsService';
 import {
-  Award,
+  AllRankingsEmblem,
+  AllRounderPostureSign,
+  BatsmanPostureSign,
+  BowlerPostureSign,
+  KeeperPostureSign,
+  TeamRankingSign,
+} from './common/CricketRankingSigns';
+import {
   Calendar,
   ChevronDown,
   ChevronUp,
   Crown,
-  Flame,
   Plus,
   Search,
-  Shield,
-  Sun,
-  Target,
-  TrendingUp,
-  Trophy,
-  Users,
   X,
 } from 'lucide-react';
 
@@ -64,12 +64,13 @@ const AvatarWithFallback: React.FC<{
   sizeClass?: string;
 }> = ({ src, name, accentClass, shape = 'circle', sizeClass = 'w-9 h-9' }) => {
   const [failed, setFailed] = useState(false);
-  const initials = name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || '')
-    .join('') || 'CR';
+  const initials =
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || '')
+      .join('') || 'CR';
 
   const radius = shape === 'circle' ? 'rounded-full' : 'rounded-xl';
 
@@ -138,17 +139,19 @@ const RatingCell: React.FC<{
   barGradient: string;
   textClass: string;
 }> = ({ rating, maxScale = 1000, barGradient, textClass }) => {
-  const pct = rating > 0 ? Math.min(100, Math.max(8, Math.round((rating / maxScale) * 100))) : 0;
+  const pct =
+    rating > 0 ? Math.min(100, Math.max(8, Math.round((rating / maxScale) * 100))) : 0;
   return (
-    <div className="flex flex-col items-end gap-1 min-w-[76px]">
-      <span className={`font-mono tabular-nums font-black text-sm ${rating > 0 ? textClass : 'text-slate-500'}`}>
+    <div className="flex flex-col items-end gap-1 min-w-[78px]">
+      <span
+        className={`font-mono tabular-nums font-black text-sm ${
+          rating > 0 ? textClass : 'text-slate-500'
+        }`}
+      >
         {rating > 0 ? rating : '—'}
       </span>
       <div className="w-16 h-1.5 rounded-full bg-slate-800 overflow-hidden">
-        <div
-          className={`h-full rounded-full ${barGradient}`}
-          style={{ width: `${pct}%` }}
-        />
+        <div className={`h-full rounded-full ${barGradient}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -309,11 +312,11 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      {/* 1. INTERNATIONAL CRICKET BROADCAST HEADER & SEASON CONTROL */}
-      <section className="rounded-3xl border border-sky-500/25 bg-gradient-to-br from-[#07142B] via-[#0B1E3D] to-[#0E2A4F] p-5 sm:p-6 shadow-xl space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      {/* 1. MODERN INTERNATIONAL BROADCAST HEADER & SEASON CONTROL */}
+      <section className="relative overflow-hidden rounded-3xl border border-sky-400/25 bg-gradient-to-br from-[#061124] via-[#0B1F40] to-[#0E2E58] p-5 sm:p-6 shadow-2xl space-y-5">
+        <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 text-slate-950 flex items-center justify-center shrink-0 shadow-lg shadow-amber-500/25">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-300 via-amber-500 to-orange-500 text-slate-950 flex items-center justify-center shrink-0 shadow-lg shadow-amber-500/25">
               <Crown className="w-6 h-6" />
             </div>
             <div className="min-w-0">
@@ -344,7 +347,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
               aria-label="Select Board Season"
               value={selectedSeasonId}
               onChange={(e) => setSelectedSeasonId(e.target.value)}
-              className="px-3.5 py-2 rounded-xl bg-[#061124] border border-sky-400/30 text-xs font-bold text-white focus:outline-none focus:border-cyan-400"
+              className="px-3.5 py-2 rounded-xl bg-[#050D1D] border border-sky-400/30 text-xs font-bold text-white focus:outline-none focus:border-cyan-400"
             >
               <option value="ALL">All Seasons (Combined Records)</option>
               {seasons.map((s) => (
@@ -358,7 +361,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
               aria-label="Filter by Match Format"
               value={formatFilter}
               onChange={(e) => setFormatFilter(e.target.value)}
-              className="px-3.5 py-2 rounded-xl bg-[#061124] border border-sky-400/30 text-xs font-bold text-white focus:outline-none focus:border-cyan-400"
+              className="px-3.5 py-2 rounded-xl bg-[#050D1D] border border-sky-400/30 text-xs font-bold text-white focus:outline-none focus:border-cyan-400"
             >
               <option value="ALL">All Formats</option>
               <option value="T20">T20</option>
@@ -401,7 +404,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
             className="p-4 rounded-2xl bg-[#050E1E]/90 border border-amber-400/35 space-y-3"
           >
             <div className="flex items-center justify-between">
-              <h4 className="text-xs font-black text-amber-300 uppercase tracking-wider">
+              <h4 className="text-xs font-black text-amber-300 tracking-wide">
                 Create Official Cricket Season Window
               </h4>
               <button
@@ -474,7 +477,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
             {seasons.length === 0 ? (
               <div className="text-xs text-sky-200/75 flex items-center justify-between gap-3">
                 <span>
-                  No separate season windows defined yet — currently showing all registered teams, players, and match calculations for {board.name}.
+                  No separate season windows defined yet — displaying calculated records for all registered teams and players in {board.name}.
                 </span>
               </div>
             ) : (
@@ -498,7 +501,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
                       className={`text-left p-3.5 rounded-2xl border transition-all flex flex-col justify-between gap-2 ${
                         isSelected
                           ? 'bg-gradient-to-br from-cyan-500/20 to-blue-600/20 border-cyan-400/70 shadow-lg shadow-cyan-500/10'
-                          : 'bg-[#061124]/80 border-white/10 hover:border-sky-400/40'
+                          : 'bg-[#050E1E]/85 border-white/10 hover:border-sky-400/40'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 w-full">
@@ -512,13 +515,13 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
                               : 'text-slate-400'
                           }`}
                         >
-                          {season.isActive || season.status === 'Active' ? 'Active Season' : season.status}
+                          {season.isActive || season.status === 'Active'
+                            ? 'Active Season'
+                            : season.status}
                         </span>
                       </div>
                       <div>
-                        <div className="text-xs font-bold text-white truncate">
-                          {season.name}
-                        </div>
+                        <div className="text-xs font-bold text-white truncate">{season.name}</div>
                         <div className="text-[11px] text-sky-200/70 font-mono tabular-nums mt-0.5">
                           {season.startDate} to {season.endDate} · {seasonComps.length} Competitions
                         </div>
@@ -532,19 +535,25 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
         )}
       </section>
 
-      {/* 2. INTERNATIONAL #1 LEADERS SPOTLIGHT STRIP (5 CATEGORIES) */}
+      {/* 2. INTERNATIONAL #1 CHAMPIONS SPOTLIGHT PODIUM (WITH CRICKET POSTURES & SIGNS) */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         {/* #1 Team */}
         <button
           type="button"
           onClick={() => setCategoryTab('TEAMS')}
-          className="text-left rounded-2xl p-4 bg-gradient-to-br from-[#0F3460] via-[#124886] to-[#0891B2] border border-cyan-300/35 hover:border-cyan-200 transition shadow-lg group flex flex-col justify-between gap-3"
+          className={`text-left rounded-2xl p-4 bg-gradient-to-br from-[#0D325E] via-[#134B8E] to-[#0891B2] border transition-all duration-200 shadow-lg group flex flex-col justify-between gap-3 hover:-translate-y-0.5 ${
+            categoryTab === 'TEAMS'
+              ? 'border-cyan-200 ring-2 ring-cyan-400/50'
+              : 'border-cyan-400/35 hover:border-cyan-200'
+          }`}
         >
           <div className="flex items-center justify-between gap-2 w-full">
             <span className="text-[11px] font-extrabold text-cyan-100 tracking-wide">
               #1 Team Ranking
             </span>
-            <Trophy className="w-4 h-4 text-amber-300 shrink-0" />
+            <span className="w-8 h-8 rounded-xl bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-center text-amber-300 shrink-0">
+              <TeamRankingSign className="w-5 h-5" />
+            </span>
           </div>
           {topTeam ? (
             <>
@@ -561,7 +570,10 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
                     {topTeam.teamName}
                   </div>
                   <div className="text-[11px] text-cyan-100/85 font-mono tabular-nums">
-                    {topTeam.won}W - {topTeam.lost}L · NRR {topTeam.netRunRate >= 0 ? `+${topTeam.netRunRate.toFixed(3)}` : topTeam.netRunRate.toFixed(3)}
+                    {topTeam.won}W-{topTeam.lost}L · NRR{' '}
+                    {topTeam.netRunRate >= 0
+                      ? `+${topTeam.netRunRate.toFixed(3)}`
+                      : topTeam.netRunRate.toFixed(3)}
                   </div>
                 </div>
               </div>
@@ -573,7 +585,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
               </div>
             </>
           ) : (
-            <div className="text-xs text-cyan-100/80 py-2">
+            <div className="text-xs text-cyan-100/85 py-2">
               Awaiting match results · {rankings.registeredTeamsCount} teams registered
             </div>
           )}
@@ -583,13 +595,19 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
         <button
           type="button"
           onClick={() => setCategoryTab('BATSMEN')}
-          className="text-left rounded-2xl p-4 bg-gradient-to-br from-[#064E3B] via-[#047857] to-[#B45309] border border-emerald-300/35 hover:border-emerald-200 transition shadow-lg group flex flex-col justify-between gap-3"
+          className={`text-left rounded-2xl p-4 bg-gradient-to-br from-[#064E3B] via-[#047857] to-[#B45309] border transition-all duration-200 shadow-lg group flex flex-col justify-between gap-3 hover:-translate-y-0.5 ${
+            categoryTab === 'BATSMEN'
+              ? 'border-emerald-200 ring-2 ring-emerald-400/50'
+              : 'border-emerald-400/35 hover:border-emerald-200'
+          }`}
         >
           <div className="flex items-center justify-between gap-2 w-full">
             <span className="text-[11px] font-extrabold text-emerald-100 tracking-wide">
               #1 Batsman Ranking
             </span>
-            <Flame className="w-4 h-4 text-amber-300 shrink-0" />
+            <span className="w-8 h-8 rounded-xl bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-center text-amber-300 shrink-0">
+              <BatsmanPostureSign className="w-5 h-5" />
+            </span>
           </div>
           {topBatsman ? (
             <>
@@ -618,7 +636,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
               </div>
             </>
           ) : (
-            <div className="text-xs text-emerald-100/80 py-2">
+            <div className="text-xs text-emerald-100/85 py-2">
               Awaiting batting scores · {rankings.registeredPlayersCount} players registered
             </div>
           )}
@@ -628,13 +646,19 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
         <button
           type="button"
           onClick={() => setCategoryTab('BOWLERS')}
-          className="text-left rounded-2xl p-4 bg-gradient-to-br from-[#6D1029] via-[#9F1239] to-[#C2410C] border border-rose-300/35 hover:border-rose-200 transition shadow-lg group flex flex-col justify-between gap-3"
+          className={`text-left rounded-2xl p-4 bg-gradient-to-br from-[#6D1029] via-[#9F1239] to-[#C2410C] border transition-all duration-200 shadow-lg group flex flex-col justify-between gap-3 hover:-translate-y-0.5 ${
+            categoryTab === 'BOWLERS'
+              ? 'border-rose-200 ring-2 ring-rose-400/50'
+              : 'border-rose-400/35 hover:border-rose-200'
+          }`}
         >
           <div className="flex items-center justify-between gap-2 w-full">
             <span className="text-[11px] font-extrabold text-rose-100 tracking-wide">
               #1 Bowler Ranking
             </span>
-            <Target className="w-4 h-4 text-amber-300 shrink-0" />
+            <span className="w-8 h-8 rounded-xl bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-center text-amber-300 shrink-0">
+              <BowlerPostureSign className="w-5 h-5" />
+            </span>
           </div>
           {topBowler ? (
             <>
@@ -663,7 +687,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
               </div>
             </>
           ) : (
-            <div className="text-xs text-rose-100/80 py-2">
+            <div className="text-xs text-rose-100/85 py-2">
               Awaiting bowling spells · {rankings.registeredPlayersCount} players registered
             </div>
           )}
@@ -673,13 +697,19 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
         <button
           type="button"
           onClick={() => setCategoryTab('ALL_ROUNDERS')}
-          className="text-left rounded-2xl p-4 bg-gradient-to-br from-[#31105E] via-[#4C1D95] to-[#B45309] border border-violet-300/35 hover:border-violet-200 transition shadow-lg group flex flex-col justify-between gap-3"
+          className={`text-left rounded-2xl p-4 bg-gradient-to-br from-[#31105E] via-[#4C1D95] to-[#B45309] border transition-all duration-200 shadow-lg group flex flex-col justify-between gap-3 hover:-translate-y-0.5 ${
+            categoryTab === 'ALL_ROUNDERS'
+              ? 'border-violet-200 ring-2 ring-violet-400/50'
+              : 'border-violet-400/35 hover:border-violet-200'
+          }`}
         >
           <div className="flex items-center justify-between gap-2 w-full">
             <span className="text-[11px] font-extrabold text-violet-100 tracking-wide">
               #1 All-Rounder
             </span>
-            <TrendingUp className="w-4 h-4 text-amber-300 shrink-0" />
+            <span className="w-8 h-8 rounded-xl bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-center text-amber-300 shrink-0">
+              <AllRounderPostureSign className="w-5 h-5" />
+            </span>
           </div>
           {topAllRounder ? (
             <>
@@ -708,7 +738,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
               </div>
             </>
           ) : (
-            <div className="text-xs text-violet-100/80 py-2">
+            <div className="text-xs text-violet-100/85 py-2">
               Awaiting all-round stats · {rankings.allRounderRankings.length} candidates
             </div>
           )}
@@ -718,13 +748,19 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
         <button
           type="button"
           onClick={() => setCategoryTab('KEEPERS')}
-          className="text-left rounded-2xl p-4 bg-gradient-to-br from-[#0F3D4C] via-[#0F766E] to-[#0284C7] border border-teal-300/35 hover:border-teal-200 transition shadow-lg group flex flex-col justify-between gap-3"
+          className={`text-left rounded-2xl p-4 bg-gradient-to-br from-[#0F3D4C] via-[#0F766E] to-[#0284C7] border transition-all duration-200 shadow-lg group flex flex-col justify-between gap-3 hover:-translate-y-0.5 ${
+            categoryTab === 'KEEPERS'
+              ? 'border-teal-200 ring-2 ring-teal-400/50'
+              : 'border-teal-400/35 hover:border-teal-200'
+          }`}
         >
           <div className="flex items-center justify-between gap-2 w-full">
             <span className="text-[11px] font-extrabold text-teal-100 tracking-wide">
               #1 Keeper Ranking
             </span>
-            <Shield className="w-4 h-4 text-amber-300 shrink-0" />
+            <span className="w-8 h-8 rounded-xl bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-center text-amber-300 shrink-0">
+              <KeeperPostureSign className="w-5 h-5" />
+            </span>
           </div>
           {topKeeper ? (
             <>
@@ -753,81 +789,92 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
               </div>
             </>
           ) : (
-            <div className="text-xs text-teal-100/80 py-2">
+            <div className="text-xs text-teal-100/85 py-2">
               Awaiting keeper dismissals · {rankings.keeperRankings.length} keepers
             </div>
           )}
         </button>
       </section>
 
-      {/* 3. ORGANIZED CATEGORY SWITCHER & SEARCH BAR */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[#081326] border border-slate-800 p-3 rounded-2xl">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+      {/* 3. FUTURISTIC CATEGORY TAB BAR WITH MATCHING CRICKET SIGNS & SEARCH */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-[#050C1A] border border-slate-800/90 p-2.5 rounded-2xl shadow-lg">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 xl:pb-0">
           <button
             type="button"
             onClick={() => setCategoryTab('ALL')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition flex items-center gap-2 ${
               categoryTab === 'ALL'
-                ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow'
-                : 'bg-slate-900 text-slate-300 hover:text-white'
+                ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow-md shadow-amber-500/20'
+                : 'bg-slate-900/90 text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
-            All 5 Rankings
+            <AllRankingsEmblem className="w-4 h-4 shrink-0" />
+            <span>All 5 Rankings</span>
           </button>
+
           <button
             type="button"
             onClick={() => setCategoryTab('TEAMS')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition flex items-center gap-2 ${
               categoryTab === 'TEAMS'
-                ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-slate-950 shadow'
-                : 'bg-slate-900 text-slate-300 hover:text-white'
+                ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-slate-950 shadow-md shadow-cyan-500/20'
+                : 'bg-slate-900/90 text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
-            Team Ranking ({rankings.teamRankings.length})
+            <TeamRankingSign className="w-4 h-4 shrink-0" />
+            <span>Team Ranking ({rankings.teamRankings.length})</span>
           </button>
+
           <button
             type="button"
             onClick={() => setCategoryTab('BATSMEN')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition flex items-center gap-2 ${
               categoryTab === 'BATSMEN'
-                ? 'bg-gradient-to-r from-emerald-400 to-amber-400 text-slate-950 shadow'
-                : 'bg-slate-900 text-slate-300 hover:text-white'
+                ? 'bg-gradient-to-r from-emerald-400 to-amber-400 text-slate-950 shadow-md shadow-emerald-500/20'
+                : 'bg-slate-900/90 text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
-            Batsman Ranking ({rankings.batsmanRankings.length})
+            <BatsmanPostureSign className="w-4 h-4 shrink-0" />
+            <span>Batsman Ranking ({rankings.batsmanRankings.length})</span>
           </button>
+
           <button
             type="button"
             onClick={() => setCategoryTab('BOWLERS')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition flex items-center gap-2 ${
               categoryTab === 'BOWLERS'
-                ? 'bg-gradient-to-r from-rose-500 to-orange-400 text-white shadow'
-                : 'bg-slate-900 text-slate-300 hover:text-white'
+                ? 'bg-gradient-to-r from-rose-500 to-orange-400 text-white shadow-md shadow-rose-500/25'
+                : 'bg-slate-900/90 text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
-            Bowler Ranking ({rankings.bowlerRankings.length})
+            <BowlerPostureSign className="w-4 h-4 shrink-0" />
+            <span>Bowler Ranking ({rankings.bowlerRankings.length})</span>
           </button>
+
           <button
             type="button"
             onClick={() => setCategoryTab('ALL_ROUNDERS')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition flex items-center gap-2 ${
               categoryTab === 'ALL_ROUNDERS'
-                ? 'bg-gradient-to-r from-violet-500 to-amber-400 text-white shadow'
-                : 'bg-slate-900 text-slate-300 hover:text-white'
+                ? 'bg-gradient-to-r from-violet-500 to-amber-400 text-white shadow-md shadow-violet-500/25'
+                : 'bg-slate-900/90 text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
-            All-Rounder ({rankings.allRounderRankings.length})
+            <AllRounderPostureSign className="w-4 h-4 shrink-0" />
+            <span>All-Rounder Ranking ({rankings.allRounderRankings.length})</span>
           </button>
+
           <button
             type="button"
             onClick={() => setCategoryTab('KEEPERS')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition flex items-center gap-2 ${
               categoryTab === 'KEEPERS'
-                ? 'bg-gradient-to-r from-teal-400 to-sky-400 text-slate-950 shadow'
-                : 'bg-slate-900 text-slate-300 hover:text-white'
+                ? 'bg-gradient-to-r from-teal-400 to-sky-400 text-slate-950 shadow-md shadow-teal-500/20'
+                : 'bg-slate-900/90 text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
-            Keeper Ranking ({rankings.keeperRankings.length})
+            <KeeperPostureSign className="w-4 h-4 shrink-0" />
+            <span>Keeper Ranking ({rankings.keeperRankings.length})</span>
           </button>
         </div>
 
@@ -843,37 +890,48 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
         </div>
       </div>
 
-      {/* 4. TEAM RANKINGS TABLE */}
+      {/* 4. OFFICIAL TEAM RANKINGS TABLE */}
       {(categoryTab === 'ALL' || categoryTab === 'TEAMS') && (
         <section className="rounded-3xl border border-cyan-500/30 bg-[#081326] overflow-hidden shadow-xl">
           <div className="px-5 py-4 bg-gradient-to-r from-[#0F3460] via-[#134E90] to-[#0891B2] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-amber-300">
-                <Trophy className="w-5 h-5" />
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center text-amber-300 shadow-inner shrink-0">
+                <TeamRankingSign className="w-6 h-6" />
               </div>
               <div>
-                <h4 className="text-base font-display font-black text-white">
-                  Official Team Rankings · ٹیم رینکنگ
+                <h4 className="text-base sm:text-lg font-display font-black text-white tracking-tight">
+                  Official Team Rankings
                 </h4>
                 <p className="text-xs text-cyan-100/85">
-                  Calculated from {board.name} team wins, competition points, and net run rate ({rankings.seasonLabel})
+                  Calculated from {board.name} team wins, competition points, and net run rate · {rankings.seasonLabel}
                 </p>
               </div>
             </div>
-            {categoryTab === 'ALL' && filteredTeams.length > 5 && (
-              <button
-                type="button"
-                onClick={() => setCategoryTab('TEAMS')}
-                className="px-3 py-1.5 rounded-xl bg-slate-950/50 hover:bg-slate-950/80 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
-              >
-                View All ({filteredTeams.length})
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {categoryTab === 'ALL' && filteredTeams.length > 5 && (
+                <button
+                  type="button"
+                  onClick={() => setCategoryTab('TEAMS')}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-950/55 hover:bg-slate-950/85 border border-white/15 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
+                >
+                  View All ({filteredTeams.length})
+                </button>
+              )}
+              {categoryTab === 'TEAMS' && (
+                <button
+                  type="button"
+                  onClick={() => setCategoryTab('ALL')}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-950/55 hover:bg-slate-950/85 border border-white/15 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
+                >
+                  All 5 Rankings
+                </button>
+              )}
+            </div>
           </div>
 
           {filteredTeams.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400 space-y-1.5">
-              <Users className="w-8 h-8 text-cyan-400/70 mx-auto" />
+            <div className="p-8 text-center text-xs text-slate-400 space-y-2">
+              <TeamRankingSign className="w-9 h-9 text-cyan-400/75 mx-auto" />
               <div className="font-bold text-white text-sm">No Registered Teams Found</div>
               <p>Register clubs in this Cricket Board and score matches to generate official Team Rankings.</p>
             </div>
@@ -939,7 +997,9 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
                       </td>
                       <td className="py-3 px-3 text-right font-mono tabular-nums font-bold">
                         <span className={row.netRunRate >= 0 ? 'text-cyan-300' : 'text-rose-400'}>
-                          {row.netRunRate >= 0 ? `+${row.netRunRate.toFixed(3)}` : row.netRunRate.toFixed(3)}
+                          {row.netRunRate >= 0
+                            ? `+${row.netRunRate.toFixed(3)}`
+                            : row.netRunRate.toFixed(3)}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-right font-mono tabular-nums text-slate-300 hidden sm:table-cell">
@@ -962,37 +1022,48 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
         </section>
       )}
 
-      {/* 5. BATSMAN RANKINGS TABLE */}
+      {/* 5. OFFICIAL BATSMAN RANKINGS TABLE */}
       {(categoryTab === 'ALL' || categoryTab === 'BATSMEN') && (
         <section className="rounded-3xl border border-emerald-500/30 bg-[#081326] overflow-hidden shadow-xl">
           <div className="px-5 py-4 bg-gradient-to-r from-[#064E3B] via-[#047857] to-[#B45309] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-amber-300">
-                <Flame className="w-5 h-5" />
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center text-amber-300 shadow-inner shrink-0">
+                <BatsmanPostureSign className="w-6 h-6" />
               </div>
               <div>
-                <h4 className="text-base font-display font-black text-white">
-                  Official Batsman Rankings · بیٹسمین رینکنگ
+                <h4 className="text-base sm:text-lg font-display font-black text-white tracking-tight">
+                  Official Batsman Rankings
                 </h4>
                 <p className="text-xs text-emerald-100/85">
                   Calculated from runs, batting average, strike rate, 50s, 100s, and boundary impact
                 </p>
               </div>
             </div>
-            {categoryTab === 'ALL' && filteredBatsmen.length > 5 && (
-              <button
-                type="button"
-                onClick={() => setCategoryTab('BATSMEN')}
-                className="px-3 py-1.5 rounded-xl bg-slate-950/50 hover:bg-slate-950/80 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
-              >
-                View All ({filteredBatsmen.length})
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {categoryTab === 'ALL' && filteredBatsmen.length > 5 && (
+                <button
+                  type="button"
+                  onClick={() => setCategoryTab('BATSMEN')}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-950/55 hover:bg-slate-950/85 border border-white/15 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
+                >
+                  View All ({filteredBatsmen.length})
+                </button>
+              )}
+              {categoryTab === 'BATSMEN' && (
+                <button
+                  type="button"
+                  onClick={() => setCategoryTab('ALL')}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-950/55 hover:bg-slate-950/85 border border-white/15 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
+                >
+                  All 5 Rankings
+                </button>
+              )}
+            </div>
           </div>
 
           {filteredBatsmen.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400 space-y-1.5">
-              <Flame className="w-8 h-8 text-emerald-400/70 mx-auto" />
+            <div className="p-8 text-center text-xs text-slate-400 space-y-2">
+              <BatsmanPostureSign className="w-9 h-9 text-emerald-400/75 mx-auto" />
               <div className="font-bold text-white text-sm">No Batsman Records in This Selection</div>
               <p>Register batters and record innings in board matches to populate calculated Batsman Rankings.</p>
             </div>
@@ -1079,37 +1150,48 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
         </section>
       )}
 
-      {/* 6. BOWLER RANKINGS TABLE */}
+      {/* 6. OFFICIAL BOWLER RANKINGS TABLE */}
       {(categoryTab === 'ALL' || categoryTab === 'BOWLERS') && (
         <section className="rounded-3xl border border-rose-500/30 bg-[#081326] overflow-hidden shadow-xl">
           <div className="px-5 py-4 bg-gradient-to-r from-[#6D1029] via-[#9F1239] to-[#C2410C] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-amber-300">
-                <Target className="w-5 h-5" />
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center text-amber-300 shadow-inner shrink-0">
+                <BowlerPostureSign className="w-6 h-6" />
               </div>
               <div>
-                <h4 className="text-base font-display font-black text-white">
-                  Official Bowler Rankings · باؤلر رینکنگ
+                <h4 className="text-base sm:text-lg font-display font-black text-white tracking-tight">
+                  Official Bowler Rankings
                 </h4>
                 <p className="text-xs text-rose-100/85">
                   Calculated from wickets taken, economy rate, bowling average, maidens, and 4W/5W hauls
                 </p>
               </div>
             </div>
-            {categoryTab === 'ALL' && filteredBowlers.length > 5 && (
-              <button
-                type="button"
-                onClick={() => setCategoryTab('BOWLERS')}
-                className="px-3 py-1.5 rounded-xl bg-slate-950/50 hover:bg-slate-950/80 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
-              >
-                View All ({filteredBowlers.length})
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {categoryTab === 'ALL' && filteredBowlers.length > 5 && (
+                <button
+                  type="button"
+                  onClick={() => setCategoryTab('BOWLERS')}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-950/55 hover:bg-slate-950/85 border border-white/15 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
+                >
+                  View All ({filteredBowlers.length})
+                </button>
+              )}
+              {categoryTab === 'BOWLERS' && (
+                <button
+                  type="button"
+                  onClick={() => setCategoryTab('ALL')}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-950/55 hover:bg-slate-950/85 border border-white/15 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
+                >
+                  All 5 Rankings
+                </button>
+              )}
+            </div>
           </div>
 
           {filteredBowlers.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400 space-y-1.5">
-              <Target className="w-8 h-8 text-rose-400/70 mx-auto" />
+            <div className="p-8 text-center text-xs text-slate-400 space-y-2">
+              <BowlerPostureSign className="w-9 h-9 text-rose-400/75 mx-auto" />
               <div className="font-bold text-white text-sm">No Bowler Records in This Selection</div>
               <p>Register bowlers and score match spells to populate calculated Bowler Rankings.</p>
             </div>
@@ -1196,37 +1278,48 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
         </section>
       )}
 
-      {/* 7. ALL-ROUNDER RANKINGS TABLE */}
+      {/* 7. OFFICIAL ALL-ROUNDER RANKINGS TABLE */}
       {(categoryTab === 'ALL' || categoryTab === 'ALL_ROUNDERS') && (
         <section className="rounded-3xl border border-violet-500/30 bg-[#081326] overflow-hidden shadow-xl">
           <div className="px-5 py-4 bg-gradient-to-r from-[#31105E] via-[#4C1D95] to-[#B45309] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-amber-300">
-                <TrendingUp className="w-5 h-5" />
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center text-amber-300 shadow-inner shrink-0">
+                <AllRounderPostureSign className="w-6 h-6" />
               </div>
               <div>
-                <h4 className="text-base font-display font-black text-white">
-                  Official All-Rounder Rankings · آل راؤنڈر رینکنگ
+                <h4 className="text-base sm:text-lg font-display font-black text-white tracking-tight">
+                  Official All-Rounder Rankings
                 </h4>
                 <p className="text-xs text-violet-100/85">
-                  Combined ICC index balancing batting score, bowling wickets/economy, and fielding impact
+                  Combined performance index balancing batting output, bowling wickets/economy, and fielding impact
                 </p>
               </div>
             </div>
-            {categoryTab === 'ALL' && filteredAllRounders.length > 5 && (
-              <button
-                type="button"
-                onClick={() => setCategoryTab('ALL_ROUNDERS')}
-                className="px-3 py-1.5 rounded-xl bg-slate-950/50 hover:bg-slate-950/80 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
-              >
-                View All ({filteredAllRounders.length})
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {categoryTab === 'ALL' && filteredAllRounders.length > 5 && (
+                <button
+                  type="button"
+                  onClick={() => setCategoryTab('ALL_ROUNDERS')}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-950/55 hover:bg-slate-950/85 border border-white/15 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
+                >
+                  View All ({filteredAllRounders.length})
+                </button>
+              )}
+              {categoryTab === 'ALL_ROUNDERS' && (
+                <button
+                  type="button"
+                  onClick={() => setCategoryTab('ALL')}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-950/55 hover:bg-slate-950/85 border border-white/15 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
+                >
+                  All 5 Rankings
+                </button>
+              )}
+            </div>
           </div>
 
           {filteredAllRounders.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400 space-y-1.5">
-              <TrendingUp className="w-8 h-8 text-violet-400/70 mx-auto" />
+            <div className="p-8 text-center text-xs text-slate-400 space-y-2">
+              <AllRounderPostureSign className="w-9 h-9 text-violet-400/75 mx-auto" />
               <div className="font-bold text-white text-sm">No All-Rounder Records in This Selection</div>
               <p>Players with All-Rounder roles or dual runs + wickets contributions appear here automatically.</p>
             </div>
@@ -1309,37 +1402,48 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
         </section>
       )}
 
-      {/* 8. WICKETKEEPER RANKINGS TABLE */}
+      {/* 8. OFFICIAL WICKETKEEPER RANKINGS TABLE */}
       {(categoryTab === 'ALL' || categoryTab === 'KEEPERS') && (
         <section className="rounded-3xl border border-teal-500/30 bg-[#081326] overflow-hidden shadow-xl">
           <div className="px-5 py-4 bg-gradient-to-r from-[#0F3D4C] via-[#0F766E] to-[#0284C7] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-amber-300">
-                <Award className="w-5 h-5" />
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center text-amber-300 shadow-inner shrink-0">
+                <KeeperPostureSign className="w-6 h-6" />
               </div>
               <div>
-                <h4 className="text-base font-display font-black text-white">
-                  Official Wicketkeeper Rankings · کیپر رینکنگ
+                <h4 className="text-base sm:text-lg font-display font-black text-white tracking-tight">
+                  Official Wicketkeeper Rankings
                 </h4>
                 <p className="text-xs text-teal-100/85">
                   Calculated from total dismissals (catches + stumpings), run-outs, and keeper batting runs
                 </p>
               </div>
             </div>
-            {categoryTab === 'ALL' && filteredKeepers.length > 5 && (
-              <button
-                type="button"
-                onClick={() => setCategoryTab('KEEPERS')}
-                className="px-3 py-1.5 rounded-xl bg-slate-950/50 hover:bg-slate-950/80 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
-              >
-                View All ({filteredKeepers.length})
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {categoryTab === 'ALL' && filteredKeepers.length > 5 && (
+                <button
+                  type="button"
+                  onClick={() => setCategoryTab('KEEPERS')}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-950/55 hover:bg-slate-950/85 border border-white/15 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
+                >
+                  View All ({filteredKeepers.length})
+                </button>
+              )}
+              {categoryTab === 'KEEPERS' && (
+                <button
+                  type="button"
+                  onClick={() => setCategoryTab('ALL')}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-950/55 hover:bg-slate-950/85 border border-white/15 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
+                >
+                  All 5 Rankings
+                </button>
+              )}
+            </div>
           </div>
 
           {filteredKeepers.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400 space-y-1.5">
-              <Award className="w-8 h-8 text-teal-400/70 mx-auto" />
+            <div className="p-8 text-center text-xs text-slate-400 space-y-2">
+              <KeeperPostureSign className="w-9 h-9 text-teal-400/75 mx-auto" />
               <div className="font-bold text-white text-sm">No Wicketkeeper Records in This Selection</div>
               <p>Designated wicketkeepers and stumping/catch dismissals from matches appear here automatically.</p>
             </div>

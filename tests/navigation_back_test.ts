@@ -123,6 +123,7 @@ function runCoverageAudit() {
     'src/components/AppFunctionsDashboardView.tsx',
     'src/components/ai/AiCommandCenterView.tsx',
     'src/components/architecture/Architecture3DView.tsx',
+    'src/components/linked/LinkedClubsView.tsx',
   ];
 
   for (const relPath of requiredViewsWith3DBack) {

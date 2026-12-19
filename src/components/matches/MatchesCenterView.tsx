@@ -106,16 +106,18 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
 
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-5 space-y-5 sm:space-y-6">
-      {/* Top Header & Fast Match Creation */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+      {/* Studio Broadcast Header & Fast Match Creation */}
+      <div className="rounded-3xl bg-gradient-to-r from-[#09142B] via-[#12193C] to-[#230E24] border border-rose-400/30 p-5 sm:p-6 shadow-[0_20px_54px_rgba(2,6,23,0.65)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-3 min-w-0">
           {onBack && <Back3DButton onClick={onBack} label="Back" />}
           <div className="min-w-0">
-            <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2">
-              <Radio className="w-5 h-5 sm:w-6 sm:h-6 text-red-500 shrink-0" />
+            <h2 className="font-display text-xl sm:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5">
+              <span className="w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center shrink-0">
+                <Radio className="w-5 h-5 text-rose-400" />
+              </span>
               <span className="truncate">Match Center</span>
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs sm:text-sm text-slate-300 mt-1">
               Real-time live cricket fixtures, scoring consoles, and international scorecards
             </p>
           </div>
@@ -123,28 +125,32 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
 
         <button
           onClick={onOpenCreateMatch}
-          className="min-h-[40px] px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition flex items-center gap-2 shadow-lg shadow-cyan-500/20 self-start sm:self-auto whitespace-nowrap shrink-0"
+          className="min-h-[42px] px-4 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 text-slate-950 font-extrabold text-xs sm:text-sm transition flex items-center gap-2 shadow-[0_4px_18px_rgba(16,185,129,0.35)] self-start sm:self-auto whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>Start / Create Match</span>
         </button>
       </div>
 
-      {/* Primary Category Filter Tabs (Section 5) */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-800 pb-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none max-w-full pb-0.5 text-xs font-semibold">
+      {/* Primary Category Filter Tabs */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 cs-panel border border-white/12 p-3 rounded-2xl">
+        <div className="flex items-center gap-1 cs-tab-rail p-1 rounded-xl overflow-x-auto scrollbar-none max-w-full text-xs font-bold">
           <button
             onClick={() => setActiveTab('live')}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'live'
-                ? 'bg-red-950/80 text-red-300 border border-red-500/50 font-bold'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-gradient-to-r from-rose-500 to-orange-400 text-white font-extrabold shadow-[0_2px_14px_rgba(244,63,94,0.38)]'
+                : 'text-slate-200 hover:text-white hover:bg-white/10'
             }`}
           >
-            <Radio className="w-3.5 h-3.5 text-red-400 shrink-0" />
+            <Radio className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'live' ? 'text-white' : 'text-rose-400'}`} />
             <span>Live Now</span>
             {liveCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-red-500 text-white font-mono">
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums ${
+                  activeTab === 'live' ? 'bg-slate-950/30 text-white' : 'bg-rose-500 text-white'
+                }`}
+              >
                 {liveCount}
               </span>
             )}
@@ -152,58 +158,58 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
 
           <button
             onClick={() => setActiveTab('upcoming')}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'upcoming'
-                ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-500/50 font-bold'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 font-extrabold shadow-[0_2px_14px_rgba(34,211,238,0.35)]'
+                : 'text-slate-200 hover:text-white hover:bg-white/10'
             }`}
           >
-            <Calendar className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <Calendar className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'upcoming' ? 'text-slate-950' : 'text-cyan-400'}`} />
             <span>Upcoming ({upcomingCount})</span>
           </button>
 
           <button
             onClick={() => setActiveTab('my_matches')}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'my_matches'
-                ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/50 font-bold'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 font-extrabold shadow-[0_2px_14px_rgba(16,185,129,0.35)]'
+                : 'text-slate-200 hover:text-white hover:bg-white/10'
             }`}
           >
-            <Users className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <Users className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'my_matches' ? 'text-slate-950' : 'text-emerald-400'}`} />
             <span>My Matches ({myMatchesCount})</span>
           </button>
 
           <button
             onClick={() => setActiveTab('completed')}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'completed'
-                ? 'bg-slate-800 text-white font-bold border border-slate-600'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 font-extrabold shadow-[0_2px_14px_rgba(245,158,11,0.35)]'
+                : 'text-slate-200 hover:text-white hover:bg-white/10'
             }`}
           >
-            <CheckCircle2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'completed' ? 'text-slate-950' : 'text-amber-400'}`} />
             <span>Completed ({completedCount})</span>
           </button>
         </div>
 
-        {/* Search & Format Chips */}
+        {/* Search & Format Controls */}
         <div className="flex items-center gap-2 w-full lg:w-auto">
           <div className="relative flex-1 min-w-0 sm:w-48">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-500" />
+            <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search match / ground..."
-              className="w-full min-h-[36px] bg-slate-900 border border-slate-700 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+              className="w-full min-h-[38px] bg-[#060B19] border border-white/15 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400"
             />
           </div>
 
           <select
             value={formatFilter}
             onChange={(e) => setFormatFilter(e.target.value)}
-            className="min-h-[36px] bg-slate-900 border border-slate-700 text-slate-300 text-xs rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-cyan-500 shrink-0"
+            className="min-h-[38px] bg-[#060B19] border border-white/15 text-slate-100 text-xs font-semibold rounded-xl px-3 py-1.5 focus:outline-none focus:border-cyan-400 shrink-0"
           >
             <option value="ALL">All Formats</option>
             <option value="T20">T20</option>
@@ -216,15 +222,15 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
 
       {/* Match Cards Grid */}
       {filteredMatches.length === 0 ? (
-        <div className="text-center py-16 border border-dashed border-slate-800 rounded-2xl space-y-3">
-          <Radio className="w-10 h-10 text-slate-600 mx-auto" />
-          <div className="text-sm font-bold text-slate-300">No matches found in this view</div>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto">
+        <div className="text-center py-16 cs-panel border border-dashed border-white/15 rounded-3xl space-y-3">
+          <Radio className="w-10 h-10 text-slate-400 mx-auto" />
+          <div className="text-sm font-bold text-white">No matches found in this view</div>
+          <p className="text-xs text-slate-300 max-w-sm mx-auto">
             Try adjusting your search criteria or create a new live match to begin scoring.
           </p>
           <button
             onClick={onOpenCreateMatch}
-            className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold text-xs transition inline-flex items-center gap-2 mt-2"
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-extrabold text-xs transition inline-flex items-center gap-2 mt-2 shadow"
           >
             <Plus className="w-4 h-4" /> Create New Match
           </button>
@@ -241,10 +247,10 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
             return (
               <div
                 key={m.id}
-                className={`rounded-2xl p-4 sm:p-5 border transition flex flex-col justify-between space-y-4 shadow-xl ${
+                className={`rounded-3xl p-4 sm:p-5 border transition-all flex flex-col justify-between space-y-4 shadow-[0_18px_44px_rgba(2,6,23,0.55)] ${
                   isLive
-                    ? 'bg-gradient-to-br from-slate-900 via-slate-900 to-red-950/20 border-red-500/40 ring-1 ring-red-500/20'
-                    : 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
+                    ? 'bg-gradient-to-br from-[#0F1830] via-[#0B1325] to-[#230E24] border-rose-400/45'
+                    : 'cs-panel border-white/12 hover:border-cyan-400/40'
                 }`}
               >
                 {/* Card Header: Format & Status */}

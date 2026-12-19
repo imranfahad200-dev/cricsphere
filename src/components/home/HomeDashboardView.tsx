@@ -25,6 +25,7 @@ import {
   Tv,
   Users,
   Cpu,
+  Link2,
 } from 'lucide-react';
 import {
   BoardCompetition,
@@ -39,11 +40,15 @@ import {
 } from '../../types';
 import { cricketEngine } from '../../services/cricketEngine';
 import { boardService } from '../../services/boardService';
+import { linkedClubService } from '../../services/linkedClubService';
 import { db } from '../../services/db';
 import { appFunctionsService } from '../../services/appFunctionsService';
+import type { LinkedClubMirror } from '../../types/linkedClubTypes';
 import { canAccessFunctionTarget, isAppAdmin } from '../../utils/rbac';
 import {
   buildBoardShowcaseSlides,
+  buildLinkedClubBoardSlides,
+  buildLinkedClubPerformerSlides,
   buildOfficialShowcaseSlides,
   buildTopPerformerShowcaseSlides,
 } from '../../utils/homeShowcase';
@@ -53,6 +58,7 @@ import {
   loadSavedSlidePreset,
   SlideDesignPreset,
 } from './HomeShowcaseCarousels';
+import { HomeLinkedClubTickerPanel } from '../linked/HomeLinkedClubTickerPanel';
 import heroStadiumImg from '../../assets/images/crickslab_hero_stadium_1796539309678.jpg';
 import scoringArtworkImg from '../../assets/images/crickslab_scoring_artwork_1796539310111.jpg';
 
@@ -83,6 +89,7 @@ interface HomeDashboardViewProps {
   onNavigateToCompetitions: () => void;
   onNavigateToMyCricket: () => void;
   onNavigateToBoards: () => void;
+  onNavigateToLinkedClubs?: () => void;
   onSelectTournament: (tournamentId: string) => void;
   onSelectBoard: (boardId: string) => void;
   onSelectPlayer?: (playerId: string) => void;
@@ -114,6 +121,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   onNavigateToCompetitions,
   onNavigateToMyCricket,
   onNavigateToBoards,
+  onNavigateToLinkedClubs,
   onSelectTournament,
   onSelectBoard,
   onSelectPlayer,
@@ -141,6 +149,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   const [boardPlayers, setBoardPlayers] = useState<Player[]>([]);
   const [boardOfficials, setBoardOfficials] = useState<BoardOfficial[]>([]);
   const [boardCompetitions, setBoardCompetitions] = useState<BoardCompetition[]>([]);
+  const [linkedClubs, setLinkedClubs] = useState<LinkedClubMirror[]>([]);
   const [playersCount, setPlayersCount] = useState(0);
   const [selectedBoardFilter, setSelectedBoardFilter] = useState<string | 'ALL'>('ALL');
   const [slidePreset, setSlidePreset] = useState<SlideDesignPreset>(loadSavedSlidePreset);
@@ -178,11 +187,39 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
     const unsubBoards = boardService.subscribe(refreshData);
     const unsubDb = db.subscribe((next) => setPlayersCount((next.players || []).length));
     const unsubFn = appFunctionsService.subscribe(() => setFnRevision((v) => v + 1));
+
+    let mounted = true;
+    linkedClubService
+      .fetchLinkedClubs()
+      .then((list) => {
+        if (mounted) setLinkedClubs(list);
+      })
+      .catch(() => {});
+    const disconnectLinked = linkedClubService.connectLiveStream((event) => {
+      if (!mounted) return;
+      if (event.type === 'LINKED_CLUBS_INITIAL') {
+        setLinkedClubs(event.clubs);
+      } else if (event.type === 'LINKED_CLUB_LINKED') {
+        setLinkedClubs((prev) => {
+          const exists = prev.some((c) => c.id === event.club.id);
+          return exists
+            ? prev.map((c) => (c.id === event.club.id ? event.club : c))
+            : [event.club, ...prev];
+        });
+      } else if (event.type === 'LINKED_CLUB_UPDATED' || event.type === 'LINKED_CLUB_CHECKED') {
+        setLinkedClubs((prev) => prev.map((c) => (c.id === event.club.id ? event.club : c)));
+      } else if (event.type === 'LINKED_CLUB_REMOVED') {
+        setLinkedClubs((prev) => prev.filter((c) => c.id !== event.clubId));
+      }
+    });
+
     return () => {
+      mounted = false;
       unsub();
       unsubBoards();
       unsubDb();
       unsubFn();
+      disconnectLinked();
     };
   }, []);
 
@@ -203,36 +240,58 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   const activeCompetitions = tournaments.slice(0, 4);
   const activeBoards = useMemo(() => boardsList.slice(0, 3), [boardsList]);
 
-  const boardSlides = useMemo(
-    () =>
-      buildBoardShowcaseSlides({
-        boards: boardsList,
-        teams: boardTeams,
-        players: boardPlayers,
-        officials: boardOfficials,
-        competitions: boardCompetitions,
-      }),
-    [boardsList, boardTeams, boardPlayers, boardOfficials, boardCompetitions],
-  );
+  const boardSlides = useMemo(() => {
+    const registered = buildBoardShowcaseSlides({
+      boards: boardsList,
+      teams: boardTeams,
+      players: boardPlayers,
+      officials: boardOfficials,
+      competitions: boardCompetitions,
+    });
+    const linked = buildLinkedClubBoardSlides(linkedClubs);
+    return [...registered, ...linked];
+  }, [boardsList, boardTeams, boardPlayers, boardOfficials, boardCompetitions, linkedClubs]);
 
-  const topPerformerSlides = useMemo(
-    () =>
-      buildTopPerformerShowcaseSlides({
-        boards: boardsList,
-        players: boardPlayers,
-        teams: boardTeams,
-        selectedBoardId: selectedBoardFilter,
-      }),
-    [boardsList, boardPlayers, boardTeams, selectedBoardFilter],
-  );
+  const showcaseFilterSources = useMemo(() => {
+    const activeBoards = boardsList
+      .filter((b) => b && b.status !== 'INACTIVE')
+      .map((b) => ({ id: b.id, name: b.name, status: b.status }));
+    const activeLinked = linkedClubs
+      .filter((c) => c && c.players && c.players.some((p) => (p.runs ?? 0) > 0 || (p.wickets ?? 0) > 0 || (p.catches ?? 0) > 0))
+      .map((c) => ({ id: `linked:${c.id}`, name: c.clubName, status: 'ACTIVE' }));
+    return [...activeBoards, ...activeLinked];
+  }, [boardsList, linkedClubs]);
+
+  const topPerformerSlides = useMemo(() => {
+    const isLinkedOnlyFilter = selectedBoardFilter.startsWith('linked:');
+    const boardPerf = isLinkedOnlyFilter
+      ? []
+      : buildTopPerformerShowcaseSlides({
+          boards: boardsList,
+          players: boardPlayers,
+          teams: boardTeams,
+          selectedBoardId: selectedBoardFilter,
+        });
+    const linkedPerf =
+      selectedBoardFilter !== 'ALL' && !isLinkedOnlyFilter
+        ? []
+        : buildLinkedClubPerformerSlides({
+            clubs: linkedClubs,
+            selectedFilter: selectedBoardFilter,
+            maxPerDiscipline: 5,
+          });
+    return [...boardPerf, ...linkedPerf];
+  }, [boardsList, boardPlayers, boardTeams, linkedClubs, selectedBoardFilter]);
 
   const officialSlides = useMemo(
     () =>
-      buildOfficialShowcaseSlides({
-        boards: boardsList,
-        officials: boardOfficials,
-        selectedBoardId: selectedBoardFilter,
-      }),
+      selectedBoardFilter.startsWith('linked:')
+        ? []
+        : buildOfficialShowcaseSlides({
+            boards: boardsList,
+            officials: boardOfficials,
+            selectedBoardId: selectedBoardFilter,
+          }),
     [boardsList, boardOfficials, selectedBoardFilter],
   );
 
@@ -327,6 +386,17 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         iconBgClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
         icon: <Building className="w-5 h-5" />,
         onClick: onNavigateToBoards,
+      },
+      {
+        id: 'linked_clubs',
+        target: 'linked_clubs',
+        category: 'leagues',
+        title: 'Linked Clubs',
+        subtitle: 'Real-time external club mirrors',
+        accentClass: 'hover:border-cyan-400/60',
+        iconBgClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-400/30',
+        icon: <Link2 className="w-5 h-5" />,
+        onClick: onNavigateToLinkedClubs || onNavigateToBoards,
       },
       // 3. My Cricket, Academy & Training
       {
@@ -577,7 +647,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         />
 
         <div className="relative z-10 p-4 sm:p-7 lg:p-8 grid grid-cols-1 lg:grid-cols-12 items-center gap-5 lg:gap-6">
-          <div className="lg:col-span-7 space-y-2.5 sm:space-y-3 min-w-0">
+          <div className={`${boardSlides.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-2.5 sm:space-y-3 min-w-0`}>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-cyan-300">
               <span>{getGreeting()}</span>
               <span aria-hidden="true">·</span>
@@ -623,18 +693,18 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
             </div>
           </div>
 
-          {/* Right Cricket Boards Slideshow */}
-          <div className="lg:col-span-5 w-full min-w-0">
-            <HeroBoardsSlider
-              boardSlides={boardSlides}
-              onSelectBoard={onSelectBoard}
-              onNavigateToBoards={onNavigateToBoards}
-              onNavigateToMatches={onNavigateToMatches}
-              canOpenBoards={isTargetActive('boards')}
-              canOpenMatches={isTargetActive('matches')}
-              slidePreset={slidePreset}
-            />
-          </div>
+          {/* Right Real Boards & Linked Clubs Slideshow */}
+          {boardSlides.length > 0 && (
+            <div className="lg:col-span-5 w-full min-w-0">
+              <HeroBoardsSlider
+                boardSlides={boardSlides}
+                onSelectBoard={onSelectBoard}
+                onNavigateToLinkedClubs={onNavigateToLinkedClubs}
+                canOpenBoards={isTargetActive('boards')}
+                slidePreset={slidePreset}
+              />
+            </div>
+          )}
         </div>
 
         {/* Unified 4-Column Stadium KPI Strip */}
@@ -697,20 +767,25 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         </div>
       </section>
 
+      {/* ==================== 1B. LINKED CLUB TOP 5 SMART SLIDER (IN-FLOW, ZERO OVERLAP) ==================== */}
+      {isTargetActive('linked_clubs') && onNavigateToLinkedClubs && (
+        <HomeLinkedClubTickerPanel onOpenLinkedClubs={onNavigateToLinkedClubs} />
+      )}
+
       {/* ==================== 2. ORGANIZED CRICKET FUNCTIONS & HUB GRID ==================== */}
-      <section className="rounded-3xl border border-slate-800 bg-[#071128]/90 p-4 sm:p-6 space-y-4 sm:space-y-5 shadow-xl">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 sm:pb-4 border-b border-slate-800/90">
+      <section className="rounded-3xl border border-white/12 cs-panel p-4 sm:p-6 space-y-4 sm:space-y-5 shadow-[0_20px_54px_rgba(2,6,23,0.6)]">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 sm:pb-4 border-b border-white/10">
           <div className="min-w-0">
-            <h2 className="font-display text-base sm:text-xl font-bold text-white">
+            <h2 className="font-display text-base sm:text-xl font-extrabold text-white tracking-tight">
               Cricket Modules &amp; Functions
             </h2>
-            <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+            <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
               Quick access to scoring, leagues, teams, player stats &amp; boards
             </p>
           </div>
 
           {/* Interactive Category Tabs */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#04091A] border border-slate-800 overflow-x-auto scrollbar-none max-w-full">
+          <div className="flex items-center gap-1 p-1.5 rounded-2xl cs-tab-rail overflow-x-auto scrollbar-none max-w-full">
             {categoryTabs.map((tab) => {
               const active = functionCategory === tab.id;
               return (
@@ -718,10 +793,10 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setFunctionCategory(tab.id)}
-                  className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                  className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                     active
-                      ? 'bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-bold shadow'
-                      : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+                      ? 'bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 text-slate-950 font-extrabold shadow-[0_2px_14px_rgba(16,185,129,0.35)]'
+                      : 'text-slate-200 hover:text-white hover:bg-white/10'
                   }`}
                 >
                   {tab.label}
@@ -732,17 +807,17 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         </div>
 
         {organizedFunctions.length === 0 ? (
-          <div className="py-10 text-center text-sm text-slate-400 border border-dashed border-slate-800 rounded-2xl">
+          <div className="py-10 text-center text-sm text-slate-300 border border-dashed border-white/15 rounded-2xl">
             No active modules available in this category right now.
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
             {organizedFunctions.map((fn) => (
               <button
                 key={fn.id}
                 type="button"
                 onClick={fn.onClick}
-                className={`group min-h-[68px] sm:min-h-[78px] p-3 sm:p-4 rounded-2xl bg-[#0B1733]/90 border border-slate-800 ${fn.accentClass} hover:bg-[#0F1F44] transition text-left flex items-center justify-between gap-2 sm:gap-3 min-w-0`}
+                className={`group min-h-[70px] sm:min-h-[80px] p-3 sm:p-4 rounded-2xl cs-panel-elevated border border-white/10 ${fn.accentClass} hover:bg-[#162548] hover:-translate-y-0.5 transition-all text-left flex items-center justify-between gap-2 sm:gap-3 min-w-0`}
               >
                 <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                   <div
@@ -751,13 +826,13 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                     {fn.icon}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs sm:text-sm font-bold text-white truncate">{fn.title}</div>
-                    <div className="text-[10px] sm:text-[11px] text-slate-400 truncate mt-0.5">
+                    <div className="text-xs sm:text-sm font-extrabold text-white truncate">{fn.title}</div>
+                    <div className="text-[10px] sm:text-[11px] text-slate-300 truncate mt-0.5">
                       {fn.subtitle}
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="hidden sm:block w-4 h-4 text-slate-500 group-hover:text-cyan-300 shrink-0 transition-colors" />
+                <ChevronRight className="hidden sm:block w-4 h-4 text-slate-400 group-hover:text-cyan-300 shrink-0 transition-colors" />
               </button>
             ))}
           </div>
@@ -920,16 +995,16 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
       {/* ==================== 4. FIXTURES, RESULTS & COMPETITIONS / BOARDS ==================== */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
         {/* Left 7 Cols: Upcoming Fixtures & Recent Results with Segmented Tabs */}
-        <div className="lg:col-span-7 rounded-3xl border border-slate-800 bg-[#071128] p-4 sm:p-6 space-y-4 shadow-xl min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-800">
-            <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-1 p-1 rounded-xl bg-[#04091A] border border-slate-800">
+        <div className="lg:col-span-7 rounded-3xl border border-white/12 cs-panel p-4 sm:p-6 space-y-4 shadow-[0_20px_54px_rgba(2,6,23,0.55)] min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-white/10">
+            <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-1 p-1.5 rounded-2xl cs-tab-rail">
               <button
                 type="button"
                 onClick={() => setScheduleTab('upcoming')}
-                className={`min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                className={`min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
                   scheduleTab === 'upcoming'
-                    ? 'bg-cyan-500 text-slate-950 font-bold'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 font-extrabold shadow-sm'
+                    : 'text-slate-200 hover:text-white hover:bg-white/10'
                 }`}
               >
                 <Calendar className="w-3.5 h-3.5 shrink-0" />
@@ -940,10 +1015,10 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => setScheduleTab('results')}
-                className={`min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                className={`min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
                   scheduleTab === 'results'
-                    ? 'bg-emerald-500 text-slate-950 font-bold'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 font-extrabold shadow-sm'
+                    : 'text-slate-200 hover:text-white hover:bg-white/10'
                 }`}
               >
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -957,7 +1032,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               <button
                 type="button"
                 onClick={onNavigateToMatches}
-                className="text-xs font-semibold text-slate-300 hover:text-cyan-300 flex items-center gap-1 transition whitespace-nowrap ml-auto sm:ml-0"
+                className="text-xs font-bold text-cyan-300 hover:text-cyan-200 flex items-center gap-1 transition whitespace-nowrap ml-auto sm:ml-0"
               >
                 <span>All Matches</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -967,29 +1042,29 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
 
           {scheduleTab === 'upcoming' ? (
             upcomingMatches.length === 0 ? (
-              <div className="py-10 text-center space-y-3 text-xs text-slate-400">
+              <div className="py-10 text-center space-y-3 text-xs text-slate-300">
                 <p>No upcoming fixtures scheduled yet.</p>
                 {isTargetActive('live_match') && (
                   <button
                     type="button"
                     onClick={onOpenCreateMatch}
-                    className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold transition"
+                    className="min-h-[42px] px-4 py-2 rounded-xl cs-panel-elevated hover:bg-white/10 text-cyan-300 font-bold transition border border-cyan-400/30"
                   >
                     Schedule a Match
                   </button>
                 )}
               </div>
             ) : (
-              <div className="divide-y divide-slate-800/80">
+              <div className="divide-y divide-white/10">
                 {upcomingMatches.map((m) => (
                   <div key={m.id} className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="font-bold text-sm text-white truncate">
                         {m.teamA?.teamName || (m.teamA as any)?.name || 'Team A'}{' '}
-                        <span className="text-slate-500 font-normal">vs</span>{' '}
+                        <span className="text-slate-400 font-normal">vs</span>{' '}
                         {m.teamB?.teamName || (m.teamB as any)?.name || 'Team B'}
                       </div>
-                      <div className="text-xs text-slate-400 mt-0.5 truncate">
+                      <div className="text-xs text-slate-300 mt-0.5 truncate">
                         {m.format || 'T20'} · {m.venue || 'Sanctioned Ground'} ·{' '}
                         {m.date ? new Date(m.date).toLocaleDateString() : 'Scheduled'}
                       </div>
@@ -998,7 +1073,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onScoreMatch(m.id)}
-                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-100 font-bold text-xs transition flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white/10 hover:bg-emerald-400 hover:text-slate-950 text-white font-bold text-xs transition flex items-center gap-1.5 shrink-0 whitespace-nowrap border border-white/10"
                     >
                       <Play className="w-3.5 h-3.5" />
                       <span>Start</span>
@@ -1008,28 +1083,28 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               </div>
             )
           ) : recentCompletedMatches.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400">
+            <div className="py-10 text-center text-xs text-slate-300">
               Completed match results will appear here automatically after matches finish.
             </div>
           ) : (
-            <div className="divide-y divide-slate-800/80">
+            <div className="divide-y divide-white/10">
               {recentCompletedMatches.map((m) => (
                 <button
                   key={m.id}
                   type="button"
                   onClick={() => onViewPublicScoreboard(m.id)}
-                  className="w-full py-3.5 first:pt-1 last:pb-1 text-left flex items-center justify-between gap-3 hover:bg-white/[0.02] transition"
+                  className="w-full py-3.5 first:pt-1 last:pb-1 text-left flex items-center justify-between gap-3 hover:bg-white/[0.04] rounded-xl px-2 transition"
                 >
                   <div className="min-w-0">
                     <div className="font-bold text-sm text-white truncate">
                       {m.teamA?.teamName || (m.teamA as any)?.name || 'Team A'} vs{' '}
                       {m.teamB?.teamName || (m.teamB as any)?.name || 'Team B'}
                     </div>
-                    <div className="text-xs text-emerald-400 font-medium mt-0.5 truncate">
+                    <div className="text-xs text-emerald-300 font-semibold mt-0.5 truncate">
                       {m.result?.summaryText || (m as any).resultSummary || m.statusNote || m.status}
                     </div>
                   </div>
-                  <span className="text-xs font-semibold text-cyan-300 shrink-0 whitespace-nowrap">
+                  <span className="text-xs font-bold text-cyan-300 shrink-0 whitespace-nowrap">
                     Scorecard →
                   </span>
                 </button>
@@ -1039,9 +1114,9 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         </div>
 
         {/* Right 5 Cols: Active Competitions & Cricket Boards */}
-        <div className="lg:col-span-5 rounded-3xl border border-slate-800 bg-[#071128] p-5 sm:p-6 space-y-5 shadow-xl">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
-            <h3 className="font-display text-base font-bold text-white flex items-center gap-2">
+        <div className="lg:col-span-5 rounded-3xl border border-white/12 cs-panel p-5 sm:p-6 space-y-5 shadow-[0_20px_54px_rgba(2,6,23,0.55)]">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
+            <h3 className="font-display text-base font-extrabold text-white flex items-center gap-2">
               <Trophy className="w-4 h-4 text-amber-400" />
               <span>Competitions &amp; Boards</span>
             </h3>
@@ -1049,7 +1124,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               <button
                 type="button"
                 onClick={onNavigateToCompetitions}
-                className="text-xs font-semibold text-cyan-300 hover:text-cyan-200 transition whitespace-nowrap"
+                className="text-xs font-bold text-cyan-300 hover:text-cyan-200 transition whitespace-nowrap"
               >
                 Open All
               </button>
@@ -1125,25 +1200,18 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         </div>
       </section>
 
-      {/* ==================== 5. TOP PERFORMERS & OFFICIALS SLIDERS ==================== */}
+      {/* ==================== 5. REAL TOP PERFORMERS & OFFICIALS SLIDERS ==================== */}
       <HomeShowcaseCarousels
-        boards={boardsList}
+        boards={showcaseFilterSources}
         selectedBoardFilter={selectedBoardFilter}
         onChangeBoardFilter={setSelectedBoardFilter}
         topPerformerSlides={topPerformerSlides}
         officialSlides={officialSlides}
         onSelectBoard={onSelectBoard}
         onSelectPlayer={onSelectPlayer}
-        onNavigateToBoards={onNavigateToBoards}
-        onNavigateToPlayers={onNavigateToPlayers || onNavigateToMyCricket}
-        onNavigateToCompetitions={onNavigateToCompetitions}
-        onNavigateToMatches={onNavigateToMatches}
-        onOpenCreateMatch={onOpenCreateMatch}
+        onNavigateToLinkedClubs={onNavigateToLinkedClubs}
         canOpenBoards={isTargetActive('boards')}
         canOpenPlayers={isTargetActive('players') || isTargetActive('my_cricket')}
-        canOpenCompetitions={isTargetActive('tournaments')}
-        canOpenMatches={isTargetActive('matches')}
-        canOpenLiveMatch={isTargetActive('live_match')}
         slidePreset={slidePreset}
         onChangeSlidePreset={setSlidePreset}
       />

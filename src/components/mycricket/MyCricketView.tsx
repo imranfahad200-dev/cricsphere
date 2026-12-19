@@ -126,10 +126,10 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
         </div>
       )}
       {/* 1. Profile Banner Card */}
-      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-[#111A4D] border border-cyan-500/30 p-4 sm:p-7 shadow-xl">
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-[#09142B] via-[#101F44] to-[#1A1648] border border-cyan-400/35 p-4 sm:p-7 shadow-[0_20px_54px_rgba(2,6,23,0.65)]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5">
           <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
-            <div className="flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-700 text-slate-950 font-black text-xl sm:text-2xl border-2 border-cyan-300 shadow-xl shrink-0">
+            <div className="flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-cyan-400 via-sky-400 to-indigo-500 text-slate-950 font-black text-xl sm:text-2xl border-2 border-cyan-200/80 shadow-xl shrink-0">
               {user?.name
                 ? user.name.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase()
                 : 'CC'}
@@ -137,115 +137,115 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
 
             <div className="space-y-1 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <h1 className="text-lg sm:text-2xl font-black text-white tracking-tight truncate">
+                <h1 className="font-display text-lg sm:text-2xl font-extrabold text-white tracking-tight truncate">
                   {user ? user.name : 'Personal Cricket Hub'}
                 </h1>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-cyan-950 text-cyan-300 border border-cyan-700 shrink-0">
-                  {user?.role ? user.role.toUpperCase() : 'GUEST'}
+                <span className="text-xs font-bold uppercase text-cyan-300 shrink-0">
+                  · {user?.role ? user.role.toUpperCase() : 'GUEST'}
                 </span>
               </div>
-              <p className="text-xs text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <p className="text-xs text-slate-200 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="truncate">{user?.organization || 'CricSphere Independent Cricket Member'}</span>
-                {user?.phone && <span className="font-mono">• {user.phone}</span>}
+                {user?.phone && <span className="font-mono text-emerald-300">· {user.phone}</span>}
               </p>
-              {user?.bio && <p className="text-xs text-slate-400 italic max-w-xl line-clamp-2">{user.bio}</p>}
+              {user?.bio && <p className="text-xs text-slate-300 italic max-w-xl line-clamp-2">{user.bio}</p>}
             </div>
           </div>
         </div>
 
         {/* Quick Stats Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 mt-5 sm:mt-6 pt-4 sm:pt-5 border-t border-slate-700/60">
-          <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800 text-center min-w-0">
-            <div className="text-lg font-black text-white tabular-nums">{myMatches.length}</div>
-            <div className="text-[10px] font-bold uppercase text-slate-400 mt-0.5 truncate">My Matches</div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 mt-5 sm:mt-6 pt-4 sm:pt-5 border-t border-white/12">
+          <div className="bg-[#050A17]/90 rounded-2xl p-3 border border-white/12 text-center min-w-0">
+            <div className="text-lg sm:text-xl font-black text-white tabular-nums">{myMatches.length}</div>
+            <div className="text-[11px] font-bold text-slate-300 mt-0.5 truncate">My Matches</div>
           </div>
-          <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800 text-center min-w-0">
-            <div className="text-lg font-black text-amber-400 tabular-nums">{myTournaments.length}</div>
-            <div className="text-[10px] font-bold uppercase text-slate-400 mt-0.5 truncate">Tournaments</div>
+          <div className="bg-[#050A17]/90 rounded-2xl p-3 border border-white/12 text-center min-w-0">
+            <div className="text-lg sm:text-xl font-black text-amber-300 tabular-nums">{myTournaments.length}</div>
+            <div className="text-[11px] font-bold text-slate-300 mt-0.5 truncate">Tournaments</div>
           </div>
-          <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800 text-center min-w-0">
-            <div className="text-lg font-black text-cyan-400 tabular-nums">{myTeams.length}</div>
-            <div className="text-[10px] font-bold uppercase text-slate-400 mt-0.5 truncate">My Teams</div>
+          <div className="bg-[#050A17]/90 rounded-2xl p-3 border border-white/12 text-center min-w-0">
+            <div className="text-lg sm:text-xl font-black text-cyan-300 tabular-nums">{myTeams.length}</div>
+            <div className="text-[11px] font-bold text-slate-300 mt-0.5 truncate">My Teams</div>
           </div>
-          <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800 text-center min-w-0">
-            <div className="text-lg font-black text-emerald-400 tabular-nums">{matchedPlayer ? `${matchedPlayer.careerStats?.batting?.runs || (matchedPlayer as any).stats?.runs || 0}` : '0'}</div>
-            <div className="text-[10px] font-bold uppercase text-slate-400 mt-0.5 truncate">Career Runs</div>
+          <div className="bg-[#050A17]/90 rounded-2xl p-3 border border-white/12 text-center min-w-0">
+            <div className="text-lg sm:text-xl font-black text-emerald-300 tabular-nums">{matchedPlayer ? `${matchedPlayer.careerStats?.batting?.runs || (matchedPlayer as any).stats?.runs || 0}` : '0'}</div>
+            <div className="text-[11px] font-bold text-slate-300 mt-0.5 truncate">Career Runs</div>
           </div>
         </div>
       </div>
 
-      {/* 2. Sub-Navigation Tabs (Section 10) */}
-      <div className="flex items-center gap-1.5 border-b border-slate-800 pb-3 overflow-x-auto scrollbar-none max-w-full text-xs font-semibold">
+      {/* 2. Sub-Navigation Tabs */}
+      <div className="flex items-center gap-1 cs-tab-rail p-1.5 rounded-2xl overflow-x-auto scrollbar-none max-w-full text-xs font-bold">
         <button
           onClick={() => setActiveTab('matches')}
-          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'matches'
-              ? 'bg-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
-              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              ? 'bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 font-extrabold shadow-[0_2px_14px_rgba(34,211,238,0.35)]'
+              : 'text-slate-200 hover:text-white hover:bg-white/10'
           }`}
         >
-          <Play className="w-3.5 h-3.5 shrink-0" />
+          <Play className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'matches' ? 'text-slate-950' : 'text-cyan-400'}`} />
           <span>My Matches ({myMatches.length})</span>
         </button>
 
         <button
           onClick={() => setActiveTab('tournaments')}
-          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'tournaments'
-              ? 'bg-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
-              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 font-extrabold shadow-[0_2px_14px_rgba(245,158,11,0.35)]'
+              : 'text-slate-200 hover:text-white hover:bg-white/10'
           }`}
         >
-          <Trophy className="w-3.5 h-3.5 shrink-0" />
+          <Trophy className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'tournaments' ? 'text-slate-950' : 'text-amber-400'}`} />
           <span>My Tournaments ({myTournaments.length})</span>
         </button>
 
         <button
           onClick={() => setActiveTab('leagues')}
-          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'leagues'
-              ? 'bg-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
-              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              ? 'bg-gradient-to-r from-indigo-400 to-cyan-400 text-slate-950 font-extrabold shadow-[0_2px_14px_rgba(129,140,248,0.35)]'
+              : 'text-slate-200 hover:text-white hover:bg-white/10'
           }`}
         >
-          <Layers className="w-3.5 h-3.5 shrink-0" />
+          <Layers className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'leagues' ? 'text-slate-950' : 'text-indigo-300'}`} />
           <span>My Leagues ({myLeagues.length})</span>
         </button>
 
         <button
           onClick={() => setActiveTab('teams')}
-          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'teams'
-              ? 'bg-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
-              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 font-extrabold shadow-[0_2px_14px_rgba(16,185,129,0.35)]'
+              : 'text-slate-200 hover:text-white hover:bg-white/10'
           }`}
         >
-          <Users className="w-3.5 h-3.5 shrink-0" />
+          <Users className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'teams' ? 'text-slate-950' : 'text-emerald-400'}`} />
           <span>My Teams ({myTeams.length})</span>
         </button>
 
         <button
           onClick={() => setActiveTab('profile')}
-          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'profile'
-              ? 'bg-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
-              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              ? 'bg-gradient-to-r from-sky-400 to-emerald-400 text-slate-950 font-extrabold shadow-[0_2px_14px_rgba(56,189,248,0.35)]'
+              : 'text-slate-200 hover:text-white hover:bg-white/10'
           }`}
         >
-          <User className="w-3.5 h-3.5 shrink-0" />
+          <User className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'profile' ? 'text-slate-950' : 'text-sky-400'}`} />
           <span>Player Profile &amp; Stats</span>
         </button>
 
         {isAcademyMember && (
           <button
             onClick={() => setActiveTab('academy')}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'academy'
-                ? 'bg-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-gradient-to-r from-rose-500 to-amber-400 text-white font-extrabold shadow-[0_2px_14px_rgba(244,63,94,0.35)]'
+                : 'text-slate-200 hover:text-white hover:bg-white/10'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <Sparkles className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'academy' ? 'text-white' : 'text-rose-400'}`} />
             <span>My Academy</span>
           </button>
         )}

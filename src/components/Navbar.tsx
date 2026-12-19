@@ -34,6 +34,8 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   Cpu,
+  Link2,
+  Flame,
 } from 'lucide-react';
 import {
   canAccessAdminHub,
@@ -71,6 +73,7 @@ interface NavbarProps {
   onOpenCreateBoard?: () => void;
   onOpenMoreDrawer?: () => void;
   onOpenAdminAccess?: () => void;
+  onOpenWhatsNew?: () => void;
   syncStatus?: 'SYNCED' | 'SYNCING' | 'OFFLINE';
 }
 
@@ -100,6 +103,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenCreateBoard,
   onOpenMoreDrawer,
   onOpenAdminAccess,
+  onOpenWhatsNew,
   syncStatus = 'SYNCED',
 }) => {
   const isOnline = useOnlineStatus();
@@ -140,7 +144,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const badge = getRoleBadge();
 
   return (
-    <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-emerald-900/40 px-3 sm:px-5 py-2 shadow-lg">
+    <header className="sticky top-0 z-40 cs-nav-surface backdrop-blur-xl border-b border-white/12 px-3 sm:px-5 py-2 shadow-[0_12px_36px_rgba(2,6,23,0.68)]">
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4 min-w-0">
         {/* Zone 1: Brand Wordmark */}
         <button
@@ -160,18 +164,24 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Zone 2: Smart 5 Main Tabs (Desktop) */}
         <nav
           aria-label="Main navigation"
-          className="hidden lg:flex items-center gap-1 bg-slate-950/70 border border-slate-800/90 p-1 rounded-xl text-xs font-semibold min-w-0"
+          className="hidden lg:flex items-center gap-1 cs-tab-rail p-1 rounded-2xl text-xs font-semibold min-w-0"
         >
           <button
             type="button"
             onClick={() => onNavigate('workspace')}
-            className={`min-h-[36px] px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+            className={`min-h-[36px] px-3.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeNav === 'workspace' || activeNav === 'home' || activeNav === 'dashboard'
-                ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/35 font-bold'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                ? 'bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 font-extrabold shadow-[0_2px_14px_rgba(34,211,238,0.38)]'
+                : 'text-slate-100/90 hover:text-white hover:bg-white/10'
             }`}
           >
-            <LayoutDashboard className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <LayoutDashboard
+              className={`w-3.5 h-3.5 shrink-0 ${
+                activeNav === 'workspace' || activeNav === 'home' || activeNav === 'dashboard'
+                  ? 'text-slate-950'
+                  : 'text-cyan-400'
+              }`}
+            />
             <span>Home</span>
           </button>
 
@@ -179,13 +189,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('matches')}
-              className={`min-h-[36px] px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`min-h-[36px] px-3.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeNav === 'live_match' || activeNav === 'matches'
-                  ? 'bg-rose-500/15 text-rose-300 border border-rose-500/35 font-bold'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                  ? 'bg-gradient-to-r from-rose-500 to-orange-400 text-white font-extrabold shadow-[0_2px_14px_rgba(244,63,94,0.38)]'
+                  : 'text-slate-100/90 hover:text-white hover:bg-white/10'
               }`}
             >
-              <Radio className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              <Radio
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  activeNav === 'live_match' || activeNav === 'matches'
+                    ? 'text-white'
+                    : 'text-rose-400'
+                }`}
+              />
               <span>Matches</span>
             </button>
           )}
@@ -194,13 +210,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('competitions')}
-              className={`min-h-[36px] px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`min-h-[36px] px-3.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeNav === 'tournaments' || activeNav === 'competitions'
-                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/35 font-bold'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                  ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 font-extrabold shadow-[0_2px_14px_rgba(245,158,11,0.38)]'
+                  : 'text-slate-100/90 hover:text-white hover:bg-white/10'
               }`}
             >
-              <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <Trophy
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  activeNav === 'tournaments' || activeNav === 'competitions'
+                    ? 'text-slate-950'
+                    : 'text-amber-400'
+                }`}
+              />
               <span>Leagues</span>
             </button>
           )}
@@ -209,13 +231,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('my_cricket')}
-              className={`min-h-[36px] px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`min-h-[36px] px-3.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeNav === 'my_cricket' || activeNav === 'players'
-                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-bold'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                  ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 font-extrabold shadow-[0_2px_14px_rgba(16,185,129,0.38)]'
+                  : 'text-slate-100/90 hover:text-white hover:bg-white/10'
               }`}
             >
-              <Users className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <Users
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  activeNav === 'my_cricket' || activeNav === 'players'
+                    ? 'text-slate-950'
+                    : 'text-emerald-400'
+                }`}
+              />
               <span>My Cricket</span>
             </button>
           )}
@@ -224,13 +252,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('boards')}
-              className={`min-h-[36px] px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`min-h-[36px] px-3.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 activeNav === 'boards' || activeNav === 'board_dashboard'
-                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-bold'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                  ? 'bg-gradient-to-r from-indigo-400 to-cyan-400 text-slate-950 font-extrabold shadow-[0_2px_14px_rgba(129,140,248,0.38)]'
+                  : 'text-slate-100/90 hover:text-white hover:bg-white/10'
               }`}
             >
-              <Building className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <Building
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  activeNav === 'boards' || activeNav === 'board_dashboard'
+                    ? 'text-slate-950'
+                    : 'text-indigo-300'
+                }`}
+              />
               <span>Boards</span>
             </button>
           )}
@@ -240,7 +274,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => setShowMoreMenu(!showMoreMenu)}
-              className={`min-h-[36px] px-2.5 py-1.5 rounded-lg transition flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              className={`min-h-[36px] px-3 py-1.5 rounded-xl transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${
                 showMoreMenu ||
                 activeNav === 'admin_hub' ||
                 activeNav === 'broadcast_center' ||
@@ -250,14 +284,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                 activeNav === 'ai_coach' ||
                 activeNav === 'advertising' ||
                 activeNav === 'app_functions' ||
-                activeNav === 'architecture_3d'
-                  ? 'bg-slate-800 text-white font-bold'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                activeNav === 'architecture_3d' ||
+                activeNav === 'linked_clubs'
+                  ? 'bg-white text-slate-950 font-extrabold shadow-sm'
+                  : 'text-slate-100/90 hover:text-white hover:bg-white/10'
               }`}
             >
               <MoreHorizontal className="w-4 h-4 shrink-0" />
               <span>More</span>
-              <ChevronDown className="w-3 h-3 opacity-60 shrink-0" />
+              <ChevronDown className="w-3 h-3 opacity-70 shrink-0" />
             </button>
 
             {showMoreMenu && (
@@ -266,10 +301,24 @@ export const Navbar: React.FC<NavbarProps> = ({
                   className="fixed inset-0 z-40"
                   onClick={() => setShowMoreMenu(false)}
                 />
-                <div className="absolute right-0 mt-2 w-60 max-h-[75vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100 space-y-1">
+                <div className="absolute right-0 mt-2 w-64 max-h-[75vh] overflow-y-auto cs-panel border border-white/15 rounded-2xl shadow-[0_24px_60px_rgba(2,6,23,0.85)] p-2 z-50 animate-in fade-in zoom-in-95 duration-100 space-y-1">
                   <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    Academy &amp; Coaching
+                    Clubs &amp; Academy
                   </div>
+
+                  {isTargetActive('linked_clubs') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        onNavigate('linked_clubs');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-cyan-300 hover:bg-cyan-950/40 flex items-center gap-2 transition"
+                    >
+                      <Link2 className="w-4 h-4 text-cyan-400" />
+                      <span>Linked Clubs (Live Mirror)</span>
+                    </button>
+                  )}
 
                   {isTargetActive('players') && (
                     <button
@@ -441,6 +490,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </button>
                   )}
 
+                  {onOpenWhatsNew && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        onOpenWhatsNew();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-amber-300 hover:bg-amber-950/40 flex items-center gap-2 transition"
+                    >
+                      <Flame className="w-4 h-4 text-amber-400" />
+                      <span>What&apos;s New &amp; Updates (1h / 24h)</span>
+                    </button>
+                  )}
+
                   {onOpenBrandIdentity && (
                     <div className="pt-1.5 border-t border-slate-800 mt-1">
                       <button
@@ -571,7 +634,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className="fixed inset-0 z-40"
                     onClick={() => setShowUserMenu(false)}
                   />
-                  <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-24px)] max-h-[78dvh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
+                  <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-24px)] max-h-[78dvh] overflow-y-auto cs-panel border border-white/15 rounded-2xl shadow-[0_24px_60px_rgba(2,6,23,0.85)] p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
                     <div className="px-3 py-2 border-b border-slate-800 mb-1">
                       <div className="text-xs font-bold text-white truncate">{user.name}</div>
                       {(user.localMobile || user.phone) && (

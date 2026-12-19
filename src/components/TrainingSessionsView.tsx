@@ -100,24 +100,24 @@ export const TrainingSessionsView: React.FC<TrainingSessionsViewProps> = ({
   return (
     <div className="space-y-4 pb-4 px-3 pt-3 max-w-5xl mx-auto">
       {/* Header bar */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-[#09142B] via-[#0F1F40] to-[#0A2530] border border-cyan-400/30 shadow-[0_18px_46px_rgba(2,6,23,0.6)] flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-start sm:items-center gap-3">
           {onBack && <Back3DButton onClick={onBack} label="Back" />}
           <div>
-            <h2 className="text-lg font-black text-white flex items-center gap-2">
-              Training & Practice Sessions
-              <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
+            <h2 className="text-lg sm:text-xl font-black text-white flex items-center gap-2">
+              Training &amp; Practice Sessions
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-cyan-400/20 text-cyan-300 font-bold border border-cyan-400/35 tabular-nums">
                 {sessions.length}
               </span>
             </h2>
-            <p className="text-xs text-slate-400">Schedule, objectives, player attendance and performance feedback</p>
+            <p className="text-xs text-slate-300 mt-0.5">Schedule, objectives, player attendance and performance feedback</p>
           </div>
         </div>
 
         {currentRole !== 'player' && (
           <button
             onClick={onOpenCreateSession}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-950 transition active:scale-95"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-300 hover:from-emerald-300 hover:to-teal-200 text-slate-950 text-xs font-black shadow-lg shadow-emerald-500/20 transition active:scale-95"
           >
             <Plus className="w-4 h-4" />
             <span className="hidden xs:inline">New Session</span>
@@ -126,7 +126,7 @@ export const TrainingSessionsView: React.FC<TrainingSessionsViewProps> = ({
       </div>
 
       {/* Filter tabs */}
-      <div className="flex items-center gap-2 text-xs">
+      <div className="cs-tab-rail p-1 rounded-xl inline-flex items-center gap-1.5 text-xs">
         {[
           { id: 'all', label: 'All Sessions' },
           { id: 'today', label: "Today's Practices" },
@@ -135,10 +135,10 @@ export const TrainingSessionsView: React.FC<TrainingSessionsViewProps> = ({
           <button
             key={f.id}
             onClick={() => setActiveFilter(f.id as any)}
-            className={`px-3 py-1.5 rounded-xl font-semibold transition ${
+            className={`px-3.5 py-1.5 rounded-lg font-extrabold transition ${
               activeFilter === f.id
-                ? 'bg-emerald-500 text-slate-950 shadow'
-                : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-white'
+                ? 'bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 shadow-md shadow-cyan-500/20'
+                : 'text-slate-100/90 hover:text-white hover:bg-white/10'
             }`}
           >
             {f.label}
@@ -156,40 +156,40 @@ export const TrainingSessionsView: React.FC<TrainingSessionsViewProps> = ({
           return (
             <div
               key={session.id}
-              className="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-lg transition"
+              className="cs-panel border border-white/12 rounded-2xl overflow-hidden shadow-lg transition"
             >
               {/* Session Top Summary */}
               <div
                 onClick={() => setExpandedSessionId(isExpanded ? null : session.id)}
-                className="p-4 cursor-pointer hover:bg-slate-850/50 transition flex items-center justify-between gap-3"
+                className="p-4 cursor-pointer hover:bg-white/5 transition flex items-center justify-between gap-3"
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-bold text-white flex items-center gap-1">
-                      <Calendar className="w-3.5 h-3.5 text-emerald-400" />
+                    <span className="text-xs font-bold text-white flex items-center gap-1 tabular-nums">
+                      <Calendar className="w-3.5 h-3.5 text-cyan-300" />
                       {session.date}
                     </span>
-                    <span className="text-xs text-slate-400 flex items-center gap-1">
-                      <Clock className="w-3 h-3 text-slate-500" />
+                    <span className="text-xs text-slate-300 flex items-center gap-1 tabular-nums">
+                      <Clock className="w-3 h-3 text-slate-400" />
                       {session.startTime} - {session.endTime}
                     </span>
-                    <span className="text-[10px] px-2 py-0.2 rounded-full bg-emerald-500/10 text-emerald-400 font-semibold border border-emerald-500/20">
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-400/15 text-emerald-300 font-bold border border-emerald-400/30">
                       {session.group}
                     </span>
-                    <span className="text-[10px] px-2 py-0.2 rounded-full bg-slate-800 text-slate-300 font-medium">
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-white/10 text-slate-200 font-semibold border border-white/10">
                       {session.sessionType}
                     </span>
                   </div>
 
                   <h3 className="text-sm font-bold text-white truncate">{session.objective}</h3>
-                  <p className="text-[11px] text-slate-400 truncate">
-                    Coach: <span className="text-slate-200">{session.coachName}</span> • Attendance:{' '}
-                    <span className="text-emerald-400 font-bold">{presentCount}</span> / {groupPlayers.length || session.records.length} Present
+                  <p className="text-[11px] text-slate-300 truncate">
+                    Coach: <span className="text-white font-semibold">{session.coachName}</span> • Attendance:{' '}
+                    <span className="text-emerald-300 font-bold tabular-nums">{presentCount}</span> / {groupPlayers.length || session.records.length} Present
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  <button className="p-1 rounded-lg bg-slate-800 text-slate-400">
+                  <button className="p-1.5 rounded-lg bg-white/10 text-slate-200 border border-white/10">
                     {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                   </button>
                 </div>
@@ -197,10 +197,10 @@ export const TrainingSessionsView: React.FC<TrainingSessionsViewProps> = ({
 
               {/* Expanded Roster & Attendance Taker */}
               {isExpanded && (
-                <div className="border-t border-slate-800 p-4 bg-slate-950/70 space-y-4">
+                <div className="border-t border-white/10 p-4 bg-[#050A17]/85 space-y-4">
                   {session.notes && (
-                    <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300">
-                      <span className="text-slate-500 font-bold">Session Drills & Plan:</span> {session.notes}
+                    <div className="p-3 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-200">
+                      <span className="text-cyan-300 font-bold">Session Drills &amp; Plan:</span> {session.notes}
                     </div>
                   )}
 

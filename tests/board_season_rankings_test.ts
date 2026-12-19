@@ -465,11 +465,21 @@ function runUnitTests() {
   // 8. Static UI structure & anti-slop checks on BoardSeasonsTab & BoardDashboardView
   const tabPath = path.resolve('src/components/BoardSeasonsTab.tsx');
   const tabSrc = fs.readFileSync(tabPath, 'utf8');
-  assert.ok(tabSrc.includes('Team Ranking') && tabSrc.includes('ٹیم رینکنگ'));
-  assert.ok(tabSrc.includes('Batsman Ranking') && tabSrc.includes('بیٹسمین رینکنگ'));
-  assert.ok(tabSrc.includes('Bowler Ranking') && tabSrc.includes('باؤلر رینکنگ'));
-  assert.ok(tabSrc.includes('All-Rounder') && tabSrc.includes('آل راؤنڈر رینکنگ'));
-  assert.ok(tabSrc.includes('Keeper Ranking') && tabSrc.includes('کیپر رینکنگ'));
+  assert.ok(!/[\u0600-\u06FF]/.test(tabSrc), 'No Urdu characters allowed in BoardSeasonsTab');
+  assert.ok(
+    tabSrc.includes('AllRankingsEmblem') &&
+      tabSrc.includes('TeamRankingSign') &&
+      tabSrc.includes('BatsmanPostureSign') &&
+      tabSrc.includes('BowlerPostureSign') &&
+      tabSrc.includes('AllRounderPostureSign') &&
+      tabSrc.includes('KeeperPostureSign'),
+    'All ranking tabs and headings must render bespoke cricket signs/postures'
+  );
+  assert.ok(tabSrc.includes('Team Ranking') && tabSrc.includes('Official Team Rankings'));
+  assert.ok(tabSrc.includes('Batsman Ranking') && tabSrc.includes('Official Batsman Rankings'));
+  assert.ok(tabSrc.includes('Bowler Ranking') && tabSrc.includes('Official Bowler Rankings'));
+  assert.ok(tabSrc.includes('All-Rounder Ranking') && tabSrc.includes('Official All-Rounder Rankings'));
+  assert.ok(tabSrc.includes('Keeper Ranking') && tabSrc.includes('Official Wicketkeeper Rankings'));
   assert.ok(tabSrc.includes('tabular-nums'));
   assert.ok(tabSrc.includes('referrerPolicy="no-referrer"'));
   assert.ok(!tabSrc.includes('animate-pulse'), 'No decorative pulsing dots allowed');

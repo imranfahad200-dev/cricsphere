@@ -1,14 +1,21 @@
 @import "tailwindcss";
 
 :root {
-  --cs-bg: #050811;
-  --cs-surface: #0b1120;
-  --cs-border: #1e293b;
+  --cs-bg: #040814;
+  --cs-surface: #0b1428;
+  --cs-surface-2: #121f3d;
+  --cs-surface-inset: #060b19;
+  --cs-nav-bg: rgba(7, 13, 28, 0.94);
+  --cs-border: rgba(148, 163, 184, 0.16);
+  --cs-border-strong: rgba(148, 163, 184, 0.28);
   --cs-text: #f8fafc;
+  --cs-text-secondary: #cbd5e1;
   --cs-text-muted: #94a3b8;
   --cs-accent: #10b981;
-  --cs-accent-secondary: #059669;
-  --cs-glow: rgba(16, 185, 129, 0.25);
+  --cs-accent-secondary: #06b6d4;
+  --cs-gold: #f59e0b;
+  --cs-glow: rgba(16, 185, 129, 0.22);
+  --cs-glow-2: rgba(6, 182, 212, 0.14);
 
   /* Global Mobile Bottom Navigation Offset System */
   --bottom-nav-height: 62px;
@@ -38,66 +45,203 @@
 /* Theme 1: Emerald Turf Stadium (Default) */
 .theme-emerald-turf,
 [data-theme="emerald_turf"] {
-  --cs-bg: #050811;
-  --cs-surface: #0b1120;
-  --cs-border: #1e293b;
+  --cs-bg: #040814;
+  --cs-surface: #0b1428;
+  --cs-surface-2: #121f3d;
+  --cs-surface-inset: #060b19;
+  --cs-nav-bg: rgba(7, 13, 28, 0.94);
+  --cs-border: rgba(148, 163, 184, 0.16);
+  --cs-border-strong: rgba(52, 211, 153, 0.3);
   --cs-text: #f8fafc;
+  --cs-text-secondary: #cbd5e1;
   --cs-text-muted: #94a3b8;
   --cs-accent: #10b981;
-  --cs-accent-secondary: #059669;
-  --cs-glow: rgba(16, 185, 129, 0.25);
+  --cs-accent-secondary: #06b6d4;
+  --cs-gold: #f59e0b;
+  --cs-glow: rgba(16, 185, 129, 0.22);
+  --cs-glow-2: rgba(6, 182, 212, 0.15);
 }
 
-/* Theme 2: Cyber Stadium Neo (AI Top Pick - OLED + 60fps Floodlight Lime) */
+/* Theme 2: Premium Dark Navy & Emerald */
+.theme-premium-dark,
+[data-theme="premium_dark"] {
+  --cs-bg: #040816;
+  --cs-surface: #0b142c;
+  --cs-surface-2: #132145;
+  --cs-surface-inset: #060b1a;
+  --cs-nav-bg: rgba(6, 12, 28, 0.94);
+  --cs-border: rgba(148, 163, 184, 0.18);
+  --cs-border-strong: rgba(16, 185, 129, 0.34);
+  --cs-text: #f8fafc;
+  --cs-text-secondary: #e2e8f0;
+  --cs-text-muted: #94a3b8;
+  --cs-accent: #10b981;
+  --cs-accent-secondary: #06b6d4;
+  --cs-gold: #fbbf24;
+  --cs-glow: rgba(16, 185, 129, 0.24);
+  --cs-glow-2: rgba(59, 130, 246, 0.16);
+}
+
+/* Theme 3: Cyber Stadium Neo */
 .theme-cyber-stadium,
 [data-theme="cyber_stadium"] {
-  --cs-bg: #020408;
-  --cs-surface: #070c14;
-  --cs-border: #152238;
+  --cs-bg: #02050c;
+  --cs-surface: #081020;
+  --cs-surface-2: #0e1a33;
+  --cs-surface-inset: #040812;
+  --cs-nav-bg: rgba(5, 10, 20, 0.95);
+  --cs-border: rgba(34, 197, 94, 0.18);
+  --cs-border-strong: rgba(20, 184, 166, 0.36);
   --cs-text: #ffffff;
+  --cs-text-secondary: #cbd5e1;
   --cs-text-muted: #94a3b8;
   --cs-accent: #22c55e;
   --cs-accent-secondary: #14b8a6;
-  --cs-glow: rgba(34, 197, 94, 0.35);
+  --cs-gold: #facc15;
+  --cs-glow: rgba(34, 197, 94, 0.26);
+  --cs-glow-2: rgba(20, 184, 166, 0.18);
 }
 
-/* Theme 3: Midnight Lord's Navy (Sapphire + Electric Cyan) */
+/* Theme 4: Midnight Lord's Navy */
 .theme-midnight-lords,
 [data-theme="midnight_lords"] {
-  --cs-bg: #030712;
-  --cs-surface: #0a1128;
-  --cs-border: #1e294f;
+  --cs-bg: #030715;
+  --cs-surface: #0a122c;
+  --cs-surface-2: #121f48;
+  --cs-surface-inset: #050a1c;
+  --cs-nav-bg: rgba(6, 11, 30, 0.94);
+  --cs-border: rgba(56, 189, 248, 0.18);
+  --cs-border-strong: rgba(6, 182, 212, 0.36);
   --cs-text: #f1f5f9;
+  --cs-text-secondary: #cbd5e1;
   --cs-text-muted: #94a3b8;
   --cs-accent: #06b6d4;
   --cs-accent-secondary: #3b82f6;
-  --cs-glow: rgba(6, 182, 212, 0.3);
+  --cs-gold: #f59e0b;
+  --cs-glow: rgba(6, 182, 212, 0.25);
+  --cs-glow-2: rgba(59, 130, 246, 0.18);
 }
 
-/* Theme 4: ICC Crimson Arena (Obsidian + Crimson Rose) */
+/* Theme 5: ICC Crimson Arena */
 .theme-icc-crimson,
 [data-theme="icc_crimson"] {
-  --cs-bg: #090a10;
-  --cs-surface: #13131f;
-  --cs-border: #2d2036;
+  --cs-bg: #090812;
+  --cs-surface: #141224;
+  --cs-surface-2: #1d1934;
+  --cs-surface-inset: #0c0a16;
+  --cs-nav-bg: rgba(16, 12, 26, 0.94);
+  --cs-border: rgba(244, 63, 94, 0.2);
+  --cs-border-strong: rgba(249, 115, 22, 0.36);
   --cs-text: #fdf2f8;
+  --cs-text-secondary: #e4e4e7;
   --cs-text-muted: #a1a1aa;
   --cs-accent: #f43f5e;
   --cs-accent-secondary: #f97316;
-  --cs-glow: rgba(244, 63, 94, 0.3);
+  --cs-gold: #fbbf24;
+  --cs-glow: rgba(244, 63, 94, 0.24);
+  --cs-glow-2: rgba(249, 115, 22, 0.16);
 }
 
-/* Theme 5: Pitch-Side High Contrast Day (Sunlight mode for outdoor scorers) */
+/* Theme 6: Stadium Green */
+.theme-stadium-green,
+[data-theme="stadium_green"] {
+  --cs-bg: #030e09;
+  --cs-surface: #081e15;
+  --cs-surface-2: #0e2e20;
+  --cs-surface-inset: #04130d;
+  --cs-nav-bg: rgba(5, 20, 14, 0.94);
+  --cs-border: rgba(74, 222, 128, 0.18);
+  --cs-border-strong: rgba(132, 204, 22, 0.35);
+  --cs-text: #f0fdf4;
+  --cs-text-secondary: #dcfce7;
+  --cs-text-muted: #86efac;
+  --cs-accent: #22c55e;
+  --cs-accent-secondary: #84cc16;
+  --cs-gold: #facc15;
+  --cs-glow: rgba(34, 197, 94, 0.25);
+  --cs-glow-2: rgba(132, 204, 22, 0.15);
+}
+
+/* Theme 7: Gold Elite */
+.theme-gold-elite,
+[data-theme="gold_elite"] {
+  --cs-bg: #08080c;
+  --cs-surface: #13131b;
+  --cs-surface-2: #1c1c28;
+  --cs-surface-inset: #0b0b11;
+  --cs-nav-bg: rgba(14, 14, 20, 0.94);
+  --cs-border: rgba(234, 179, 8, 0.22);
+  --cs-border-strong: rgba(251, 191, 36, 0.4);
+  --cs-text: #fefce8;
+  --cs-text-secondary: #e2e8f0;
+  --cs-text-muted: #94a3b8;
+  --cs-accent: #eab308;
+  --cs-accent-secondary: #f59e0b;
+  --cs-gold: #fde047;
+  --cs-glow: rgba(234, 179, 8, 0.24);
+  --cs-glow-2: rgba(245, 158, 11, 0.15);
+}
+
+/* Theme 8: Neon Tech */
+.theme-neon-tech,
+[data-theme="neon_tech"] {
+  --cs-bg: #020612;
+  --cs-surface: #071024;
+  --cs-surface-2: #0d1c3d;
+  --cs-surface-inset: #040917;
+  --cs-nav-bg: rgba(4, 10, 24, 0.95);
+  --cs-border: rgba(6, 182, 212, 0.22);
+  --cs-border-strong: rgba(16, 185, 129, 0.38);
+  --cs-text: #ecfeff;
+  --cs-text-secondary: #cbd5e1;
+  --cs-text-muted: #94a3b8;
+  --cs-accent: #06b6d4;
+  --cs-accent-secondary: #10b981;
+  --cs-gold: #fbbf24;
+  --cs-glow: rgba(6, 182, 212, 0.28);
+  --cs-glow-2: rgba(16, 185, 129, 0.16);
+}
+
+/* Theme 9: Classic Baseline */
+.theme-classic,
+[data-theme="classic"] {
+  --cs-bg: #050811;
+  --cs-surface: #0b1120;
+  --cs-surface-2: #121c33;
+  --cs-surface-inset: #060a16;
+  --cs-nav-bg: rgba(15, 23, 42, 0.94);
+  --cs-border: rgba(148, 163, 184, 0.16);
+  --cs-border-strong: rgba(16, 185, 129, 0.28);
+  --cs-text: #f8fafc;
+  --cs-text-secondary: #cbd5e1;
+  --cs-text-muted: #94a3b8;
+  --cs-accent: #10b981;
+  --cs-accent-secondary: #059669;
+  --cs-gold: #f59e0b;
+  --cs-glow: rgba(16, 185, 129, 0.2);
+  --cs-glow-2: rgba(6, 182, 212, 0.12);
+}
+
+/* Theme 10 & 11: High-Contrast Daylight Modes */
+.theme-clean-light,
+[data-theme="clean_light"],
 .theme-pitchside-day,
 [data-theme="pitchside_day"] {
-  --cs-bg: #f1f5f9;
+  --cs-bg: #eef3f8;
   --cs-surface: #ffffff;
+  --cs-surface-2: #f8fafc;
+  --cs-surface-inset: #e2e8f0;
+  --cs-nav-bg: rgba(255, 255, 255, 0.95);
   --cs-border: #cbd5e1;
+  --cs-border-strong: #94a3b8;
   --cs-text: #0f172a;
+  --cs-text-secondary: #334155;
   --cs-text-muted: #475569;
   --cs-accent: #047857;
   --cs-accent-secondary: #0284c7;
-  --cs-glow: rgba(4, 120, 87, 0.15);
+  --cs-gold: #d97706;
+  --cs-glow: rgba(4, 120, 87, 0.1);
+  --cs-glow-2: rgba(2, 132, 199, 0.08);
 }
 
 @layer base {
@@ -111,8 +255,9 @@
     background-color: var(--cs-bg);
     color: var(--cs-text);
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
-    transition: background-color 0.3s ease, color 0.3s ease;
+    transition: background-color 0.25s ease, color 0.25s ease;
   }
 
   h1, h2, h3, .font-display {
@@ -146,10 +291,40 @@
   animation: csFloatEmblem 3.2s ease-in-out infinite;
 }
 
-/* Dynamic app root styling based on active theme CSS variables */
+/* Dynamic Studio Atmosphere & Architectural Contrast Root */
 .app-dynamic-theme-root {
-  background-color: var(--cs-bg) !important;
-  color: var(--cs-text) !important;
+  background-color: var(--cs-bg);
+  background-image:
+    radial-gradient(ellipse 88% 36% at 50% -4%, var(--cs-glow), transparent 68%),
+    radial-gradient(circle at 90% 14%, var(--cs-glow-2), transparent 44%);
+  color: var(--cs-text);
+}
+
+.cs-panel {
+  background-color: var(--cs-surface);
+  border-color: var(--cs-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 18px 44px rgba(2, 6, 23, 0.45);
+}
+
+.cs-panel-elevated {
+  background-color: var(--cs-surface-2);
+  border-color: var(--cs-border-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 10px 28px rgba(2, 6, 23, 0.35);
+}
+
+.cs-tab-rail {
+  background-color: var(--cs-surface-inset);
+  border: 1px solid var(--cs-border);
+  box-shadow: inset 0 2px 6px rgba(2, 6, 23, 0.4);
+}
+
+.cs-nav-surface {
+  background-color: var(--cs-nav-bg);
+  border-color: var(--cs-border-strong);
 }
 
 /* PRISM Live Studio, OBS, vMix, and Browser Source 100% Transparent Canvas */
