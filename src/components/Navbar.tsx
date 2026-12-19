@@ -46,6 +46,7 @@ import {
   isAppAdmin,
 } from '../utils/rbac';
 import { appFunctionsService } from '../services/appFunctionsService';
+import { useSmartTabsVisibility } from '../hooks/useSmartTabsVisibility';
 
 interface NavbarProps {
   user: UserAccount | null;
@@ -111,6 +112,13 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [, setFnRevision] = useState(0);
 
+  const isHomeRoute = activeNav === 'home' || activeNav === 'workspace' || activeNav === 'dashboard';
+  const smartHeader = useSmartTabsVisibility({
+    forceAwake: showMoreMenu || showUserMenu,
+    idleDelayMs: 3200,
+    topEdgeWakePx: 96,
+  });
+
   useEffect(() => {
     return appFunctionsService.subscribe(() => setFnRevision((v) => v + 1));
   }, []);
@@ -144,7 +152,16 @@ export const Navbar: React.FC<NavbarProps> = ({
   const badge = getRoleBadge();
 
   return (
-    <header className="sticky top-0 z-40 cs-nav-surface backdrop-blur-xl border-b border-white/12 px-3 sm:px-5 py-2 shadow-[0_12px_36px_rgba(2,6,23,0.68)]">
+    <header
+      {...smartHeader.interactionProps}
+      className={`sticky top-0 z-40 px-3 sm:px-5 py-2 transition-all duration-300 ease-out border-b ${
+        smartHeader.isVisible
+          ? 'cs-nav-surface backdrop-blur-xl border-white/18 shadow-[0_10px_28px_rgba(2,6,23,0.58)]'
+          : isHomeRoute
+          ? 'bg-slate-950/38 backdrop-blur-md border-white/8 shadow-none'
+          : 'bg-slate-950/60 backdrop-blur-lg border-white/10 shadow-[0_6px_18px_rgba(2,6,23,0.35)]'
+      }`}
+    >
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4 min-w-0">
         {/* Zone 1: Brand Wordmark */}
         <button
@@ -161,10 +178,16 @@ export const Navbar: React.FC<NavbarProps> = ({
           </span>
         </button>
 
-        {/* Zone 2: Smart 5 Main Tabs (Desktop) */}
+        {/* Zone 2: Smart 5 Main Tabs (Desktop) — lightly transparent when idle, crisp when needed */}
         <nav
           aria-label="Main navigation"
-          className="hidden lg:flex items-center gap-1 cs-tab-rail p-1 rounded-2xl text-xs font-semibold min-w-0"
+          className={`hidden lg:flex items-center gap-1 p-1 rounded-2xl text-xs font-semibold min-w-0 border transition-all duration-300 ease-out ${
+            smartHeader.isVisible
+              ? 'cs-tab-rail opacity-100 border-white/18 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+              : isHomeRoute
+              ? 'bg-slate-950/20 border-white/8 opacity-40 hover:opacity-100 focus-within:opacity-100 backdrop-blur-sm shadow-none'
+              : 'bg-slate-950/35 border-white/10 opacity-65 hover:opacity-100 focus-within:opacity-100 backdrop-blur-sm shadow-none'
+          }`}
         >
           <button
             type="button"

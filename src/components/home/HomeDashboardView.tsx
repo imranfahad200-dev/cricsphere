@@ -983,8 +983,8 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
             </p>
           </div>
 
-          {/* Interactive Category Tabs */}
-          <div className="flex items-center gap-1 p-1.5 rounded-2xl cs-tab-rail overflow-x-auto scrollbar-none max-w-full">
+          {/* Smart Translucent Category Tabs — subtle at rest, crisp on hover/focus/tap */}
+          <div className="flex items-center gap-1 p-1 rounded-2xl bg-slate-950/22 border border-white/10 backdrop-blur-md opacity-55 hover:opacity-100 focus-within:opacity-100 active:opacity-100 transition-all duration-300 ease-out overflow-x-auto scrollbar-none max-w-full">
             {categoryTabs.map((tab) => {
               const active = functionCategory === tab.id;
               return (
@@ -992,10 +992,10 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setFunctionCategory(tab.id)}
-                  className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
+                  className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 whitespace-nowrap shrink-0 ${
                     active
-                      ? 'bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 text-slate-950 font-extrabold shadow-[0_2px_14px_rgba(16,185,129,0.35)]'
-                      : 'text-slate-200 hover:text-white hover:bg-white/10'
+                      ? 'bg-emerald-400/90 text-slate-950 font-extrabold shadow-[0_2px_12px_rgba(16,185,129,0.28)]'
+                      : 'text-slate-200/85 hover:text-white hover:bg-white/10'
                   }`}
                 >
                   {tab.label}
@@ -1043,14 +1043,14 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         {/* Left 7 Cols: Upcoming Fixtures & Recent Results with Segmented Tabs */}
         <div className="lg:col-span-7 rounded-3xl border border-white/12 cs-panel p-4 sm:p-6 space-y-4 shadow-[0_20px_54px_rgba(2,6,23,0.55)] min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-white/10">
-            <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-1 p-1.5 rounded-2xl cs-tab-rail">
+            <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-1 p-1 rounded-2xl bg-slate-950/22 border border-white/10 backdrop-blur-md opacity-55 hover:opacity-100 focus-within:opacity-100 active:opacity-100 transition-all duration-300 ease-out">
               <button
                 type="button"
                 onClick={() => setScheduleTab('upcoming')}
-                className={`min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                className={`min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 whitespace-nowrap ${
                   scheduleTab === 'upcoming'
-                    ? 'bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 font-extrabold shadow-sm'
-                    : 'text-slate-200 hover:text-white hover:bg-white/10'
+                    ? 'bg-cyan-400/90 text-slate-950 font-extrabold shadow-sm'
+                    : 'text-slate-200/85 hover:text-white hover:bg-white/10'
                 }`}
               >
                 <Calendar className="w-3.5 h-3.5 shrink-0" />
@@ -1061,10 +1061,10 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => setScheduleTab('results')}
-                className={`min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                className={`min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 whitespace-nowrap ${
                   scheduleTab === 'results'
-                    ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 font-extrabold shadow-sm'
-                    : 'text-slate-200 hover:text-white hover:bg-white/10'
+                    ? 'bg-emerald-400/90 text-slate-950 font-extrabold shadow-sm'
+                    : 'text-slate-200/85 hover:text-white hover:bg-white/10'
                 }`}
               >
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />

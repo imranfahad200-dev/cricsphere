@@ -33,6 +33,7 @@ import {
   canManageThemes,
 } from '../utils/rbac';
 import { appFunctionsService } from '../services/appFunctionsService';
+import { useSmartTabsVisibility } from '../hooks/useSmartTabsVisibility';
 
 export type NavTab =
   | 'dashboard'
@@ -90,6 +91,13 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const [, setFnRevision] = useState(0);
   const navRef = useRef<HTMLElement>(null);
+
+  const isHomeRoute = activeTab === 'home' || activeTab === 'workspace' || activeTab === 'dashboard';
+  const smartTabs = useSmartTabsVisibility({
+    forceAwake: isMoreOpen,
+    idleDelayMs: 3200,
+    bottomEdgeWakePx: 0,
+  });
 
   useEffect(() => {
     return appFunctionsService.subscribe(() => setFnRevision((v) => v + 1));
@@ -213,8 +221,16 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     <>
       <nav
         ref={navRef}
-        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 cs-nav-surface backdrop-blur-xl border-t border-white/15 px-2 py-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-12px_36px_rgba(2,6,23,0.75)] transition-all duration-200 ${
-          isKeyboardOpen ? 'translate-y-full opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+        {...smartTabs.interactionProps}
+        aria-label="Primary bottom navigation"
+        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 px-2 py-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] transition-all duration-300 ease-out ${
+          isKeyboardOpen
+            ? 'translate-y-full opacity-0 pointer-events-none'
+            : smartTabs.isVisible
+            ? 'translate-y-0 opacity-100 bg-slate-950/88 backdrop-blur-xl border-t border-white/20 shadow-[0_-10px_28px_rgba(2,6,23,0.65)]'
+            : isHomeRoute
+            ? 'translate-y-0 opacity-45 hover:opacity-100 bg-slate-950/25 backdrop-blur-md border-t border-white/10 shadow-none'
+            : 'translate-y-0 opacity-65 hover:opacity-100 bg-slate-950/45 backdrop-blur-md border-t border-white/12 shadow-none'
         }`}
       >
         <div className="max-w-lg mx-auto grid grid-cols-5 gap-1">
