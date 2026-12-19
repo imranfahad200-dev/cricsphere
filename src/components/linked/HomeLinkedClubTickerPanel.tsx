@@ -232,23 +232,26 @@ export const HomeLinkedClubTickerPanel: React.FC<HomeLinkedClubTickerPanelProps>
   const getSubLine = (p: LinkedClubPlayerRecord) => {
     if (currentSlide.key === 'batsmen') {
       const parts: string[] = [];
+      if (p.matches) parts.push(`${p.matches} Mat`);
       if (p.highScore) parts.push(`HS ${p.highScore}`);
       if (p.average !== undefined) parts.push(`Avg ${p.average.toFixed(1)}`);
-      if (parts.length === 0 && p.matches) parts.push(`${p.matches} Mat`);
-      return parts.join(' · ') || 'Runs';
+      if (p.strikeRate !== undefined && p.strikeRate > 0) parts.push(`SR ${p.strikeRate.toFixed(0)}`);
+      return parts.join(' · ') || 'Batting Runs';
     }
     if (currentSlide.key === 'bowlers') {
       const parts: string[] = [];
+      if (p.matches) parts.push(`${p.matches} Mat`);
       if (p.overs) parts.push(`${p.overs} Ov`);
       if (p.economy !== undefined) parts.push(`Econ ${p.economy.toFixed(2)}`);
-      if (parts.length === 0 && p.matches) parts.push(`${p.matches} Mat`);
-      return parts.join(' · ') || 'Wickets';
+      if (p.bestBowling) parts.push(`Best ${p.bestBowling}`);
+      return parts.join(' · ') || 'Bowling Wickets';
     }
     const parts: string[] = [];
+    if ((p.catches ?? 0) > 0) parts.push(`${p.catches} Ct`);
     if ((p.stumpings ?? 0) > 0) parts.push(`${p.stumpings} st`);
     if ((p.runOuts ?? 0) > 0) parts.push(`${p.runOuts} RO`);
     if ((p.caughtBehind ?? 0) > 0) parts.push(`${p.caughtBehind} cb`);
-    return parts.join(' · ') || 'Outfield';
+    return parts.join(' · ') || 'Fielding';
   };
 
   const handlePrev = () =>
@@ -267,19 +270,16 @@ export const HomeLinkedClubTickerPanel: React.FC<HomeLinkedClubTickerPanelProps>
         <div className="flex items-center gap-2.5 min-w-0">
           {theme.icon}
           <div className="min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <h2 className="text-xs sm:text-sm font-black text-white whitespace-nowrap">
-                {theme.title}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+              <h2 className="text-xs sm:text-sm font-black text-white leading-snug">
+                {theme.title} · {theme.unit}
               </h2>
               <span className="text-slate-500 text-xs hidden sm:inline" aria-hidden="true">
                 ·
               </span>
-              <span className="text-[11px] font-semibold text-slate-300 truncate hidden sm:inline">
+              <span className="text-[11px] font-semibold text-slate-200 leading-snug break-words">
                 {activeClub.clubName}
               </span>
-            </div>
-            <div className="text-[10px] text-slate-400 truncate sm:hidden">
-              {activeClub.clubName}
             </div>
           </div>
         </div>
@@ -368,10 +368,10 @@ export const HomeLinkedClubTickerPanel: React.FC<HomeLinkedClubTickerPanelProps>
         </div>
       </div>
 
-      {/* 5 Compact Player Cards (In-Flow Responsive Slide Deck) */}
+      {/* 5 Player Cards (In-Flow Responsive Slide Deck) */}
       <div
         key={`${activeClub.id}_${currentSlide.key}`}
-        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 transition-opacity duration-300"
+        className="grid grid-cols-1 min-[440px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 transition-opacity duration-300"
       >
         {currentSlide.list.map((player, idx) => {
           const val = getValue(player);
@@ -386,40 +386,38 @@ export const HomeLinkedClubTickerPanel: React.FC<HomeLinkedClubTickerPanelProps>
               className={`group text-left p-2.5 rounded-xl border transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between gap-2 min-w-0 cursor-pointer ${
                 isLeader
                   ? theme.leaderCard
-                  : 'bg-slate-950/70 hover:bg-slate-950/90 border-white/10 hover:border-white/25'
-              } ${idx === 4 ? 'col-span-2 sm:col-span-1' : ''}`}
+                  : 'bg-slate-950/75 hover:bg-slate-950/95 border-white/10 hover:border-white/25'
+              } ${idx === 4 ? 'min-[440px]:col-span-2 sm:col-span-1' : ''}`}
             >
-              <div className="flex items-start justify-between gap-2 min-w-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <CompactAvatar player={player} fallbackClass={theme.avatarFallback} />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1">
-                      <span
-                        className={`text-[10px] font-mono font-extrabold tabular-nums ${
-                          isLeader ? theme.accentText : 'text-slate-400'
-                        }`}
-                      >
-                        0{idx + 1}
-                      </span>
-                      {isLeader && <Crown className={`w-3 h-3 shrink-0 ${theme.accentText}`} />}
-                    </div>
-                    <div className="text-[11px] sm:text-xs font-bold text-white truncate">
-                      {player.name}
-                    </div>
+              <div className="flex items-start gap-2 min-w-0">
+                <CompactAvatar player={player} fallbackClass={theme.avatarFallback} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1">
+                    <span
+                      className={`text-[10px] font-mono font-extrabold tabular-nums ${
+                        isLeader ? theme.accentText : 'text-slate-300'
+                      }`}
+                    >
+                      #{idx + 1} {currentSlide.key === 'batsmen' ? 'Batsman' : currentSlide.key === 'bowlers' ? 'Bowler' : 'Fielder'}
+                    </span>
+                    {isLeader && <Crown className={`w-3 h-3 shrink-0 ${theme.accentText}`} />}
+                  </div>
+                  <div className="text-[11px] font-bold text-white leading-snug break-words whitespace-normal mt-0.5">
+                    {player.name}
                   </div>
                 </div>
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <div className="flex items-baseline justify-between gap-1.5 tabular-nums">
                   <span
-                    className={`text-lg sm:text-xl font-black leading-none ${
+                    className={`text-base sm:text-lg font-black leading-none ${
                       isLeader ? theme.accentText : 'text-white'
                     }`}
                   >
                     {val.toLocaleString()}
                   </span>
-                  <span className="text-[10px] font-semibold text-slate-400 shrink-0">
+                  <span className="text-[10px] font-semibold text-slate-300 shrink-0">
                     {theme.unit}
                   </span>
                 </div>
@@ -429,7 +427,7 @@ export const HomeLinkedClubTickerPanel: React.FC<HomeLinkedClubTickerPanelProps>
                     style={{ width: `${pct}%` }}
                   />
                 </div>
-                <div className="text-[10px] text-slate-400 truncate tabular-nums">
+                <div className="text-[10px] text-slate-200 leading-snug break-words whitespace-normal tabular-nums">
                   {getSubLine(player)}
                 </div>
               </div>
@@ -439,8 +437,8 @@ export const HomeLinkedClubTickerPanel: React.FC<HomeLinkedClubTickerPanelProps>
       </div>
 
       {/* Subtle bottom slide progress indicator + honest fielding source note */}
-      <div className="flex items-center justify-between gap-3 pt-0.5 text-[10px] text-slate-400">
-        <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[10px] text-slate-300">
+        <div className="flex items-center gap-1.5 shrink-0">
           {slidesData.map((s, idx) => (
             <button
               key={s.key}
@@ -455,7 +453,7 @@ export const HomeLinkedClubTickerPanel: React.FC<HomeLinkedClubTickerPanelProps>
             />
           ))}
         </div>
-        <span className="truncate">
+        <span className="leading-snug break-words">
           {currentSlide.key === 'fielders' && activeClub.teamStats?.fieldingMatchesCompiled
             ? `Catches compiled from ${activeClub.teamStats.fieldingMatchesCompiled} published scorecards`
             : `Synced live · ${activeClub.players.length} squad players`}

@@ -266,12 +266,20 @@ function getHeroMetric(slide: HomeTopPerformerSlide): { value: string; unit: str
   return { value: slide.runs.toLocaleString(), unit: 'RUNS' };
 }
 
+function getDisciplineSubtitle(slide: HomeTopPerformerSlide): string {
+  const disc = slide.discipline || 'batting';
+  if (disc === 'bowling') return 'Bowling Stats';
+  if (disc === 'fielding') return 'Fielding Stats';
+  if (disc === 'allround') return 'All-Round Stats';
+  return 'Batting Stats';
+}
+
 function getStatTiles(slide: HomeTopPerformerSlide): Array<{ label: string; value: string; toneClass: string }> {
   const disc = slide.discipline || 'batting';
   if (disc === 'bowling') {
     return [
       { label: 'Wickets', value: String(slide.wickets), toneClass: 'text-emerald-300' },
-      { label: 'Econ', value: Number(slide.economy || 0).toFixed(2), toneClass: 'text-white' },
+      { label: 'Economy', value: Number(slide.economy || 0).toFixed(2), toneClass: 'text-white' },
       { label: 'Best', value: slide.bestBowling || '—', toneClass: 'text-teal-200' },
       { label: 'Matches', value: String(slide.matches), toneClass: 'text-cyan-200' },
     ];
@@ -288,9 +296,9 @@ function getStatTiles(slide: HomeTopPerformerSlide): Array<{ label: string; valu
   }
   return [
     { label: 'Runs', value: slide.runs.toLocaleString(), toneClass: 'text-amber-300' },
-    { label: 'Avg', value: Number(slide.average || 0).toFixed(1), toneClass: 'text-white' },
-    { label: 'SR', value: Number(slide.strikeRate || 0).toFixed(1), toneClass: 'text-orange-200' },
-    { label: 'High', value: slide.highScoreText || String(slide.highestScore), toneClass: 'text-emerald-300' },
+    { label: 'Average', value: Number(slide.average || 0).toFixed(1), toneClass: 'text-white' },
+    { label: 'Strike Rate', value: Number(slide.strikeRate || 0).toFixed(1), toneClass: 'text-orange-200' },
+    { label: 'High Score', value: slide.highScoreText || String(slide.highestScore), toneClass: 'text-emerald-300' },
   ];
 }
 
@@ -406,11 +414,11 @@ export const HeroBoardsSlider: React.FC<HeroBoardsSliderProps> = ({
             ) : (
               <Building className="w-3.5 h-3.5 shrink-0" />
             )}
-            <span className="truncate">
+            <span className="leading-snug break-words">
               {currentBoard.isLinkedClub ? 'Live Linked Club' : 'Registered Cricket Board'}
             </span>
           </div>
-          <div className="text-[11px] text-slate-300/80 mt-0.5 tabular-nums">
+          <div className="text-[11px] text-slate-300/85 mt-0.5 tabular-nums">
             {String(safeIndex + 1).padStart(2, '0')} / {String(totalSlides).padStart(2, '0')} · Real Data
           </div>
         </div>
@@ -468,20 +476,20 @@ export const HeroBoardsSlider: React.FC<HeroBoardsSliderProps> = ({
           </div>
 
           <div className="min-w-0 flex-1">
-            <h3 className="font-display text-base sm:text-lg font-extrabold text-white truncate leading-tight">
+            <h3 className="font-display text-sm sm:text-base font-extrabold text-white leading-snug break-words whitespace-normal">
               {currentBoard.name}
             </h3>
-            <div className="text-xs text-slate-300 mt-1 truncate">
+            <div className="text-[11px] sm:text-xs text-slate-300 mt-1 leading-snug break-words whitespace-normal">
               {[currentBoard.city, currentBoard.country].filter(Boolean).join(', ') || currentBoard.region}
               {currentBoard.registrationNumber ? ` · ${currentBoard.registrationNumber}` : ''}
             </div>
             {currentBoard.isLinkedClub ? (
-              <div className={`text-[11px] font-semibold mt-1 tabular-nums ${skin.accentText}`}>
+              <div className={`text-[11px] font-semibold mt-1 tabular-nums leading-snug ${skin.accentText}`}>
                 {currentBoard.playersCount} Squad Players · Real-time Mirror
               </div>
             ) : (
               currentBoard.description && (
-                <p className="text-xs text-slate-300/90 line-clamp-2 mt-1.5 leading-relaxed">
+                <p className="text-[11px] sm:text-xs text-slate-300/90 mt-1.5 leading-relaxed break-words">
                   {currentBoard.description}
                 </p>
               )
@@ -491,55 +499,55 @@ export const HeroBoardsSlider: React.FC<HeroBoardsSliderProps> = ({
 
         {/* Metrics Grid */}
         {currentBoard.isLinkedClub ? (
-          <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-black/45 border border-white/10 p-2.5 text-center">
+          <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-black/45 border border-white/10 p-2 text-center">
             <div className="min-w-0">
-              <div className="text-[10px] text-slate-400 truncate">Played</div>
-              <div className="text-sm font-extrabold text-white tabular-nums mt-0.5">
+              <div className="text-[10px] text-slate-300 leading-tight">Played</div>
+              <div className="text-xs sm:text-sm font-extrabold text-white tabular-nums mt-0.5">
                 {currentBoard.matchesCount ?? 0}
               </div>
             </div>
             <div className="min-w-0">
-              <div className="text-[10px] text-slate-400 truncate">Won</div>
-              <div className="text-sm font-extrabold text-emerald-300 tabular-nums mt-0.5">
+              <div className="text-[10px] text-slate-300 leading-tight">Won</div>
+              <div className="text-xs sm:text-sm font-extrabold text-emerald-300 tabular-nums mt-0.5">
                 {currentBoard.wonCount ?? 0}
               </div>
             </div>
             <div className="min-w-0">
-              <div className="text-[10px] text-slate-400 truncate">Lost</div>
-              <div className="text-sm font-extrabold text-rose-300 tabular-nums mt-0.5">
+              <div className="text-[10px] text-slate-300 leading-tight">Lost</div>
+              <div className="text-xs sm:text-sm font-extrabold text-rose-300 tabular-nums mt-0.5">
                 {currentBoard.lostCount ?? 0}
               </div>
             </div>
             <div className="min-w-0">
-              <div className="text-[10px] text-slate-400 truncate">Runs</div>
-              <div className="text-sm font-extrabold text-amber-300 tabular-nums mt-0.5">
+              <div className="text-[10px] text-slate-300 leading-tight">Runs</div>
+              <div className="text-xs sm:text-sm font-extrabold text-amber-300 tabular-nums mt-0.5">
                 {(currentBoard.totalRuns ?? 0).toLocaleString()}
               </div>
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-black/45 border border-white/10 p-2.5 text-center">
+          <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-black/45 border border-white/10 p-2 text-center">
             <div className="min-w-0">
-              <div className="text-[10px] text-slate-400 truncate">Clubs</div>
-              <div className="text-sm font-extrabold text-emerald-300 tabular-nums mt-0.5">
+              <div className="text-[10px] text-slate-300 leading-tight">Clubs</div>
+              <div className="text-xs sm:text-sm font-extrabold text-emerald-300 tabular-nums mt-0.5">
                 {currentBoard.teamsCount}
               </div>
             </div>
             <div className="min-w-0">
-              <div className="text-[10px] text-slate-400 truncate">Players</div>
-              <div className="text-sm font-extrabold text-sky-300 tabular-nums mt-0.5">
+              <div className="text-[10px] text-slate-300 leading-tight">Players</div>
+              <div className="text-xs sm:text-sm font-extrabold text-sky-300 tabular-nums mt-0.5">
                 {currentBoard.playersCount}
               </div>
             </div>
             <div className="min-w-0">
-              <div className="text-[10px] text-slate-400 truncate">Officials</div>
-              <div className="text-sm font-extrabold text-amber-300 tabular-nums mt-0.5">
+              <div className="text-[10px] text-slate-300 leading-tight">Officials</div>
+              <div className="text-xs sm:text-sm font-extrabold text-amber-300 tabular-nums mt-0.5">
                 {currentBoard.officialsCount}
               </div>
             </div>
             <div className="min-w-0">
-              <div className="text-[10px] text-slate-400 truncate">Events</div>
-              <div className="text-sm font-extrabold text-white tabular-nums mt-0.5">
+              <div className="text-[10px] text-slate-300 leading-tight">Events</div>
+              <div className="text-xs sm:text-sm font-extrabold text-white tabular-nums mt-0.5">
                 {currentBoard.competitionsCount}
               </div>
             </div>
@@ -924,13 +932,13 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
             <div
               className={`relative z-10 px-4 sm:px-6 py-3 border-b ${perfTheme.headerBg} flex items-center justify-between gap-2`}
             >
-              <div className="flex items-center gap-2 min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 flex-1">
                 {perfTheme.icon}
-                <span className={`font-display font-extrabold text-sm ${perfTheme.accentText} truncate`}>
+                <span className={`font-display font-extrabold text-xs sm:text-sm ${perfTheme.accentText} leading-snug`}>
                   {currentPerformer.disciplineLabel || 'Top Performer'}
                 </span>
-                <span className="text-slate-500" aria-hidden="true">·</span>
-                <span className="text-xs font-semibold text-white truncate">
+                <span className="text-slate-500 text-xs" aria-hidden="true">·</span>
+                <span className="text-[11px] sm:text-xs font-semibold text-white leading-snug break-words">
                   {currentPerformer.boardName}
                 </span>
               </div>
@@ -1021,26 +1029,36 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                         )}
                       </div>
 
-                      <div className="min-w-0 space-y-1">
-                        <div className={`text-xs font-extrabold uppercase tracking-wider ${perfTheme.accentText} tabular-nums`}>
-                          Rank #{currentPerformer.boardRank} · {currentPerformer.disciplineLabel || 'Leader'}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className={`text-[11px] font-extrabold uppercase tracking-wide ${perfTheme.accentText} tabular-nums leading-snug break-words`}>
+                          Rank #{currentPerformer.boardRank} · {currentPerformer.disciplineLabel || 'Leader'} · {getDisciplineSubtitle(currentPerformer)}
                         </div>
-                        <h3 className="font-display text-xl sm:text-2xl lg:text-[26px] font-black text-white leading-tight truncate">
+                        <h3 className="font-display text-base sm:text-lg lg:text-xl font-black text-white leading-snug break-words whitespace-normal">
                           {currentPerformer.name}
                         </h3>
-                        <div className="text-xs sm:text-sm font-medium text-slate-300 truncate">
+                        <div className="text-[11px] sm:text-xs font-medium text-slate-200 leading-snug break-words whitespace-normal">
                           {currentPerformer.primaryRole}
                           {currentPerformer.boardLocation ? ` · ${currentPerformer.boardLocation}` : ''}
+                          {!currentPerformer.isLinkedClub && currentPerformer.teamName
+                            ? ` · ${currentPerformer.teamName}`
+                            : ''}
                         </div>
+                        {(currentPerformer.battingStyle || currentPerformer.bowlingStyle) && (
+                          <div className="text-[10.5px] sm:text-[11px] text-slate-300 leading-snug break-words">
+                            {[currentPerformer.battingStyle, currentPerformer.bowlingStyle]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     {!widePerfMode && (
-                      <div className="text-right shrink-0">
-                        <div className={`font-display text-3xl sm:text-4xl font-black tabular-nums leading-none ${perfTheme.heroStatClass}`}>
+                      <div className="text-right shrink-0 pl-1">
+                        <div className={`font-display text-2xl sm:text-3xl font-black tabular-nums leading-none ${perfTheme.heroStatClass}`}>
                           {heroMetric.value}
                         </div>
-                        <div className="text-[10px] font-extrabold tracking-widest text-slate-300 mt-1">
+                        <div className="text-[9px] sm:text-[10px] font-extrabold tracking-wider text-slate-200 mt-1">
                           {heroMetric.unit}
                         </div>
                       </div>
@@ -1080,16 +1098,16 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
 
                 {/* Right / Telemetry Stat Deck + Up Next Queue */}
                 <div className={widePerfMode ? 'lg:col-span-6 space-y-4' : 'space-y-4'}>
-                  <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {statTiles.map((tile) => (
                       <div
                         key={tile.label}
-                        className={`rounded-2xl border ${perfTheme.statTileBg} p-3 text-center`}
+                        className={`rounded-2xl border ${perfTheme.statTileBg} px-2.5 py-2.5 text-center`}
                       >
-                        <div className="text-[10px] sm:text-[11px] font-semibold text-slate-300/90 truncate">
+                        <div className="text-[10px] sm:text-[11px] font-semibold text-slate-200 leading-tight whitespace-normal">
                           {tile.label}
                         </div>
-                        <div className={`text-base sm:text-lg font-black tabular-nums mt-1 ${tile.toneClass}`}>
+                        <div className={`text-sm sm:text-base font-black tabular-nums mt-1 break-words ${tile.toneClass}`}>
                           {tile.value}
                         </div>
                       </div>
@@ -1098,10 +1116,10 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
 
                   {widePerfMode && upcomingQueue.length > 0 && (
                     <div className="space-y-2">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-300">
                         Up Next in Rotation
                       </div>
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {upcomingQueue.map(({ slide, index }) => {
                           const qTheme = DISCIPLINE_THEMES[slide.discipline || 'batting'];
                           const qMetric = getHeroMetric(slide);
@@ -1113,19 +1131,21 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                                 setPerfDirection(index >= safePerfIndex ? 'next' : 'prev');
                                 setPerfIndex(index);
                               }}
-                              className="rounded-xl bg-black/40 hover:bg-black/65 border border-white/10 hover:border-white/25 px-3 py-2 text-left flex items-center justify-between gap-2 transition min-w-0"
+                              className="rounded-xl bg-black/45 hover:bg-black/70 border border-white/10 hover:border-white/25 px-3 py-2 text-left flex items-center justify-between gap-2.5 transition min-w-0"
                             >
-                              <div className="min-w-0">
-                                <div className="text-xs font-bold text-white truncate">{slide.name}</div>
-                                <div className={`text-[10px] font-semibold truncate ${qTheme.accentText}`}>
-                                  #{slide.boardRank} {slide.disciplineLabel}
+                              <div className="min-w-0 flex-1">
+                                <div className="text-[11px] sm:text-xs font-bold text-white leading-snug break-words whitespace-normal">
+                                  {slide.name}
+                                </div>
+                                <div className={`text-[10px] font-semibold leading-snug break-words ${qTheme.accentText}`}>
+                                  #{slide.boardRank} {slide.disciplineLabel} · {getDisciplineSubtitle(slide)}
                                 </div>
                               </div>
                               <div className="text-right shrink-0">
-                                <div className={`text-xs font-black tabular-nums ${qTheme.accentText}`}>
+                                <div className={`text-xs sm:text-sm font-black tabular-nums ${qTheme.accentText}`}>
                                   {qMetric.value}
                                 </div>
-                                <div className="text-[9px] text-slate-400">{qMetric.unit}</div>
+                                <div className="text-[9px] text-slate-300">{qMetric.unit}</div>
                               </div>
                             </button>
                           );
@@ -1138,19 +1158,33 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
 
               {/* Footer Controls & Action */}
               <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/10">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="text-xs text-slate-300 tabular-nums truncate">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] sm:text-xs text-slate-200 tabular-nums leading-relaxed break-words whitespace-normal">
                     {currentPerformer.matches} Matches
                     {(currentPerformer.fifties ?? 0) > 0 ? ` · ${currentPerformer.fifties}×50s` : ''}
                     {(currentPerformer.hundreds ?? 0) > 0 ? ` · ${currentPerformer.hundreds}×100s` : ''}
+                    {(currentPerformer.fours ?? 0) > 0 ? ` · ${currentPerformer.fours} Fours` : ''}
+                    {(currentPerformer.sixes ?? 0) > 0 ? ` · ${currentPerformer.sixes} Sixes` : ''}
                     {currentPerformer.discipline === 'batting' && (currentPerformer.wickets ?? 0) > 0
-                      ? ` · ${currentPerformer.wickets} Wkts`
+                      ? ` · ${currentPerformer.wickets} Wickets`
                       : ''}
                     {currentPerformer.discipline === 'bowling' && (currentPerformer.runs ?? 0) > 0
                       ? ` · ${currentPerformer.runs} Runs`
                       : ''}
+                    {currentPerformer.discipline === 'fielding' && (currentPerformer.runs ?? 0) > 0
+                      ? ` · ${currentPerformer.runs} Runs`
+                      : ''}
+                    {currentPerformer.discipline === 'fielding' && (currentPerformer.wickets ?? 0) > 0
+                      ? ` · ${currentPerformer.wickets} Wickets`
+                      : ''}
                     {currentPerformer.discipline !== 'fielding' && (currentPerformer.catches ?? 0) > 0
-                      ? ` · ${currentPerformer.catches} Ct`
+                      ? ` · ${currentPerformer.catches} Catches`
+                      : ''}
+                    {(currentPerformer.stumpings ?? 0) > 0 && currentPerformer.discipline !== 'fielding'
+                      ? ` · ${currentPerformer.stumpings} Stumpings`
+                      : ''}
+                    {(currentPerformer.runOuts ?? 0) > 0 && currentPerformer.discipline !== 'fielding'
+                      ? ` · ${currentPerformer.runOuts} Run Outs`
                       : ''}
                   </div>
                 </div>
@@ -1269,7 +1303,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
             <div className="relative z-10 px-4 sm:px-5 py-3 border-b border-cyan-400/20 bg-cyan-950/35 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0 flex-1">
                 <UserCheck className="w-4 h-4 text-cyan-300 shrink-0" />
-                <span className="font-display font-extrabold text-sm text-cyan-200 truncate">
+                <span className="font-display font-extrabold text-xs sm:text-sm text-cyan-200 leading-snug break-words">
                   Board Officials
                 </span>
               </div>
@@ -1336,20 +1370,20 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                     )}
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-cyan-300 truncate">
+                    <div className="text-[11px] sm:text-xs font-bold text-cyan-300 leading-snug break-words">
                       {currentOfficial.boardName}
                     </div>
-                    <div className="text-[11px] text-slate-400 truncate">
+                    <div className="text-[10.5px] sm:text-[11px] text-slate-300 leading-snug break-words">
                       {currentOfficial.boardLocation}
                     </div>
                   </div>
                 </div>
 
                 <div className="text-right shrink-0">
-                  <div className="text-sm font-extrabold text-emerald-300 tabular-nums">
+                  <div className="text-xs sm:text-sm font-extrabold text-emerald-300 tabular-nums">
                     Rank #{currentOfficial.boardRank}
                   </div>
-                  <div className="text-[11px] text-slate-400 truncate max-w-[140px]">
+                  <div className="text-[10.5px] sm:text-[11px] text-slate-300 leading-snug max-w-[160px] break-words">
                     {currentOfficial.officialRole}
                   </div>
                 </div>
@@ -1376,17 +1410,17 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                 </div>
 
                 <div className="min-w-0 flex-1 space-y-1">
-                  <h3 className="font-display text-lg sm:text-xl font-extrabold text-white truncate">
+                  <h3 className="font-display text-base sm:text-lg font-extrabold text-white leading-snug break-words whitespace-normal">
                     {currentOfficial.fullName}
                   </h3>
-                  <div className="text-xs font-semibold text-cyan-300 truncate">
+                  <div className="text-[11px] sm:text-xs font-semibold text-cyan-300 leading-snug break-words whitespace-normal">
                     {currentOfficial.officialRole}
                     {currentOfficial.designation &&
                     currentOfficial.designation !== currentOfficial.officialRole
                       ? ` · ${currentOfficial.designation}`
                       : ''}
                   </div>
-                  <div className="text-xs text-slate-300 flex items-center gap-1.5">
+                  <div className="text-[11px] sm:text-xs text-slate-300 flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     <span>Verified Public Board Official</span>
                   </div>
@@ -1394,7 +1428,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
               </div>
 
               <div className="rounded-2xl bg-black/45 border border-cyan-400/20 p-3.5 min-h-[68px] flex items-center">
-                <p className="text-xs sm:text-sm text-slate-200 leading-relaxed line-clamp-2">
+                <p className="text-[11px] sm:text-xs text-slate-200 leading-relaxed break-words whitespace-normal">
                   {currentOfficial.bio
                     ? currentOfficial.bio
                     : `Serving as ${currentOfficial.designation || currentOfficial.officialRole} for ${currentOfficial.boardName}, overseeing sanctioned club operations and competitions.`}
