@@ -48,6 +48,7 @@ import {
 } from '../utils/duplicatePrevention';
 import { normalizeManualPlayerName } from '../utils/playerName';
 import { formatDismissalLine } from '../utils/scorecardShare';
+import { isAppAdmin } from '../utils/rbac';
 
 function getRealOwnerEmail(user: any): string | undefined {
   const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
@@ -75,36 +76,77 @@ export interface MatchDetailsUpdate {
   statusNote?: string;
 }
 
+export function isMatchCompleted(match: { status?: string } | null | undefined): boolean {
+  const s = String(match?.status || '').trim().toLowerCase();
+  return s === 'completed' || s === 'finished';
+}
+
+export function isMatchActivelyLive(
+  match: {
+    status?: string;
+    innings1?: { balls?: any[]; legalBallsBowled?: number };
+    innings2?: { balls?: any[]; legalBallsBowled?: number };
+  } | null | undefined,
+): boolean {
+  if (!match) return false;
+  const s = String(match.status || '').trim().toLowerCase();
+  if (s === 'completed' || s === 'finished' || s === 'abandoned') return false;
+  if (s === 'live' || s === 'innings break' || s === 'toss' || s === 'in progress') return true;
+  const inn1Balls = Number(match.innings1?.balls?.length || 0);
+  const inn1Legal = Number(match.innings1?.legalBallsBowled || 0);
+  const inn2Balls = Number(match.innings2?.balls?.length || 0);
+  const inn2Legal = Number(match.innings2?.legalBallsBowled || 0);
+  return inn1Balls > 0 || inn1Legal > 0 || inn2Balls > 0 || inn2Legal > 0;
+}
+
+export function isAppAdminMatchUser(user: any): boolean {
+  if (!user) return false;
+  return Boolean(
+    isAppAdmin(user) ||
+      user.isAppAdmin === true ||
+      user.role === 'super_admin' ||
+      user.role === 'admin' ||
+      user.id === 'usr_muhammad_imran' ||
+      user.id === 'user-imran'
+  );
+}
+
+export function canDeleteMatch(user: any): boolean {
+  return isAppAdminMatchUser(user);
+}
+
 export function canManageMatch(
-  record: { ownerId?: string; createdBy?: string; ownerMobile?: string; ownerEmail?: string; scorerId?: string } | null | undefined,
+  record: { ownerId?: string; createdBy?: string; ownerMobile?: string; ownerEmail?: string; scorerId?: string; status?: string } | null | undefined,
   user: any,
+  isBoardOfficial = false,
 ): boolean {
   if (!record || !user) return false;
+  if (isAppAdminMatchUser(user)) return true;
+  if (isMatchCompleted(record)) return false;
   const userEmail = getRealOwnerEmail(user);
   return Boolean(
-    user.isAppAdmin === true ||
-      user.role === 'admin' ||
-      user.role === 'super_admin' ||
+    isBoardOfficial ||
       user.id === record.ownerId ||
       user.id === record.createdBy ||
       user.id === (record as any).scorerId ||
       (user.localMobile && record.ownerMobile === user.localMobile) ||
-      (userEmail && record.ownerEmail?.toLowerCase() === userEmail) ||
-      user.id === 'usr_muhammad_imran' ||
-      user.id === 'user-imran',
+      (userEmail && record.ownerEmail?.toLowerCase() === userEmail),
   );
 }
 
 function checkEngineAuthorization(
-  record: { ownerId?: string; createdBy?: string; ownerMobile?: string; ownerEmail?: string; scorerId?: string },
+  record: { ownerId?: string; createdBy?: string; ownerMobile?: string; ownerEmail?: string; scorerId?: string; status?: string },
   user: any,
   entityName: string
 ): void {
   if (!user) {
     throw new Error(`Authentication required: Please sign in to modify or delete this ${entityName}.`);
   }
+  if (isMatchCompleted(record) && !isAppAdminMatchUser(user)) {
+    throw new Error(`This ${entityName} is completed and locked. Only App Admin can modify a completed ${entityName}.`);
+  }
   if (!canManageMatch(record, user)) {
-    throw new Error(`Unauthorized: Only the match owner or an App Administrator can modify or delete this ${entityName}.`);
+    throw new Error(`Unauthorized: Only the match owner, an appointed Board Official, or an App Administrator can modify this ${entityName}.`);
   }
 }
 
@@ -586,6 +628,10 @@ class CricketMatchEngine {
   private activeUserScope: string | null = null;
   private matchScorerTokens: Map<string, string> = new Map();
   private matchPendingUndoIds: Set<string> = new Set();
+  private matchPendingAdminOverrideIds: Set<string> = new Set();
+  private matchLocalDirtyAt: Map<string, number> = new Map();
+  private knownServerMatchIds: Set<string> = new Set();
+  private inFlightRefreshPromise: Promise<CricketMatch[]> | null = null;
 
   constructor() {
     this.matches = this.loadLocalMatches();
@@ -750,7 +796,7 @@ class CricketMatchEngine {
         bw.economy = typeof bw.economy === 'number' && !isNaN(bw.economy) ? bw.economy : 0;
       });
 
-      if (inn.balls.length > 0) {
+      if (inn.balls.length > 0 && !inn.manualTargetOnly) {
         this.reconcileInningsBowlingAndOvers(inn, rules, match);
       }
 
@@ -935,7 +981,13 @@ class CricketMatchEngine {
   }
 
   // Fast, non-blocking persist: Notifies React state instantly, defers expensive localStorage serialization
-  public persist(options?: { onlyMatches?: boolean; immediate?: boolean; matchIdToSync?: string; event?: any }) {
+  public persist(options?: {
+    onlyMatches?: boolean;
+    immediate?: boolean;
+    matchIdToSync?: string;
+    syncImmediately?: boolean;
+    event?: any;
+  }) {
     // 1. Notify listeners IMMEDIATELY - 0ms UI delay
     this.notify(options?.event);
 
@@ -963,10 +1015,19 @@ class CricketMatchEngine {
 
     // 3. Queue background asynchronous server sync if requested
     if (options?.matchIdToSync) {
+      this.matchLocalDirtyAt.set(options.matchIdToSync, Date.now());
       if (options?.event?.type === 'BALL_UNDONE') {
         this.matchPendingUndoIds.add(options.matchIdToSync);
       }
-      this.queueMatchSync(options.matchIdToSync);
+      if (options?.syncImmediately) {
+        if (this.syncMatchTimers.has(options.matchIdToSync)) {
+          clearTimeout(this.syncMatchTimers.get(options.matchIdToSync));
+          this.syncMatchTimers.delete(options.matchIdToSync);
+        }
+        void this.syncMatchNow(options.matchIdToSync);
+      } else {
+        this.queueMatchSync(options.matchIdToSync);
+      }
       const matchToSync = this.getMatch(options.matchIdToSync);
       if (matchToSync?.broadcastOverlay?.token) {
         this.pushImmediateBroadcastSync(matchToSync, options.event);
@@ -1094,12 +1155,14 @@ class CricketMatchEngine {
       }
 
       // 2. Also merge global public/shared server records without clobbering user records
+      let serverMatches: CricketMatch[] | null = null;
       await Promise.all([
         fetch('/api/matches', { headers, credentials: 'same-origin' })
           .then((r) => (r.ok ? r.json() : null))
           .then((j) => {
             if (j?.success && Array.isArray(j.data)) {
-              this.matches = this.mergeCollectionById(this.matches, j.data, (m) => this.sanitizeMatch(m));
+              serverMatches = j.data;
+              this.applyServerMatchesSnapshot(j.data, { notifyIfChanged: false });
             }
           })
           .catch(() => {}),
@@ -1129,7 +1192,7 @@ class CricketMatchEngine {
           .catch(() => {}),
       ]);
 
-      // 3. Push any user-created local records up to the backend if they aren't saved remotely yet
+      // 3. Push any user-created local records up to the backend ONLY if not already newer on the server
       const userId = user.id;
       const userMobile = user.localMobile || user.normalizedPhone;
       const userEmail = getRealOwnerEmail(user);
@@ -1139,16 +1202,49 @@ class CricketMatchEngine {
         (userMobile && rec.ownerMobile === userMobile) ||
         (userEmail && rec.ownerEmail?.toLowerCase() === userEmail);
 
+      const serverMatchMap = new Map<string, CricketMatch>();
+      if (Array.isArray(serverMatches)) {
+        for (const sm of serverMatches) {
+          if (sm?.id) serverMatchMap.set(sm.id, sm);
+        }
+      }
+
       const postHeaders = authService.getAuthHeaders(true);
       for (const m of this.matches.filter(isOwnedByCurrentUser)) {
+        const remote = serverMatchMap.get(m.id);
+        if (remote) {
+          const localBalls = (m.innings1?.balls?.length || 0) + (m.innings2?.balls?.length || 0);
+          const remoteBalls = (remote.innings1?.balls?.length || 0) + (remote.innings2?.balls?.length || 0);
+          const localTs = new Date(m.lastUpdated || 0).getTime();
+          const remoteTs = new Date(remote.lastUpdated || 0).getTime();
+          if (remoteBalls >= localBalls && remoteTs >= localTs) {
+            continue;
+          }
+          void this.syncMatchNow(m.id);
+          continue;
+        }
         fetch('/api/matches', {
           method: 'POST',
           headers: postHeaders,
           credentials: 'same-origin',
           body: JSON.stringify(m),
         })
-          .then((res) => {
-            if (!res.ok && res.status >= 500) syncService.queueMatchSync(m);
+          .then(async (res) => {
+            if (res.ok) {
+              this.knownServerMatchIds.add(m.id);
+              const j = await res.json().catch(() => null);
+              if (j?.success && j?.data) {
+                const idx = this.matches.findIndex((item) => item.id === m.id);
+                if (idx >= 0) {
+                  this.matches[idx] = {
+                    ...this.matches[idx],
+                    syncSeq: j.data.syncSeq,
+                  };
+                }
+              }
+            } else if (res.status >= 500) {
+              syncService.queueMatchSync(m);
+            }
           })
           .catch(() => syncService.queueMatchSync(m));
       }
@@ -1183,6 +1279,111 @@ class CricketMatchEngine {
     }
   }
 
+  private applyServerMatchesSnapshot(
+    incomingRaw: CricketMatch[],
+    options?: { notifyIfChanged?: boolean },
+  ): boolean {
+    const now = Date.now();
+    const incoming = incomingRaw.filter((m) => m && m.id).map((m) => this.sanitizeMatch({ ...m }));
+    const incomingIds = new Set(incoming.map((m) => m.id));
+    const prevSignature = this.matches
+      .map((m) => `${m.id}:${m.status}:${m.syncSeq || 0}:${m.lastUpdated || ''}:${m.innings1?.totalRuns || 0}/${m.innings1?.wickets || 0}:${m.innings2?.totalRuns || 0}/${m.innings2?.wickets || 0}`)
+      .join('|');
+
+    const map = new Map<string, CricketMatch>();
+    for (const local of this.matches) {
+      if (!local?.id) continue;
+      // Remove matches that were previously synced from server and are now deleted on server
+      // unless actively modified locally within the last 12 seconds.
+      const dirtyAt = this.matchLocalDirtyAt.get(local.id) || 0;
+      const recentlyDirty = now - dirtyAt < 12000;
+      if (this.knownServerMatchIds.has(local.id) && !incomingIds.has(local.id) && !recentlyDirty) {
+        continue;
+      }
+      map.set(local.id, local);
+    }
+
+    for (const remote of incoming) {
+      const existing = map.get(remote.id);
+      if (!existing) {
+        map.set(remote.id, remote);
+        continue;
+      }
+      const dirtyAt = this.matchLocalDirtyAt.get(remote.id) || 0;
+      const hasPendingLocalWrite = this.syncMatchTimers.has(remote.id) || now - dirtyAt < 4000;
+      const remoteSeq = Number(remote.syncSeq || 0);
+      const localSeq = Number(existing.syncSeq || 0);
+      const remoteTs = new Date(remote.lastUpdated || 0).getTime();
+      const localTs = new Date(existing.lastUpdated || 0).getTime();
+      const remoteBalls = (remote.innings1?.balls?.length || 0) + (remote.innings2?.balls?.length || 0);
+      const localBalls = (existing.innings1?.balls?.length || 0) + (existing.innings2?.balls?.length || 0);
+
+      if (hasPendingLocalWrite && localBalls > remoteBalls && localTs > remoteTs) {
+        continue;
+      }
+      if (remoteSeq > localSeq || remoteTs >= localTs || remoteBalls > localBalls) {
+        map.set(remote.id, remote);
+      }
+    }
+
+    this.knownServerMatchIds = incomingIds;
+
+    const merged = Array.from(map.values()).sort((a, b) => {
+      const aLive = isMatchActivelyLive(a) ? 1 : 0;
+      const bLive = isMatchActivelyLive(b) ? 1 : 0;
+      if (aLive !== bLive) return bLive - aLive;
+      const aTs = new Date(a.lastUpdated || a.date || 0).getTime() || 0;
+      const bTs = new Date(b.lastUpdated || b.date || 0).getTime() || 0;
+      return bTs - aTs;
+    });
+
+    const nextSignature = merged
+      .map((m) => `${m.id}:${m.status}:${m.syncSeq || 0}:${m.lastUpdated || ''}:${m.innings1?.totalRuns || 0}/${m.innings1?.wickets || 0}:${m.innings2?.totalRuns || 0}/${m.innings2?.wickets || 0}`)
+      .join('|');
+
+    const changed = prevSignature !== nextSignature;
+    this.matches = merged;
+    if (changed) {
+      this.writeMatchesToStorage();
+      if (options?.notifyIfChanged !== false) {
+        this.notify({ type: 'MATCHES_REFRESHED' });
+      }
+    }
+    return changed;
+  }
+
+  /**
+   * Fetches all platform matches (including every user-created live match) from the server
+   * so Home Dashboard, Matches Center, and App Admin stay synchronized in near real-time.
+   */
+  public refreshMatchesFromServer(): Promise<CricketMatch[]> {
+    if (!this.isOnline || typeof window === 'undefined') {
+      return Promise.resolve(this.getMatches());
+    }
+    if (this.inFlightRefreshPromise) {
+      return this.inFlightRefreshPromise;
+    }
+    const headers = authService.getAuthHeaders(false);
+    this.inFlightRefreshPromise = fetch('/api/matches', {
+      headers,
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+      .then(async (res) => {
+        if (!res.ok) return this.getMatches();
+        const json = await res.json().catch(() => null);
+        if (json?.success && Array.isArray(json.data)) {
+          this.applyServerMatchesSnapshot(json.data, { notifyIfChanged: true });
+        }
+        return this.getMatches();
+      })
+      .catch(() => this.getMatches())
+      .finally(() => {
+        this.inFlightRefreshPromise = null;
+      });
+    return this.inFlightRefreshPromise;
+  }
+
   /**
    * Flushes current user's workspace cleanly on explicit logout and switches active view scope
    * back to baseline without erasing the account's server-saved records.
@@ -1195,6 +1396,7 @@ class CricketMatchEngine {
     this.leagues = this.getDefaultLeagues();
     this.teams = [...INITIAL_TOURNAMENT_TEAMS];
     this.notify();
+    void this.refreshMatchesFromServer();
   }
 
   private async syncFromServer() {
@@ -1204,15 +1406,8 @@ class CricketMatchEngine {
         await this.syncForAuthenticatedUser(user);
         return;
       }
-      const res = await fetch('/api/matches', { credentials: 'same-origin' });
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && Array.isArray(json.data) && json.data.length > 0) {
-          this.matches = this.mergeCollectionById(this.matches, json.data, (m) => this.sanitizeMatch(m));
-          this.persist({ immediate: false });
-        }
-      }
-    } catch (e) {
+      await this.refreshMatchesFromServer();
+    } catch {
       // Offline mode is completely supported
     }
   }
@@ -1368,7 +1563,9 @@ class CricketMatchEngine {
     }
 
     const isUndo = Boolean(options?.isUndo || this.matchPendingUndoIds.has(matchId));
+    const isAdminOverride = Boolean(this.matchPendingAdminOverrideIds.has(matchId));
     this.matchPendingUndoIds.delete(matchId);
+    this.matchPendingAdminOverrideIds.delete(matchId);
 
     const payload: any = user
       ? {
@@ -1380,19 +1577,42 @@ class CricketMatchEngine {
           ownerEmail: match.ownerEmail || getRealOwnerEmail(user),
           expectedSyncSeq: match.syncSeq ?? 0,
           _isUndo: isUndo,
+          _adminOverride: isAdminOverride,
         }
       : {
           ...match,
           expectedSyncSeq: match.syncSeq ?? 0,
           _isUndo: isUndo,
+          _adminOverride: isAdminOverride,
         };
 
-    const res = await fetch(`/api/matches/${encodeURIComponent(match.id)}`, {
+    let res = await fetch(`/api/matches/${encodeURIComponent(match.id)}`, {
       method: 'PUT',
       headers,
       credentials: 'same-origin',
       body: JSON.stringify(payload),
     });
+
+    // If a mobile user's session fell back offline without a live token, re-sync their profile and retry once
+    if (res.status === 401 && !scorerToken && (user?.offlinePendingSync || user?.offlineSession)) {
+      const restored = await authService.syncPendingOfflineProfile().catch(() => null);
+      if (restored) {
+        const retryHeaders = authService.getAuthHeaders(true);
+        const retryPayload = {
+          ...payload,
+          createdBy: !payload.createdBy || String(payload.createdBy).startsWith('offline_') ? restored.id : payload.createdBy,
+          ownerId: !payload.ownerId || String(payload.ownerId).startsWith('offline_') ? restored.id : payload.ownerId,
+          ownerName: payload.ownerName || restored.name,
+          ownerMobile: payload.ownerMobile || restored.localMobile || restored.normalizedPhone,
+        };
+        res = await fetch(`/api/matches/${encodeURIComponent(match.id)}`, {
+          method: 'PUT',
+          headers: retryHeaders,
+          credentials: 'same-origin',
+          body: JSON.stringify(retryPayload),
+        });
+      }
+    }
 
     const json = await res.json().catch(() => ({}));
 
@@ -1407,6 +1627,9 @@ class CricketMatchEngine {
     }
 
     if (res.status === 403 || res.status === 401) {
+      if (res.status === 401 && !scorerToken) {
+        syncService.queueMatchSync(match);
+      }
       return {
         ok: false,
         revoked: json?.code === 'SCORER_TOKEN_INVALID' || json?.code === 'SCORER_UPDATE_UNAUTHORIZED',
@@ -1415,6 +1638,8 @@ class CricketMatchEngine {
     }
 
     if (res.ok && json?.success && json?.data) {
+      this.knownServerMatchIds.add(match.id);
+      this.matchLocalDirtyAt.delete(match.id);
       const idx = this.matches.findIndex((m) => m.id === match.id);
       if (idx >= 0) {
         const currentLocalBalls =
@@ -1424,7 +1649,7 @@ class CricketMatchEngine {
           (json.data.innings1?.balls?.length || 0) + (json.data.innings2?.balls?.length || 0);
         // Only overwrite local balls if server didn't lag behind newer taps made mid-flight;
         // always update syncSeq & coScorer metadata cleanly.
-        if (serverBalls >= currentLocalBalls) {
+        if (serverBalls >= currentLocalBalls || isUndo || isAdminOverride) {
           this.matches[idx] = this.sanitizeMatch(json.data);
         } else {
           this.matches[idx] = {
@@ -1555,7 +1780,13 @@ class CricketMatchEngine {
   }
 
   public getLiveMatches(): CricketMatch[] {
-    return this.matches.filter((m) => m.status === 'Live' || m.status === 'Innings Break');
+    return this.matches
+      .filter((m) => isMatchActivelyLive(m))
+      .sort((a, b) => {
+        const aTs = new Date(a.lastUpdated || a.date || 0).getTime() || 0;
+        const bTs = new Date(b.lastUpdated || b.date || 0).getTime() || 0;
+        return bTs - aTs;
+      });
   }
 
   public getCompletedMatches(): CricketMatch[] {
@@ -1657,6 +1888,11 @@ class CricketMatchEngine {
     nonStrikerName?: string;
     openingBowlerName?: string;
     startImmediately?: boolean;
+    startFromSecondInnings?: boolean;
+    targetRuns?: number;
+    chasingTeamSide?: 'teamA' | 'teamB';
+    firstInningsWickets?: number;
+    firstInningsOvers?: string;
   }): CricketMatch {
     const user = authService.getUser();
     const ownerMobile = user?.localMobile || user?.normalizedPhone;
@@ -1749,14 +1985,22 @@ class CricketMatchEngine {
     const snapshotsA: Record<string, any> = {};
     const snapshotsB: Record<string, any> = {};
 
-    const hasTossSetup = !!(params.tossWinnerSide && params.tossDecision);
-    const battingFirstSide: 'teamA' | 'teamB' = hasTossSetup
+    const isDirectSecondInnings = Boolean(
+      params.startFromSecondInnings && Number(params.targetRuns || 0) >= 1
+    );
+    const hasTossSetup = !isDirectSecondInnings && !!(params.tossWinnerSide && params.tossDecision);
+    const resolvedChasingSide: 'teamA' | 'teamB' = params.chasingTeamSide || 'teamB';
+    const battingFirstSide: 'teamA' | 'teamB' = isDirectSecondInnings
+      ? (resolvedChasingSide === 'teamA' ? 'teamB' : 'teamA')
+      : hasTossSetup
       ? ((params.tossWinnerSide === 'teamA' && params.tossDecision === 'Bat') || (params.tossWinnerSide === 'teamB' && params.tossDecision === 'Field') ? 'teamA' : 'teamB')
       : 'teamA';
-    const battingSquadRef = battingFirstSide === 'teamA' ? squadAIds : squadBIds;
-    const bowlingSquadRef = battingFirstSide === 'teamA' ? squadBIds : squadAIds;
-    const battingSnapshotsRef = battingFirstSide === 'teamA' ? snapshotsA : snapshotsB;
-    const bowlingSnapshotsRef = battingFirstSide === 'teamA' ? snapshotsB : snapshotsA;
+    // When launching directly in 2nd innings, entered opening batters belong to the chasing side
+    const initialBattingSide: 'teamA' | 'teamB' = isDirectSecondInnings ? resolvedChasingSide : battingFirstSide;
+    const battingSquadRef = initialBattingSide === 'teamA' ? squadAIds : squadBIds;
+    const bowlingSquadRef = initialBattingSide === 'teamA' ? squadBIds : squadAIds;
+    const battingSnapshotsRef = initialBattingSide === 'teamA' ? snapshotsA : snapshotsB;
+    const bowlingSnapshotsRef = initialBattingSide === 'teamA' ? snapshotsB : snapshotsA;
 
     let customOpeningBowlerId = '';
     let customNonStrikerId = '';
@@ -1790,8 +2034,8 @@ class CricketMatchEngine {
     const playingXIA = [...squadAIds];
     const playingXIB = [...squadBIds];
 
-    const isAConfirmed = hasTossSetup;
-    const isBConfirmed = hasTossSetup;
+    const isAConfirmed = hasTossSetup || isDirectSecondInnings;
+    const isBConfirmed = hasTossSetup || isDirectSecondInnings;
 
     const newMatch: CricketMatch = {
       id: matchId,
@@ -1880,8 +2124,23 @@ class CricketMatchEngine {
 
     this.matches.unshift(newMatch);
 
-    // Easy Cricket direct Toss + Openers initialization
-    if (hasTossSetup && params.tossWinnerSide && params.tossDecision) {
+    // Direct 2nd innings initialization (manual 1st innings target)
+    if (isDirectSecondInnings && Number(params.targetRuns || 0) >= 1) {
+      this.startSecondInningsWithTarget(
+        newMatch.id,
+        {
+          targetRuns: Number(params.targetRuns),
+          chasingTeamSide: resolvedChasingSide,
+          firstInningsWickets: params.firstInningsWickets,
+          firstInningsOvers: params.firstInningsOvers,
+          strikerId: customStrikerId || undefined,
+          nonStrikerId: customNonStrikerId || undefined,
+          openingBowlerId: customOpeningBowlerId || undefined,
+        },
+        { skipPersistAndSync: true }
+      );
+    } else if (hasTossSetup && params.tossWinnerSide && params.tossDecision) {
+      // Easy Cricket direct Toss + Openers initialization
       const winnerTeamId = params.tossWinnerSide === 'teamA' ? teamAId : teamBId;
       this.recordToss(newMatch.id, winnerTeamId, params.tossDecision);
 
@@ -1900,8 +2159,8 @@ class CricketMatchEngine {
     }
 
     const finalizedMatch = this.getMatch(newMatch.id) || newMatch;
+    this.matchLocalDirtyAt.set(finalizedMatch.id, Date.now());
     this.persist({ immediate: true });
-    syncService.queueMatchSync(finalizedMatch);
 
     if (this.isOnline && typeof window !== 'undefined') {
       fetch('/api/matches', {
@@ -1909,7 +2168,30 @@ class CricketMatchEngine {
         headers: authService.getAuthHeaders(true),
         credentials: 'same-origin',
         body: JSON.stringify(finalizedMatch),
-      }).catch(() => {});
+      })
+        .then(async (res) => {
+          if (res.ok) {
+            this.knownServerMatchIds.add(finalizedMatch.id);
+            const j = await res.json().catch(() => null);
+            if (j?.success && j?.data) {
+              const idx = this.matches.findIndex((m) => m.id === finalizedMatch.id);
+              if (idx >= 0) {
+                this.matches[idx] = {
+                  ...this.matches[idx],
+                  syncSeq: j.data.syncSeq,
+                };
+                this.writeMatchesToStorage();
+              }
+            }
+          } else {
+            syncService.queueMatchSync(finalizedMatch);
+          }
+        })
+        .catch(() => {
+          syncService.queueMatchSync(finalizedMatch);
+        });
+    } else {
+      syncService.queueMatchSync(finalizedMatch);
     }
 
     return finalizedMatch;
@@ -3165,7 +3447,20 @@ class CricketMatchEngine {
       throw new Error('Match not found.');
     }
     const user = actingUser !== undefined ? actingUser : authService.getUser();
-    checkEngineAuthorization(match as any, user, 'Match');
+    if (!user) {
+      throw new Error('Authentication required: Please sign in to update this match.');
+    }
+    if (isMatchCompleted(match) && !isAppAdminMatchUser(user)) {
+      throw new Error('This match is completed and locked. Only App Admin can modify a completed match.');
+    }
+    const isOfficialForMatch = Boolean(
+      match.boardId &&
+        typeof window !== 'undefined' &&
+        (window as any).__csBoardOfficialCheck?.(match.boardId, user)
+    );
+    if (!canManageMatch(match as any, user, isOfficialForMatch)) {
+      throw new Error('Unauthorized: Only the match owner, a Board Official, or App Admin can update this match.');
+    }
 
     const prevTeamAName = match.teamA?.teamName;
     const prevTeamBName = match.teamB?.teamName;
@@ -3249,7 +3544,10 @@ class CricketMatchEngine {
     if (updates.statusNote !== undefined) match.statusNote = updates.statusNote.trim();
 
     match.lastUpdated = new Date().toISOString();
-    this.persist({ onlyMatches: true, immediate: true, matchIdToSync: match.id });
+    if (isAppAdminMatchUser(user)) {
+      this.matchPendingAdminOverrideIds.add(match.id);
+    }
+    this.persist({ onlyMatches: true, immediate: true, matchIdToSync: match.id, syncImmediately: true });
     return match;
   }
 
@@ -3258,7 +3556,19 @@ class CricketMatchEngine {
     if (!target) return;
 
     const user = actingUser !== undefined ? actingUser : authService.getUser();
-    checkEngineAuthorization(target as any, user, 'Match');
+    if (!user) {
+      throw new Error('Authentication required: Please sign in to delete a match.');
+    }
+    if (!isAppAdminMatchUser(user)) {
+      throw new Error('Only App Admin can delete matches.');
+    }
+
+    if (this.syncMatchTimers.has(matchId)) {
+      clearTimeout(this.syncMatchTimers.get(matchId));
+      this.syncMatchTimers.delete(matchId);
+    }
+    this.knownServerMatchIds.delete(matchId);
+    this.matchLocalDirtyAt.delete(matchId);
 
     const snapshot = target;
     this.matches = this.matches.filter((m) => m.id !== matchId);
@@ -3446,7 +3756,7 @@ class CricketMatchEngine {
     match.statusNote = 'Both Playing XIs confirmed. Ready for Toss.';
     match.lastUpdated = new Date().toISOString();
 
-    this.persist();
+    this.persist({ onlyMatches: true, immediate: true, matchIdToSync: match.id, syncImmediately: true });
   }
 
   // ======================== WORKFLOW: TOSS ========================
@@ -3487,7 +3797,7 @@ class CricketMatchEngine {
     match.statusNote = `${winnerTeam.teamName} won the toss and elected to ${decision.toLowerCase()} first.`;
     match.lastUpdated = new Date().toISOString();
 
-    this.persist();
+    this.persist({ onlyMatches: true, immediate: true, matchIdToSync: match.id, syncImmediately: true });
   }
 
   // ======================== WORKFLOW: OPENERS SELECTION ========================
@@ -3606,7 +3916,227 @@ class CricketMatchEngine {
     }
 
     match.lastUpdated = new Date().toISOString();
-    this.persist();
+    this.persist({ onlyMatches: true, immediate: true, matchIdToSync: match.id, syncImmediately: true });
+  }
+
+  // ======================== WORKFLOW: JUMP TO 2ND INNINGS WITH TARGET ========================
+  public startSecondInningsWithTarget(
+    matchId: string,
+    params: {
+      targetRuns: number;
+      chasingTeamSide?: 'teamA' | 'teamB';
+      firstInningsWickets?: number;
+      firstInningsOvers?: string;
+      strikerId?: string;
+      nonStrikerId?: string;
+      openingBowlerId?: string;
+    },
+    options?: { skipPersistAndSync?: boolean }
+  ): CricketMatch | undefined {
+    const idx = this.matches.findIndex((m) => m.id === matchId);
+    if (idx < 0) return undefined;
+    const match = this.matches[idx];
+
+    const target = Math.round(Number(params.targetRuns));
+    if (!Number.isFinite(target) || target < 1) {
+      throw new Error('Please enter a valid target score (1 or more runs).');
+    }
+
+    const totalOvers = Math.max(1, Number(match.totalOvers || match.rules?.totalOvers || 20));
+    const ballsPerOver = Math.max(1, Number(match.rules?.ballsPerOver || 6));
+
+    // Determine chasing vs target-setting team
+    let chasingSide: 'teamA' | 'teamB';
+    if (params.chasingTeamSide === 'teamA' || params.chasingTeamSide === 'teamB') {
+      chasingSide = params.chasingTeamSide;
+    } else if (match.battingFirstTeamId) {
+      chasingSide = match.battingFirstTeamId === match.teamA.teamId ? 'teamB' : 'teamA';
+    } else {
+      chasingSide = 'teamB';
+    }
+
+    const chasingSquad = chasingSide === 'teamA' ? match.teamA : match.teamB;
+    const targetSettingSquad = chasingSide === 'teamA' ? match.teamB : match.teamA;
+
+    const firstInnRuns = Math.max(0, target - 1);
+    const maxWickets = Math.max(1, (match.rules?.playingXISize || 11) - 1);
+    const rawWkts = params.firstInningsWickets;
+    const firstInnWickets =
+      rawWkts !== undefined && rawWkts !== null && Number.isFinite(Number(rawWkts))
+        ? Math.min(maxWickets, Math.max(0, Math.round(Number(rawWkts))))
+        : 0;
+
+    // Parse optional 1st innings overs (e.g. "10", "8.4", or empty -> full match overs)
+    let oversBowled = `${totalOvers}.0`;
+    let legalBallsBowled = totalOvers * ballsPerOver;
+    const trimmedOvers = typeof params.firstInningsOvers === 'string' ? params.firstInningsOvers.trim() : '';
+    if (trimmedOvers) {
+      const parsed = trimmedOvers.match(/^(\d+)(?:\.(\d+))?$/);
+      if (parsed) {
+        const whole = Math.max(0, Math.min(totalOvers, parseInt(parsed[1], 10)));
+        const remBalls = parsed[2] ? Math.min(ballsPerOver - 1, Math.max(0, parseInt(parsed[2][0], 10))) : 0;
+        const clampedBalls = whole >= totalOvers ? 0 : remBalls;
+        oversBowled = `${whole}.${clampedBalls}`;
+        legalBallsBowled = whole * ballsPerOver + clampedBalls;
+      }
+    }
+
+    match.battingFirstTeamId = targetSettingSquad.teamId;
+    match.battingSecondTeamId = chasingSquad.teamId;
+    match.teamA.isConfirmed = true;
+    match.teamB.isConfirmed = true;
+
+    if (!match.toss) {
+      match.toss = {
+        winnerTeamId: targetSettingSquad.teamId,
+        winnerTeamName: targetSettingSquad.teamName,
+        decision: 'Bat',
+        electedBy: 'Manual Target Setup',
+        timestamp: new Date().toISOString(),
+      };
+    }
+
+    match.innings1 = {
+      id: match.innings1?.id || `inn-${match.id}-1`,
+      inningsNumber: 1,
+      battingTeamId: targetSettingSquad.teamId,
+      battingTeamName: targetSettingSquad.teamName,
+      bowlingTeamId: chasingSquad.teamId,
+      bowlingTeamName: chasingSquad.teamName,
+      totalRuns: firstInnRuns,
+      wickets: firstInnWickets,
+      oversBowled,
+      legalBallsBowled,
+      maxOvers: totalOvers,
+      isCompleted: true,
+      manualTargetOnly: true,
+      extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0, penalty: 0, total: 0 },
+      batsmen: [],
+      bowlers: [],
+      balls: [],
+      fallOfWickets: [],
+      partnerships: [],
+      currentStrikerId: '',
+      currentNonStrikerId: '',
+      currentBowlerId: '',
+    };
+
+    match.innings2 = {
+      id: `inn-${match.id}-2`,
+      inningsNumber: 2,
+      battingTeamId: chasingSquad.teamId,
+      battingTeamName: chasingSquad.teamName,
+      bowlingTeamId: targetSettingSquad.teamId,
+      bowlingTeamName: targetSettingSquad.teamName,
+      totalRuns: 0,
+      wickets: 0,
+      oversBowled: '0.0',
+      legalBallsBowled: 0,
+      maxOvers: totalOvers,
+      isCompleted: false,
+      target,
+      extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0, penalty: 0, total: 0 },
+      batsmen: [],
+      bowlers: [],
+      balls: [],
+      fallOfWickets: [],
+      partnerships: [],
+      currentStrikerId: '',
+      currentNonStrikerId: '',
+      currentBowlerId: '',
+    };
+
+    match.currentInningsNumber = 2;
+    match.workflowStep = 'innings_break';
+    match.status = 'Innings Break';
+    match.statusNote = `Target ${target} runs set (${targetSettingSquad.teamName} ${firstInnRuns}/${firstInnWickets}). ${chasingSquad.teamName} to bat 2nd innings.`;
+    match.lastUpdated = new Date().toISOString();
+
+    const hasValidOpeners =
+      params.strikerId &&
+      params.nonStrikerId &&
+      params.openingBowlerId &&
+      params.strikerId !== params.nonStrikerId;
+
+    if (hasValidOpeners) {
+      const battingSquad = chasingSquad;
+      const bowlingSquad = targetSettingSquad;
+      [params.strikerId!, params.nonStrikerId!].forEach((pid) => {
+        if (!battingSquad.playingXI.includes(pid) && (battingSquad.squadPlayerIds?.includes(pid) || battingSquad.playerSnapshots?.[pid])) {
+          battingSquad.playingXI.push(pid);
+        }
+      });
+      if (!bowlingSquad.playingXI.includes(params.openingBowlerId!) && (bowlingSquad.squadPlayerIds?.includes(params.openingBowlerId!) || bowlingSquad.playerSnapshots?.[params.openingBowlerId!])) {
+        bowlingSquad.playingXI.push(params.openingBowlerId!);
+      }
+      const strikerName = this.getPlayerName(params.strikerId!, match);
+      const nonStrikerName = this.getPlayerName(params.nonStrikerId!, match);
+      const bowlerName = this.getPlayerName(params.openingBowlerId!, match);
+      match.innings2.batsmen = [
+        {
+          playerId: params.strikerId!,
+          name: strikerName,
+          runs: 0,
+          balls: 0,
+          fours: 0,
+          sixes: 0,
+          strikeRate: 0,
+          isStriker: true,
+          isOut: false,
+          battingPosition: 1,
+        },
+        {
+          playerId: params.nonStrikerId!,
+          name: nonStrikerName,
+          runs: 0,
+          balls: 0,
+          fours: 0,
+          sixes: 0,
+          strikeRate: 0,
+          isStriker: false,
+          isOut: false,
+          battingPosition: 2,
+        },
+      ];
+      match.innings2.bowlers = [
+        {
+          playerId: params.openingBowlerId!,
+          name: bowlerName,
+          overs: '0.0',
+          legalBalls: 0,
+          maidens: 0,
+          runs: 0,
+          wickets: 0,
+          economy: 0,
+          wides: 0,
+          noBalls: 0,
+          isActive: true,
+        },
+      ];
+      match.innings2.currentStrikerId = params.strikerId!;
+      match.innings2.currentNonStrikerId = params.nonStrikerId!;
+      match.innings2.currentBowlerId = params.openingBowlerId!;
+      match.innings2.partnerships = [
+        {
+          batter1Id: params.strikerId!,
+          batter1Name: strikerName,
+          batter2Id: params.nonStrikerId!,
+          batter2Name: nonStrikerName,
+          runs: 0,
+          balls: 0,
+          isCurrent: true,
+        },
+      ];
+      match.workflowStep = 'innings2_live';
+      match.status = 'Live';
+      match.statusNote = `2nd Innings chase underway: ${chasingSquad.teamName} need ${target} runs.`;
+    }
+
+    if (!options?.skipPersistAndSync) {
+      this.matchLocalDirtyAt.set(match.id, Date.now());
+      this.persist({ onlyMatches: true, immediate: true, matchIdToSync: match.id, syncImmediately: true });
+    }
+    return this.getMatch(match.id);
   }
 
   // ======================== LIVE BALL-BY-BALL SCORING ENGINE ========================
@@ -3900,7 +4430,7 @@ class CricketMatchEngine {
     }
 
     match.lastUpdated = new Date().toISOString();
-    this.persist();
+    this.persist({ onlyMatches: true, immediate: true, matchIdToSync: match.id, syncImmediately: true });
   }
 
   // ======================== RECONCILE OVER & BOWLER COUNTS FROM BALLS ========================
@@ -4560,7 +5090,7 @@ class CricketMatchEngine {
       this.recalculateInnings(match.innings2, match.rules);
     }
     match.lastUpdated = new Date().toISOString();
-    this.persist();
+    this.persist({ onlyMatches: true, immediate: true, matchIdToSync: match.id, syncImmediately: true });
     return true;
   }
 

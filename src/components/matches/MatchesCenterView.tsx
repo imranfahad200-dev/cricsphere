@@ -23,7 +23,12 @@ import {
 } from 'lucide-react';
 import { Back3DButton } from '../common/Back3DButton';
 import { EditMatchModal } from './EditMatchModal';
-import { canManageMatch } from '../../services/cricketEngine';
+import {
+  canDeleteMatch,
+  canManageMatch,
+  isAppAdminMatchUser,
+  isMatchActivelyLive,
+} from '../../services/cricketEngine';
 
 interface MatchesCenterViewProps {
   user: UserAccount | null;
@@ -77,8 +82,22 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
 
   useEffect(() => {
     refreshMatches();
+    cricketEngine.refreshMatchesFromServer().catch(() => {});
     const unsub = cricketEngine.subscribe(refreshMatches);
-    return () => unsub();
+    const syncMatches = () => {
+      if (document.visibilityState === 'visible') {
+        cricketEngine.refreshMatchesFromServer().catch(() => {});
+      }
+    };
+    window.addEventListener('focus', syncMatches);
+    document.addEventListener('visibilitychange', syncMatches);
+    const interval = window.setInterval(syncMatches, 8000);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', syncMatches);
+      document.removeEventListener('visibilitychange', syncMatches);
+      unsub();
+    };
   }, []);
 
   const handleCopyLink = (mId: string) => {
@@ -90,8 +109,8 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
 
   // Filter logic
   const filteredMatches = matches.filter((m) => {
-    const isLive = m.status === 'Live' || m.status === 'Innings Break' || m.status === 'Toss';
-    const isUpcoming = m.status === 'Fixture';
+    const isLive = isMatchActivelyLive(m);
+    const isUpcoming = m.status === 'Fixture' && !isLive;
     const isCompleted = m.status === 'Completed' || m.status === 'Abandoned';
     const isScorer = ((m as any).scorerId === user?.id) || m.createdBy === user?.id || m.ownerId === user?.id;
 
@@ -117,14 +136,23 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
       const q = searchQuery.toLowerCase();
       const matchName = `${m.teamA?.teamName || (m.teamA as any)?.name || ''} vs ${m.teamB?.teamName || (m.teamB as any)?.name || ''}`.toLowerCase();
       const venue = (m.venue || '').toLowerCase();
-      if (!matchName.includes(q) && !venue.includes(q)) return false;
+      const ownerName = (m.ownerName || '').toLowerCase();
+      const ownerMobile = (m.ownerMobile || '').toLowerCase();
+      if (
+        !matchName.includes(q) &&
+        !venue.includes(q) &&
+        !ownerName.includes(q) &&
+        !ownerMobile.includes(q)
+      ) {
+        return false;
+      }
     }
 
     return true;
   });
 
-  const liveCount = matches.filter((m) => m.status === 'Live' || m.status === 'Innings Break' || m.status === 'Toss').length;
-  const upcomingCount = matches.filter((m) => m.status === 'Fixture').length;
+  const liveCount = matches.filter((m) => isMatchActivelyLive(m)).length;
+  const upcomingCount = matches.filter((m) => m.status === 'Fixture' && !isMatchActivelyLive(m)).length;
   const completedCount = matches.filter((m) => m.status === 'Completed' || m.status === 'Abandoned').length;
   const myMatchesCount = user
     ? matches.filter((m) => m.createdBy === user.id || m.ownerId === user.id || (m as any).scorerId === user.id).length
@@ -279,7 +307,7 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
           {filteredMatches.map((m) => {
             const inn1 = m.innings1 || (m as any).innings?.[0];
             const inn2 = m.innings2 || (m as any).innings?.[1];
-            const isLive = m.status === 'Live' || m.status === 'Innings Break' || m.status === 'Toss';
+            const isLive = isMatchActivelyLive(m);
             const isCompleted = m.status === 'Completed' || m.status === 'Abandoned';
             const resultSummary = m.result?.summaryText || (m as any).resultSummary;
 
@@ -302,6 +330,12 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
                       <MapPin className="w-3 h-3 text-slate-500 shrink-0" />
                       <span className="truncate">{m.venue || 'Stadium'}</span>
                     </span>
+                    {(m.ownerName || (isAppAdminMatchUser(user) && m.ownerMobile)) && (
+                      <span className="text-[10px] font-semibold text-cyan-300/90 truncate max-w-[200px] hidden sm:inline">
+                        · {m.ownerName || 'User'}
+                        {isAppAdminMatchUser(user) && m.ownerMobile ? ` (${m.ownerMobile})` : ''}
+                      </span>
+                    )}
                   </div>
 
                   {isLive ? (
@@ -389,7 +423,7 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
 
                   <div className="flex flex-wrap items-center gap-1.5">
                     {canManageMatch(m, user) && (
-                      confirmDeleteId === m.id ? (
+                      confirmDeleteId === m.id && canDeleteMatch(user) ? (
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
@@ -417,15 +451,17 @@ export const MatchesCenterView: React.FC<MatchesCenterViewProps> = ({
                             <Pencil className="w-3 h-3" />
                             <span>Edit</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(m.id)}
-                            className="min-h-[36px] min-w-[36px] p-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-rose-300 hover:text-rose-100 transition flex items-center justify-center"
-                            title="Delete Match"
-                            aria-label="Delete Match"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {canDeleteMatch(user) && (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(m.id)}
+                              className="min-h-[36px] min-w-[36px] p-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-rose-300 hover:text-rose-100 transition flex items-center justify-center"
+                              title="Delete Match (App Admin Only)"
+                              aria-label="Delete Match"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </>
                       )
                     )}

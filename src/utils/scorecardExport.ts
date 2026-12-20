@@ -48,7 +48,7 @@ export function computeExportLayoutMetrics(match: CricketMatch): ExportLayoutMet
   const measureInningsBlock = (analytics: InningsAnalytics | undefined): number => {
     if (!analytics) return 0;
     const { innings, didNotBat } = analytics;
-    const batRows = Math.max(1, (innings.batsmen || []).length);
+    const batRows = Math.max(1, analytics.battedBatsmen.length);
     const bowlRows = Math.max(1, (innings.bowlers || []).length);
     const fowRows = (innings.fallOfWickets || []).length;
     const partRows = (innings.partnerships || []).length;
@@ -71,9 +71,9 @@ export function computeExportLayoutMetrics(match: CricketMatch): ExportLayoutMet
     width,
     height: headerHeight + inn1Height + inn2Height + footerHeight + 48,
     inningsCount: hasInn2Activity ? 2 : 1,
-    innings1Batters: analytics1?.innings.batsmen?.length ?? 0,
+    innings1Batters: analytics1?.battedBatsmen.length ?? 0,
     innings1Bowlers: analytics1?.innings.bowlers?.length ?? 0,
-    innings2Batters: analytics2?.innings.batsmen?.length ?? 0,
+    innings2Batters: analytics2?.battedBatsmen.length ?? 0,
     innings2Bowlers: analytics2?.innings.bowlers?.length ?? 0,
     hasPlayerOfMatch: Boolean(match.result?.playerOfTheMatchName),
   };
@@ -516,7 +516,7 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
     ctx.fillText('SR', colSrX, cy + 17);
     cy += 38;
 
-    const batters = innings.batsmen || [];
+    const batters = analytics.battedBatsmen;
     if (batters.length === 0) {
       ctx.textAlign = 'center';
       ctx.font = `500 13px ${fontSans}`;
@@ -525,7 +525,11 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
       cy += 42;
     } else {
       batters.forEach((b, idx) => {
-        if (idx % 2 === 1) {
+        const isNotOut = !b.isOut && b.dismissal?.type !== 'Retired Hurt';
+        if (isNotOut) {
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+          ctx.fillRect(padX + 12, cy, innerW - 24, 42);
+        } else if (idx % 2 === 1) {
           ctx.fillStyle = 'rgba(15, 23, 42, 0.5)';
           ctx.fillRect(padX + 12, cy, innerW - 24, 42);
         }
@@ -535,10 +539,10 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
         ctx.lineTo(W - padX - 12, cy + 42);
         ctx.stroke();
 
-        const bName = `${resolveSafeBatterName(b)}${!b.isOut && b.isStriker ? '*' : ''}`;
+        const bName = `${resolveSafeBatterName(b)}${isNotOut ? '*' : ''}`;
         ctx.textAlign = 'left';
-        ctx.font = `700 14px ${fontSans}`;
-        ctx.fillStyle = '#f8fafc';
+        ctx.font = isNotOut ? `800 14px ${fontSans}` : `600 14px ${fontSans}`;
+        ctx.fillStyle = isNotOut ? '#ffffff' : '#cbd5e1';
         ctx.fillText(fitCanvasText(ctx, bName, 620), colBatterX, cy + 14);
 
         const dismissalStr = b.isOut
@@ -555,9 +559,9 @@ export async function renderFullScorecardCanvas(match: CricketMatch): Promise<HT
             )
           : b.dismissal?.type === 'Retired Hurt'
           ? 'retired hurt'
-          : 'Not out';
+          : 'not out';
         ctx.font = b.isOut ? `500 12px ${fontSans}` : `700 12px ${fontSans}`;
-        ctx.fillStyle = b.isOut ? '#94a3b8' : '#34d399';
+        ctx.fillStyle = b.isOut ? '#94a3b8' : b.dismissal?.type === 'Retired Hurt' ? '#fbbf24' : '#34d399';
         ctx.fillText(fitCanvasText(ctx, dismissalStr, 620), colBatterX, cy + 31);
 
         ctx.textAlign = 'right';

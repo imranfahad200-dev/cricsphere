@@ -227,10 +227,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           isKeyboardOpen
             ? 'translate-y-full opacity-0 pointer-events-none'
             : smartTabs.isVisible
-            ? 'translate-y-0 opacity-100 bg-slate-950/88 backdrop-blur-xl border-t border-white/20 shadow-[0_-10px_28px_rgba(2,6,23,0.65)]'
-            : isHomeRoute
-            ? 'translate-y-0 opacity-45 hover:opacity-100 bg-slate-950/25 backdrop-blur-md border-t border-white/10 shadow-none'
-            : 'translate-y-0 opacity-65 hover:opacity-100 bg-slate-950/45 backdrop-blur-md border-t border-white/12 shadow-none'
+            ? 'translate-y-0 opacity-100 cs-nav-surface backdrop-blur-xl border-t shadow-[0_-6px_22px_rgba(2,6,23,0.16)]'
+            : 'translate-y-0 opacity-100 cs-nav-surface backdrop-blur-xl border-t shadow-[0_-2px_12px_rgba(2,6,23,0.08)]'
         }`}
       >
         <div className="max-w-lg mx-auto grid grid-cols-5 gap-1">
@@ -238,15 +236,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           <button
             type="button"
             onClick={() => onTabChange('home')}
-            className={`min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all ${
+            className={`min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 transition-all ${
               !isTargetActive('home')
-                ? 'opacity-40 text-slate-600'
+                ? 'opacity-40 cs-nav-tab'
                 : isHomeActive
-                ? 'text-slate-950 font-extrabold bg-gradient-to-b from-cyan-300 to-sky-400 shadow-[0_4px_14px_rgba(34,211,238,0.35)]'
-                : 'text-slate-200 hover:text-white hover:bg-white/10'
+                ? 'cs-nav-tab-active'
+                : 'cs-nav-tab'
             }`}
           >
-            <LayoutDashboard className={`w-4 h-4 shrink-0 transition-transform ${isHomeActive && isTargetActive('home') ? 'scale-110 text-slate-950' : 'text-cyan-400'}`} />
+            <LayoutDashboard className="w-4 h-4 shrink-0" />
             <span className={`text-[10px] leading-tight mt-0.5 tracking-tight whitespace-nowrap truncate max-w-full ${!isTargetActive('home') ? 'line-through' : ''}`}>Home</span>
           </button>
 
@@ -254,15 +252,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           <button
             type="button"
             onClick={() => onTabChange('matches')}
-            className={`relative min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all ${
+            className={`relative min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 transition-all ${
               !isTargetActive('matches')
-                ? 'opacity-40 text-slate-600'
+                ? 'opacity-40 cs-nav-tab'
                 : isMatchesActive
-                ? 'text-white font-extrabold bg-gradient-to-b from-rose-500 to-orange-500 shadow-[0_4px_14px_rgba(244,63,94,0.38)]'
-                : 'text-slate-200 hover:text-white hover:bg-white/10'
+                ? 'cs-nav-tab-active'
+                : 'cs-nav-tab'
             }`}
           >
-            <Radio className={`w-4 h-4 shrink-0 transition-transform ${isMatchesActive && isTargetActive('matches') ? 'scale-110 text-white' : 'text-rose-400'}`} />
+            <Radio className="w-4 h-4 shrink-0" />
             <span className={`text-[10px] leading-tight mt-0.5 tracking-tight whitespace-nowrap truncate max-w-full ${!isTargetActive('matches') ? 'line-through' : ''}`}>Matches</span>
           </button>
 
@@ -270,15 +268,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           <button
             type="button"
             onClick={() => onTabChange('competitions')}
-            className={`min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all ${
+            className={`min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 transition-all ${
               !isTargetActive('tournaments')
-                ? 'opacity-40 text-slate-600'
+                ? 'opacity-40 cs-nav-tab'
                 : isCompetitionsActive
-                ? 'text-slate-950 font-extrabold bg-gradient-to-b from-amber-300 to-yellow-400 shadow-[0_4px_14px_rgba(245,158,11,0.38)]'
-                : 'text-slate-200 hover:text-white hover:bg-white/10'
+                ? 'cs-nav-tab-active'
+                : 'cs-nav-tab'
             }`}
           >
-            <Trophy className={`w-4 h-4 shrink-0 transition-transform ${isCompetitionsActive && isTargetActive('tournaments') ? 'scale-110 text-slate-950' : 'text-amber-400'}`} />
+            <Trophy className="w-4 h-4 shrink-0" />
             <span className={`text-[10px] leading-tight mt-0.5 tracking-tight whitespace-nowrap truncate max-w-full ${!isTargetActive('tournaments') ? 'line-through' : ''}`}>Leagues</span>
           </button>
 
@@ -286,15 +284,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           <button
             type="button"
             onClick={() => onTabChange('my_cricket')}
-            className={`min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all ${
+            className={`min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 transition-all ${
               !isTargetActive('players')
-                ? 'opacity-40 text-slate-600'
+                ? 'opacity-40 cs-nav-tab'
                 : isMyCricketActive
-                ? 'text-slate-950 font-extrabold bg-gradient-to-b from-emerald-300 to-teal-400 shadow-[0_4px_14px_rgba(16,185,129,0.38)]'
-                : 'text-slate-200 hover:text-white hover:bg-white/10'
+                ? 'cs-nav-tab-active'
+                : 'cs-nav-tab'
             }`}
           >
-            <Users className={`w-4 h-4 shrink-0 transition-transform ${isMyCricketActive && isTargetActive('players') ? 'scale-110 text-slate-950' : 'text-emerald-400'}`} />
+            <Users className="w-4 h-4 shrink-0" />
             <span className={`text-[10px] leading-tight mt-0.5 tracking-tight whitespace-nowrap truncate max-w-full ${!isTargetActive('players') ? 'line-through' : ''}`}>My Cricket</span>
           </button>
 
@@ -302,10 +300,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           <button
             type="button"
             onClick={() => setIsMoreOpen(true)}
-            className={`relative min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all ${
-              isMoreOpen
-                ? 'text-slate-950 font-extrabold bg-white shadow-md'
-                : 'text-slate-200 hover:text-white hover:bg-white/10'
+            className={`relative min-h-[48px] min-w-0 flex flex-col items-center justify-center py-1 px-1 transition-all ${
+              isMoreOpen ? 'cs-nav-tab-active' : 'cs-nav-tab'
             }`}
           >
             <div className="relative">

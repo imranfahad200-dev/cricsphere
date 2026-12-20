@@ -51,6 +51,7 @@ import {
   MoreHorizontal,
   Sparkles,
   Zap,
+  Target,
 } from 'lucide-react';
 
 interface LiveMatchBroadcastProps {
@@ -142,6 +143,13 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
   const [inn2StrikerName, setInn2StrikerName] = useState<string>('');
   const [inn2NonStrikerName, setInn2NonStrikerName] = useState<string>('');
   const [inn2BowlerName, setInn2BowlerName] = useState<string>('');
+
+  // Quick Jump to 2nd Innings (Manual Target) Modal State
+  const [isTargetJumpModalOpen, setIsTargetJumpModalOpen] = useState(false);
+  const [targetJumpRuns, setTargetJumpRuns] = useState<string>('');
+  const [targetJumpWickets, setTargetJumpWickets] = useState<string>('');
+  const [targetJumpOvers, setTargetJumpOvers] = useState<string>('');
+  const [targetJumpChasingSide, setTargetJumpChasingSide] = useState<'teamA' | 'teamB'>('teamB');
 
   // Active Extras selection panel ('wide' | 'noball' | 'bye' | 'legbye' | null)
   const [activeExtraType, setActiveExtraType] = useState<'wide' | 'noball' | 'bye' | 'legbye' | null>(null);
@@ -774,6 +782,52 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
     }
   };
 
+  // Open simple modal to jump directly into 2nd innings with a manual target
+  const openTargetJumpModal = () => {
+    const teamAIsBattingFirst = match.battingFirstTeamId === match.teamA?.teamId;
+    setTargetJumpChasingSide(match.battingFirstTeamId ? (teamAIsBattingFirst ? 'teamB' : 'teamA') : 'teamB');
+    setTargetJumpRuns(match.innings1.totalRuns > 0 ? String(match.innings1.totalRuns + 1) : '');
+    setTargetJumpWickets(match.innings1.wickets > 0 ? String(match.innings1.wickets) : '');
+    setTargetJumpOvers(`${match.totalOvers}.0`);
+    setIsMoreOptionsOpen(false);
+    setIsWorkflowModalOpen(false);
+    setIsTargetJumpModalOpen(true);
+  };
+
+  const handleConfirmTargetJump = (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetVal = parseInt(targetJumpRuns, 10);
+    if (!Number.isFinite(targetVal) || targetVal < 1) {
+      setAlertMsg({ type: 'error', text: 'Please enter a valid target score (1 or more runs).' });
+      return;
+    }
+    const wktsVal = targetJumpWickets.trim() === '' ? 0 : Math.min(10, Math.max(0, parseInt(targetJumpWickets, 10) || 0));
+    try {
+      const updated = cricketEngine.startSecondInningsWithTarget(match.id, {
+        targetRuns: targetVal,
+        chasingTeamSide: targetJumpChasingSide,
+        firstInningsWickets: wktsVal,
+        firstInningsOvers: targetJumpOvers.trim() || `${match.totalOvers}.0`,
+      });
+      if (updated) {
+        setMatch({ ...updated });
+        syncMatchInBackground(updated.id);
+      }
+      setIsTargetJumpModalOpen(false);
+      setIsScoringMinimized(false);
+      setInn2StrikerId('');
+      setInn2NonStrikerId('');
+      setInn2BowlerId('');
+      setInn2StrikerName('');
+      setInn2NonStrikerName('');
+      setInn2BowlerName('');
+      setIsInningsBreakModalOpen(true);
+      setAlertMsg({ type: 'success', text: `Target ${targetVal} set! Enter the 2nd innings openers to start scoring.` });
+    } catch (err: any) {
+      setAlertMsg({ type: 'error', text: err.message || 'Failed to set 2nd innings target.' });
+    }
+  };
+
   // Remaining batsmen list (not yet batted in this innings — only from players added in this match)
   const battedIds = currentInnings.batsmen.map((b) => b.playerId);
   const battingMatchPlayerIds = Array.from(
@@ -1025,6 +1079,18 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>Setup Match (Toss & XI)</span>
+            </button>
+          )}
+
+          {/* Direct 2nd Innings Target button for matches still in 1st innings */}
+          {!isPublicView && match.currentInningsNumber === 1 && match.status !== 'Completed' && (
+            <button
+              onClick={openTargetJumpModal}
+              className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-bold border border-amber-400/40 flex items-center gap-1.5 transition"
+              title="Skip 1st innings scoring and enter target directly"
+            >
+              <Target className="w-3.5 h-3.5" />
+              <span>2nd Inn Target</span>
             </button>
           )}
 
@@ -2044,6 +2110,16 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
                 <Shield className="w-4 h-4 text-amber-500" />
                 <span>+5 Penalty Runs</span>
               </button>
+
+              {!isPublicView && match.currentInningsNumber === 1 && match.status !== 'Completed' && (
+                <button
+                  onClick={openTargetJumpModal}
+                  className="col-span-2 p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 hover:bg-amber-500/25 text-left font-bold text-amber-700 dark:text-amber-300 transition flex items-center gap-2"
+                >
+                  <Target className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>Start 2nd Innings (Enter Target)</span>
+                </button>
+              )}
             </div>
 
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex justify-end">
@@ -2069,8 +2145,15 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
           </h3>
           <p className="text-sm text-slate-300 max-w-md mx-auto">
             Target for {match.innings1.bowlingTeamName} is{' '}
-            <strong className="text-emerald-400 text-lg font-mono">{match.innings1.totalRuns + 1}</strong> runs in{' '}
-            {match.totalOvers} overs.
+            <strong className="text-emerald-400 text-lg font-mono">
+              {match.innings2?.target || match.innings1.totalRuns + 1}
+            </strong>{' '}
+            runs in {match.totalOvers} overs.
+            {match.innings1.manualTargetOnly && (
+              <span className="block text-xs text-amber-300/90 mt-1">
+                Target entered manually (1st innings was not scored ball-by-ball).
+              </span>
+            )}
           </p>
 
           {!isPublicView && (
@@ -2582,7 +2665,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
           <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-6 text-white shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <h3 className="text-base font-bold text-white">Setup 2nd Innings Openers</h3>
             <p className="text-xs text-slate-400">
-              {match.innings1.bowlingTeamName} is chasing {match.innings1.totalRuns + 1} runs. Type the openers &amp; bowler manually (first letter auto-capitalizes).
+              {match.innings1.bowlingTeamName} is chasing {match.innings2?.target || match.innings1.totalRuns + 1} runs. Type the openers &amp; bowler manually (first letter auto-capitalizes).
             </p>
 
             {(() => {
@@ -2733,6 +2816,144 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* QUICK JUMP TO 2ND INNINGS (MANUAL TARGET) MODAL */}
+      {isTargetJumpModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <form
+            onSubmit={handleConfirmTargetJump}
+            className="bg-slate-900 border border-amber-400/35 w-full max-w-md rounded-2xl p-6 text-white shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0">
+                  <Target className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">Start 2nd Innings (Target)</h3>
+                  <p className="text-xs text-slate-400">
+                    Enter the target to begin 2nd innings scoring immediately.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsTargetJumpModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <p className="font-semibold text-slate-300 mb-1.5">Which Team is Chasing? *</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTargetJumpChasingSide('teamA')}
+                    className={`min-h-[42px] px-3 py-2 rounded-xl font-bold truncate border transition ${
+                      targetJumpChasingSide === 'teamA'
+                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-600'
+                    }`}
+                  >
+                    {match.teamA?.teamName || 'Team A'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTargetJumpChasingSide('teamB')}
+                    className={`min-h-[42px] px-3 py-2 rounded-xl font-bold truncate border transition ${
+                      targetJumpChasingSide === 'teamB'
+                        ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-600'
+                    }`}
+                  >
+                    {match.teamB?.teamName || 'Team B'}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-amber-300 mb-1">
+                  Target Runs (To Win) *
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  required
+                  autoFocus
+                  value={targetJumpRuns}
+                  onChange={(e) => setTargetJumpRuns(e.target.value)}
+                  placeholder="e.g. 125"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-amber-400/60 rounded-xl text-lg font-black text-white font-mono tabular-nums placeholder-slate-500 focus:outline-none focus:border-amber-300"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-400 mb-1">
+                    1st Inn. Wickets (Optional)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={10}
+                    value={targetJumpWickets}
+                    onChange={(e) => setTargetJumpWickets(e.target.value)}
+                    placeholder="0–10"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white font-mono tabular-nums placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-400 mb-1">
+                    1st Inn. Overs (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={targetJumpOvers}
+                    onChange={(e) => setTargetJumpOvers(e.target.value)}
+                    placeholder={`${match.totalOvers}.0`}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white font-mono tabular-nums placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+              </div>
+
+              {Number(targetJumpRuns) >= 1 && (
+                <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
+                  {targetJumpChasingSide === 'teamA'
+                    ? match.teamB?.teamName || 'Team B'
+                    : match.teamA?.teamName || 'Team A'}{' '}
+                  scored {Math.max(0, Math.round(Number(targetJumpRuns)) - 1)}/
+                  {targetJumpWickets.trim() === '' ? 0 : Math.min(10, Math.max(0, parseInt(targetJumpWickets, 10) || 0))}
+                  {' · '}
+                  {targetJumpChasingSide === 'teamA'
+                    ? match.teamA?.teamName || 'Team A'
+                    : match.teamB?.teamName || 'Team B'}{' '}
+                  needs <span className="font-mono font-black text-white">{Math.round(Number(targetJumpRuns))}</span> runs.
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsTargetJumpModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-slate-400 hover:text-white text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs transition"
+              >
+                Set Target &amp; Continue
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

@@ -14,6 +14,9 @@ import {
   CompetitionStatus,
   BoardOfficial,
   BoardPool,
+  BoardBoundary,
+  BoardBoundaryPoint,
+  ClubBoundary,
 } from '../types';
 import {
   INITIAL_BOARDS,
@@ -34,6 +37,7 @@ import {
   normalizeName,
 } from '../utils/duplicatePrevention';
 import { isAppAdmin } from '../utils/rbac';
+import { formatLocationPayload } from '../utils/locationUtils';
 import { authService } from './authService';
 import { syncService } from './syncService';
 
@@ -115,6 +119,7 @@ export function sanitizeBoardForPublicDisplay(board: CricketBoard): CricketBoard
     mobile: '',
     email: '',
     address: '',
+    boundary: board.boundary,
   };
 }
 
@@ -122,6 +127,7 @@ export function sanitizeTeamForPublicDisplay(team: TournamentTeam): TournamentTe
   return {
     ...team,
     contactNumber: undefined,
+    boundary: team.boundary,
   };
 }
 
@@ -132,7 +138,11 @@ export function sanitizePlayerForPublicDisplay(player: Player): Player {
     phone: 'Hidden',
     guardianPhone: undefined,
     emergencyContact: undefined,
-    address: 'Protected',
+    address: player.homeLocationLabel?.trim() || 'Protected',
+    homeLocationLabel: player.homeLocationLabel?.trim() || '',
+    homeLocationMapUrl: player.homeLocationMapUrl?.trim() || '',
+    homeLat: player.homeLat,
+    homeLng: player.homeLng,
   };
 }
 
@@ -158,6 +168,8 @@ class BoardService {
   private listeners: Set<() => void> = new Set();
   private serverSyncTimer: ReturnType<typeof setTimeout> | null = null;
   private isHydratingFromServer = false;
+  private lastBoundaryMutationAt = new Map<string, number>();
+  private lastTeamBoundaryMutationAt = new Map<string, number>();
 
   constructor() {
     this.boards = this.loadBoards();
@@ -447,7 +459,19 @@ class BoardService {
         if (!rb?.id || !rb?.name) continue;
         const local = map.get(rb.id);
         if (!local || String(rb.updatedAt || '') > String(local.updatedAt || '')) {
-          map.set(rb.id, rb);
+          const keepLocalBoundary =
+            local?.boundary?.updatedAt &&
+            (!rb.boundary?.updatedAt || String(local.boundary.updatedAt) > String(rb.boundary.updatedAt));
+          map.set(rb.id, {
+            ...rb,
+            boundary: keepLocalBoundary ? local!.boundary : rb.boundary ?? local?.boundary,
+          });
+          changed = true;
+        } else if (
+          rb.boundary?.updatedAt &&
+          (!local.boundary?.updatedAt || String(rb.boundary.updatedAt) > String(local.boundary.updatedAt))
+        ) {
+          map.set(rb.id, { ...local, boundary: rb.boundary });
           changed = true;
         }
       }
@@ -463,7 +487,19 @@ class BoardService {
         if (!rt?.id || !rt?.name) continue;
         const local = map.get(rt.id);
         if (!local || String(rt.updatedAt || '') > String(local.updatedAt || '')) {
-          map.set(rt.id, rt);
+          const keepLocalBoundary =
+            local?.boundary?.updatedAt &&
+            (!rt.boundary?.updatedAt || String(local.boundary.updatedAt) > String(rt.boundary.updatedAt));
+          map.set(rt.id, {
+            ...rt,
+            boundary: keepLocalBoundary ? local!.boundary : rt.boundary ?? local?.boundary,
+          });
+          teamChanged = true;
+        } else if (
+          rt.boundary?.updatedAt &&
+          (!local.boundary?.updatedAt || String(rt.boundary.updatedAt) > String(local.boundary.updatedAt))
+        ) {
+          map.set(rt.id, { ...local, boundary: rt.boundary });
           teamChanged = true;
         }
       }
@@ -693,10 +729,12 @@ class BoardService {
       name: candidateName,
       shortName: teamData.shortName?.trim() || teamData.name?.substring(0, 4).toUpperCase() || 'NRT',
       logo: teamData.logo?.trim() || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=150&auto=format&fit=crop&q=80',
-      clubName: teamData.clubName?.trim() || `${board.name} Affiliate Club`,
-      managerName: teamData.managerName?.trim() || 'Team Manager',
-      coachName: teamData.coachName?.trim() || 'Head Coach',
-      contactNumber: teamData.contactNumber?.trim() || user.phone || '+92 300 0000000',
+      clubName: teamData.clubName?.trim() || candidateName,
+      captainName: teamData.captainName?.trim() || undefined,
+      captainMobile: teamData.captainMobile?.trim() || teamData.contactNumber?.trim() || undefined,
+      managerName: teamData.managerName?.trim() || undefined,
+      coachName: teamData.coachName?.trim() || undefined,
+      contactNumber: teamData.captainMobile?.trim() || teamData.contactNumber?.trim() || '',
       location: teamData.location?.trim() || `${board.city}, ${board.country}`,
       registrationNumber: teamData.registrationNumber?.trim() || `TM-REG-${Math.floor(100 + Math.random() * 900)}`,
       registrationDate: teamData.registrationDate || new Date().toISOString().split('T')[0],
@@ -1011,20 +1049,27 @@ class BoardService {
     const team = this.getTeamById(teamId);
     if (!team) throw new Error('Team not found');
 
-    // Validation of mandatory required fields
+    // Validation of essential required fields (simplified registration)
     if (!playerData.name?.trim()) throw new Error("Full Name is required.");
-    if (!playerData.fatherName?.trim()) throw new Error("Father's Name is required.");
-    if (!playerData.cnic?.trim()) throw new Error("CNIC / B-Form number is required.");
     if (!playerData.phone?.trim()) throw new Error("Mobile number is required.");
-    if (!playerData.photoUrl?.trim()) throw new Error("Player Profile Photograph is required.");
+
+    const loc = formatLocationPayload({
+      label: playerData.homeLocationLabel || playerData.address,
+      mapUrl: playerData.homeLocationMapUrl,
+      lat: playerData.homeLat,
+      lng: playerData.homeLng,
+    });
+    if (!loc.homeLocationLabel && !loc.homeLocationMapUrl) {
+      throw new Error("Home Location or Google Maps / WhatsApp pin link is required.");
+    }
 
     const candidateName = playerData.name.trim();
 
-    // Check duplicate CNIC within this board (prevents accidental double submission of same person)
+    // Check duplicate CNIC within this board only if CNIC was provided
     if (playerData.cnic?.trim()) {
       const normCnic = playerData.cnic.trim().replace(/-/g, '');
       const cnicDuplicate = this.players.find(
-        (p) => p.boardId === boardId && p.cnic?.replace(/-/g, '') === normCnic
+        (p) => p.boardId === boardId && p.cnic && p.cnic.replace(/-/g, '') === normCnic
       );
       if (cnicDuplicate) {
         throw new Error('A player with this CNIC / B-Form is already registered in this Cricket Board.');
@@ -1046,19 +1091,23 @@ class BoardService {
     const newPlayer: Player = {
       id: newPlayerId,
       name: candidateName,
-      fatherName: playerData.fatherName.trim(),
-      cnic: playerData.cnic.trim(),
+      fatherName: playerData.fatherName?.trim() || '',
+      cnic: playerData.cnic?.trim() || '',
       registrationNumber: regNumber,
       teamId,
       boardId,
-      photoUrl: playerData.photoUrl!.trim(),
-      guardianName: playerData.fatherName.trim(),
+      photoUrl: playerData.photoUrl?.trim() || '',
+      guardianName: playerData.fatherName?.trim() || playerData.guardianName?.trim() || '',
       dob: playerData.dob || '2004-01-01',
       age: playerData.dob ? Math.max(12, new Date().getFullYear() - new Date(playerData.dob).getFullYear()) : 20,
       gender: playerData.gender || 'Male',
       phone: playerData.phone.trim(),
       guardianPhone: playerData.guardianPhone || playerData.phone.trim(),
-      address: playerData.address?.trim() || `${team.location || 'Cricket Club Hostel'}`,
+      address: loc.address || `${team.location || ''}`,
+      homeLocationLabel: loc.homeLocationLabel,
+      homeLocationMapUrl: loc.homeLocationMapUrl,
+      homeLat: loc.homeLat,
+      homeLng: loc.homeLng,
       joiningDate: playerData.joiningDate || new Date().toISOString().split('T')[0],
       emergencyContact: playerData.emergencyContact || playerData.phone.trim(),
       battingStyle: playerData.battingStyle || 'Right-hand bat',
@@ -1148,9 +1197,33 @@ class BoardService {
     const current = this.players[idx];
     checkOwnerAuthorization(current, user, 'Player');
 
+    let normalizedLocation: Partial<Player> = {};
+    if (
+      data.homeLocationLabel !== undefined ||
+      data.homeLocationMapUrl !== undefined ||
+      data.homeLat !== undefined ||
+      data.homeLng !== undefined ||
+      data.address !== undefined
+    ) {
+      const loc = formatLocationPayload({
+        label: data.homeLocationLabel ?? data.address ?? current.homeLocationLabel ?? current.address,
+        mapUrl: data.homeLocationMapUrl ?? current.homeLocationMapUrl,
+        lat: data.homeLat ?? current.homeLat,
+        lng: data.homeLng ?? current.homeLng,
+      });
+      normalizedLocation = {
+        address: loc.address,
+        homeLocationLabel: loc.homeLocationLabel,
+        homeLocationMapUrl: loc.homeLocationMapUrl,
+        homeLat: loc.homeLat,
+        homeLng: loc.homeLng,
+      };
+    }
+
     const updated: Player = {
       ...this.players[idx],
       ...data,
+      ...normalizedLocation,
     };
 
     this.players[idx] = updated;
@@ -2086,11 +2159,390 @@ class BoardService {
         if (newPools.length > 0) this.pools = [...this.pools, ...newPools];
 
         this.notify();
+      } else if (bundle.board.boundary) {
+        const idx = this.boards.findIndex((b) => b.id === bundle.board.id);
+        if (idx >= 0) {
+          const localUpdated = this.boards[idx].boundary?.updatedAt || '';
+          if (!localUpdated || bundle.board.boundary.updatedAt > localUpdated) {
+            this.boards[idx] = { ...this.boards[idx], boundary: bundle.board.boundary };
+            this.notify();
+          }
+        }
       }
 
       return bundle;
     } catch {
       return null;
+    }
+  }
+
+  // ======================== BOARD BOUNDARY & APPOINTED OFFICIALS ========================
+  public isUserAnyActiveOfficial(boardId: string, user: UserAccount | null): boolean {
+    if (!user) return false;
+    const uEmail = (user.email || '').trim().toLowerCase();
+    return this.officials.some((o) => {
+      if (o.boardId !== boardId || o.status !== 'ACTIVE') return false;
+      if (o.linkedUserId && o.linkedUserId === user.id) return true;
+      if (uEmail && o.linkedUserEmail && o.linkedUserEmail.trim().toLowerCase() === uEmail) return true;
+      return false;
+    });
+  }
+
+  public isUserDesignatedOfficial(boardId: string, user: UserAccount | null): boolean {
+    if (!user) return false;
+    const uEmail = (user.email || '').trim().toLowerCase();
+    return this.officials.some((o) => {
+      if (o.boardId !== boardId || o.status !== 'ACTIVE' || o.canManageBoundary === false) return false;
+      if (o.linkedUserId && o.linkedUserId === user.id) return true;
+      if (uEmail && o.linkedUserEmail && o.linkedUserEmail.trim().toLowerCase() === uEmail) return true;
+      return false;
+    });
+  }
+
+  public async fetchBoardBoundaryStatus(boardId: string): Promise<{
+    boundary: BoardBoundary | null;
+    canEditBoundary: boolean;
+    canManageMatches: boolean;
+    isBoardOfficial: boolean;
+    editRole: 'APP_ADMIN' | 'BOARD_OFFICIAL' | null;
+    officialRole: string | null;
+  } | null> {
+    if (!boardId || typeof fetch === 'undefined') return null;
+    const reqStartedAt = Date.now();
+    try {
+      const res = await fetch(`/api/boards/${encodeURIComponent(boardId)}/boundary`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: authService.getAuthHeaders(false),
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const serverBoundary: BoardBoundary | null = data?.boundary || null;
+
+      // Ignore stale GET if a save/clear occurred after this request began
+      const lastMutation = this.lastBoundaryMutationAt.get(boardId) || 0;
+      const idx = this.boards.findIndex((b) => b.id === boardId);
+      let effectiveBoundary = serverBoundary;
+
+      if (idx >= 0) {
+        const current = this.boards[idx];
+        if (lastMutation >= reqStartedAt) {
+          effectiveBoundary = current.boundary || null;
+        } else if (serverBoundary) {
+          const localUpdated = current.boundary?.updatedAt || '';
+          if (!localUpdated || serverBoundary.updatedAt >= localUpdated) {
+            if (localUpdated !== serverBoundary.updatedAt) {
+              this.boards[idx] = { ...current, boundary: serverBoundary };
+              this.persist();
+            }
+          } else {
+            effectiveBoundary = current.boundary || serverBoundary;
+          }
+        } else if (current.boundary) {
+          // Keep existing local boundary rather than wiping it on an empty server response
+          effectiveBoundary = current.boundary;
+        }
+      }
+
+      return {
+        boundary: effectiveBoundary,
+        canEditBoundary: Boolean(data?.canEditBoundary),
+        canManageMatches: Boolean(data?.canManageMatches),
+        isBoardOfficial: Boolean(data?.isBoardOfficial),
+        editRole: data?.editRole || null,
+        officialRole: data?.officialRole || null,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  public async saveBoardBoundary(
+    boardId: string,
+    payload: { points: BoardBoundaryPoint[]; label?: string; color?: string }
+  ): Promise<{ boundary?: BoardBoundary; error?: string }> {
+    try {
+      const localBoard = this.boards.find((b) => b.id === boardId);
+      const boardSnapshot = localBoard
+        ? {
+            id: localBoard.id,
+            name: localBoard.name,
+            registrationNumber: localBoard.registrationNumber,
+            country: localBoard.country,
+            region: localBoard.region,
+            city: localBoard.city,
+            status: localBoard.status,
+            createdAt: localBoard.createdAt,
+          }
+        : undefined;
+
+      const sendSave = async () =>
+        fetch(`/api/boards/${encodeURIComponent(boardId)}/boundary`, {
+          method: 'PUT',
+          credentials: 'include',
+          headers: authService.getAuthHeaders(true),
+          body: JSON.stringify({ ...payload, boardSnapshot }),
+        });
+
+      let res = await sendSave();
+      if (res.status === 404 && isAppAdmin(authService.getUser())) {
+        await this.pushBoardsAndTeamsToServer();
+        res = await sendSave();
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.boundary) {
+        return { error: data?.error || `Failed to save board boundary (HTTP ${res.status}).` };
+      }
+
+      this.lastBoundaryMutationAt.set(boardId, Date.now());
+      const idx = this.boards.findIndex((b) => b.id === boardId);
+      if (idx >= 0) {
+        this.boards[idx] = {
+          ...this.boards[idx],
+          boundary: data.boundary,
+          updatedAt: data.boundary.updatedAt || new Date().toISOString(),
+        };
+        this.persist();
+      } else if (data?.board?.id) {
+        this.boards = [...this.boards, data.board];
+        this.persist();
+      }
+      return { boundary: data.boundary };
+    } catch (err: any) {
+      return { error: err?.message || 'Network error while saving boundary.' };
+    }
+  }
+
+  public async clearBoardBoundary(boardId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const res = await fetch(`/api/boards/${encodeURIComponent(boardId)}/boundary`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: authService.getAuthHeaders(false),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { success: false, error: data?.error || 'Failed to clear boundary.' };
+      }
+      this.lastBoundaryMutationAt.set(boardId, Date.now());
+      const idx = this.boards.findIndex((b) => b.id === boardId);
+      if (idx >= 0) {
+        const next = { ...this.boards[idx], updatedAt: new Date().toISOString() };
+        delete next.boundary;
+        this.boards[idx] = next;
+        this.persist();
+      }
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Network error while clearing boundary.' };
+    }
+  }
+
+  public async saveClubBoundary(
+    boardId: string,
+    teamId: string,
+    payload: {
+      mode: 'polygon' | 'circle';
+      points: BoardBoundaryPoint[];
+      center?: BoardBoundaryPoint;
+      radiusKm?: number;
+      label?: string;
+      color: string;
+    }
+  ): Promise<{ boundary?: ClubBoundary; error?: string }> {
+    try {
+      const localTeam = this.teams.find((t) => t.id === teamId);
+      const teamSnapshot = localTeam
+        ? {
+            id: localTeam.id,
+            boardId,
+            name: localTeam.name,
+            shortName: localTeam.shortName,
+            logo: localTeam.logo,
+            status: localTeam.status,
+            location: localTeam.location,
+            locationLat: localTeam.locationLat,
+            locationLng: localTeam.locationLng,
+            createdAt: localTeam.createdAt,
+          }
+        : undefined;
+
+      const sendSave = async () =>
+        fetch(
+          `/api/boards/${encodeURIComponent(boardId)}/teams/${encodeURIComponent(teamId)}/boundary`,
+          {
+            method: 'PUT',
+            credentials: 'include',
+            headers: authService.getAuthHeaders(true),
+            body: JSON.stringify({ ...payload, teamSnapshot }),
+          }
+        );
+
+      let res = await sendSave();
+      if (res.status === 404 && isAppAdmin(authService.getUser())) {
+        await this.pushBoardsAndTeamsToServer();
+        res = await sendSave();
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.boundary) {
+        return { error: data?.error || `Failed to save club boundary (HTTP ${res.status}).` };
+      }
+
+      this.lastTeamBoundaryMutationAt.set(teamId, Date.now());
+      const idx = this.teams.findIndex((t) => t.id === teamId);
+      if (idx >= 0) {
+        this.teams[idx] = {
+          ...this.teams[idx],
+          boundary: data.boundary,
+          updatedAt: data.boundary.updatedAt || new Date().toISOString(),
+        };
+        this.persist();
+      } else if (data?.team?.id) {
+        this.teams = [...this.teams, data.team];
+        this.persist();
+      }
+      return { boundary: data.boundary };
+    } catch (err: any) {
+      return { error: err?.message || 'Network error while saving club boundary.' };
+    }
+  }
+
+  public async clearClubBoundary(
+    boardId: string,
+    teamId: string
+  ): Promise<{ success: boolean; error?: string }> {
+    try {
+      const res = await fetch(
+        `/api/boards/${encodeURIComponent(boardId)}/teams/${encodeURIComponent(teamId)}/boundary`,
+        {
+          method: 'DELETE',
+          credentials: 'include',
+          headers: authService.getAuthHeaders(false),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { success: false, error: data?.error || 'Failed to clear club boundary.' };
+      }
+      this.lastTeamBoundaryMutationAt.set(teamId, Date.now());
+      const idx = this.teams.findIndex((t) => t.id === teamId);
+      if (idx >= 0) {
+        const next = { ...this.teams[idx], updatedAt: new Date().toISOString() };
+        delete next.boundary;
+        this.teams[idx] = next;
+        this.persist();
+      }
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Network error while clearing club boundary.' };
+    }
+  }
+
+  public async fetchOfficialCandidates(boardId: string): Promise<{
+    candidates: {
+      id: string;
+      name: string;
+      email: string;
+      mobile: string;
+      role: string;
+      photoUrl?: string;
+      isAlreadyOfficial: boolean;
+      officialId?: string;
+      officialRole?: string;
+      canManageBoundary: boolean;
+    }[];
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`/api/boards/${encodeURIComponent(boardId)}/officials/candidates`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: authService.getAuthHeaders(false),
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { candidates: [], error: data?.error || 'Unable to load registered users.' };
+      }
+      return { candidates: Array.isArray(data?.candidates) ? data.candidates : [] };
+    } catch (err: any) {
+      return { candidates: [], error: err?.message || 'Network error while loading users.' };
+    }
+  }
+
+  public async appointUserAsBoardOfficial(
+    boardId: string,
+    payload: {
+      userId: string;
+      officialRole: string;
+      designation?: string;
+      canManageBoundary?: boolean;
+    }
+  ): Promise<{ official?: BoardOfficial; error?: string }> {
+    try {
+      const res = await fetch(`/api/boards/${encodeURIComponent(boardId)}/officials/appoint`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: authService.getAuthHeaders(true),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.official) {
+        return { error: data?.error || 'Failed to appoint user as board official.' };
+      }
+      const saved: BoardOfficial = data.official;
+      const existingIdx = this.officials.findIndex((o) => o.officialId === saved.officialId);
+      if (existingIdx >= 0) {
+        this.officials[existingIdx] = saved;
+      } else {
+        this.officials.push(saved);
+      }
+      const boardIdx = this.boards.findIndex((b) => b.id === boardId);
+      if (boardIdx >= 0) {
+        const ids = Array.isArray(this.boards[boardIdx].officialIds) ? this.boards[boardIdx].officialIds! : [];
+        if (!ids.includes(saved.officialId)) {
+          this.boards[boardIdx] = { ...this.boards[boardIdx], officialIds: [...ids, saved.officialId] };
+        }
+      }
+      this.persist();
+      return { official: saved };
+    } catch (err: any) {
+      return { error: err?.message || 'Network error while appointing official.' };
+    }
+  }
+
+  public async revokeBoardOfficialAppointment(
+    boardId: string,
+    officialId: string
+  ): Promise<{ success: boolean; error?: string }> {
+    try {
+      const res = await fetch(
+        `/api/boards/${encodeURIComponent(boardId)}/officials/${encodeURIComponent(officialId)}/appointment`,
+        {
+          method: 'DELETE',
+          credentials: 'include',
+          headers: authService.getAuthHeaders(false),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { success: false, error: data?.error || 'Failed to remove appointed official.' };
+      }
+      this.officials = this.officials.filter((o) => o.officialId !== officialId);
+      const boardIdx = this.boards.findIndex((b) => b.id === boardId);
+      if (boardIdx >= 0 && Array.isArray(this.boards[boardIdx].officialIds)) {
+        this.boards[boardIdx] = {
+          ...this.boards[boardIdx],
+          officialIds: this.boards[boardIdx].officialIds!.filter((id) => id !== officialId),
+        };
+      }
+      this.persist();
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Network error while removing official.' };
     }
   }
 }

@@ -22,6 +22,8 @@ import {
 interface ShareMatchModalProps {
   match: LiveMatch | CricketMatch | any;
   isOpen?: boolean;
+  initialTab?: 'co_scorer' | 'public';
+  isBoardOfficial?: boolean;
   onClose: () => void;
   onOpenPublicPreview?: () => void;
   onMatchUpdated?: (updated: CricketMatch) => void;
@@ -30,6 +32,8 @@ interface ShareMatchModalProps {
 export const ShareMatchModal: React.FC<ShareMatchModalProps> = ({
   match,
   isOpen = true,
+  initialTab,
+  isBoardOfficial = false,
   onClose,
   onOpenPublicPreview,
   onMatchUpdated,
@@ -37,7 +41,7 @@ export const ShareMatchModal: React.FC<ShareMatchModalProps> = ({
   const isCricketMatch = Boolean(match && ('matchTitle' in match || 'innings1' in match));
 
   const [shareTab, setShareTab] = useState<'co_scorer' | 'public'>(() =>
-    isCricketMatch ? 'co_scorer' : 'public'
+    initialTab || (isCricketMatch ? 'co_scorer' : 'public')
   );
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
@@ -52,16 +56,27 @@ export const ShareMatchModal: React.FC<ShareMatchModalProps> = ({
   const [scorerNotice, setScorerNotice] = useState<string | null>(null);
 
   const currentUser = authService.getUser();
+  const isAdminUser = Boolean(
+    currentUser &&
+      (currentUser.isAppAdmin === true ||
+        currentUser.role === 'admin' ||
+        currentUser.role === 'super_admin')
+  );
+  const isCompletedMatch = Boolean(
+    match &&
+      (String(match.status || '').toLowerCase() === 'completed' ||
+        String(match.status || '').toLowerCase() === 'finished')
+  );
   const isOwnerOrAdmin = Boolean(
     currentUser &&
       match &&
-      (currentUser.isAppAdmin === true ||
-        currentUser.role === 'admin' ||
-        currentUser.role === 'super_admin' ||
-        currentUser.id === match.ownerId ||
-        currentUser.id === match.createdBy ||
-        (currentUser.localMobile && match.ownerMobile === currentUser.localMobile) ||
-        (!match.ownerId && !match.createdBy && !match.ownerMobile))
+      (isAdminUser ||
+        (!isCompletedMatch &&
+          (isBoardOfficial ||
+            currentUser.id === match.ownerId ||
+            currentUser.id === match.createdBy ||
+            (currentUser.localMobile && match.ownerMobile === currentUser.localMobile) ||
+            (!match.ownerId && !match.createdBy && !match.ownerMobile))))
   );
 
   useEffect(() => {

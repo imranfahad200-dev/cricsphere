@@ -2,27 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { CricketMatch, MatchSquad } from '../types';
 import { cricketEngine } from '../services/cricketEngine';
 import {
-  ArrowLeft,
-  Share2,
   Calendar,
   MapPin,
   Clock,
   Trophy,
   RefreshCw,
-  FileDown,
-  Image as ImageIcon,
-  Loader2,
 } from 'lucide-react';
 import { LiveAdScoreboardBanner } from './broadcast/graphics/LiveAdScoreboardBanner';
 import { formatDeliveryBadge } from '../utils/deliveryNotation';
 import { ScorecardView } from './ScorecardView';
-import { ShareScorecardModal } from './ShareScorecardModal';
 import { calculateRunRate, resolveSafeBatterName, resolveSafeBowlerName } from '../utils/scorecardShare';
-import {
-  generateScorecardImageBlob,
-  generateScorecardPdfBlob,
-  triggerBlobDownload,
-} from '../utils/scorecardExport';
 import { Back3DButton } from './common/Back3DButton';
 
 interface PublicScoreboardViewProps {
@@ -74,8 +63,6 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
     return initial ? cricketEngine.sanitizeMatch({ ...initial }) : undefined;
   });
   const [isLoading, setIsLoading] = useState<boolean>(() => !cricketEngine.getMatch(matchId));
-  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
-  const [quickExportBusy, setQuickExportBusy] = useState<'pdf' | 'image' | null>(null);
 
   useEffect(() => {
     let isCancelled = false;
@@ -216,61 +203,6 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
               Scoring Console
             </button>
           )}
-
-          <button
-            type="button"
-            disabled={quickExportBusy !== null}
-            onClick={async () => {
-              setQuickExportBusy('pdf');
-              try {
-                const { blob, filename } = await generateScorecardPdfBlob(match);
-                triggerBlobDownload(blob, filename);
-              } finally {
-                setQuickExportBusy(null);
-              }
-            }}
-            className="min-h-[40px] px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition disabled:opacity-60"
-            title="Download Full Match PDF"
-          >
-            {quickExportBusy === 'pdf' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <FileDown className="w-3.5 h-3.5" />
-            )}
-            <span>PDF</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={quickExportBusy !== null}
-            onClick={async () => {
-              setQuickExportBusy('image');
-              try {
-                const { blob, filename } = await generateScorecardImageBlob(match);
-                triggerBlobDownload(blob, filename);
-              } finally {
-                setQuickExportBusy(null);
-              }
-            }}
-            className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition disabled:opacity-60"
-            title="Download Full Match Image (PNG)"
-          >
-            {quickExportBusy === 'image' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
-            )}
-            <span>Image</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsShareModalOpen(true)}
-            className="min-h-[40px] px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 whitespace-nowrap transition shadow-sm"
-          >
-            <Share2 className="w-4 h-4" />
-            <span>Share</span>
-          </button>
         </div>
       </div>
 
@@ -499,19 +431,12 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
         </div>
       )}
 
-      {/* Full Pro Scorecard (Batting, Extras, Yet to Bat, Bowling, FoW, Partnerships, Overs, XI & Info) */}
+      {/* Full Pro Scorecard (Batting, Extras, Did Not Bat, Bowling, FoW, Partnerships, Overs, XI & Info) */}
       <ScorecardView
         match={match}
-        showHeader={false}
-        showShareButton={false}
+        showHeader={true}
+        showShareButton={true}
         hideSponsorSlot={true}
-      />
-
-      {/* Share Scorecard Modal */}
-      <ShareScorecardModal
-        match={match}
-        isOpen={isShareModalOpen}
-        onClose={() => setIsShareModalOpen(false)}
       />
     </div>
   );

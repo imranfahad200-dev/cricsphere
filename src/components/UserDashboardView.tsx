@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { UserAccount, CricketMatch, Tournament, League, TournamentTeam, CricketBoard } from '../types';
 import { authService } from '../services/authService';
-import { cricketEngine } from '../services/cricketEngine';
+import { canDeleteMatch, cricketEngine } from '../services/cricketEngine';
 import { syncService } from '../services/syncService';
 import { boardService } from '../services/boardService';
 import {
@@ -104,8 +104,11 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
   };
 
   const handleDeleteMatch = (matchId: string) => {
+    if (!canDeleteMatch(user)) {
+      return;
+    }
     if (window.confirm('Are you sure you want to delete this match?')) {
-      cricketEngine.deleteMatch(matchId);
+      cricketEngine.deleteMatch(matchId, user);
       refreshData();
     }
   };
@@ -480,13 +483,15 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
                           )}
                         </button>
 
-                        <button
-                          onClick={() => handleDeleteMatch(m.id)}
-                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-red-950/60 text-slate-400 hover:text-red-400 transition"
-                          title="Delete Match"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {canDeleteMatch(user) && (
+                          <button
+                            onClick={() => handleDeleteMatch(m.id)}
+                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-red-950/60 text-slate-400 hover:text-red-400 transition"
+                            title="Delete Match (App Admin Only)"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>

@@ -333,6 +333,31 @@ export default function App() {
   const [aiCoachProblem, setAiCoachProblem] = useState('');
   const [aiCoachTargetPlayer, setAiCoachTargetPlayer] = useState<Player | undefined>(undefined);
 
+  // Google Maps Platform quota state (Case A Demo Key)
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+  useEffect(() => {
+    const handleQuotaExceeded = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+  }, []);
+
+  const gmpQuotaBanner = gmpQuotaExceeded ? (
+    <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+      <span>
+        Google Maps Platform quota reached. If you are the app owner, visit{' '}
+        <a
+          href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline font-semibold text-amber-950 hover:text-amber-800"
+        >
+          maps developer site
+        </a>{' '}
+        for instructions to update your account.
+      </span>
+    </div>
+  ) : null;
+
   // Persistent Auth Initialization
   useEffect(() => {
     const unsubAuth = authService.subscribe((u) => {
@@ -640,7 +665,8 @@ export default function App() {
   if (isSharedBoardMode && selectedBoardId) {
     const boardFeatureCheck = appFunctionsService.isTargetEnabled('board_dashboard');
     return (
-      <div className={`min-h-screen min-h-[100dvh] font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-emerald-turf'}`}>
+      <div className={`min-h-screen min-h-[100dvh] font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-obsidian-arena'}`}>
+        {gmpQuotaBanner}
         <main className="max-w-6xl mx-auto px-3.5 py-5">
           {!boardFeatureCheck.allowed ? (
             <div className="p-8 text-center bg-slate-900 border border-slate-800 rounded-3xl">
@@ -679,7 +705,7 @@ export default function App() {
   if (isSharedMatchMode && selectedMatchId) {
     const publicScoreboardCheck = appFunctionsService.isTargetEnabled('public_scoreboard');
     return (
-      <div className={`min-h-screen min-h-[100dvh] font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-emerald-turf'}`}>
+      <div className={`min-h-screen min-h-[100dvh] font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-obsidian-arena'}`}>
         <main className="max-w-5xl mx-auto px-3.5 py-5">
           {!publicScoreboardCheck.allowed ? (
             <div className="p-8 text-center bg-slate-900 border border-slate-800 rounded-3xl">
@@ -770,7 +796,8 @@ export default function App() {
   }
 
   return (
-    <div className={`${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden' : 'min-h-screen min-h-[100dvh]'} flex flex-col font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-emerald-turf'}`}>
+    <div className={`${isImmersiveScoringMode ? 'h-dvh max-h-dvh overflow-hidden' : 'min-h-screen min-h-[100dvh]'} flex flex-col font-sans app-dynamic-theme-root ${theme?.rootClass || 'theme-obsidian-arena'}`}>
+      {gmpQuotaBanner}
       {/* Staged App Mutation Banner (App Admin Only) */}
       {!isImmersiveScoringMode && isAppAdmin(currentUser) && settings?.stagedMutation && (
         <div className="bg-gradient-to-r from-amber-950/95 via-slate-900 to-amber-950/95 border-b border-amber-500/50 px-4 py-2 text-xs flex items-center justify-between gap-3 text-amber-200 z-40 shadow-lg">

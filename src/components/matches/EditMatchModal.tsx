@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, MapPin, Save, X } from 'lucide-react';
+import { Calendar, MapPin, Save, X, Lock } from 'lucide-react';
 import type { BallType, CricketMatch, MatchFormat, UserAccount } from '../../types';
-import { cricketEngine } from '../../services/cricketEngine';
+import { cricketEngine, isAppAdminMatchUser, isMatchCompleted } from '../../services/cricketEngine';
 
 interface EditMatchModalProps {
   match: CricketMatch | null;
@@ -89,9 +89,16 @@ export const EditMatchModal: React.FC<EditMatchModalProps> = ({
 
   if (!match) return null;
 
+  const isLockedForUser = isMatchCompleted(match) && !isAppAdminMatchUser(user);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (isLockedForUser) {
+      setError('This match is completed and locked. Only App Admin can modify a completed match.');
+      return;
+    }
 
     if (!teamAName.trim() || !teamBName.trim()) {
       setError('Both team names are required.');
@@ -170,6 +177,13 @@ export const EditMatchModal: React.FC<EditMatchModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+          {isLockedForUser && (
+            <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 font-semibold leading-snug flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0 text-amber-300" />
+              <span>This match is completed and locked. Only App Admin can make changes.</span>
+            </div>
+          )}
+
           {error && (
             <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-200 font-semibold leading-snug">
               {error}
@@ -358,11 +372,11 @@ export const EditMatchModal: React.FC<EditMatchModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={saving}
-              className="min-h-[40px] px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 text-slate-950 font-extrabold text-xs transition flex items-center gap-1.5 disabled:opacity-60"
+              disabled={saving || isLockedForUser}
+              className="min-h-[40px] px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 text-slate-950 font-extrabold text-xs transition flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Save className="w-3.5 h-3.5" />
-              <span>{saving ? 'Saving...' : 'Save Changes'}</span>
+              {isLockedForUser ? <Lock className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+              <span>{isLockedForUser ? 'Admin Locked' : saving ? 'Saving...' : 'Save Changes'}</span>
             </button>
           </div>
         </form>

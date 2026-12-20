@@ -21,6 +21,7 @@ import {
   sanitizePlayerForPublicDisplay,
 } from '../services/boardService';
 import { isAppAdmin } from '../utils/rbac';
+import { getPlayerLocationLabel, getPlayerMapUrl, formatAreaLabel } from '../utils/locationUtils';
 import { cricketEngine } from '../services/cricketEngine';
 import { RegisterBoardTeamModal } from './RegisterBoardTeamModal';
 import { RegisterBoardPlayerModal } from './RegisterBoardPlayerModal';
@@ -36,8 +37,13 @@ import { BoardSeasonsTab } from './BoardSeasonsTab';
 import { BoardOfficialsTab } from './BoardOfficialsTab';
 import { BoardPoolsManager } from './BoardPoolsManager';
 import { BoardReachCard } from './BoardReachCard';
+import { ClubAreaGoogleMap } from './boards/ClubAreaGoogleMap';
+import { BoardBoundaryFrontCard, BoardBoundaryEditorModal } from './boards/BoardBoundaryMap';
+import { ClubBoundaryEditorModal } from './boards/ClubBoundaryEditorModal';
+import { BoardPresentationView } from './boards/BoardPresentationView';
 import { ScorecardView } from './ScorecardView';
 import { Back3DButton } from './common/Back3DButton';
+import { PlayerAvatar } from './common/PlayerAvatar';
 import {
   Building,
   Shield,
@@ -69,6 +75,9 @@ import {
   Scissors,
   Share2,
   X,
+  ExternalLink,
+  Pentagon,
+  BookOpen,
 } from 'lucide-react';
 
 interface BoardDashboardViewProps {
@@ -105,7 +114,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   const [loadingPublicBundle, setLoadingPublicBundle] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<
-    'matches' | 'competitions' | 'pools' | 'teams' | 'players' | 'officials' | 'stats' | 'seasons'
+    'matches' | 'competitions' | 'pools' | 'teams' | 'players' | 'map' | 'officials' | 'stats' | 'seasons' | 'guide'
   >('matches');
   const [selectedCompetitionIdForPools, setSelectedCompetitionIdForPools] = useState<string | undefined>(undefined);
   const [teamFilter, setTeamFilter] = useState<'ALL' | 'ACTIVE' | 'DEACTIVE'>('ALL');
@@ -135,6 +144,17 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   const [boardReach, setBoardReach] = useState<BoardReachResponse | null>(null);
   const [loadingReach, setLoadingReach] = useState(false);
   const lastRecordedBoardRef = useRef<string | null>(null);
+
+  // Board Boundary & Appointed Official permission state (server-authoritative)
+  const [boundaryPermission, setBoundaryPermission] = useState<{
+    canEditBoundary: boolean;
+    canManageMatches: boolean;
+    editRole: 'APP_ADMIN' | 'BOARD_OFFICIAL' | null;
+    officialRole: string | null;
+  }>({ canEditBoundary: false, canManageMatches: false, editRole: null, officialRole: null });
+  const [isBoundaryModalOpen, setIsBoundaryModalOpen] = useState(false);
+  const [boundaryStartInEditMode, setBoundaryStartInEditMode] = useState(false);
+  const [editingBoundaryTeam, setEditingBoundaryTeam] = useState<TournamentTeam | null>(null);
 
   const loadBoardReach = async () => {
     setLoadingReach(true);
@@ -200,6 +220,26 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
       if (!cancelled) {
         await loadBoardReach();
       }
+
+      const boundaryStatus = await boardService.fetchBoardBoundaryStatus(boardId);
+      if (!cancelled && boundaryStatus) {
+        setBoundaryPermission({
+          canEditBoundary: boundaryStatus.canEditBoundary,
+          canManageMatches: boundaryStatus.canManageMatches,
+          editRole: boundaryStatus.editRole,
+          officialRole: boundaryStatus.officialRole,
+        });
+        if (boundaryStatus.boundary) {
+          setBoard((prev) => {
+            if (!prev) return prev;
+            const prevUpdated = prev.boundary?.updatedAt || '';
+            if (prevUpdated && prevUpdated > boundaryStatus.boundary!.updatedAt) {
+              return prev;
+            }
+            return { ...prev, boundary: boundaryStatus.boundary! };
+          });
+        }
+      }
     };
     hydratePublicAndReach();
     return () => {
@@ -235,6 +275,31 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   const isAuthorizedAdmin = isAppAdmin(user);
   const canManageGovernance = isAuthorizedAdmin && !isSharedView;
   const canViewSensitivePii = isAuthorizedAdmin && !isSharedView;
+
+  // Boundary editing is allowed for App Admin OR active appointed Board Official of this board (non-shared mode)
+  const canEditBoundary =
+    !isSharedView &&
+    (isAuthorizedAdmin ||
+      boundaryPermission.canEditBoundary ||
+      boardService.isUserDesignatedOfficial(boardId, user));
+  const effectiveBoundaryRole: 'APP_ADMIN' | 'BOARD_OFFICIAL' | null = isAuthorizedAdmin
+    ? 'APP_ADMIN'
+    : boundaryPermission.editRole ||
+      (boardService.isUserDesignatedOfficial(boardId, user) ? 'BOARD_OFFICIAL' : null);
+
+  // Board match scheduling & scoring allowed for App Admin OR active appointed Board Official of this board
+  const canManageBoardMatches =
+    !isSharedView &&
+    (isAuthorizedAdmin ||
+      boundaryPermission.canManageMatches ||
+      boardService.isUserAnyActiveOfficial(boardId, user));
+
+  if (typeof window !== 'undefined') {
+    (window as any).__csBoardOfficialCheck = (bId: string, u: UserAccount | null) => {
+      if (bId === boardId && canManageBoardMatches) return true;
+      return boardService.isUserAnyActiveOfficial(bId, u);
+    };
+  }
 
   const displayBoard = canViewSensitivePii ? board : sanitizeBoardForPublicDisplay(board);
   const displayTeams = canViewSensitivePii ? teams : teams.map(sanitizeTeamForPublicDisplay);
@@ -295,6 +360,19 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('guide')}
+            className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors ${
+              activeTab === 'guide'
+                ? 'bg-amber-400 text-slate-950 border-amber-300 font-black'
+                : 'bg-amber-400/15 hover:bg-amber-400/25 border-amber-400/40 text-amber-200'
+            }`}
+            title="Open Simple Step-by-Step Board Guide"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Guide</span>
+          </button>
           <button
             type="button"
             onClick={() => setIsShareModalOpen(true)}
@@ -489,6 +567,19 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         </div>
       </div>
 
+      {/* Board Official Jurisdiction Boundary Map (Front Page) */}
+      <BoardBoundaryFrontCard
+        board={displayBoard}
+        teams={displayTeams}
+        boundary={displayBoard.boundary}
+        canEditBoundary={canEditBoundary}
+        editRole={effectiveBoundaryRole}
+        onOpenFullMap={(startInEdit) => {
+          setBoundaryStartInEditMode(startInEdit && canEditBoundary);
+          setIsBoundaryModalOpen(true);
+        }}
+      />
+
       {/* CricSlab Real Board Reach & Viewership Box */}
       <BoardReachCard
         boardName={displayBoard.name}
@@ -564,6 +655,18 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         </button>
 
         <button
+          onClick={() => setActiveTab('map')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold tracking-wider transition-all whitespace-nowrap flex items-center gap-2 shrink-0 ${
+            activeTab === 'map'
+              ? 'bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 shadow-lg shadow-cyan-500/25'
+              : 'text-slate-100/90 hover:text-white hover:bg-white/10'
+          }`}
+        >
+          <MapPin className="w-4 h-4" />
+          <span>Area Map</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('officials')}
           className={`px-4 py-2.5 rounded-xl text-xs font-extrabold tracking-wider transition-all whitespace-nowrap flex items-center gap-2 shrink-0 ${
             activeTab === 'officials'
@@ -598,7 +701,50 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           <Sun className="w-4 h-4" />
           <span>Seasons &amp; Rankings ({seasons.length})</span>
         </button>
+
+        <button
+          onClick={() => setActiveTab('guide')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold tracking-wider transition-all whitespace-nowrap flex items-center gap-2 shrink-0 ${
+            activeTab === 'guide'
+              ? 'bg-gradient-to-r from-amber-400 to-emerald-400 text-slate-950 shadow-lg shadow-amber-500/25'
+              : 'text-amber-200 hover:text-white hover:bg-white/10'
+          }`}
+        >
+          <BookOpen className="w-4 h-4" />
+          <span>Board Guide</span>
+        </button>
       </div>
+
+      {/* TAB: INTERACTIVE BOARD PRESENTATION & GUIDE */}
+      {activeTab === 'guide' && (
+        <BoardPresentationView
+          boardName={displayBoard.name}
+          defaultLang="ur"
+          onNavigateTarget={(target) => {
+            if (target === 'boundary_modal') {
+              setBoundaryStartInEditMode(canEditBoundary);
+              setIsBoundaryModalOpen(true);
+              return;
+            }
+            setActiveTab(target);
+          }}
+        />
+      )}
+
+      {/* TAB: AREA MAP (REAL GOOGLE MAPS VIEW) */}
+      {activeTab === 'map' && (
+        <ClubAreaGoogleMap
+          board={displayBoard}
+          teams={displayTeams}
+          players={displayPlayers}
+          selectedTeamId={selectedTeamId}
+          onSelectTeamFilter={setSelectedTeamId}
+          onSelectPlayer={isSharedView ? undefined : onSelectPlayer}
+          isSharedView={isSharedView}
+          canEditBoundaries={!isSharedView && (canEditBoundary || canManageBoardMatches)}
+          onEditClubBoundary={(targetTeam) => setEditingBoundaryTeam(targetTeam)}
+        />
+      )}
 
       {/* TAB 1: REGISTERED TEAMS */}
       {activeTab === 'teams' && (
@@ -734,20 +880,16 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Officials Details */}
-                      <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-850 space-y-1.5 text-xs">
-                        <div className="flex justify-between">
-                          <span className="text-slate-400">Manager:</span>
-                          <span className="font-bold text-slate-200">{team.managerName || 'Not Assigned'}</span>
+                      {/* Club & Captain Details */}
+                      <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800 space-y-1.5 text-xs">
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-400">Captain:</span>
+                          <span className="font-bold text-slate-200 text-right">{team.captainName || 'Not Assigned'}</span>
                         </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-400">Coach:</span>
-                          <span className="font-bold text-slate-200">{team.coachName || 'Head Coach'}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-400">Contact:</span>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-400">Captain Mobile:</span>
                           {canViewSensitivePii ? (
-                            <span className="font-mono text-emerald-400">{team.contactNumber || 'N/A'}</span>
+                            <span className="font-mono text-emerald-400 text-right">{team.captainMobile || team.contactNumber || 'N/A'}</span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
                               <Lock className="w-2.5 h-2.5 text-emerald-400" />
@@ -755,11 +897,98 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-400">Registered Players:</span>
-                          <span className="font-bold text-white">{teamPlayers.length} Players</span>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-400">Location:</span>
+                          <span className="font-semibold text-slate-200 text-right">{team.location || board.city}</span>
                         </div>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-400">Registered Players:</span>
+                          <span className="font-bold text-white tabular-nums">{teamPlayers.length} Players</span>
+                        </div>
+                        {team.boundary && team.boundary.points?.length >= 3 && (
+                          <div className="flex justify-between items-center gap-2 pt-1 border-t border-slate-800/70">
+                            <span className="text-slate-400">Club Range:</span>
+                            <span
+                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold border tabular-nums"
+                              style={{
+                                borderColor: `${team.boundary.color || '#06b6d4'}88`,
+                                backgroundColor: `${team.boundary.color || '#06b6d4'}1A`,
+                                color: team.boundary.color || '#22d3ee',
+                              }}
+                            >
+                              <span
+                                className="w-1.5 h-1.5 rounded-full inline-block"
+                                style={{ backgroundColor: team.boundary.color || '#06b6d4' }}
+                              />
+                              {team.boundary.mode === 'circle' && team.boundary.radiusKm
+                                ? `${team.boundary.radiusKm} km radius`
+                                : formatAreaLabel(team.boundary.areaSqKm)}
+                            </span>
+                          </div>
+                        )}
                       </div>
+
+                      {/* Club Players Exact Home Locations (Direct Google Maps) */}
+                      {(() => {
+                        const visibleTeamPlayers = canViewSensitivePii
+                          ? teamPlayers
+                          : teamPlayers.map(sanitizePlayerForPublicDisplay);
+                        const locatedPlayers = visibleTeamPlayers
+                          .map((pl) => ({
+                            player: pl,
+                            label: getPlayerLocationLabel(pl),
+                            mapUrl: getPlayerMapUrl(pl),
+                          }))
+                          .filter((item) => Boolean(item.mapUrl));
+
+                        if (locatedPlayers.length === 0) return null;
+
+                        return (
+                          <div className="mt-3 p-2.5 rounded-xl bg-emerald-950/25 border border-emerald-500/20 space-y-1.5">
+                            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="w-3 h-3 text-emerald-400" />
+                                Player Locations
+                              </span>
+                              <span className="text-slate-400 tabular-nums">{locatedPlayers.length}</span>
+                            </div>
+                            <div className="space-y-1">
+                              {locatedPlayers.slice(0, 4).map(({ player: pl, label, mapUrl }) => (
+                                <a
+                                  key={pl.id}
+                                  href={mapUrl!}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-slate-950/75 hover:bg-slate-900 border border-slate-800 hover:border-cyan-500/40 transition text-[11px] group/loc"
+                                >
+                                  <span className="text-slate-200 font-semibold truncate">
+                                    {pl.name}
+                                    {label && (
+                                      <span className="text-slate-400 font-normal"> • {label}</span>
+                                    )}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-cyan-300 group-hover/loc:text-cyan-200 shrink-0">
+                                    <span>Map</span>
+                                    <ExternalLink className="w-2.5 h-2.5" />
+                                  </span>
+                                </a>
+                              ))}
+                              {locatedPlayers.length > 4 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedTeamId(team.id);
+                                    setActiveTab('players');
+                                  }}
+                                  className="w-full text-center text-[10px] font-bold text-emerald-300 hover:text-emerald-200 pt-0.5"
+                                >
+                                  +{locatedPlayers.length - 4} more locations in squad →
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       {/* Eligibility Notice */}
                       <div className="mt-3">
@@ -789,6 +1018,29 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                         >
                           View Squad ({teamPlayers.length})
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTeamId(team.id);
+                            setActiveTab('map');
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-xs font-bold text-cyan-200 flex items-center gap-1 transition-colors"
+                          title="View Club & Players on Area Map"
+                        >
+                          <MapPin className="w-3.5 h-3.5" />
+                          <span>Map</span>
+                        </button>
+                        {!isSharedView && (canEditBoundary || canManageBoardMatches) && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingBoundaryTeam(team)}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-cyan-400/50 text-xs font-bold text-cyan-200 flex items-center gap-1 transition-colors"
+                            title="Set or Edit Club Boundary Range"
+                          >
+                            <Pentagon className="w-3.5 h-3.5" />
+                            <span>{team.boundary ? 'Range' : 'Set Range'}</span>
+                          </button>
+                        )}
                         {canManageGovernance && (
                           <button
                             onClick={() => {
@@ -827,6 +1079,52 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
       {/* TAB 2: REGISTERED PLAYERS */}
       {activeTab === 'players' && (
         <div className="space-y-4">
+          {/* Selected Club Header Banner */}
+          {selectedTeamId !== 'ALL' && (() => {
+            const activeClub = displayTeams.find((t) => t.id === selectedTeamId);
+            if (!activeClub) return null;
+            return (
+              <div className="bg-gradient-to-r from-emerald-950/70 via-slate-900 to-slate-900 p-4 rounded-2xl border border-emerald-500/30 flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={activeClub.logo || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=150&auto=format&fit=crop&q=80'}
+                    alt={activeClub.name}
+                    className="w-11 h-11 rounded-xl object-cover border border-emerald-500/40 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <h3 className="text-base font-black text-white truncate">{activeClub.name}</h3>
+                    <p className="text-xs text-slate-300 flex items-center gap-2 flex-wrap">
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-emerald-400" />
+                        {activeClub.location || board.city}
+                      </span>
+                      {activeClub.captainName && (
+                        <span>• Captain: <strong className="text-white">{activeClub.captainName}</strong></span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('map')}
+                    className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-xs font-bold text-cyan-200 flex items-center gap-1.5 transition"
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>Area Map</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTeamId('ALL')}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition"
+                  >
+                    Show All Clubs
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Controls Bar */}
           <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -959,6 +1257,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                       <th className="py-3 px-4">CNIC / B-Form</th>
                       <th className="py-3 px-4">Team</th>
                       <th className="py-3 px-4">Role &amp; Style</th>
+                      <th className="py-3 px-4">Home Location</th>
                       <th className="py-3 px-4">Contact</th>
                       <th className="py-3 px-4">Status &amp; Eligibility</th>
                       {canManageGovernance && <th className="py-3 px-4 text-right">Actions</th>}
@@ -983,10 +1282,11 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                               }}
                               className={`flex items-center gap-3 ${(isSharedView || onSelectPlayer) ? 'cursor-pointer group' : ''}`}
                             >
-                              <img
+                              <PlayerAvatar
                                 src={player.photoUrl}
-                                alt={player.name}
-                                className="w-9 h-9 rounded-full object-cover border border-emerald-500/40 shrink-0 group-hover:border-emerald-400 transition"
+                                name={player.name}
+                                className="w-9 h-9 rounded-full border border-emerald-500/40 shrink-0 group-hover:border-emerald-400 transition"
+                                textClassName="text-xs"
                               />
                               <div>
                                 <span className="text-xs font-bold text-white block group-hover:text-emerald-300 transition">
@@ -1045,6 +1345,37 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                             <span className="text-[11px] text-slate-400">
                               {player.battingStyle} • {player.bowlingStyle}
                             </span>
+                          </td>
+
+                          {/* Home Location & Direct Google Maps */}
+                          <td className="py-3 px-4">
+                            {(() => {
+                              const locLabel = getPlayerLocationLabel(player);
+                              const mapUrl = getPlayerMapUrl(player);
+                              if (!mapUrl) {
+                                return <span className="text-[11px] text-slate-500">Not set</span>;
+                              }
+                              return (
+                                <div className="space-y-1 max-w-[190px]">
+                                  {locLabel && (
+                                    <span className="text-[11px] text-slate-200 font-medium block truncate" title={locLabel}>
+                                      {locLabel}
+                                    </span>
+                                  )}
+                                  <a
+                                    href={mapUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-[10px] font-bold text-cyan-300 transition"
+                                  >
+                                    <MapPin className="w-2.5 h-2.5 shrink-0" />
+                                    <span>Google Maps</span>
+                                    <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                                  </a>
+                                </div>
+                              );
+                            })()}
                           </td>
 
                           {/* Contact strictly hidden for public & shared viewers */}
@@ -1137,10 +1468,11 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           board={displayBoard}
           competitions={competitions}
           isAuthorizedAdmin={canManageGovernance}
-          onOpenScoring={canManageGovernance ? onOpenScoring : undefined}
+          canManageMatches={canManageBoardMatches}
+          onOpenScoring={canManageBoardMatches ? onOpenScoring : undefined}
           onOpenScorecard={(m) => setViewingScorecardMatch(m)}
           onScheduleMatch={() => {
-            if (!canManageGovernance) return;
+            if (!canManageBoardMatches) return;
             setTargetCompetitionIdForMatch(undefined);
             setIsCreateMatchOpen(true);
           }}
@@ -1299,10 +1631,11 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           <div className="bg-slate-900 border border-emerald-500/30 rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3.5">
-                <img
+                <PlayerAvatar
                   src={sharedPlayerPreview.photoUrl}
-                  alt={sharedPlayerPreview.name}
-                  className="w-16 h-16 rounded-2xl object-cover border-2 border-emerald-500/40"
+                  name={sharedPlayerPreview.name}
+                  className="w-16 h-16 rounded-2xl border-2 border-emerald-500/40 shrink-0"
+                  textClassName="text-lg"
                 />
                 <div>
                   <span className="text-[10px] font-mono text-emerald-400 font-bold">
@@ -1367,17 +1700,46 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
               </div>
             )}
 
+            {/* Home Location (Direct Google Maps) */}
+            {(() => {
+              const locLabel = getPlayerLocationLabel(sharedPlayerPreview);
+              const mapUrl = getPlayerMapUrl(sharedPlayerPreview);
+              if (!mapUrl) return null;
+              return (
+                <div className="flex items-center justify-between gap-3 bg-emerald-950/30 border border-emerald-500/30 rounded-2xl p-3">
+                  <div className="min-w-0">
+                    <span className="text-[10px] uppercase tracking-wider font-bold text-emerald-300 flex items-center gap-1">
+                      <MapPin className="w-3 h-3 text-emerald-400" />
+                      Home Location
+                    </span>
+                    <span className="text-xs font-bold text-white block truncate mt-0.5">
+                      {locLabel || 'Exact Location Pin'}
+                    </span>
+                  </div>
+                  <a
+                    href={mapUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 text-xs font-bold shrink-0 transition"
+                  >
+                    <span>Google Maps</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              );
+            })()}
+
             <div className="flex items-center gap-2 text-[11px] text-slate-400 bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2">
               <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>CNIC, phone numbers, and personal address are hidden in shared view.</span>
+              <span>CNIC and personal phone numbers are hidden in shared view.</span>
             </div>
           </div>
         </div>
       )}
 
       {/* MODALS (App Admin Only) */}
-      {/* SCHEDULE BOARD MATCH MODAL */}
-      {canManageGovernance && isCreateMatchOpen && (
+      {/* SCHEDULE BOARD MATCH MODAL (App Admin & Appointed Board Officials) */}
+      {canManageBoardMatches && isCreateMatchOpen && (
         <CreateBoardMatchModal
           isOpen={isCreateMatchOpen}
           onClose={() => setIsCreateMatchOpen(false)}
@@ -1418,7 +1780,9 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                {canManageGovernance && onOpenScoring && (
+                {canManageBoardMatches && onOpenScoring && (
+                  canManageGovernance || String(viewingScorecardMatch.status || '').toLowerCase() !== 'completed'
+                ) && (
                   <button
                     onClick={() => {
                       const matchId = viewingScorecardMatch.id;
@@ -1518,6 +1882,47 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           initialData={board}
           onBoardCreated={(updated) => {
             setBoard(updated);
+          }}
+        />
+      )}
+
+      {/* FULL-SCREEN INTERACTIVE BOARD BOUNDARY MAP MODAL (View for all, Edit for App Admin & Board Officials) */}
+      {isBoundaryModalOpen && (
+        <BoardBoundaryEditorModal
+          isOpen={isBoundaryModalOpen}
+          onClose={() => setIsBoundaryModalOpen(false)}
+          board={displayBoard}
+          teams={displayTeams}
+          initialBoundary={displayBoard.boundary}
+          canEditBoundary={canEditBoundary}
+          startInEditMode={boundaryStartInEditMode}
+          editRole={effectiveBoundaryRole}
+          officialRole={boundaryPermission.officialRole}
+          onBoundarySaved={(nextBoundary) => {
+            setBoard((prev) => (prev ? { ...prev, boundary: nextBoundary } : prev));
+          }}
+        />
+      )}
+
+      {/* FULL-SCREEN INTERACTIVE CLUB BOUNDARY / RANGE EDITOR MODAL (App Admin & Board Officials) */}
+      {editingBoundaryTeam && (
+        <ClubBoundaryEditorModal
+          isOpen={Boolean(editingBoundaryTeam)}
+          onClose={() => setEditingBoundaryTeam(null)}
+          board={displayBoard}
+          team={teams.find((t) => t.id === editingBoundaryTeam.id) || editingBoundaryTeam}
+          allTeams={displayTeams}
+          canEdit={!isSharedView && (canEditBoundary || canManageBoardMatches)}
+          editRole={
+            isAuthorizedAdmin
+              ? 'APP_ADMIN'
+              : boundaryPermission.editRole || (canManageBoardMatches ? 'BOARD_OFFICIAL' : null)
+          }
+          officialRole={boundaryPermission.officialRole}
+          onSaved={(teamId, nextBoundary) => {
+            setTeams((prev) =>
+              prev.map((t) => (t.id === teamId ? { ...t, boundary: nextBoundary } : t))
+            );
           }}
         />
       )}

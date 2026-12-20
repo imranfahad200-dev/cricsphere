@@ -30,6 +30,7 @@ export interface InningsAnalytics {
   requiredRunRate?: string;
   topBatters: InningsBatsman[];
   topBowlers: InningsBowler[];
+  battedBatsmen: InningsBatsman[];
   didNotBat: DidNotBatPlayer[];
   overSummaries: OverSummaryItem[];
 }
@@ -82,7 +83,7 @@ export function formatDismissalLine(
 ): string {
   if (!isOut) {
     if (dismissal?.type === 'Retired Hurt') return 'retired hurt';
-    return 'Not out';
+    return 'not out';
   }
 
   const rawSource =
@@ -149,6 +150,92 @@ export function resolveSquadPlayerName(squad: MatchSquad | undefined, playerId: 
   return `Player ${cleaned.slice(0, 8)}`;
 }
 
+export function collectCreaseParticipantIds(innings: MatchInnings): Set<string> {
+  const ids = new Set<string>();
+  const addId = (val: unknown) => {
+    if (typeof val === 'string' && val.trim()) ids.add(val.trim());
+  };
+
+  addId(innings.currentStrikerId);
+  addId(innings.currentNonStrikerId);
+  addId((innings as any).strikerId);
+  addId((innings as any).nonStrikerId);
+
+  if (Array.isArray(innings.balls)) {
+    for (const ball of innings.balls) {
+      addId((ball as any).strikerId);
+      addId((ball as any).nonStrikerId);
+      addId((ball as any).batterId);
+      addId((ball as any).batsmanId);
+      addId((ball as any).dismissedPlayerId);
+      addId((ball as any).playerOutId);
+      const wicketObj = (ball as any).wicket;
+      if (wicketObj && typeof wicketObj === 'object') {
+        addId(wicketObj.playerOutId);
+      }
+    }
+  }
+
+  if (Array.isArray(innings.partnerships)) {
+    for (const p of innings.partnerships) {
+      addId((p as any).batter1Id);
+      addId((p as any).batter2Id);
+    }
+  }
+
+  if (Array.isArray(innings.fallOfWickets)) {
+    for (const fow of innings.fallOfWickets) {
+      addId((fow as any).playerId);
+    }
+  }
+
+  return ids;
+}
+
+export function hasBatterActuallyBatted(
+  batter: InningsBatsman,
+  innings: MatchInnings,
+  creaseParticipantIds?: Set<string>
+): boolean {
+  if (!batter) return false;
+  if (batter.isOut) return true;
+
+  const d = batter.dismissal as any;
+  const hasDismissalInfo = Boolean(
+    (d?.type && String(d.type).trim()) ||
+      (d?.description && String(d.description).trim()) ||
+      (d?.text && String(d.text).trim()) ||
+      (d?.howOut && String(d.howOut).trim()) ||
+      ((batter as any).dismissalInfo && String((batter as any).dismissalInfo).trim())
+  );
+  if (hasDismissalInfo) return true;
+
+  if (
+    (batter.runs ?? 0) > 0 ||
+    (batter.balls ?? 0) > 0 ||
+    (batter.fours ?? 0) > 0 ||
+    (batter.sixes ?? 0) > 0
+  ) {
+    return true;
+  }
+
+  if (batter.isStriker || (batter as any).isNonStriker) {
+    return true;
+  }
+
+  const participants = creaseParticipantIds ?? collectCreaseParticipantIds(innings);
+  if (batter.playerId && participants.has(batter.playerId)) {
+    return true;
+  }
+
+  return false;
+}
+
+export function getBattedBatsmen(innings: MatchInnings): InningsBatsman[] {
+  const participants = collectCreaseParticipantIds(innings);
+  return (innings.batsmen || []).filter((b) => hasBatterActuallyBatted(b, innings, participants));
+}
+
 export function resolveDidNotBatPlayers(match: CricketMatch, innings: MatchInnings): DidNotBatPlayer[] {
   const battingSquad =
     innings.battingTeamId === match.teamA?.teamId
@@ -159,27 +246,62 @@ export function resolveDidNotBatPlayers(match: CricketMatch, innings: MatchInnin
       ? match.teamA
       : match.teamB;
 
-  if (!battingSquad) return [];
-  const battedIds = new Set((innings.batsmen || []).map((b) => b.playerId));
-  const candidates =
-    Array.isArray(battingSquad.playingXI) && battingSquad.playingXI.length > 0
-      ? battingSquad.playingXI
-      : Array.isArray(battingSquad.squadPlayerIds)
-      ? battingSquad.squadPlayerIds
-      : [];
+  const participants = collectCreaseParticipantIds(innings);
+  const battedIds = new Set(
+    (innings.batsmen || [])
+      .filter((b) => hasBatterActuallyBatted(b, innings, participants))
+      .map((b) => b.playerId)
+  );
 
-  return candidates
-    .filter((id) => Boolean(id) && !battedIds.has(id))
-    .map((id) => {
-      const roles: string[] = [];
-      if (battingSquad.captainId === id) roles.push('c');
-      if (battingSquad.wicketkeeperId === id) roles.push('wk');
-      return {
-        playerId: id,
-        name: resolveSquadPlayerName(battingSquad, id),
-        roleTag: roles.length > 0 ? roles.join(' & ') : undefined,
-      };
-    });
+  const orderedIds: string[] = [];
+  const seen = new Set<string>();
+  const fallbackNames = new Map<string, string>();
+
+  const pushCandidate = (id: string | undefined, fallbackName?: string) => {
+    if (!id || !id.trim()) return;
+    if (fallbackName && fallbackName.trim() && !fallbackNames.has(id)) {
+      fallbackNames.set(id, fallbackName.trim());
+    }
+    if (battedIds.has(id) || seen.has(id)) return;
+    seen.add(id);
+    orderedIds.push(id);
+  };
+
+  if (battingSquad) {
+    const squadCandidates =
+      Array.isArray(battingSquad.playingXI) && battingSquad.playingXI.length > 0
+        ? battingSquad.playingXI
+        : Array.isArray(battingSquad.squadPlayerIds)
+        ? battingSquad.squadPlayerIds
+        : [];
+    for (const id of squadCandidates) {
+      pushCandidate(id);
+    }
+  }
+
+  for (const b of innings.batsmen || []) {
+    if (!battedIds.has(b.playerId)) {
+      pushCandidate(b.playerId, resolveSafeBatterName(b));
+    }
+  }
+
+  return orderedIds.map((id) => {
+    const roles: string[] = [];
+    if (battingSquad?.captainId === id) roles.push('c');
+    if (battingSquad?.wicketkeeperId === id) roles.push('wk');
+    const resolvedName = battingSquad
+      ? resolveSquadPlayerName(battingSquad, id)
+      : '';
+    const name =
+      resolvedName && resolvedName !== 'Squad Player'
+        ? resolvedName
+        : fallbackNames.get(id) || resolvedName || 'Squad Player';
+    return {
+      playerId: id,
+      name,
+      roleTag: roles.length > 0 ? roles.join(' & ') : undefined,
+    };
+  });
 }
 
 export function buildOverSummaries(innings: MatchInnings): OverSummaryItem[] {
@@ -297,8 +419,9 @@ export function computeInningsAnalytics(
         : '0.00';
   }
 
-  const topBatters = [...(innings.batsmen || [])]
-    .filter((b) => (b.balls ?? 0) > 0 || (b.runs ?? 0) > 0 || b.isOut || b.isStriker)
+  const battedBatsmen = getBattedBatsmen(innings);
+
+  const topBatters = [...battedBatsmen]
     .sort((a, b) => {
       if ((b.runs ?? 0) !== (a.runs ?? 0)) return (b.runs ?? 0) - (a.runs ?? 0);
       return (a.balls ?? 0) - (b.balls ?? 0);
@@ -327,6 +450,7 @@ export function computeInningsAnalytics(
     requiredRunRate,
     topBatters,
     topBowlers,
+    battedBatsmen,
     didNotBat: resolveDidNotBatPlayers(match, innings),
     overSummaries: buildOverSummaries(innings),
   };

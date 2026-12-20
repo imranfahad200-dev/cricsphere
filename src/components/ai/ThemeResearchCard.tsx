@@ -24,7 +24,7 @@ interface ThemeResearchCardProps {
 }
 
 export const ThemeResearchCard: React.FC<ThemeResearchCardProps> = ({
-  initialRecommendedThemeId = 'cyber_stadium',
+  initialRecommendedThemeId = 'obsidian_arena',
   onApproveSuccess,
   adminName = 'CricSphere Administrator',
   changeRequestId,

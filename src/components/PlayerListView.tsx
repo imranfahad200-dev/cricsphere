@@ -11,9 +11,16 @@ import {
   Flame,
   X,
   Sparkles,
+  MapPin,
+  ExternalLink,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { UniversalImageUploader } from './common/UniversalImageUploader';
 import { Back3DButton } from './common/Back3DButton';
+import { PlayerAvatar } from './common/PlayerAvatar';
+import { PlayerLocationField, PlayerLocationValue } from './common/PlayerLocationField';
+import { formatLocationPayload, getPlayerLocationLabel, getPlayerMapUrl } from '../utils/locationUtils';
 
 interface PlayerListViewProps {
   players: Player[];
@@ -194,11 +201,11 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
                 {/* Photo & Info */}
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="relative">
-                    <img
+                    <PlayerAvatar
                       src={player.photoUrl}
-                      alt={player.name}
-                      referrerPolicy="no-referrer"
-                      className="w-13 h-13 rounded-2xl object-cover border border-white/15 group-hover:border-emerald-400 transition shadow"
+                      name={player.name}
+                      className="w-13 h-13 rounded-2xl border border-white/15 group-hover:border-emerald-400 transition shadow"
+                      textClassName="text-sm"
                     />
                     <div className="absolute -bottom-1 -right-1 px-1 py-0.2 rounded bg-[#050A17] text-[9px] font-bold text-slate-200 border border-white/15 tabular-nums">
                       {player.age}y
@@ -224,6 +231,25 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
                       <span>•</span>
                       <span className="truncate">{player.bowlingStyle}</span>
                     </div>
+
+                    {(() => {
+                      const locLabel = getPlayerLocationLabel(player);
+                      const mapUrl = getPlayerMapUrl(player);
+                      if (!mapUrl) return null;
+                      return (
+                        <a
+                          href={mapUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1 mt-1 text-[10px] font-bold text-cyan-300 hover:text-cyan-200 max-w-full"
+                        >
+                          <MapPin className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
+                          <span className="truncate">{locLabel || 'Google Maps Pin'}</span>
+                          <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                        </a>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -257,32 +283,35 @@ export const PlayerListView: React.FC<PlayerListViewProps> = ({
   );
 };
 
-// Modal for adding a new player with complete specifications
+// Simplified modal for adding a new player with mandatory home location pin
 const AddPlayerModal: React.FC<{
   onClose: () => void;
   onSave: (data: any) => void;
 }> = ({ onClose, onSave }) => {
   const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [primaryRole, setPrimaryRole] = useState<PrimaryRole>('Top-order Batter');
+  const [location, setLocation] = useState<PlayerLocationValue>({
+    homeLocationLabel: '',
+    homeLocationMapUrl: '',
+  });
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  // Collapsed optional details
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
   const [guardianName, setGuardianName] = useState('');
   const [dob, setDob] = useState('2008-01-01');
   const [gender, setGender] = useState<'Male' | 'Female'>('Male');
-  const [phone, setPhone] = useState('');
   const [guardianPhone, setGuardianPhone] = useState('');
-  const [address, setAddress] = useState('');
-  const [emergencyContact, setEmergencyContact] = useState('');
   const [battingStyle, setBattingStyle] = useState<BattingStyle>('Right-hand bat');
   const [bowlingStyle, setBowlingStyle] = useState<BowlingStyle>('Right-arm fast-medium');
-  const [primaryRole, setPrimaryRole] = useState<PrimaryRole>('Top-order Batter');
-  const [secondaryRole, setSecondaryRole] = useState('');
   const [group, setGroup] = useState<PlayerGroup>('Development');
   const [heightCm, setHeightCm] = useState(175);
   const [weightKg, setWeightKg] = useState(68);
   const [fitnessLevel, setFitnessLevel] = useState<'Elite' | 'Very Good' | 'Good' | 'Average' | 'Needs Work'>('Good');
-  const [medicalNotes, setMedicalNotes] = useState('');
   const [coachNotes, setCoachNotes] = useState('');
-  const [photoUrl, setPhotoUrl] = useState('https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=400&auto=format&fit=crop&q=80');
 
-  // Calculate age automatically from DOB
   const calculateAge = (dateStr: string) => {
     if (!dateStr) return 16;
     const birthDate = new Date(dateStr);
@@ -299,29 +328,50 @@ const AddPlayerModal: React.FC<{
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      setError('Player Full Name is required.');
+      return;
+    }
+
+    const locPayload = formatLocationPayload({
+      label: location.homeLocationLabel,
+      mapUrl: location.homeLocationMapUrl,
+      lat: location.homeLat,
+      lng: location.homeLng,
+    });
+
+    if (!locPayload.homeLocationLabel && !locPayload.homeLocationMapUrl) {
+      setError('Please enter the player home location or paste a WhatsApp / Google Maps link (or tap Use Current Location).');
+      return;
+    }
+
+    setError(null);
 
     onSave({
-      name,
-      guardianName,
+      name: name.trim(),
+      guardianName: guardianName.trim(),
       dob,
       age: calculatedAge,
       gender,
-      phone,
-      guardianPhone,
-      address,
-      emergencyContact,
+      phone: phone.trim(),
+      guardianPhone: guardianPhone.trim() || phone.trim(),
+      address: locPayload.address,
+      homeLocationLabel: locPayload.homeLocationLabel,
+      homeLocationMapUrl: locPayload.homeLocationMapUrl,
+      homeLat: locPayload.homeLat,
+      homeLng: locPayload.homeLng,
+      emergencyContact: guardianPhone.trim() || phone.trim(),
       battingStyle,
       bowlingStyle,
       primaryRole,
-      secondaryRole,
+      secondaryRole: '',
       group,
       heightCm: Number(heightCm),
       weightKg: Number(weightKg),
       fitnessLevel,
-      medicalNotes,
-      coachNotes,
-      photoUrl,
+      medicalNotes: '',
+      coachNotes: coachNotes.trim(),
+      photoUrl: photoUrl.trim(),
       joiningDate: new Date().toISOString().split('T')[0],
       overallRating: group === 'Elite' ? 88 : group === 'Performance' ? 80 : group === 'Development' ? 72 : 65,
       battingRating: 70,
@@ -338,238 +388,213 @@ const AddPlayerModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl p-4 my-8 max-h-[90vh] flex flex-col">
-        {/* Modal Header */}
+      <div className="bg-slate-900 border border-emerald-500/30 rounded-3xl w-full max-w-lg shadow-2xl p-4 sm:p-5 my-8 max-h-[90vh] flex flex-col">
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div>
-            <h3 className="text-sm font-black text-white">Enroll New Academy Player</h3>
-            <p className="text-xs text-slate-400">CricSphere Elite Cricket Player Registration</p>
+            <h3 className="text-sm font-black text-white">Quick Register Player</h3>
+            <p className="text-xs text-slate-400">Minimal player details with home location pin</p>
           </div>
           <button onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-white">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Modal Body Form */}
         <form onSubmit={handleSubmit} className="overflow-y-auto pr-1 space-y-3.5 my-3 text-xs flex-1">
-          {/* Photograph Upload */}
-          <UniversalImageUploader
-            value={photoUrl}
-            onChange={setPhotoUrl}
-            label="Player Headshot / Photo"
-            placeholderText="Tap to upload Photo"
-            shape="circle"
-            size="sm"
-            helperText="Auto-cropped circle profile avatar."
-          />
+          {error && (
+            <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-semibold">
+              {error}
+            </div>
+          )}
 
-          {/* Section 1: Personal Info */}
-          <div className="space-y-2">
-            <h4 className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">1. Player Identity</h4>
+          <div>
+            <label className="block text-slate-300 font-bold mb-1">Player Full Name *</label>
+            <input
+              type="text"
+              required
+              placeholder="e.g. Daniyal Khan"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-slate-300 font-medium mb-1">Full Name *</label>
+              <label className="block text-slate-300 font-bold mb-1">Mobile Number</label>
               <input
-                type="text"
-                required
-                placeholder="e.g. Daniyal Khan"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
+                type="tel"
+                placeholder="+92 300 1234567"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-emerald-500"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Father / Guardian Name</label>
-                <input
-                  type="text"
-                  placeholder="Guardian name"
-                  value={guardianName}
-                  onChange={(e) => setGuardianName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Date of Birth (Age: {calculatedAge})</label>
-                <input
-                  type="date"
-                  value={dob}
-                  onChange={(e) => setDob(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Gender</label>
-                <select
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value as any)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
-                >
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Training Group</label>
-                <select
-                  value={group}
-                  onChange={(e) => setGroup(e.target.value as any)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
-                >
-                  <option value="Elite">Elite Squad</option>
-                  <option value="Performance">Performance Squad</option>
-                  <option value="Development">Development Squad</option>
-                  <option value="Beginners">Beginners Foundation</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Section 2: Cricket Roles & Styles */}
-          <div className="space-y-2 pt-2 border-t border-slate-800">
-            <h4 className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">2. Cricket Skills & Profile</h4>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Batting Style</label>
-                <select
-                  value={battingStyle}
-                  onChange={(e) => setBattingStyle(e.target.value as any)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
-                >
-                  <option value="Right-hand bat">Right-hand bat</option>
-                  <option value="Left-hand bat">Left-hand bat</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Primary Role</label>
-                <select
-                  value={primaryRole}
-                  onChange={(e) => setPrimaryRole(e.target.value as any)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
-                >
-                  <option value="Top-order Batter">Top-order Batter</option>
-                  <option value="Middle-order Batter">Middle-order Batter</option>
-                  <option value="Wicketkeeper Batter">Wicketkeeper Batter</option>
-                  <option value="All-rounder (Batting)">All-rounder (Batting)</option>
-                  <option value="All-rounder (Bowling)">All-rounder (Bowling)</option>
-                  <option value="Fast Bowler">Fast Bowler</option>
-                  <option value="Spin Bowler">Spin Bowler</option>
-                </select>
-              </div>
-            </div>
-
             <div>
-              <label className="block text-slate-300 font-medium mb-1">Bowling Style</label>
+              <label className="block text-slate-300 font-bold mb-1">Playing Role</label>
               <select
-                value={bowlingStyle}
-                onChange={(e) => setBowlingStyle(e.target.value as any)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
+                value={primaryRole}
+                onChange={(e) => setPrimaryRole(e.target.value as any)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-emerald-500"
               >
-                <option value="Right-arm fast">Right-arm fast</option>
-                <option value="Right-arm fast-medium">Right-arm fast-medium</option>
-                <option value="Right-arm medium">Right-arm medium</option>
-                <option value="Right-arm off-spin">Right-arm off-spin</option>
-                <option value="Right-arm leg-spin">Right-arm leg-spin</option>
-                <option value="Left-arm fast">Left-arm fast</option>
-                <option value="Left-arm fast-medium">Left-arm fast-medium</option>
-                <option value="Left-arm medium">Left-arm medium</option>
-                <option value="Left-arm orthodox spin">Left-arm orthodox spin</option>
-                <option value="Left-arm unorthodox (chinaman)">Left-arm unorthodox (chinaman)</option>
-                <option value="None">None (Pure batter/keeper)</option>
+                <option value="Top-order Batter">Top-order Batter</option>
+                <option value="Middle-order Batter">Middle-order Batter</option>
+                <option value="Wicketkeeper Batter">Wicketkeeper Batter</option>
+                <option value="All-rounder (Batting)">All-rounder (Batting)</option>
+                <option value="All-rounder (Bowling)">All-rounder (Bowling)</option>
+                <option value="Fast Bowler">Fast Bowler</option>
+                <option value="Spin Bowler">Spin Bowler</option>
               </select>
             </div>
           </div>
 
-          {/* Section 3: Physical & Contacts */}
-          <div className="space-y-2 pt-2 border-t border-slate-800">
-            <h4 className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">3. Physical & Contact</h4>
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Height (cm)</label>
-                <input
-                  type="number"
-                  value={heightCm}
-                  onChange={(e) => setHeightCm(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
-                />
-              </div>
+          {/* Mandatory Home Location & Google Maps Pin */}
+          <PlayerLocationField
+            value={location}
+            onChange={setLocation}
+            required
+          />
 
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Weight (kg)</label>
-                <input
-                  type="number"
-                  value={weightKg}
-                  onChange={(e) => setWeightKg(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
-                />
-              </div>
+          {/* Optional Photo Upload */}
+          <UniversalImageUploader
+            value={photoUrl}
+            onChange={setPhotoUrl}
+            onRemove={() => setPhotoUrl('')}
+            label="Player Photo (Optional)"
+            placeholderText="Tap to upload photo (optional)"
+            shape="circle"
+            size="sm"
+            helperText="Optional. App Admin can add or update the photo later on the player profile."
+          />
 
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Fitness Level</label>
+          {/* Collapsed Optional Details */}
+          <div className="border-t border-slate-800 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowMoreDetails((prev) => !prev)}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950/70 hover:bg-slate-800/70 border border-slate-800 text-xs font-bold text-slate-300 transition"
+            >
+              <span>More Details (Optional)</span>
+              {showMoreDetails ? (
+                <ChevronUp className="w-4 h-4 text-emerald-400" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-400" />
+              )}
+            </button>
+
+            {showMoreDetails && (
+              <div className="mt-3 space-y-2.5 p-3 rounded-2xl bg-slate-950/60 border border-slate-800">
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Guardian name"
+                    value={guardianName}
+                    onChange={(e) => setGuardianName(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white"
+                  />
+                  <input
+                    type="tel"
+                    placeholder="Guardian phone"
+                    value={guardianPhone}
+                    onChange={(e) => setGuardianPhone(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-slate-400 mb-1">DOB (Age: {calculatedAge})</label>
+                    <input
+                      type="date"
+                      value={dob}
+                      onChange={(e) => setDob(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">Gender</label>
+                    <select
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value as any)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white"
+                    >
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={group}
+                    onChange={(e) => setGroup(e.target.value as any)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white"
+                  >
+                    <option value="Elite">Elite Squad</option>
+                    <option value="Performance">Performance Squad</option>
+                    <option value="Development">Development Squad</option>
+                    <option value="Beginners">Beginners Foundation</option>
+                  </select>
+                  <select
+                    value={battingStyle}
+                    onChange={(e) => setBattingStyle(e.target.value as any)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white"
+                  >
+                    <option value="Right-hand bat">Right-hand bat</option>
+                    <option value="Left-hand bat">Left-hand bat</option>
+                  </select>
+                </div>
                 <select
-                  value={fitnessLevel}
-                  onChange={(e) => setFitnessLevel(e.target.value as any)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
+                  value={bowlingStyle}
+                  onChange={(e) => setBowlingStyle(e.target.value as any)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white"
                 >
-                  <option value="Elite">Elite</option>
-                  <option value="Very Good">Very Good</option>
-                  <option value="Good">Good</option>
-                  <option value="Average">Average</option>
-                  <option value="Needs Work">Needs Work</option>
+                  <option value="Right-arm fast">Right-arm fast</option>
+                  <option value="Right-arm fast-medium">Right-arm fast-medium</option>
+                  <option value="Right-arm medium">Right-arm medium</option>
+                  <option value="Right-arm off-spin">Right-arm off-spin</option>
+                  <option value="Right-arm leg-spin">Right-arm leg-spin</option>
+                  <option value="Left-arm fast">Left-arm fast</option>
+                  <option value="Left-arm fast-medium">Left-arm fast-medium</option>
+                  <option value="Left-arm medium">Left-arm medium</option>
+                  <option value="Left-arm orthodox spin">Left-arm orthodox spin</option>
+                  <option value="Left-arm unorthodox (chinaman)">Left-arm unorthodox (chinaman)</option>
+                  <option value="None">None (Pure batter/keeper)</option>
                 </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Player Contact</label>
-                <input
-                  type="tel"
-                  placeholder="+92 300 1234567"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="number"
+                    value={heightCm}
+                    onChange={(e) => setHeightCm(Number(e.target.value))}
+                    placeholder="cm"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white"
+                  />
+                  <input
+                    type="number"
+                    value={weightKg}
+                    onChange={(e) => setWeightKg(Number(e.target.value))}
+                    placeholder="kg"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white"
+                  />
+                  <select
+                    value={fitnessLevel}
+                    onChange={(e) => setFitnessLevel(e.target.value as any)}
+                    className="w-full px-2 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white"
+                  >
+                    <option value="Elite">Elite</option>
+                    <option value="Very Good">Very Good</option>
+                    <option value="Good">Good</option>
+                    <option value="Average">Average</option>
+                    <option value="Needs Work">Needs Work</option>
+                  </select>
+                </div>
+                <textarea
+                  rows={2}
+                  placeholder="Coach notes..."
+                  value={coachNotes}
+                  onChange={(e) => setCoachNotes(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white"
                 />
               </div>
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Guardian Contact</label>
-                <input
-                  type="tel"
-                  placeholder="Guardian phone"
-                  value={guardianPhone}
-                  onChange={(e) => setGuardianPhone(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-slate-300 font-medium mb-1">Address</label>
-              <input
-                type="text"
-                placeholder="Residential address / City"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-slate-300 font-medium mb-1">Coach Initial Observations</label>
-              <textarea
-                rows={2}
-                placeholder="Strengths, technical habits, developmental priority..."
-                value={coachNotes}
-                onChange={(e) => setCoachNotes(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
-              />
-            </div>
+            )}
           </div>
 
           <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
@@ -582,9 +607,9 @@ const AddPlayerModal: React.FC<{
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition shadow-lg shadow-emerald-950"
+              className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black transition shadow-lg shadow-emerald-950"
             >
-              Save & Register Player
+              Register Player
             </button>
           </div>
         </form>

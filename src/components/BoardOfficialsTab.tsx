@@ -29,6 +29,9 @@ import {
   Tv,
   Play,
   X,
+  UserPlus,
+  MapPin,
+  Loader2,
 } from 'lucide-react';
 
 interface BoardOfficialsTabProps {
@@ -54,6 +57,31 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingOfficial, setEditingOfficial] = useState<BoardOfficial | undefined>(undefined);
   const [previewOfficial, setPreviewOfficial] = useState<BoardOfficial | null>(null);
+
+  // Appoint Regular User as Board Official Modal State
+  const [isAppointModalOpen, setIsAppointModalOpen] = useState(false);
+  const [candidatesLoading, setCandidatesLoading] = useState(false);
+  const [candidatesError, setCandidatesError] = useState<string | null>(null);
+  const [candidates, setCandidates] = useState<
+    {
+      id: string;
+      name: string;
+      email: string;
+      mobile: string;
+      role: string;
+      photoUrl?: string;
+      isAlreadyOfficial: boolean;
+      officialId?: string;
+      officialRole?: string;
+      canManageBoundary: boolean;
+    }[]
+  >([]);
+  const [candidateSearch, setCandidateSearch] = useState('');
+  const [selectedCandidateId, setSelectedCandidateId] = useState<string>('');
+  const [appointRole, setAppointRole] = useState('Board Official');
+  const [appointDesignation, setAppointDesignation] = useState('');
+  const [appointCanBoundary, setAppointCanBoundary] = useState(true);
+  const [appointing, setAppointing] = useState(false);
 
   // Board Live Broadcast State
   const [boardMatches, setBoardMatches] = useState<CricketMatch[]>(() =>
@@ -116,11 +144,66 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
     }
   };
 
-  const handleDeleteOfficial = (officialId: string) => {
+  const openAppointModal = async () => {
+    setIsAppointModalOpen(true);
+    setCandidatesError(null);
+    setCandidateSearch('');
+    setSelectedCandidateId('');
+    setAppointRole('Board Official');
+    setAppointDesignation('');
+    setAppointCanBoundary(true);
+    setCandidatesLoading(true);
+    const res = await boardService.fetchOfficialCandidates(board.id);
+    setCandidatesLoading(false);
+    if (res.error) {
+      setCandidatesError(res.error);
+    }
+    setCandidates(res.candidates);
+  };
+
+  const handleAppointUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCandidateId) {
+      setCandidatesError('Please select a registered user to appoint.');
+      return;
+    }
+    setAppointing(true);
+    setCandidatesError(null);
+    const res = await boardService.appointUserAsBoardOfficial(board.id, {
+      userId: selectedCandidateId,
+      officialRole: appointRole.trim() || 'Board Official',
+      designation: appointDesignation.trim() || appointRole.trim() || 'Board Official',
+      canManageBoundary: appointCanBoundary,
+    });
+    setAppointing(false);
+    if (res.error || !res.official) {
+      setCandidatesError(res.error || 'Failed to appoint user.');
+      return;
+    }
+    reloadData();
+    setIsAppointModalOpen(false);
+    onNotify?.(
+      `${res.official.fullName} appointed as ${res.official.designation}${appointCanBoundary ? ' (Boundary Edit Access enabled)' : ''}.`
+    );
+  };
+
+  const handleDeleteOfficial = async (officialId: string) => {
     if (!user) return;
+    const target = officials.find((o) => o.officialId === officialId);
     if (!window.confirm('Are you sure you want to remove this board official?')) return;
     try {
-      boardService.deleteOfficial(officialId, user);
+      const isAppointed = Boolean(
+        target && (target.linkedUserId || target.linkedUserEmail || (target as any).isAppointedAccount)
+      );
+      if (isAppointed) {
+        const res = await boardService.revokeBoardOfficialAppointment(board.id, officialId);
+        if (!res.success) {
+          onNotify?.(`Error removing official: ${res.error || 'Unknown error'}`);
+          return;
+        }
+      } else {
+        boardService.deleteOfficial(officialId, user);
+      }
       reloadData();
       onNotify?.('Official removed successfully.');
     } catch (err: any) {
@@ -244,16 +327,26 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
         </div>
 
         {isAuthorizedAdmin && (
-          <button
-            onClick={() => {
-              setEditingOfficial(undefined);
-              setIsCreateModalOpen(true);
-            }}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all"
-          >
-            <Plus className="w-4 h-4" />
-            Register Official
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={openAppointModal}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 text-xs font-black shadow-lg shadow-emerald-600/25 transition-all"
+            >
+              <UserPlus className="w-4 h-4" />
+              Appoint User as Official
+            </button>
+            <button
+              onClick={() => {
+                setEditingOfficial(undefined);
+                setIsCreateModalOpen(true);
+              }}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              Register Official
+            </button>
+          </div>
         )}
       </div>
 
@@ -517,6 +610,25 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
                       )}
                     </div>
 
+                    {Boolean(
+                      official.linkedUserId ||
+                        official.linkedUserEmail ||
+                        (official as any).isAppointedAccount
+                    ) && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-300">
+                          <UserCheck className="w-3 h-3" />
+                          Appointed App User
+                        </span>
+                        {official.canManageBoundary !== false && official.status === 'ACTIVE' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-[10px] font-bold text-cyan-200">
+                            <MapPin className="w-3 h-3" />
+                            Boundary Edit Access
+                          </span>
+                        )}
+                      </div>
+                    )}
+
                     {official.bio && (
                       <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
                         {official.bio}
@@ -618,6 +730,191 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
           onClose={() => setIsCreateModalOpen(false)}
           onSave={handleSaveOfficial}
         />
+      )}
+
+      {/* APPOINT EXISTING APP USER AS BOARD OFFICIAL (App Admin Only) */}
+      {isAuthorizedAdmin && isAppointModalOpen && (
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md overflow-y-auto">
+          <div className="bg-slate-900 border border-emerald-500/35 rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl my-auto">
+            <div className="p-5 bg-slate-950/85 border-b border-slate-800 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-center text-emerald-300 shrink-0">
+                  <UserPlus className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-black text-white truncate">Appoint User as Board Official</h3>
+                  <p className="text-xs text-emerald-400 truncate">{board.name}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAppointModalOpen(false)}
+                className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAppointUser} className="p-5 space-y-4">
+              {candidatesError && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{candidatesError}</span>
+                </div>
+              )}
+
+              {/* Search Registered Users */}
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-slate-200 block">
+                  Select Registered User <span className="text-rose-400">*</span>
+                </label>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={candidateSearch}
+                    onChange={(e) => setCandidateSearch(e.target.value)}
+                    placeholder="Search user by name, email, or mobile..."
+                    className="w-full pl-8 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+
+                <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                  {candidatesLoading ? (
+                    <div className="py-6 flex items-center justify-center gap-2 text-xs text-slate-400">
+                      <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+                      <span>Loading registered users...</span>
+                    </div>
+                  ) : (
+                    (() => {
+                      const q = candidateSearch.trim().toLowerCase();
+                      const filtered = candidates.filter((c) => {
+                        if (!q) return true;
+                        return (
+                          c.name.toLowerCase().includes(q) ||
+                          (c.email || '').toLowerCase().includes(q) ||
+                          (c.mobile || '').toLowerCase().includes(q)
+                        );
+                      });
+                      if (filtered.length === 0) {
+                        return (
+                          <div className="py-6 text-center text-xs text-slate-400">
+                            No matching registered users found.
+                          </div>
+                        );
+                      }
+                      return filtered.map((cand) => {
+                        const selected = selectedCandidateId === cand.id;
+                        return (
+                          <button
+                            key={cand.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedCandidateId(cand.id);
+                              if (cand.officialRole) setAppointRole(cand.officialRole);
+                              setAppointCanBoundary(cand.isAlreadyOfficial ? cand.canManageBoundary : true);
+                            }}
+                            className={`w-full text-left p-2.5 rounded-xl border flex items-center justify-between gap-2 transition ${
+                              selected
+                                ? 'bg-emerald-500/20 border-emerald-400 text-white'
+                                : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold truncate flex items-center gap-1.5">
+                                <span>{cand.name}</span>
+                                {cand.isAlreadyOfficial && (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase">
+                                    Official
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-400 truncate">
+                                {[cand.email, cand.mobile].filter(Boolean).join(' • ') || cand.role}
+                              </div>
+                            </div>
+                            {selected && <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />}
+                          </button>
+                        );
+                      });
+                    })()
+                  )}
+                </div>
+              </div>
+
+              {/* Role & Designation */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-200 block mb-1">Official Role</label>
+                  <select
+                    value={appointRole}
+                    onChange={(e) => setAppointRole(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-400"
+                  >
+                    <option value="Board Official">Board Official</option>
+                    <option value="President">President</option>
+                    <option value="Chairman">Chairman</option>
+                    <option value="General Secretary">General Secretary</option>
+                    <option value="Vice President">Vice President</option>
+                    <option value="Tournament Director">Tournament Director</option>
+                    <option value="Executive Member">Executive Member</option>
+                    <option value="Cricket Operations">Cricket Operations</option>
+                    <option value="Media Manager">Media Manager</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-200 block mb-1">
+                    Custom Title <span className="text-slate-500 font-normal">(Optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={appointDesignation}
+                    onChange={(e) => setAppointDesignation(e.target.value)}
+                    placeholder="e.g. Boundary Coordinator"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+              </div>
+
+              {/* Boundary Permission Toggle */}
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-cyan-950/30 border border-cyan-500/30 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={appointCanBoundary}
+                  onChange={(e) => setAppointCanBoundary(e.target.checked)}
+                  className="mt-0.5 accent-emerald-400 w-4 h-4"
+                />
+                <div className="text-xs">
+                  <div className="font-bold text-cyan-200 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-cyan-300" />
+                    <span>Allow defining &amp; updating Board Boundary on Google Maps</span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    When enabled, this user can draw, edit, and save this board&apos;s jurisdiction boundary directly from the map.
+                  </p>
+                </div>
+              </label>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setIsAppointModalOpen(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={appointing || !selectedCandidateId}
+                  className="px-5 py-2 rounded-xl text-xs font-black bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 flex items-center gap-1.5 transition"
+                >
+                  {appointing ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
+                  <span>{appointing ? 'Appointing...' : 'Appoint Official'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {/* LIVE TELEVISION GRAPHIC PREVIEW MODAL */}

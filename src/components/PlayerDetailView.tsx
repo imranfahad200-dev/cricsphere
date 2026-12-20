@@ -19,7 +19,12 @@ import {
 import { db } from '../services/db';
 import { cricketEngine } from '../services/cricketEngine';
 import { boardService } from '../services/boardService';
+import { authService } from '../services/authService';
+import { isAppAdmin } from '../utils/rbac';
+import { formatLocationPayload, getPlayerLocationLabel, getPlayerMapUrl } from '../utils/locationUtils';
 import { Back3DButton } from './common/Back3DButton';
+import { PlayerAvatar } from './common/PlayerAvatar';
+import { PlayerLocationField, PlayerLocationValue } from './common/PlayerLocationField';
 import {
   ArrowLeft,
   Award,
@@ -41,6 +46,9 @@ import {
   Edit,
   X,
   Trophy,
+  Camera,
+  MapPin,
+  ExternalLink,
 } from 'lucide-react';
 import { UniversalImageUploader } from './common/UniversalImageUploader';
 
@@ -96,7 +104,24 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+
+  const currentUser = authService.getUser();
+  const isAdminAuthorized = Boolean(canManagePlayers) && isAppAdmin(currentUser);
+
+  const persistPlayerUpdates = (updates: Partial<Player>) => {
+    if (!isAdminAuthorized || !currentUser) {
+      throw new Error('Only App Administrators can update player profiles or photos.');
+    }
+    const existingBoardPlayer = boardService.getAllPlayers().find((p) => p.id === player.id);
+
+    if (existingBoardPlayer) {
+      boardService.updatePlayer(player.id, updates, currentUser);
+    } else {
+      db.updatePlayer(player.id, updates);
+    }
+  };
 
   // Safe evaluation calculation: falls back to player's ratings if db score is 0
   const evaluation = (() => {
@@ -231,7 +256,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
             <span className="hidden sm:inline">Export Report</span>
           </button>
 
-          {canManagePlayers ? (
+          {isAdminAuthorized ? (
             <>
               <button
                 onClick={() => setIsEditModalOpen(true)}
@@ -271,16 +296,24 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
       {/* Main Profile Header Card */}
       <div className="bg-gradient-to-br from-emerald-950/90 via-slate-900 to-slate-950 p-4 rounded-3xl border border-emerald-500/30 shadow-2xl relative overflow-hidden">
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 relative z-10">
-          <div className="relative">
-            <img
-              src={player.photoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
-              alt={player.name}
-              className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-amber-400 shadow-xl"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).src =
-                  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80';
-              }}
+          <div className="relative shrink-0">
+            <PlayerAvatar
+              src={player.photoUrl}
+              name={player.name}
+              className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl border-2 border-amber-400 shadow-xl"
+              textClassName="text-2xl sm:text-3xl"
             />
+            {isAdminAuthorized && (
+              <button
+                type="button"
+                onClick={() => setIsPhotoModalOpen(true)}
+                className="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-2 border-slate-950 shadow-lg flex items-center justify-center transition active:scale-95"
+                title={player.photoUrl ? 'Update Player Photo (App Admin Only)' : 'Add Player Photo (App Admin Only)'}
+                aria-label={player.photoUrl ? 'Update Player Photo' : 'Add Player Photo'}
+              >
+                <Camera className="w-4 h-4" />
+              </button>
+            )}
             <span className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-full bg-slate-950 text-[10px] font-bold text-amber-400 border border-amber-500/40">
               {player.group || 'Performance'}
             </span>
@@ -346,6 +379,29 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
                 </>
               )}
             </div>
+
+            {(() => {
+              const locLabel = getPlayerLocationLabel(player);
+              const mapUrl = getPlayerMapUrl(player);
+              if (!mapUrl) return null;
+              return (
+                <div className="pt-1.5 flex items-center gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-200 bg-slate-950/75 border border-slate-800 px-2.5 py-1 rounded-xl">
+                    <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="truncate max-w-[240px]">{locLabel || 'Pinned Location'}</span>
+                  </span>
+                  <a
+                    href={mapUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-200 bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 px-2.5 py-1 rounded-xl transition"
+                  >
+                    <span>Open in Google Maps</span>
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                  </a>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Development Score Badge */}
@@ -1285,20 +1341,32 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
         </div>
       )}
 
+      {/* Quick Player Photo Modal (App Admin Only) */}
+      {isAdminAuthorized && isPhotoModalOpen && (
+        <UpdatePlayerPhotoModal
+          player={player}
+          onClose={() => setIsPhotoModalOpen(false)}
+          onSave={(newPhotoUrl) => {
+            persistPlayerUpdates({ photoUrl: newPhotoUrl.trim() });
+            setIsPhotoModalOpen(false);
+          }}
+        />
+      )}
+
       {/* Edit Player Modal (App Admin Only) */}
-      {canManagePlayers && isEditModalOpen && (
+      {isAdminAuthorized && isEditModalOpen && (
         <EditPlayerModal
           player={player}
           onClose={() => setIsEditModalOpen(false)}
           onSave={(updates) => {
-            db.updatePlayer(player.id, updates);
+            persistPlayerUpdates(updates);
             setIsEditModalOpen(false);
           }}
         />
       )}
 
       {/* Delete Confirmation Modal (App Admin Only) */}
-      {canManagePlayers && isDeleteConfirmOpen && (
+      {isAdminAuthorized && isDeleteConfirmOpen && (
         <DeleteConfirmModal
           playerName={player.name}
           playerId={player.samplePlayerId || player.id}
@@ -1310,6 +1378,80 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
           }}
         />
       )}
+    </div>
+  );
+};
+
+// Lightweight App Admin modal for uploading or updating a player's profile photo later
+const UpdatePlayerPhotoModal: React.FC<{
+  player: Player;
+  onClose: () => void;
+  onSave: (photoUrl: string) => void;
+}> = ({ player, onClose, onSave }) => {
+  const [photoUrl, setPhotoUrl] = useState(player.photoUrl || '');
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setError(null);
+      onSave(photoUrl);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to update player photo.');
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-sm">
+      <div className="bg-slate-900 border border-emerald-500/30 rounded-2xl w-full max-w-sm shadow-2xl p-5 space-y-4 text-xs">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div>
+            <h3 className="text-sm font-black text-white flex items-center gap-2">
+              <Camera className="w-4 h-4 text-emerald-400" />
+              {player.photoUrl ? 'Update Player Photo' : 'Upload Player Photo'}
+            </h3>
+            <p className="text-[11px] text-slate-400 mt-0.5">{player.name}</p>
+          </div>
+          <button type="button" onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {error && (
+            <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px] font-semibold">
+              {error}
+            </div>
+          )}
+
+          <UniversalImageUploader
+            value={photoUrl}
+            onChange={setPhotoUrl}
+            onRemove={() => setPhotoUrl('')}
+            label="Profile Photograph"
+            placeholderText="Tap to upload player photo"
+            shape="circle"
+            size="md"
+            helperText="App Admin only. You can upload, replace, or remove this photo anytime."
+          />
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold hover:bg-slate-700 transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black transition shadow-lg shadow-emerald-950/50"
+            >
+              Save Photo
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 };
@@ -1327,7 +1469,12 @@ const EditPlayerModal: React.FC<{
   const [guardianName, setGuardianName] = useState(player.guardianName || '');
   const [phone, setPhone] = useState(player.phone || '');
   const [guardianPhone, setGuardianPhone] = useState(player.guardianPhone || '');
-  const [address, setAddress] = useState(player.address || '');
+  const [location, setLocation] = useState<PlayerLocationValue>({
+    homeLocationLabel: player.homeLocationLabel || (player.address && player.address !== 'Protected' ? player.address : ''),
+    homeLocationMapUrl: player.homeLocationMapUrl || '',
+    homeLat: player.homeLat,
+    homeLng: player.homeLng,
+  });
   const [emergencyContact, setEmergencyContact] = useState(player.emergencyContact || '');
   const [primaryRole, setPrimaryRole] = useState<PrimaryRole>(player.primaryRole || 'Top-order Batter');
   const [secondaryRole, setSecondaryRole] = useState(player.secondaryRole || '');
@@ -1362,6 +1509,13 @@ const EditPlayerModal: React.FC<{
     e.preventDefault();
     if (!name.trim()) return;
 
+    const locPayload = formatLocationPayload({
+      label: location.homeLocationLabel,
+      mapUrl: location.homeLocationMapUrl,
+      lat: location.homeLat,
+      lng: location.homeLng,
+    });
+
     onSave({
       name: name.trim(),
       photoUrl,
@@ -1371,7 +1525,11 @@ const EditPlayerModal: React.FC<{
       guardianName: guardianName.trim(),
       phone: phone.trim(),
       guardianPhone: guardianPhone.trim(),
-      address: address.trim(),
+      address: locPayload.address,
+      homeLocationLabel: locPayload.homeLocationLabel,
+      homeLocationMapUrl: locPayload.homeLocationMapUrl,
+      homeLat: locPayload.homeLat,
+      homeLng: locPayload.homeLng,
       emergencyContact: emergencyContact.trim(),
       primaryRole,
       secondaryRole: secondaryRole.trim(),
@@ -1411,11 +1569,19 @@ const EditPlayerModal: React.FC<{
           <UniversalImageUploader
             value={photoUrl}
             onChange={setPhotoUrl}
-            label="Player Photograph"
+            onRemove={() => setPhotoUrl('')}
+            label="Player Photograph (Optional)"
             placeholderText="Upload or change player photo"
             shape="circle"
             size="sm"
-            helperText="Uploaded photo will be persisted with player record."
+            helperText="Optional. Only App Admin can upload, update, or remove this photo."
+          />
+
+          {/* Home Location & Google Maps Pin */}
+          <PlayerLocationField
+            value={location}
+            onChange={setLocation}
+            required={false}
           />
 
           <div className="grid grid-cols-2 gap-2">
@@ -1567,16 +1733,6 @@ const EditPlayerModal: React.FC<{
                 className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
               />
             </div>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-300 mb-1">Residential Address</label>
-            <input
-              type="text"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:border-cyan-500 focus:outline-none"
-            />
           </div>
 
           <div className="grid grid-cols-3 gap-2">

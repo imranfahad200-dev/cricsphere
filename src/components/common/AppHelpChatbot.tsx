@@ -8,8 +8,19 @@ import {
   BookOpen,
   MessageCircleQuestion,
   Minimize2,
+  Presentation,
+  ChevronLeft,
 } from 'lucide-react';
 import { UserAccount } from '../../types';
+import {
+  PRESENTATION_DECK,
+  PresentationScope,
+  PresentationSlide,
+  detectPreferUrdu,
+  matchPresentationsByQuery,
+} from '../../data/featurePresentationData';
+import { ChatPresentationCard } from './ChatPresentationCard';
+import { PresentationIcon } from '../boards/BoardPresentationView';
 
 export type ChatLanguageMode = 'auto' | 'ur' | 'en';
 
@@ -18,6 +29,8 @@ interface ChatMessage {
   role: 'user' | 'model';
   text: string;
   isOfflineGuide?: boolean;
+  slides?: PresentationSlide[];
+  slideLang?: 'ur' | 'en';
   timestamp: number;
 }
 
@@ -37,6 +50,24 @@ interface StarterQuestion {
 
 const STARTER_QUESTIONS: StarterQuestion[] = [
   {
+    id: 'board-boundary',
+    label: 'بورڈ باؤنڈری کیسے سیو کریں؟',
+    prompt: 'بورڈ کی گوگل میپ پر باؤنڈری کیسے لگائیں اور سیو کریں؟',
+    dir: 'rtl',
+  },
+  {
+    id: 'club-ranges',
+    label: 'کلب کی حدود (رینج) کیسے سیٹ کریں؟',
+    prompt: 'بورڈ کے اندر ہر کلب کی حدود اور رینج کیسے سیٹ کریں؟',
+    dir: 'rtl',
+  },
+  {
+    id: 'share-scorer',
+    label: 'کسی سے سکورنگ کروانے کا لنک کیسے شئیر کریں؟',
+    prompt: 'میچ کی سکورنگ کے لیے لنک کسی کے ساتھ کیسے شئیر کریں؟',
+    dir: 'rtl',
+  },
+  {
     id: 'live-match',
     label: 'لائیو میچ اور سکورنگ کیسے شروع کریں؟',
     prompt: 'لائیو میچ اور بال بائی بال سکورنگ کیسے شروع کریں؟',
@@ -44,20 +75,8 @@ const STARTER_QUESTIONS: StarterQuestion[] = [
   },
   {
     id: 'scorecard-share',
-    label: 'سکور کارڈ PDF یا تصویر کیسے شیئر کریں؟',
-    prompt: 'میچ کا مکمل سکور کارڈ PDF یا تصویر (Image) میں کیسے ڈاؤن لوڈ اور شیئر کریں؟',
-    dir: 'rtl',
-  },
-  {
-    id: 'offline-sync',
-    label: 'آف لائن موڈ اور آٹو اپلوڈ کیسے کام کرتا ہے؟',
-    prompt: 'CricSphere آف لائن کیسے کام کرتا ہے اور آن لائن ہونے پر ڈیٹا سرور پر کیسے اپلوڈ ہوتا ہے؟',
-    dir: 'rtl',
-  },
-  {
-    id: 'tournaments-boards',
-    label: 'How do I create a Tournament or Board?',
-    prompt: 'How do I create a Tournament, League, or view Cricket Boards & Officials?',
+    label: 'Scorecard PDF / Image Share Guide',
+    prompt: 'How do I download or share a Scorecard as PDF or PNG image?',
     dir: 'ltr',
   },
 ];
@@ -122,6 +141,8 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
+  const [showSlidesBrowser, setShowSlidesBrowser] = useState(false);
+  const [slidesScopeFilter, setSlidesScopeFilter] = useState<'all' | PresentationScope>('all');
 
   const listEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -170,6 +191,12 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
       setInput('');
     }
 
+    const preferUr = detectPreferUrdu(trimmed, language);
+    const matchedSlides = matchPresentationsByQuery(trimmed, {
+      scope: 'all',
+      limit: 1,
+    });
+
     const currentlyOnline =
       isOnline && (typeof navigator === 'undefined' || navigator.onLine !== false);
 
@@ -177,7 +204,13 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
       const offlineReply: ChatMessage = {
         id: `m_${Date.now()}_offline`,
         role: 'model',
-        text: getBuiltInOfflineGuide(trimmed, language),
+        text: matchedSlides.length > 0
+          ? preferUr
+            ? 'آپ کی پوچھی گئی معلومات کی آسان پریزینٹیشن نیچے دی گئی ہے:'
+            : 'Here is the step-by-step visual guide for that feature:'
+          : getBuiltInOfflineGuide(trimmed, language),
+        slides: matchedSlides.length > 0 ? matchedSlides : undefined,
+        slideLang: preferUr ? 'ur' : 'en',
         isOfflineGuide: true,
         timestamp: Date.now(),
       };
@@ -207,6 +240,21 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.reply) {
+        if (matchedSlides.length > 0) {
+          const fallbackSlideMsg: ChatMessage = {
+            id: `m_${Date.now()}_slide`,
+            role: 'model',
+            text: preferUr
+              ? 'اس فیچر کی آسان پریزینٹیشن سلائیڈ نیچے دیکھیں:'
+              : 'Here is the interactive guide slide for that feature:',
+            slides: matchedSlides,
+            slideLang: preferUr ? 'ur' : 'en',
+            isOfflineGuide: true,
+            timestamp: Date.now(),
+          };
+          setMessages((prev) => [...prev, fallbackSlideMsg]);
+          return;
+        }
         const msg =
           data?.error ||
           (language === 'ur'
@@ -221,10 +269,27 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
         id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         role: 'model',
         text: String(data.reply),
+        slides: matchedSlides.length > 0 ? matchedSlides : undefined,
+        slideLang: preferUr ? 'ur' : 'en',
         timestamp: Date.now(),
       };
       setMessages((prev) => [...prev, modelMsg]);
     } catch {
+      if (matchedSlides.length > 0) {
+        const fallbackSlideMsg: ChatMessage = {
+          id: `m_${Date.now()}_slide_net`,
+          role: 'model',
+          text: preferUr
+            ? 'انٹرنیٹ سست ہونے کے باوجود اس فیچر کی آسان سلائیڈ حاضر ہے:'
+            : 'Here is the built-in interactive guide slide for that feature:',
+          slides: matchedSlides,
+          slideLang: preferUr ? 'ur' : 'en',
+          isOfflineGuide: true,
+          timestamp: Date.now(),
+        };
+        setMessages((prev) => [...prev, fallbackSlideMsg]);
+        return;
+      }
       setErrorMsg(
         language === 'ur'
           ? 'نیٹ ورک کنکشن میں مسئلہ آیا۔ براہ کرم دوبارہ کوشش کریں۔'
@@ -236,8 +301,30 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
     }
   };
 
+  const openSlideInChat = (slide: PresentationSlide) => {
+    const preferUr = language === 'en' ? false : true;
+    const userMsg: ChatMessage = {
+      id: `u_s_${Date.now()}`,
+      role: 'user',
+      text: preferUr ? `${slide.title.ur} کیسے استعمال کریں؟` : `How to use ${slide.title.en}?`,
+      timestamp: Date.now(),
+    };
+    const botMsg: ChatMessage = {
+      id: `m_s_${Date.now()}_${slide.id}`,
+      role: 'model',
+      text: preferUr ? slide.summary.ur : slide.summary.en,
+      slides: [slide],
+      slideLang: preferUr ? 'ur' : 'en',
+      isOfflineGuide: true,
+      timestamp: Date.now(),
+    };
+    setShowSlidesBrowser(false);
+    setMessages((prev) => [...prev, userMsg, botMsg]);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setShowSlidesBrowser(false);
     void sendMessage();
   };
 
@@ -245,6 +332,7 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
     setMessages([]);
     setErrorMsg(null);
     setLastFailedPrompt(null);
+    setShowSlidesBrowser(false);
   };
 
   return (
@@ -364,6 +452,21 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
                 </button>
               </div>
 
+              <button
+                type="button"
+                onClick={() => setShowSlidesBrowser((v) => !v)}
+                title="Browse all visual guide slides"
+                aria-label="Browse all visual guide slides"
+                className={`px-2 h-8 rounded-lg flex items-center gap-1 text-[11px] font-bold transition ${
+                  showSlidesBrowser
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-indigo-100 hover:text-white hover:bg-white/15'
+                }`}
+              >
+                <Presentation className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Slides</span>
+              </button>
+
               {messages.length > 0 && (
                 <button
                   type="button"
@@ -399,21 +502,94 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
               </div>
             )}
 
-            {messages.length === 0 ? (
+            {showSlidesBrowser ? (
               <div className="space-y-3">
-                <div className="p-3.5 rounded-xl bg-white border border-indigo-200/90 shadow-xs space-y-1.5">
-                  <div className="flex items-center gap-2 text-[#312E81] text-xs font-bold">
-                    <BookOpen className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>Assalam-o-Alaikum · Help Bot</span>
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowSlidesBrowser(false)}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#312E81] hover:underline"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    <span>{language === 'en' ? 'Back to Chat' : 'واپس چیٹ'}</span>
+                  </button>
+                  <div className="flex items-center gap-1 text-[11px] font-bold">
+                    {(['all', 'board', 'app'] as const).map((sc) => (
+                      <button
+                        key={sc}
+                        type="button"
+                        onClick={() => setSlidesScopeFilter(sc)}
+                        className={`px-2 py-0.5 rounded-md transition ${
+                          slidesScopeFilter === sc
+                            ? 'bg-[#312E81] text-amber-300'
+                            : 'bg-white border border-slate-300 text-slate-700'
+                        }`}
+                      >
+                        {sc === 'all' ? 'All' : sc === 'board' ? 'Board' : 'App'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {PRESENTATION_DECK.filter(
+                    (s) => slidesScopeFilter === 'all' || s.scope === slidesScopeFilter
+                  ).map((slide) => {
+                    const useUr = language !== 'en';
+                    return (
+                      <button
+                        key={slide.id}
+                        type="button"
+                        dir={useUr ? 'rtl' : 'ltr'}
+                        onClick={() => openSlideInChat(slide)}
+                        className="w-full text-start p-2.5 rounded-xl bg-white hover:bg-indigo-50 border border-slate-300 hover:border-indigo-500 transition flex items-center gap-2.5 shadow-xs"
+                      >
+                        <span
+                          className={`w-8 h-8 rounded-xl bg-gradient-to-br ${slide.accent} text-slate-950 flex items-center justify-center shrink-0`}
+                        >
+                          <PresentationIcon icon={slide.icon} className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[12px] font-black text-slate-900 truncate">
+                            {useUr ? slide.title.ur : slide.title.en}
+                          </div>
+                          <div className="text-[10px] text-slate-600 truncate">
+                            {useUr ? slide.tagline.ur : slide.tagline.en}
+                          </div>
+                        </div>
+                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                          {slide.scope}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : messages.length === 0 ? (
+              <div className="space-y-3">
+                <div className="p-3.5 rounded-xl bg-white border border-indigo-200/90 shadow-xs space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-[#312E81] text-xs font-bold">
+                      <BookOpen className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>Assalam-o-Alaikum · Help Bot</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowSlidesBrowser(true)}
+                      className="px-2 py-1 rounded-lg bg-[#312E81] text-amber-300 text-[10px] font-black flex items-center gap-1"
+                    >
+                      <Presentation className="w-3 h-3" />
+                      <span>All Slides</span>
+                    </button>
                   </div>
                   <p dir="rtl" className="text-[13px] font-medium text-slate-900 leading-[1.7]">
-                    ایپ کے بارے میں اردو یا انگلش میں کوئی بھی سوال پوچھیں۔
+                    ایپ یا بورڈ کے کسی بھی فنکشن کا پوچھیں — میں فوراً اس کی آسان پریزینٹیشن سلائیڈ دکھا دوں گا۔
                   </p>
                 </div>
 
                 <div className="space-y-2">
                   <div className="text-[11px] font-bold text-slate-700 px-0.5 flex items-center justify-between">
-                    <span>Quick Topics · فوری رہنمائی</span>
+                    <span>Quick Topics · فوری پریزینٹیشن</span>
                   </div>
                   <div className="grid grid-cols-1 gap-2">
                     {STARTER_QUESTIONS.map((item) => (
@@ -439,22 +615,40 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
                     className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
                   >
                     <div
-                      className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-[1.68] whitespace-pre-wrap break-words ${
+                      className={`max-w-[94%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-[1.68] whitespace-pre-wrap break-words ${
                         isUser
                           ? 'bg-[#312E81] text-white font-medium rounded-br-sm shadow-sm'
                           : 'bg-white border border-slate-300 text-slate-900 rounded-bl-sm shadow-xs'
                       }`}
                     >
                       {!isUser && (
-                        <div className="text-[11px] font-bold text-indigo-700 mb-1 flex items-center gap-1.5">
+                        <div className="text-[11px] font-bold text-indigo-700 mb-1 flex items-center justify-between gap-2">
                           <span>
                             {msg.isOfflineGuide
-                              ? 'Offline Guide · آف لائن گائیڈ'
+                              ? 'Guide Slide · آسان رہنمائی'
                               : 'CricSphere Assistant'}
                           </span>
+                          {msg.slides && msg.slides.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setShowSlidesBrowser(true)}
+                              className="text-[10px] font-bold text-amber-700 hover:underline"
+                            >
+                              All Slides
+                            </button>
+                          )}
                         </div>
                       )}
                       <div dir="auto">{msg.text}</div>
+                      {!isUser &&
+                        msg.slides &&
+                        msg.slides.map((sl) => (
+                          <ChatPresentationCard
+                            key={`${msg.id}_${sl.id}`}
+                            slide={sl}
+                            lang={msg.slideLang || (language === 'en' ? 'en' : 'ur')}
+                          />
+                        ))}
                     </div>
                   </div>
                 );

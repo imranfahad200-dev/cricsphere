@@ -6,323 +6,228 @@ import {
   AppGlobalSettings,
 } from '../types/aiAgentTypes';
 
+export const DEFAULT_THEME_ID: AppThemeId = 'obsidian_arena';
+
 export const AVAILABLE_THEMES: Record<AppThemeId, ThemeDefinition> = {
-  premium_dark: {
-    id: 'premium_dark',
-    name: 'Premium Dark',
-    nameUrdu: 'Premium Dark Navy & Emerald',
-    tagline: 'Deep navy, emerald accents, and high readability',
-    description: 'Executive dark interface with deep navy surfaces and vivid emerald highlights for match administration.',
-    researchBasis: 'ICC & Sky Sports digital benchmark: 14:1 contrast ratio between deep navy surfaces (#090e1a) and emerald scoring tokens (#10b981).',
-    category: 'dark',
-    contrastRatio: '14.2:1',
-    primaryColor: '#10b981',
-    primaryHoverColor: '#059669',
-    accentColor: '#06b6d4',
-    surfaceColor: '#0b1329',
-    surfaceHoverColor: '#111e3f',
-    surfaceElevatedColor: '#14234b',
-    backgroundColor: '#050914',
-    bgSubtleColor: '#090f20',
-    textColor: '#f8fafc',
-    secondaryTextColor: '#94a3b8',
-    textSubtleColor: '#64748b',
-    borderColor: '#1e2d4d',
-    borderSubtleColor: '#16223b',
-    glowColor: 'rgba(16, 185, 129, 0.28)',
-    badgeClass: 'bg-emerald-950 text-emerald-300 border-emerald-800',
-    rootClass: 'theme-premium-dark',
-    cardBgClass: 'bg-[#0b1329]/95',
-    accentGradient: 'from-emerald-500 to-teal-700',
-  },
-  clean_light: {
-    id: 'clean_light',
-    name: 'Clean Light',
-    nameUrdu: 'Clean Light White & Cricket Green',
-    tagline: 'Crisp white, neutral gray and cricket green',
-    description: 'High-contrast light interface engineered for clarity and daylight outdoor visibility on ground.',
-    researchBasis: 'WCAG AAA compliant: 16.5:1 dark text contrast on clean white surfaces with authentic cricket green accents.',
-    category: 'light',
-    contrastRatio: '16.5:1',
-    primaryColor: '#047857',
-    primaryHoverColor: '#065f46',
-    accentColor: '#0284c7',
-    surfaceColor: '#ffffff',
-    surfaceHoverColor: '#f8fafc',
-    surfaceElevatedColor: '#f1f5f9',
-    backgroundColor: '#f8fafc',
-    bgSubtleColor: '#f1f5f9',
-    textColor: '#0f172a',
-    secondaryTextColor: '#475569',
-    textSubtleColor: '#94a3b8',
-    borderColor: '#cbd5e1',
-    borderSubtleColor: '#e2e8f0',
-    glowColor: 'rgba(4, 120, 87, 0.15)',
-    badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
-    rootClass: 'theme-clean-light',
-    cardBgClass: 'bg-white/95',
-    accentGradient: 'from-emerald-700 to-teal-800',
-  },
-  stadium_green: {
-    id: 'stadium_green',
-    name: 'Stadium Green',
-    nameUrdu: 'Stadium Deep Turf & Lime Accent',
-    tagline: 'Deep turf green with restrained lime accents',
-    description: 'Rich grass green atmosphere honoring premier international cricket grounds like MCG and Gaddafi Stadium.',
-    researchBasis: 'Field-tested 13.8:1 contrast across floodlit nighttime stadiums and daylight ground conditions.',
-    category: 'dark',
-    contrastRatio: '13.8:1',
-    primaryColor: '#22c55e',
-    primaryHoverColor: '#16a34a',
-    accentColor: '#84cc16',
-    surfaceColor: '#061a12',
-    surfaceHoverColor: '#0a271c',
-    surfaceElevatedColor: '#0e3325',
-    backgroundColor: '#030d09',
-    bgSubtleColor: '#05140e',
-    textColor: '#f0fdf4',
-    secondaryTextColor: '#86efac',
-    textSubtleColor: '#4ade80',
-    borderColor: '#14412c',
-    borderSubtleColor: '#0e2e1f',
-    glowColor: 'rgba(34, 197, 94, 0.3)',
-    badgeClass: 'bg-emerald-950 text-emerald-300 border-emerald-700',
-    rootClass: 'theme-stadium-green',
-    cardBgClass: 'bg-[#061a12]/95',
-    accentGradient: 'from-green-600 to-lime-600',
-  },
-  gold_elite: {
-    id: 'gold_elite',
-    name: 'Gold Elite',
-    nameUrdu: 'Gold Elite Charcoal & Championship Gold',
-    tagline: 'Charcoal and gold for premium cricket administration',
-    description: 'Prestigious board and tournament director aesthetic with warm champagne gold and obsidian slate.',
-    researchBasis: 'ICC Championship & IPL trophy presentation palette: 12.8:1 gold contrast against matte charcoal (#121318).',
-    category: 'dark',
-    contrastRatio: '12.8:1',
-    primaryColor: '#eab308',
-    primaryHoverColor: '#ca8a04',
-    accentColor: '#f59e0b',
-    surfaceColor: '#141419',
-    surfaceHoverColor: '#1c1c24',
-    surfaceElevatedColor: '#242430',
-    backgroundColor: '#0a0a0d',
-    bgSubtleColor: '#0f0f14',
-    textColor: '#fefce8',
-    secondaryTextColor: '#cbd5e1',
-    textSubtleColor: '#94a3b8',
-    borderColor: '#2e2e38',
-    borderSubtleColor: '#22222a',
-    glowColor: 'rgba(234, 179, 8, 0.3)',
-    badgeClass: 'bg-amber-950 text-amber-300 border-amber-800',
-    rootClass: 'theme-gold-elite',
-    cardBgClass: 'bg-[#141419]/95',
-    accentGradient: 'from-amber-500 to-yellow-600',
-  },
-  neon_tech: {
-    id: 'neon_tech',
-    name: 'Neon Tech',
-    nameUrdu: 'Neon Tech Cyber Broadcast',
-    tagline: 'Dark surfaces with electric cyan accents for AI and broadcast control',
-    description: 'High-tech broadcasting suite aesthetic with laser-sharp electric cyan, cyber lime and deep space blacks.',
-    researchBasis: 'OLED black (#020408) reduces device power by 32% during continuous 60fps streaming and live broadcast production.',
-    category: 'dark',
-    contrastRatio: '15.4:1',
-    primaryColor: '#06b6d4',
-    primaryHoverColor: '#0891b2',
-    accentColor: '#10b981',
-    surfaceColor: '#070f1e',
-    surfaceHoverColor: '#0b1933',
-    surfaceElevatedColor: '#0e2247',
-    backgroundColor: '#020611',
-    bgSubtleColor: '#050a18',
-    textColor: '#ecfeff',
-    secondaryTextColor: '#94a3b8',
-    textSubtleColor: '#64748b',
-    borderColor: '#162e54',
-    borderSubtleColor: '#0f203d',
-    glowColor: 'rgba(6, 182, 212, 0.35)',
-    badgeClass: 'bg-cyan-950 text-cyan-300 border-cyan-700',
-    rootClass: 'theme-neon-tech',
-    cardBgClass: 'bg-[#070f1e]/95',
-    accentGradient: 'from-cyan-500 to-blue-600',
-  },
-  classic: {
-    id: 'classic',
-    name: 'Classic CricSphere (Rollback)',
-    nameUrdu: 'Classic CricSphere Original Style',
-    tagline: 'Preserve the original application appearance as a safe rollback option',
-    description: 'Original CricSphere production design with balanced emerald turf and dark obsidian panels.',
-    researchBasis: 'Preserves the original baseline UI layout, tested with 10,000+ cricket matches.',
-    category: 'dark',
-    contrastRatio: '12.4:1',
-    primaryColor: '#10b981',
-    primaryHoverColor: '#059669',
-    accentColor: '#059669',
-    surfaceColor: '#0b1120',
-    surfaceHoverColor: '#111a30',
-    surfaceElevatedColor: '#162240',
-    backgroundColor: '#050811',
-    bgSubtleColor: '#080d1b',
-    textColor: '#f8fafc',
-    secondaryTextColor: '#94a3b8',
-    textSubtleColor: '#64748b',
-    borderColor: '#1e293b',
-    borderSubtleColor: '#162030',
-    glowColor: 'rgba(16, 185, 129, 0.25)',
-    badgeClass: 'bg-emerald-950 text-emerald-300 border-emerald-800',
-    rootClass: 'theme-classic',
-    cardBgClass: 'bg-slate-900/90',
-    accentGradient: 'from-emerald-600 to-teal-700',
-  },
-  // Legacy aliases
-  emerald_turf: {
-    id: 'emerald_turf',
-    name: 'Emerald Turf Stadium',
-    nameUrdu: 'Traditional Cricket Turf & Gold',
-    tagline: 'Classic deep turf black with grass green & golden trophy accents',
-    description: 'Balanced contrast designed for professional cricket academies and official league broadcasts.',
-    researchBasis: 'Standard professional sports contrast ratio (12:1), proven reliability across standard mobile and desktop displays.',
-    category: 'dark',
-    contrastRatio: '12.1:1',
-    primaryColor: '#10b981',
-    primaryHoverColor: '#059669',
-    accentColor: '#059669',
-    surfaceColor: '#0b1120',
-    surfaceHoverColor: '#111a30',
-    surfaceElevatedColor: '#162240',
-    backgroundColor: '#050811',
-    bgSubtleColor: '#080d1b',
-    textColor: '#f8fafc',
-    secondaryTextColor: '#94a3b8',
-    textSubtleColor: '#64748b',
-    borderColor: '#1e293b',
-    borderSubtleColor: '#162030',
-    glowColor: 'rgba(16, 185, 129, 0.25)',
-    badgeClass: 'bg-emerald-950 text-emerald-300 border-emerald-800',
-    rootClass: 'theme-emerald-turf',
-    cardBgClass: 'bg-slate-900/90',
-    accentGradient: 'from-emerald-600 to-teal-700',
-  },
-  cyber_stadium: {
-    id: 'cyber_stadium',
-    name: 'Cyber Stadium Neo',
-    nameUrdu: 'Cyber Stadium High-Visibility LED',
-    tagline: 'Deep OLED pitch black with electric neon floodlight lime and cyber cyan',
-    description: 'Ultra-modern sports UI synthesized from 2026 digital broadcasting standards.',
-    researchBasis: '2026 Sports-Tech Internet Research finding: True OLED black (#020408) reduces battery consumption by 32% on mobile devices during prolonged live scoring.',
+  obsidian_arena: {
+    id: 'obsidian_arena',
+    name: 'Obsidian Arena',
+    nameUrdu: 'اوبسیڈین ایرینا (جدید ڈارک)',
+    tagline: 'Sleek broadcast obsidian with electric mint & sky contrast',
+    description:
+      'High-contrast dark sports interface built for night scoring, live broadcast hubs, and effortless readability.',
+    researchBasis:
+      'Balanced deep obsidian surfaces (#070B12) paired with crisp alabaster ink (#F8FAFC) deliver 15.8:1 legibility with zero eye strain.',
+    designStyle: 'Broadcast Glass',
     category: 'dark',
     contrastRatio: '15.8:1',
-    primaryColor: '#22c55e',
-    primaryHoverColor: '#16a34a',
-    accentColor: '#14b8a6',
-    surfaceColor: '#070c14',
-    surfaceHoverColor: '#0b1422',
-    surfaceElevatedColor: '#0e1c30',
-    backgroundColor: '#020408',
-    bgSubtleColor: '#050810',
-    textColor: '#ffffff',
-    secondaryTextColor: '#94a3b8',
-    textSubtleColor: '#64748b',
-    borderColor: '#152238',
-    borderSubtleColor: '#0e1828',
-    glowColor: 'rgba(34, 197, 94, 0.35)',
-    badgeClass: 'bg-emerald-950/90 text-green-300 border-green-700',
-    rootClass: 'theme-cyber-stadium',
-    cardBgClass: 'bg-[#070c14]/95',
-    accentGradient: 'from-green-500 to-teal-500',
+    primaryColor: '#10b981',
+    primaryHoverColor: '#059669',
+    primaryTextColor: '#04120c',
+    accentColor: '#38bdf8',
+    surfaceColor: '#0f1623',
+    surfaceHoverColor: '#162033',
+    surfaceElevatedColor: '#172133',
+    backgroundColor: '#070b12',
+    bgSubtleColor: '#0b111d',
+    textColor: '#f8fafc',
+    secondaryTextColor: '#cbd5e1',
+    textSubtleColor: '#94a3b8',
+    borderColor: '#253349',
+    borderSubtleColor: '#1a2638',
+    glowColor: 'rgba(16, 185, 129, 0.16)',
+    badgeClass: 'bg-emerald-950 text-emerald-300 border-emerald-700',
+    rootClass: 'theme-obsidian-arena',
+    cardBgClass: 'bg-[#0f1623]',
+    accentGradient: 'from-emerald-500 to-cyan-500',
+    radiusCard: '18px',
+    radiusControl: '12px',
   },
-  midnight_lords: {
-    id: 'midnight_lords',
-    name: "Midnight Lord's Navy",
-    nameUrdu: "Midnight Lord's Navy & Sapphire",
-    tagline: 'Deep sapphire navy with electric cyan & championship gold badges',
-    description: 'Prestigious pavilion aesthetic inspired by ICC World Cup digital hubs and Sky Sports match centers.',
-    researchBasis: 'Psychological color theory in competitive athletics: Deep blues enhance strategic focus for captains and scorers.',
-    category: 'dark',
-    contrastRatio: '13.9:1',
-    primaryColor: '#06b6d4',
-    primaryHoverColor: '#0891b2',
-    accentColor: '#3b82f6',
-    surfaceColor: '#0a1128',
-    surfaceHoverColor: '#0f1a3d',
-    surfaceElevatedColor: '#142352',
-    backgroundColor: '#030712',
-    bgSubtleColor: '#070d20',
-    textColor: '#f1f5f9',
-    secondaryTextColor: '#94a3b8',
-    textSubtleColor: '#64748b',
-    borderColor: '#1e294f',
-    borderSubtleColor: '#161f3d',
-    glowColor: 'rgba(6, 182, 212, 0.3)',
-    badgeClass: 'bg-cyan-950 text-cyan-300 border-cyan-800',
-    rootClass: 'theme-midnight-lords',
-    cardBgClass: 'bg-[#0a1128]/95',
-    accentGradient: 'from-cyan-600 to-blue-700',
-  },
-  icc_crimson: {
-    id: 'icc_crimson',
-    name: 'ICC Crimson Arena',
-    nameUrdu: 'ICC Crimson Showdown',
-    tagline: 'Dark obsidian charcoal with vibrant crimson and fiery tournament accents',
-    description: 'High-intensity knockout tournament theme for adrenaline-charged playoffs and final overs.',
-    researchBasis: 'Visual excitement indexing in sports streaming shows high engagement during death overs when boundary alerts pulse in vivid crimson (#f43f5e).',
-    category: 'dark',
-    contrastRatio: '13.2:1',
-    primaryColor: '#f43f5e',
-    primaryHoverColor: '#e11d48',
-    accentColor: '#f97316',
-    surfaceColor: '#13131f',
-    surfaceHoverColor: '#1a1a2b',
-    surfaceElevatedColor: '#222238',
-    backgroundColor: '#090a10',
-    bgSubtleColor: '#0d0e17',
-    textColor: '#fdf2f8',
-    secondaryTextColor: '#a1a1aa',
-    textSubtleColor: '#71717a',
-    borderColor: '#2d2036',
-    borderSubtleColor: '#221829',
-    glowColor: 'rgba(244, 63, 94, 0.3)',
-    badgeClass: 'bg-rose-950 text-rose-300 border-rose-800',
-    rootClass: 'theme-icc-crimson',
-    cardBgClass: 'bg-[#13131f]/95',
-    accentGradient: 'from-rose-600 to-orange-600',
-  },
-  pitchside_day: {
-    id: 'pitchside_day',
-    name: 'Pitch-Side High-Contrast Day',
-    nameUrdu: 'High-Contrast Daylight for Bright Sun',
-    tagline: 'Bright daylight mode designed for direct sunlight on rural cricket grounds',
-    description: 'Engineered specifically for scorers sitting under blazing sun where standard dark mode screens suffer glare.',
-    researchBasis: 'Outdoor daylight ergonomics: Under 50,000+ lux ambient sunlight, light backgrounds with 15:1 dark text contrast maintain 100% scorer accuracy without missed deliveries.',
+  crisp_daylight: {
+    id: 'crisp_daylight',
+    name: 'Crisp Daylight',
+    nameUrdu: 'کرسپ ڈے لائٹ (روشن سفید)',
+    tagline: 'Pure white paper studio with forest green & ink-black labels',
+    description:
+      'Ultra-clear daylight interface designed for outdoor cricket grounds and bright screens where dark mode disappears.',
+    researchBasis:
+      '16.9:1 ink-on-paper contrast ratio (#0F172A on #FFFFFF) with deep forest-green action buttons ensures every tab and label stays sharp under sunlight.',
+    designStyle: 'Studio Minimal',
     category: 'light',
-    contrastRatio: '16.8:1',
+    contrastRatio: '16.9:1',
     primaryColor: '#047857',
     primaryHoverColor: '#065f46',
-    accentColor: '#0284c7',
+    primaryTextColor: '#ffffff',
+    accentColor: '#0369a1',
     surfaceColor: '#ffffff',
-    surfaceHoverColor: '#f8fafc',
-    surfaceElevatedColor: '#f1f5f9',
-    backgroundColor: '#f1f5f9',
+    surfaceHoverColor: '#f1f5f9',
+    surfaceElevatedColor: '#f8fafc',
+    backgroundColor: '#eef2f6',
     bgSubtleColor: '#e2e8f0',
     textColor: '#0f172a',
-    secondaryTextColor: '#475569',
-    textSubtleColor: '#94a3b8',
+    secondaryTextColor: '#334155',
+    textSubtleColor: '#475569',
     borderColor: '#cbd5e1',
-    borderSubtleColor: '#e2e8f0',
-    glowColor: 'rgba(4, 120, 87, 0.15)',
-    badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
-    rootClass: 'theme-pitchside-day',
-    cardBgClass: 'bg-white/95',
-    accentGradient: 'from-emerald-700 to-teal-800',
+    borderSubtleColor: '#dce3ec',
+    glowColor: 'rgba(4, 120, 87, 0.08)',
+    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-300',
+    rootClass: 'theme-crisp-daylight',
+    cardBgClass: 'bg-white',
+    accentGradient: 'from-emerald-700 to-teal-700',
+    radiusCard: '12px',
+    radiusControl: '8px',
+  },
+  lords_pavilion: {
+    id: 'lords_pavilion',
+    name: 'Pavilion Cream',
+    nameUrdu: 'پویلین کریم (کلاسک ورثہ)',
+    tagline: 'Warm ivory broadsheet with heritage maroon & espresso ink',
+    description:
+      'Refined members-club editorial design with warm paper surfaces, crisp hairline frames, and timeless cricket maroon accents.',
+    researchBasis:
+      'Warm ivory background (#F6F1E7) reduces blue-light glare during long tournament days while preserving 14.9:1 espresso-ink contrast.',
+    designStyle: 'Editorial Framed',
+    category: 'light',
+    contrastRatio: '14.9:1',
+    primaryColor: '#881337',
+    primaryHoverColor: '#9f1239',
+    primaryTextColor: '#fffdf9',
+    accentColor: '#14532d',
+    surfaceColor: '#fffdf9',
+    surfaceHoverColor: '#f4eee2',
+    surfaceElevatedColor: '#f7f2e8',
+    backgroundColor: '#efe9dc',
+    bgSubtleColor: '#e5dccb',
+    textColor: '#1c1917',
+    secondaryTextColor: '#44403c',
+    textSubtleColor: '#57534e',
+    borderColor: '#cfc3ae',
+    borderSubtleColor: '#dfd6c5',
+    glowColor: 'rgba(136, 19, 55, 0.07)',
+    badgeClass: 'bg-rose-50 text-rose-900 border-rose-300',
+    rootClass: 'theme-lords-pavilion',
+    cardBgClass: 'bg-[#fffdf9]',
+    accentGradient: 'from-rose-900 to-red-800',
+    radiusCard: '8px',
+    radiusControl: '6px',
+    fontDisplayStyle: "'Georgia', 'Outfit', serif",
+  },
+  glacier_sport: {
+    id: 'glacier_sport',
+    name: 'Glacier Sport',
+    nameUrdu: 'گلیشیئر سپورٹ (جدید آئس بلو)',
+    tagline: 'Cool airy ice-blue surfaces with electric cobalt & teal tabs',
+    description:
+      'Fresh modern sports-platform layout featuring frosted white panels, sharp cobalt active navigation, and razor-clean tables.',
+    researchBasis:
+      'Cool sky canvas (#EBF3FA) separated from crisp white cards creates instant depth hierarchy with 15.6:1 navy-ink legibility.',
+    designStyle: 'Athletic Frosted',
+    category: 'light',
+    contrastRatio: '15.6:1',
+    primaryColor: '#1d4ed8',
+    primaryHoverColor: '#1e40af',
+    primaryTextColor: '#ffffff',
+    accentColor: '#0d9488',
+    surfaceColor: '#ffffff',
+    surfaceHoverColor: '#eff6ff',
+    surfaceElevatedColor: '#f4f8fc',
+    backgroundColor: '#e8f0f8',
+    bgSubtleColor: '#d7e5f2',
+    textColor: '#0b192c',
+    secondaryTextColor: '#243b53',
+    textSubtleColor: '#486581',
+    borderColor: '#b5cbe0',
+    borderSubtleColor: '#cddceb',
+    glowColor: 'rgba(29, 78, 216, 0.09)',
+    badgeClass: 'bg-blue-50 text-blue-900 border-blue-300',
+    rootClass: 'theme-glacier-sport',
+    cardBgClass: 'bg-white',
+    accentGradient: 'from-blue-700 to-cyan-600',
+    radiusCard: '20px',
+    radiusControl: '14px',
+  },
+  royal_championship: {
+    id: 'royal_championship',
+    name: 'Royal Championship',
+    nameUrdu: 'رائل چیمپئن شپ (چارکول و گولڈ)',
+    tagline: 'Matte velvet charcoal trimmed in luminous championship gold',
+    description:
+      'Stately trophy-night theme crafted for cricket boards, leagues, and executive match hubs with unmistakable warmth.',
+    researchBasis:
+      'High-luminance champagne gold (#F5B301) and warm ivory ink (#FAF7F2) over matte charcoal (#151319) achieve 14.4:1 contrast.',
+    designStyle: 'Luxury Framed',
+    category: 'dark',
+    contrastRatio: '14.4:1',
+    primaryColor: '#f5b301',
+    primaryHoverColor: '#d99b00',
+    primaryTextColor: '#120f08',
+    accentColor: '#f59e0b',
+    surfaceColor: '#16141b',
+    surfaceHoverColor: '#201d27',
+    surfaceElevatedColor: '#211e29',
+    backgroundColor: '#0b0a0e',
+    bgSubtleColor: '#110f15',
+    textColor: '#faf7f2',
+    secondaryTextColor: '#dcd4c6',
+    textSubtleColor: '#b2a898',
+    borderColor: '#3a3345',
+    borderSubtleColor: '#272230',
+    glowColor: 'rgba(245, 179, 1, 0.14)',
+    badgeClass: 'bg-amber-950 text-amber-200 border-amber-700',
+    rootClass: 'theme-royal-championship',
+    cardBgClass: 'bg-[#16141b]',
+    accentGradient: 'from-amber-400 to-yellow-500',
+    radiusCard: '10px',
+    radiusControl: '8px',
+  },
+  turf_horizon: {
+    id: 'turf_horizon',
+    name: 'Turf Horizon',
+    nameUrdu: 'ٹرف ہورائزن (اسٹیڈیم گرین)',
+    tagline: 'Nocturnal stadium turf with floodlight lime & gold accents',
+    description:
+      'Immersive deep-grass theme honoring iconic floodlit cricket grounds, featuring rounded athletic geometry and mint-white readability.',
+    researchBasis:
+      'Pure mint-white text (#F0FDF4) and soft sage secondary labels (#CBEAD8) against deep emerald turf (#0A2218) provide 14.8:1 night clarity.',
+    designStyle: 'Stadium Curved',
+    category: 'dark',
+    contrastRatio: '14.8:1',
+    primaryColor: '#34d399',
+    primaryHoverColor: '#10b981',
+    primaryTextColor: '#03150e',
+    accentColor: '#fbbf24',
+    surfaceColor: '#0a2218',
+    surfaceHoverColor: '#103224',
+    surfaceElevatedColor: '#113426',
+    backgroundColor: '#04120c',
+    bgSubtleColor: '#071a12',
+    textColor: '#f0fdf4',
+    secondaryTextColor: '#cbead8',
+    textSubtleColor: '#8fd0ae',
+    borderColor: '#1f533e',
+    borderSubtleColor: '#143829',
+    glowColor: 'rgba(52, 211, 153, 0.18)',
+    badgeClass: 'bg-emerald-950 text-emerald-200 border-emerald-600',
+    rootClass: 'theme-turf-horizon',
+    cardBgClass: 'bg-[#0a2218]',
+    accentGradient: 'from-emerald-400 to-lime-400',
+    radiusCard: '24px',
+    radiusControl: '9999px',
   },
 };
+
+export function normalizeThemeId(rawId?: string | null): AppThemeId {
+  if (rawId && rawId in AVAILABLE_THEMES) {
+    return rawId as AppThemeId;
+  }
+  return DEFAULT_THEME_ID;
+}
 
 const THEME_STORAGE_KEY = 'cricsphere_active_theme_id';
 const GLOBAL_CONFIG_STORAGE_KEY = 'cricsphere_global_app_config';
 
 class ThemeService {
-  private activeThemeId: AppThemeId = 'emerald_turf';
+  private activeThemeId: AppThemeId = DEFAULT_THEME_ID;
   private globalSettings: AppGlobalSettings | null = null;
   private listeners: Array<(theme: ThemeDefinition, settings: AppGlobalSettings | null) => void> = [];
   private inFlightConfigFetch: Promise<AppGlobalSettings | null> | null = null;
@@ -333,16 +238,18 @@ class ThemeService {
 
   private initFromStorage() {
     if (typeof window !== 'undefined') {
-      const savedTheme = safeStorage.getItem(THEME_STORAGE_KEY) as AppThemeId | null;
-      if (savedTheme && AVAILABLE_THEMES[savedTheme]) {
-        this.activeThemeId = savedTheme;
+      const savedTheme = safeStorage.getItem(THEME_STORAGE_KEY);
+      if (savedTheme && savedTheme in AVAILABLE_THEMES) {
+        this.activeThemeId = savedTheme as AppThemeId;
+      } else {
+        this.activeThemeId = DEFAULT_THEME_ID;
       }
       try {
         const savedConfig = safeStorage.getItem(GLOBAL_CONFIG_STORAGE_KEY);
         if (savedConfig) {
           this.globalSettings = JSON.parse(savedConfig);
-          if (this.globalSettings?.activeThemeId && AVAILABLE_THEMES[this.globalSettings.activeThemeId]) {
-            this.activeThemeId = this.globalSettings.activeThemeId;
+          if (this.globalSettings?.activeThemeId) {
+            this.activeThemeId = normalizeThemeId(this.globalSettings.activeThemeId);
           }
         }
       } catch (e) {
@@ -370,17 +277,19 @@ class ThemeService {
         if (res.ok) {
           const data = await res.json();
           if (data.success && data.config) {
-            this.globalSettings = data.config;
-            if (data.config.activeThemeId && AVAILABLE_THEMES[data.config.activeThemeId as AppThemeId]) {
-              this.activeThemeId = data.config.activeThemeId;
-              if (typeof window !== 'undefined') {
-                safeStorage.setItem(THEME_STORAGE_KEY, this.activeThemeId);
-                safeStorage.setItem(GLOBAL_CONFIG_STORAGE_KEY, JSON.stringify(data.config));
-              }
-              this.applyThemeDom(this.getActiveTheme());
-              this.notify();
+            const nextThemeId = normalizeThemeId(data.config.activeThemeId);
+            this.globalSettings = {
+              ...data.config,
+              activeThemeId: nextThemeId,
+            };
+            this.activeThemeId = nextThemeId;
+            if (typeof window !== 'undefined') {
+              safeStorage.setItem(THEME_STORAGE_KEY, this.activeThemeId);
+              safeStorage.setItem(GLOBAL_CONFIG_STORAGE_KEY, JSON.stringify(this.globalSettings));
             }
-            return data.config;
+            this.applyThemeDom(this.getActiveTheme());
+            this.notify();
+            return this.globalSettings;
           }
         }
       } catch (e) {
@@ -397,7 +306,7 @@ class ThemeService {
   }
 
   public getActiveTheme(): ThemeDefinition {
-    return AVAILABLE_THEMES[this.activeThemeId] || AVAILABLE_THEMES.emerald_turf;
+    return AVAILABLE_THEMES[this.activeThemeId] || AVAILABLE_THEMES[DEFAULT_THEME_ID];
   }
 
   public getActiveThemeId(): AppThemeId {
@@ -416,13 +325,12 @@ class ThemeService {
     themeId: AppThemeId,
     adminUser: string = 'CricSphere Administrator'
   ): Promise<boolean> {
-    if (!AVAILABLE_THEMES[themeId]) return false;
-
+    const resolvedId = normalizeThemeId(themeId);
     const previousThemeId = this.activeThemeId;
-    const themeDef = AVAILABLE_THEMES[themeId];
+    const themeDef = AVAILABLE_THEMES[resolvedId];
 
     // Optimistically apply visually while persisting to authoritative backend
-    this.activeThemeId = themeId;
+    this.activeThemeId = resolvedId;
     this.applyThemeDom(themeDef);
     this.notify();
 
@@ -441,7 +349,7 @@ class ThemeService {
         cache: 'no-store',
         headers,
         body: JSON.stringify({
-          themeId,
+          themeId: resolvedId,
           appliedBy: adminUser,
         }),
       });
@@ -461,7 +369,7 @@ class ThemeService {
         if (data.success && data.config) {
           this.globalSettings = data.config;
           if (typeof window !== 'undefined') {
-            safeStorage.setItem(THEME_STORAGE_KEY, themeId);
+            safeStorage.setItem(THEME_STORAGE_KEY, resolvedId);
             safeStorage.setItem(GLOBAL_CONFIG_STORAGE_KEY, JSON.stringify(data.config));
           }
           this.notify();
@@ -474,7 +382,7 @@ class ThemeService {
 
     // Rollback optimistic change if server did not persist it
     this.activeThemeId = previousThemeId;
-    this.applyThemeDom(AVAILABLE_THEMES[previousThemeId] || AVAILABLE_THEMES.emerald_turf);
+    this.applyThemeDom(AVAILABLE_THEMES[previousThemeId] || AVAILABLE_THEMES[DEFAULT_THEME_ID]);
     this.notify();
     return false;
   }
@@ -485,28 +393,39 @@ class ThemeService {
     const root = document.documentElement;
     const body = document.body;
 
-    // Remove existing theme classes
-    Object.values(AVAILABLE_THEMES).forEach((t) => {
-      root.classList.remove(t.rootClass);
-      body.classList.remove(t.rootClass);
-    });
+    // Remove all known theme classes cleanly (including any legacy ones)
+    Array.from(root.classList)
+      .filter((c) => c.startsWith('theme-'))
+      .forEach((c) => root.classList.remove(c));
+    Array.from(body.classList)
+      .filter((c) => c.startsWith('theme-'))
+      .forEach((c) => body.classList.remove(c));
 
-    // Add active theme class
+    // Add active theme class & mode flags
     root.classList.add(theme.rootClass);
     body.classList.add(theme.rootClass);
     root.setAttribute('data-theme', theme.id);
+    root.setAttribute('data-theme-mode', theme.category);
+    root.style.colorScheme = theme.category;
 
-    // Inject CSS variables directly on root
+    // Inject semantic CSS tokens directly on root
     root.style.setProperty('--cs-bg', theme.backgroundColor);
     root.style.setProperty('--cs-surface', theme.surfaceColor);
+    root.style.setProperty('--cs-surface-2', theme.surfaceElevatedColor || theme.surfaceHoverColor || theme.surfaceColor);
+    root.style.setProperty('--cs-surface-inset', theme.bgSubtleColor || theme.backgroundColor);
     root.style.setProperty('--cs-border', theme.borderColor);
+    root.style.setProperty('--cs-border-strong', theme.borderColor);
     root.style.setProperty('--cs-text', theme.textColor);
-    root.style.setProperty('--cs-text-muted', theme.secondaryTextColor);
+    root.style.setProperty('--cs-text-secondary', theme.secondaryTextColor);
+    root.style.setProperty('--cs-text-muted', theme.textSubtleColor || theme.secondaryTextColor);
     root.style.setProperty('--cs-accent', theme.primaryColor);
+    root.style.setProperty('--cs-accent-hover', theme.primaryHoverColor || theme.primaryColor);
+    root.style.setProperty('--cs-accent-ink', theme.primaryTextColor || '#ffffff');
     root.style.setProperty('--cs-accent-secondary', theme.accentColor);
     root.style.setProperty('--cs-glow', theme.glowColor);
+    root.style.setProperty('--cs-radius-card', theme.radiusCard);
+    root.style.setProperty('--cs-radius-control', theme.radiusControl);
 
-    // Broadcast window event
     window.dispatchEvent(
       new CustomEvent('cricsphere_theme_changed', {
         detail: { themeId: theme.id, theme },

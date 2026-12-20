@@ -8770,26 +8770,50 @@ function extractScorerTokenFromRequest(req: express.Request): string {
   return '';
 }
 
+function isMatchCompletedStatus(match: any): boolean {
+  const status = String(match?.status || '').trim().toLowerCase();
+  return status === 'completed' || status === 'finished';
+}
+
+function findAnyActiveBoardOfficial(boardId: string, authUser: StoredUser | null): any | null {
+  if (!boardId || !authUser) return null;
+  const extras = loadCricketBoardExtras();
+  const userEmail = String(authUser.email || '').trim().toLowerCase();
+  return (
+    extras.officials.find((o: any) => {
+      if (!o || o.boardId !== boardId) return false;
+      if (o.status && o.status !== 'ACTIVE') return false;
+      if (o.linkedUserId && o.linkedUserId === authUser.id) return true;
+      if (userEmail && o.linkedUserEmail && String(o.linkedUserEmail).trim().toLowerCase() === userEmail) {
+        return true;
+      }
+      return false;
+    }) || null
+  );
+}
+
 function hasValidMatchScorerAccess(
   match: any,
   authUser: StoredUser | null,
   scorerToken?: string | null
-): { allowed: boolean; role: 'owner' | 'admin' | 'co_scorer' | 'none'; tokenMatched: boolean } {
+): { allowed: boolean; role: 'owner' | 'admin' | 'official' | 'co_scorer' | 'none'; tokenMatched: boolean } {
   if (!match) return { allowed: false, role: 'none', tokenMatched: false };
 
   const cleanToken = typeof scorerToken === 'string' ? scorerToken.trim() : '';
   const activeToken = match.coScorerAccess?.enabled ? match.coScorerAccess?.token : '';
   const tokenMatched = Boolean(cleanToken && activeToken && constantTimeTokenMatch(cleanToken, activeToken));
 
-  // If a caller explicitly presented a scorerToken that is invalid/revoked, do not treat as co-scorer
+  // Admin always has highest authority (including completed match edits)
+  if (authUser && (isAuthoritativeAppAdmin(authUser) || authUser.role === 'admin')) {
+    return { allowed: true, role: 'admin', tokenMatched };
+  }
+
+  // If a caller explicitly presented a valid active scorer token
   if (tokenMatched) {
     return { allowed: true, role: 'co_scorer', tokenMatched: true };
   }
 
   if (authUser) {
-    if (isAuthoritativeAppAdmin(authUser) || authUser.role === 'admin') {
-      return { allowed: true, role: 'admin', tokenMatched: false };
-    }
     const isOwner =
       authUser.id === match.ownerId ||
       authUser.id === match.createdBy ||
@@ -8797,6 +8821,9 @@ function hasValidMatchScorerAccess(
       Boolean(authUser.normalizedPhone && match.ownerMobile === authUser.normalizedPhone);
     if (isOwner) {
       return { allowed: true, role: 'owner', tokenMatched: false };
+    }
+    if (match.boardId && findAnyActiveBoardOfficial(match.boardId, authUser)) {
+      return { allowed: true, role: 'official', tokenMatched: false };
     }
   }
 
@@ -8842,7 +8869,11 @@ function stripSensitiveSquadFields(squad: any) {
 function sanitizeMatchForResponse(match: any, authUser: StoredUser | null, scorerToken?: string | null) {
   if (!match || typeof match !== 'object') return match;
   const access = hasValidMatchScorerAccess(match, authUser, scorerToken);
-  const canViewToken = access.role === 'owner' || access.role === 'admin' || access.tokenMatched;
+  const canViewToken =
+    access.role === 'owner' ||
+    access.role === 'admin' ||
+    access.role === 'official' ||
+    access.tokenMatched;
   const canViewPII = access.role === 'owner' || access.role === 'admin';
   const cloned = { ...match };
   if (cloned.coScorerAccess) {
@@ -8859,18 +8890,31 @@ function sanitizeMatchForResponse(match: any, authUser: StoredUser | null, score
   }
   if (!canViewPII) {
     delete cloned.ownerMobile;
+    delete cloned.ownerEmail;
     cloned.teamA = stripSensitiveSquadFields(cloned.teamA);
     cloned.teamB = stripSensitiveSquadFields(cloned.teamB);
   }
   return cloned;
 }
 
-// GET /api/matches (Filter by userId, tournamentId, leagueId, status)
+function isMatchActivelyLiveRecord(match: any): boolean {
+  if (!match || typeof match !== 'object') return false;
+  const s = String(match.status || '').trim().toLowerCase();
+  if (s === 'completed' || s === 'finished' || s === 'abandoned') return false;
+  if (s === 'live' || s === 'innings break' || s === 'toss' || s === 'in progress') return true;
+  const inn1Balls = Number(match.innings1?.balls?.length || 0);
+  const inn1Legal = Number(match.innings1?.legalBallsBowled || 0);
+  const inn2Balls = Number(match.innings2?.balls?.length || 0);
+  const inn2Legal = Number(match.innings2?.legalBallsBowled || 0);
+  return inn1Balls > 0 || inn1Legal > 0 || inn2Balls > 0 || inn2Legal > 0;
+}
+
+// GET /api/matches (Filter by userId, tournamentId, leagueId, status, liveOnly)
 app.get('/api/matches', (req, res) => {
   const authUser = getAuthenticatedUser(req);
   const scorerToken = extractScorerTokenFromRequest(req);
   let matches = loadCricketMatches();
-  const { userId, tournamentId, leagueId, status, standalone } = req.query;
+  const { userId, tournamentId, leagueId, status, standalone, liveOnly } = req.query;
 
   if (userId) {
     matches = matches.filter((m: any) => m.createdBy === userId || m.ownerId === userId);
@@ -8884,9 +8928,22 @@ app.get('/api/matches', (req, res) => {
   if (status) {
     matches = matches.filter((m: any) => m.status === status);
   }
+  if (liveOnly === 'true') {
+    matches = matches.filter((m: any) => isMatchActivelyLiveRecord(m));
+  }
   if (standalone === 'true') {
     matches = matches.filter((m: any) => m.isStandalone === true || (!m.tournamentId && !m.leagueId));
   }
+
+  // Always surface active live matches first, then most recently updated
+  matches = [...matches].sort((a: any, b: any) => {
+    const aLive = isMatchActivelyLiveRecord(a) ? 1 : 0;
+    const bLive = isMatchActivelyLiveRecord(b) ? 1 : 0;
+    if (aLive !== bLive) return bLive - aLive;
+    const aTs = new Date(a?.lastUpdated || a?.date || 0).getTime() || 0;
+    const bTs = new Date(b?.lastUpdated || b?.date || 0).getTime() || 0;
+    return bTs - aTs;
+  });
 
   res.json({
     success: true,
@@ -8917,12 +8974,23 @@ app.post('/api/matches/:id/scorer-link', (req, res) => {
       return res.status(404).json({ error: 'Match not found.' });
     }
     const match = matches[idx];
-    const hasExplicitOwner = Boolean(match.ownerId || match.createdBy || match.ownerMobile);
+    const hasExplicitOwner = Boolean(match.ownerId || match.createdBy || match.ownerMobile || match.boardId);
     const access = hasValidMatchScorerAccess(match, authUser, '');
-    if (hasExplicitOwner && access.role !== 'owner' && access.role !== 'admin') {
+    if (
+      hasExplicitOwner &&
+      access.role !== 'owner' &&
+      access.role !== 'admin' &&
+      access.role !== 'official'
+    ) {
       return res.status(403).json({
-        error: 'Only the match creator or administrator can generate a Second Scorer link.',
+        error: 'Only the match creator, a Board Official, or an App Admin can generate a scoring link.',
         code: 'SCORER_LINK_FORBIDDEN',
+      });
+    }
+    if (isMatchCompletedStatus(match) && access.role !== 'admin') {
+      return res.status(403).json({
+        error: 'This match is completed and locked. Only App Admin can share or re-open scoring for a completed match.',
+        code: 'MATCH_COMPLETED_LOCKED',
       });
     }
     if (!hasExplicitOwner) {
@@ -8984,9 +9052,9 @@ app.delete('/api/matches/:id/scorer-link', (req, res) => {
     }
     const match = matches[idx];
     const access = hasValidMatchScorerAccess(match, authUser, '');
-    if (access.role !== 'owner' && access.role !== 'admin') {
+    if (access.role !== 'owner' && access.role !== 'admin' && access.role !== 'official') {
       return res.status(403).json({
-        error: 'Only the match creator or administrator can revoke the Second Scorer link.',
+        error: 'Only the match creator, a Board Official, or an App Admin can revoke the scoring link.',
         code: 'SCORER_LINK_FORBIDDEN',
       });
     }
@@ -9035,6 +9103,12 @@ app.post('/api/matches/:id/scorer-join', (req, res) => {
       return res.status(403).json({
         error: 'Second Scorer access denied. Please request a fresh Second Scorer link from the match creator.',
         code: 'SCORER_ACCESS_DENIED',
+      });
+    }
+    if (isMatchCompletedStatus(match) && access.role !== 'admin') {
+      return res.status(403).json({
+        error: 'This match is completed and locked. Only App Admin can modify a completed match.',
+        code: 'MATCH_COMPLETED_LOCKED',
       });
     }
 
@@ -9092,7 +9166,14 @@ app.post('/api/matches/:id/scorer-join', (req, res) => {
 app.post('/api/matches', (req, res) => {
   try {
     const authUser = getAuthenticatedUser(req);
-    const match = req.body;
+    const rawBody = req.body || {};
+    const isAdminOverrideRequested = Boolean(rawBody._adminOverride);
+    const match = { ...rawBody };
+    delete match._adminOverride;
+    delete match._isUndo;
+    delete match.isUndo;
+    delete match.expectedSyncSeq;
+    delete match.scorerToken;
     if (!match || !match.id) {
       return res.status(400).json({ error: 'Invalid match payload' });
     }
@@ -9110,12 +9191,52 @@ app.post('/api/matches', (req, res) => {
 
     const matches = loadCricketMatches();
     const existingIdx = matches.findIndex((m: any) => m.id === match.id);
+    const isAdminCaller = Boolean(authUser && (isAuthoritativeAppAdmin(authUser) || authUser.role === 'admin'));
     if (existingIdx >= 0) {
       const existing = matches[existingIdx];
+      const hasExplicitOwner = Boolean(existing.ownerId || existing.createdBy || existing.ownerMobile);
+      const access = hasValidMatchScorerAccess(existing, authUser, extractScorerTokenFromRequest(req));
+      if ((hasExplicitOwner || existing.coScorerAccess?.enabled || existing.boardId) && !access.allowed) {
+        return res.status(authUser ? 403 : 401).json({
+          error: 'Only the match owner, a Board Official, or App Admin may update this match.',
+          code: 'SCORER_UPDATE_UNAUTHORIZED',
+        });
+      }
+      if (isMatchCompletedStatus(existing) && !isAdminCaller) {
+        return res.status(403).json({
+          error: 'This match is completed and locked. Only App Admin can modify a completed match.',
+          code: 'MATCH_COMPLETED_LOCKED',
+        });
+      }
+      const existingBallsTotal =
+        (existing.innings1?.balls?.length || 0) + (existing.innings2?.balls?.length || 0);
+      const incomingBallsTotal =
+        (match.innings1?.balls?.length || 0) + (match.innings2?.balls?.length || 0);
+      if (!(isAdminOverrideRequested && isAdminCaller) && incomingBallsTotal < existingBallsTotal) {
+        return res.json({ success: true, data: sanitizeMatchForResponse(existing, authUser, '') });
+      }
+      match.createdBy = existing.createdBy || match.createdBy;
+      match.ownerId = existing.ownerId || match.ownerId;
+      match.ownerName = existing.ownerName || match.ownerName;
+      match.ownerMobile = existing.ownerMobile || match.ownerMobile;
+      if (!match.ownerEmail && existing.ownerEmail) {
+        match.ownerEmail = existing.ownerEmail;
+      }
       match.coScorerAccess = existing.coScorerAccess;
       match.syncSeq = Number(existing.syncSeq || 0) + 1;
       matches[existingIdx] = match;
     } else {
+      if (match.boardId) {
+        if (!authUser) {
+          return res.status(401).json({ error: 'Authentication required to schedule a board match.' });
+        }
+        if (!isAdminCaller && !findAnyActiveBoardOfficial(match.boardId, authUser)) {
+          return res.status(403).json({
+            error: 'Only App Admin or appointed Board Officials can schedule matches in this board.',
+            code: 'BOARD_MATCH_SCHEDULE_FORBIDDEN',
+          });
+        }
+      }
       match.syncSeq = Number(match.syncSeq || 1);
       matches.push(match);
     }
@@ -9143,10 +9264,12 @@ app.put('/api/matches/:id', (req, res) => {
           ? Number(body.syncSeq)
           : undefined;
     const isUndo = Boolean(body._isUndo || body.isUndo);
+    const isAdminOverrideRequested = Boolean(body._adminOverride);
 
     const updated = { ...body };
     delete updated._isUndo;
     delete updated.isUndo;
+    delete updated._adminOverride;
     delete updated.expectedSyncSeq;
     delete updated.scorerToken;
 
@@ -9163,6 +9286,7 @@ app.put('/api/matches/:id', (req, res) => {
       const existing = matches[idx];
       const hasExplicitOwner = Boolean(existing.ownerId || existing.createdBy || existing.ownerMobile);
       const access = hasValidMatchScorerAccess(existing, authUser, scorerToken);
+      const isAdminOverride = Boolean(isAdminOverrideRequested && access.role === 'admin');
 
       if (scorerToken && !access.tokenMatched) {
         return res.status(403).json({
@@ -9171,10 +9295,17 @@ app.put('/api/matches/:id', (req, res) => {
         });
       }
 
-      if ((hasExplicitOwner || existing.coScorerAccess?.enabled) && !access.allowed) {
+      if ((hasExplicitOwner || existing.coScorerAccess?.enabled || existing.boardId) && !access.allowed) {
         return res.status(authUser ? 403 : 401).json({
-          error: 'Only the match owner or an authorized Second Scorer may update live scoring.',
+          error: 'Only the match owner, a Board Official, or an authorized Second Scorer may update live scoring.',
           code: 'SCORER_UPDATE_UNAUTHORIZED',
+        });
+      }
+
+      if (isMatchCompletedStatus(existing) && access.role !== 'admin') {
+        return res.status(403).json({
+          error: 'This match is completed and locked. Only App Admin can modify a completed match.',
+          code: 'MATCH_COMPLETED_LOCKED',
         });
       }
 
@@ -9185,7 +9316,7 @@ app.put('/api/matches/:id', (req, res) => {
         (updated.innings1?.balls?.length || 0) + (updated.innings2?.balls?.length || 0);
 
       // Optimistic concurrency guard: prevent stale second device from overwriting newer balls
-      if (!isUndo) {
+      if (!isUndo && !isAdminOverride) {
         const hasStaleSeq =
           incomingExpectedSeq !== undefined &&
           !Number.isNaN(incomingExpectedSeq) &&
@@ -9264,19 +9395,24 @@ app.put('/api/matches/:id', (req, res) => {
   }
 });
 
-// DELETE /api/matches/:id
+// DELETE /api/matches/:id (Strictly App Admin Only)
 app.delete('/api/matches/:id', (req, res) => {
   try {
     const authUser = getAuthenticatedUser(req);
     if (!authUser) {
       return res.status(401).json({ error: 'Authentication required to delete a match.' });
     }
+    if (!isAuthoritativeAppAdmin(authUser)) {
+      return res.status(403).json({
+        error: 'Only App Admin can delete matches.',
+        code: 'DELETE_MATCH_ADMIN_ONLY',
+      });
+    }
     const matches = loadCricketMatches();
     const target = matches.find((m: any) => m.id === req.params.id);
     if (!target) {
       return res.status(404).json({ error: 'Match not found' });
     }
-    checkApiOwnerAuthorization(target, authUser, 'Match');
     const remaining = matches.filter((m: any) => m.id !== req.params.id);
     saveCricketMatches(remaining);
     res.json({ success: true, message: 'Match deleted' });
@@ -9308,10 +9444,16 @@ app.post('/api/matches/:id/deliveries', (req, res) => {
           code: 'SCORER_TOKEN_INVALID',
         });
       }
-      if ((hasExplicitOwner || match.coScorerAccess?.enabled) && !access.allowed) {
+      if ((hasExplicitOwner || match.coScorerAccess?.enabled || match.boardId) && !access.allowed) {
         return res.status(authUser ? 403 : 401).json({
           error: 'Only authorized scorers may sync match deliveries.',
           code: 'DELIVERY_SYNC_UNAUTHORIZED',
+        });
+      }
+      if (isMatchCompletedStatus(match) && access.role !== 'admin') {
+        return res.status(403).json({
+          error: 'This match is completed and locked. Only App Admin can modify deliveries.',
+          code: 'MATCH_COMPLETED_LOCKED',
         });
       }
     }
@@ -9977,9 +10119,13 @@ app.post('/api/boards/sync', (req, res) => {
       if (!b?.id || !b?.name) continue;
       const prev = boardMap.get(b.id);
       if (!prev || String(b.updatedAt || '') >= String(prev.updatedAt || '')) {
+        const keepPrevBoundary =
+          prev?.boundary?.updatedAt &&
+          (!b.boundary?.updatedAt || String(prev.boundary.updatedAt) > String(b.boundary.updatedAt));
         boardMap.set(b.id, {
           ...prev,
           ...b,
+          boundary: keepPrevBoundary ? prev.boundary : b.boundary ?? prev?.boundary,
           createdBy: b.createdBy || prev?.createdBy || authUser.id,
           ownerId: b.ownerId || prev?.ownerId || authUser.id,
         });
@@ -9999,9 +10145,13 @@ app.post('/api/boards/sync', (req, res) => {
       if (!t?.id || !t?.name) continue;
       const prev = teamMap.get(t.id);
       if (!prev || String(t.updatedAt || '') >= String(prev.updatedAt || '')) {
+        const keepPrevBoundary =
+          prev?.boundary?.updatedAt &&
+          (!t.boundary?.updatedAt || String(prev.boundary.updatedAt) > String(t.boundary.updatedAt));
         teamMap.set(t.id, {
           ...prev,
           ...t,
+          boundary: keepPrevBoundary ? prev.boundary : t.boundary ?? prev?.boundary,
           createdBy: t.createdBy || prev?.createdBy || authUser.id,
           ownerId: t.ownerId || prev?.ownerId || authUser.id,
         });
@@ -10199,6 +10349,9 @@ app.get('/api/boards/:id/public', (req, res) => {
         delete clean.phone;
         delete clean.email;
         delete clean.cnic;
+        delete clean.linkedUserEmail;
+        delete clean.linkedUserId;
+        clean.isAppointedAccount = Boolean(o.linkedUserId || o.linkedUserEmail);
         return clean;
       });
     const pools = extras.pools.filter((p: any) => p.boardId === boardId);
@@ -10469,6 +10622,547 @@ app.put('/api/boards/:id', (req, res) => {
     return res.json({ success: true, data: boards[idx] });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to update board' });
+  }
+});
+
+// ======================== BOARD BOUNDARY & APPOINTED OFFICIALS APIS ========================
+function computeServerPolygonAreaSqKm(points: { lat: number; lng: number }[]): number {
+  if (!Array.isArray(points) || points.length < 3) return 0;
+  const R = 6371.0088;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  let sum = 0;
+  for (let i = 0; i < points.length; i++) {
+    const p1 = points[i];
+    const p2 = points[(i + 1) % points.length];
+    sum += toRad(p2.lng - p1.lng) * (2 + Math.sin(toRad(p1.lat)) + Math.sin(toRad(p2.lat)));
+  }
+  return Number(Math.abs((sum * R * R) / 2).toFixed(2));
+}
+
+function findAuthorizedBoardOfficial(boardId: string, authUser: StoredUser | null): any | null {
+  if (!authUser) return null;
+  const extras = loadCricketBoardExtras();
+  const userEmail = String(authUser.email || '').trim().toLowerCase();
+  return (
+    extras.officials.find((o: any) => {
+      if (!o || o.boardId !== boardId) return false;
+      if (o.status && o.status !== 'ACTIVE') return false;
+      if (o.canManageBoundary === false) return false;
+      if (o.linkedUserId && o.linkedUserId === authUser.id) return true;
+      if (userEmail && o.linkedUserEmail && String(o.linkedUserEmail).trim().toLowerCase() === userEmail) {
+        return true;
+      }
+      return false;
+    }) || null
+  );
+}
+
+// GET /api/boards/:id/boundary (Public boundary read + caller edit capability)
+app.get('/api/boards/:id/boundary', (req, res) => {
+  try {
+    setNoStoreHeaders(res);
+    const boardId = String(req.params.id || '').trim();
+    const boards = loadCricketBoards();
+    const board = boards.find((b: any) => b.id === boardId);
+    if (!board) {
+      return res.status(404).json({ error: 'Cricket Board not found' });
+    }
+    const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+    const isAdmin = Boolean(authUser && isAuthoritativeAppAdmin(authUser));
+    const officialMatch = isAdmin ? null : findAuthorizedBoardOfficial(boardId, authUser);
+    const officialAny = isAdmin ? null : findAnyActiveBoardOfficial(boardId, authUser);
+
+    return res.json({
+      success: true,
+      boundary: board.boundary || null,
+      canEditBoundary: Boolean(isAdmin || officialMatch),
+      canManageMatches: Boolean(isAdmin || officialAny),
+      isBoardOfficial: Boolean(officialAny),
+      editRole: isAdmin ? 'APP_ADMIN' : officialMatch ? 'BOARD_OFFICIAL' : null,
+      officialRole: officialMatch?.officialRole || officialAny?.officialRole || officialAny?.designation || null,
+      officialId: officialMatch?.officialId || officialAny?.officialId || null,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to load board boundary' });
+  }
+});
+
+// PUT /api/boards/:id/boundary (App Admin OR Active Designated Board Official of this board)
+app.put('/api/boards/:id/boundary', (req, res) => {
+  try {
+    const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required to set board boundary.' });
+    }
+    const boardId = String(req.params.id || '').trim();
+    const isAdmin = isAuthoritativeAppAdmin(authUser);
+    const officialMatch = isAdmin ? null : findAuthorizedBoardOfficial(boardId, authUser);
+    if (!isAdmin && !officialMatch) {
+      return res.status(403).json({
+        error: 'Only App Admins or appointed Board Officials for this board can define its boundary.',
+      });
+    }
+
+    const rawPoints = Array.isArray(req.body?.points) ? req.body.points : [];
+    const cleanPoints: { lat: number; lng: number }[] = [];
+    for (const pt of rawPoints) {
+      const lat = Number(pt?.lat);
+      const lng = Number(pt?.lng);
+      if (
+        Number.isFinite(lat) &&
+        Number.isFinite(lng) &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lng >= -180 &&
+        lng <= 180
+      ) {
+        cleanPoints.push({ lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) });
+      }
+    }
+    if (cleanPoints.length < 3 || cleanPoints.length > 200) {
+      return res.status(400).json({
+        error: 'Please mark at least 3 boundary points (maximum 200) on the map.',
+      });
+    }
+
+    const boards = loadCricketBoards();
+    let idx = boards.findIndex((b: any) => b.id === boardId);
+    const now = new Date().toISOString();
+
+    if (idx === -1) {
+      const snap = req.body?.boardSnapshot;
+      if (isAdmin && snap && snap.id === boardId && typeof snap.name === 'string' && snap.name.trim()) {
+        const newBoard = {
+          id: boardId,
+          name: snap.name.trim().slice(0, 140),
+          registrationNumber: typeof snap.registrationNumber === 'string' ? snap.registrationNumber.trim().slice(0, 60) : '',
+          country: typeof snap.country === 'string' ? snap.country.trim().slice(0, 80) : 'Pakistan',
+          region: typeof snap.region === 'string' ? snap.region.trim().slice(0, 80) : '',
+          city: typeof snap.city === 'string' ? snap.city.trim().slice(0, 80) : '',
+          status: snap.status === 'INACTIVE' || snap.status === 'SUSPENDED' ? snap.status : 'ACTIVE',
+          createdBy: authUser.id,
+          ownerId: authUser.id,
+          createdAt: typeof snap.createdAt === 'string' ? snap.createdAt : now,
+          updatedAt: now,
+        };
+        boards.push(newBoard);
+        idx = boards.length - 1;
+      } else {
+        return res.status(404).json({ error: 'Cricket Board not found on server. Please save or sync the board first.' });
+      }
+    }
+
+    const allowedColors = new Set(['#10b981', '#06b6d4', '#f59e0b', '#f43f5e', '#6366f1']);
+    const rawColor = typeof req.body?.color === 'string' ? req.body.color.trim().toLowerCase() : '#10b981';
+    const color = allowedColors.has(rawColor) ? rawColor : '#10b981';
+    const label = typeof req.body?.label === 'string' ? req.body.label.trim().slice(0, 120) : '';
+
+    const boundary = {
+      points: cleanPoints,
+      areaSqKm: computeServerPolygonAreaSqKm(cleanPoints),
+      label: label || undefined,
+      color,
+      updatedAt: now,
+      updatedByUserId: authUser.id,
+      updatedByName: authUser.name || officialMatch?.fullName || (isAdmin ? 'App Admin' : 'Board Official'),
+      updatedByRole: isAdmin ? 'APP_ADMIN' : 'BOARD_OFFICIAL',
+    };
+
+    boards[idx] = {
+      ...boards[idx],
+      boundary,
+      updatedAt: now,
+    };
+    saveCricketBoards(boards);
+
+    return res.json({
+      success: true,
+      boundary,
+      board: boards[idx],
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to save board boundary' });
+  }
+});
+
+// DELETE /api/boards/:id/boundary (App Admin OR Active Designated Board Official of this board)
+app.delete('/api/boards/:id/boundary', (req, res) => {
+  try {
+    const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required.' });
+    }
+    const boardId = String(req.params.id || '').trim();
+    const isAdmin = isAuthoritativeAppAdmin(authUser);
+    const officialMatch = isAdmin ? null : findAuthorizedBoardOfficial(boardId, authUser);
+    if (!isAdmin && !officialMatch) {
+      return res.status(403).json({
+        error: 'Only App Admins or appointed Board Officials can clear this board boundary.',
+      });
+    }
+
+    const boards = loadCricketBoards();
+    const idx = boards.findIndex((b: any) => b.id === boardId);
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Cricket Board not found' });
+    }
+
+    const updated = { ...boards[idx], updatedAt: new Date().toISOString() };
+    delete updated.boundary;
+    boards[idx] = updated;
+    saveCricketBoards(boards);
+
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to clear board boundary' });
+  }
+});
+
+// PUT /api/boards/:boardId/teams/:teamId/boundary (App Admin OR Active Appointed Board Official of this board)
+app.put('/api/boards/:boardId/teams/:teamId/boundary', (req, res) => {
+  try {
+    const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required to set club boundary.' });
+    }
+    const boardId = String(req.params.boardId || '').trim();
+    const teamId = String(req.params.teamId || '').trim();
+    if (!boardId || !teamId) {
+      return res.status(400).json({ error: 'Board ID and Team ID are required.' });
+    }
+
+    const isAdmin = isAuthoritativeAppAdmin(authUser);
+    const officialMatch = isAdmin
+      ? null
+      : findAuthorizedBoardOfficial(boardId, authUser) || findAnyActiveBoardOfficial(boardId, authUser);
+    if (!isAdmin && !officialMatch) {
+      return res.status(403).json({
+        error: 'Only App Admins or appointed Board Officials for this board can set club boundaries.',
+      });
+    }
+
+    const rawPoints = Array.isArray(req.body?.points) ? req.body.points : [];
+    const cleanPoints: { lat: number; lng: number }[] = [];
+    for (const pt of rawPoints) {
+      const lat = Number(pt?.lat);
+      const lng = Number(pt?.lng);
+      if (
+        Number.isFinite(lat) &&
+        Number.isFinite(lng) &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lng >= -180 &&
+        lng <= 180
+      ) {
+        cleanPoints.push({ lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) });
+      }
+    }
+    if (cleanPoints.length < 3 || cleanPoints.length > 200) {
+      return res.status(400).json({
+        error: 'Please mark at least 3 boundary points (or pick a radius range) on the map.',
+      });
+    }
+
+    const mode: 'polygon' | 'circle' = req.body?.mode === 'circle' ? 'circle' : 'polygon';
+    let center: { lat: number; lng: number } | undefined;
+    let radiusKm: number | undefined;
+    if (mode === 'circle') {
+      const cLat = Number(req.body?.center?.lat);
+      const cLng = Number(req.body?.center?.lng);
+      const rKm = Number(req.body?.radiusKm);
+      if (
+        Number.isFinite(cLat) &&
+        Number.isFinite(cLng) &&
+        cLat >= -90 &&
+        cLat <= 90 &&
+        cLng >= -180 &&
+        cLng <= 180 &&
+        Number.isFinite(rKm) &&
+        rKm >= 0.05 &&
+        rKm <= 100
+      ) {
+        center = { lat: Number(cLat.toFixed(6)), lng: Number(cLng.toFixed(6)) };
+        radiusKm = Number(rKm.toFixed(2));
+      }
+    }
+
+    const teams = loadCricketTeams();
+    let idx = teams.findIndex((t: any) => t.id === teamId && (!t.boardId || t.boardId === boardId));
+    const now = new Date().toISOString();
+
+    if (idx === -1) {
+      const snap = req.body?.teamSnapshot;
+      if (isAdmin && snap && snap.id === teamId && typeof snap.name === 'string' && snap.name.trim()) {
+        const newTeam = {
+          id: teamId,
+          boardId,
+          name: snap.name.trim().slice(0, 140),
+          shortName: typeof snap.shortName === 'string' ? snap.shortName.trim().slice(0, 16) : snap.name.trim().slice(0, 4).toUpperCase(),
+          logo: typeof snap.logo === 'string' ? snap.logo.trim() : '',
+          status: snap.status === 'DEACTIVE' ? 'DEACTIVE' : 'ACTIVE',
+          location: typeof snap.location === 'string' ? snap.location.trim().slice(0, 140) : '',
+          locationLat: Number.isFinite(Number(snap.locationLat)) ? Number(snap.locationLat) : undefined,
+          locationLng: Number.isFinite(Number(snap.locationLng)) ? Number(snap.locationLng) : undefined,
+          squadPlayerIds: [],
+          createdBy: authUser.id,
+          ownerId: authUser.id,
+          createdAt: typeof snap.createdAt === 'string' ? snap.createdAt : now,
+          updatedAt: now,
+        };
+        teams.push(newTeam);
+        idx = teams.length - 1;
+      } else {
+        return res.status(404).json({ error: 'Club not found on server. Please sync or save the club first.' });
+      }
+    }
+
+    const allowedColors = new Set([
+      '#06b6d4', '#f59e0b', '#f43f5e', '#a855f7', '#3b82f6',
+      '#ec4899', '#84cc16', '#fb923c', '#14b8a6', '#eab308', '#10b981',
+    ]);
+    const rawColor = typeof req.body?.color === 'string' ? req.body.color.trim().toLowerCase() : '#06b6d4';
+    const color = allowedColors.has(rawColor) ? rawColor : '#06b6d4';
+    const label = typeof req.body?.label === 'string' ? req.body.label.trim().slice(0, 120) : '';
+
+    const boundary = {
+      mode,
+      points: cleanPoints,
+      ...(center ? { center } : {}),
+      ...(radiusKm !== undefined ? { radiusKm } : {}),
+      areaSqKm: computeServerPolygonAreaSqKm(cleanPoints),
+      label: label || undefined,
+      color,
+      updatedAt: now,
+      updatedByUserId: authUser.id,
+      updatedByName: authUser.name || officialMatch?.fullName || (isAdmin ? 'App Admin' : 'Board Official'),
+      updatedByRole: isAdmin ? 'APP_ADMIN' : 'BOARD_OFFICIAL',
+    };
+
+    teams[idx] = {
+      ...teams[idx],
+      boardId: teams[idx].boardId || boardId,
+      boundary,
+      updatedAt: now,
+    };
+    saveCricketTeams(teams);
+
+    return res.json({
+      success: true,
+      boundary,
+      team: teams[idx],
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to save club boundary' });
+  }
+});
+
+// DELETE /api/boards/:boardId/teams/:teamId/boundary (App Admin OR Active Appointed Board Official)
+app.delete('/api/boards/:boardId/teams/:teamId/boundary', (req, res) => {
+  try {
+    const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required.' });
+    }
+    const boardId = String(req.params.boardId || '').trim();
+    const teamId = String(req.params.teamId || '').trim();
+    const isAdmin = isAuthoritativeAppAdmin(authUser);
+    const officialMatch = isAdmin
+      ? null
+      : findAuthorizedBoardOfficial(boardId, authUser) || findAnyActiveBoardOfficial(boardId, authUser);
+    if (!isAdmin && !officialMatch) {
+      return res.status(403).json({
+        error: 'Only App Admins or appointed Board Officials can clear this club boundary.',
+      });
+    }
+
+    const teams = loadCricketTeams();
+    const idx = teams.findIndex((t: any) => t.id === teamId && (!t.boardId || t.boardId === boardId));
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Club not found on server.' });
+    }
+
+    const updated = { ...teams[idx], updatedAt: new Date().toISOString() };
+    delete updated.boundary;
+    teams[idx] = updated;
+    saveCricketTeams(teams);
+
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to clear club boundary' });
+  }
+});
+
+// GET /api/boards/:id/officials/candidates (App Admin Only: list registered users to appoint as Board Official)
+app.get('/api/boards/:id/officials/candidates', (req, res) => {
+  try {
+    const adminCheck = requireStrictAppAdmin(req);
+    if ('status' in adminCheck) {
+      return res.status(adminCheck.status).json({ error: adminCheck.error });
+    }
+    const boardId = String(req.params.id || '').trim();
+    const extras = loadCricketBoardExtras();
+    const boardOfficials = extras.officials.filter((o: any) => o.boardId === boardId);
+    const users = loadUsers();
+
+    const candidates = users.map((u: StoredUser) => {
+      const uEmail = String(u.email || '').trim().toLowerCase();
+      const matched = boardOfficials.find(
+        (o: any) =>
+          (o.linkedUserId && o.linkedUserId === u.id) ||
+          (uEmail && o.linkedUserEmail && String(o.linkedUserEmail).trim().toLowerCase() === uEmail)
+      );
+      return {
+        id: u.id,
+        name: u.name || 'User',
+        email: isRealUserEmail(u.email) ? u.email : '',
+        mobile: u.localMobile || u.normalizedPhone || '',
+        role: u.role,
+        photoUrl: u.avatar || undefined,
+        isAlreadyOfficial: Boolean(matched),
+        officialId: matched?.officialId,
+        officialRole: matched?.officialRole,
+        canManageBoundary: matched ? matched.canManageBoundary !== false : false,
+      };
+    });
+
+    return res.json({ success: true, candidates });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to load user candidates' });
+  }
+});
+
+// POST /api/boards/:id/officials/appoint (App Admin Only: appoint a regular registered user as Board Official)
+app.post('/api/boards/:id/officials/appoint', (req, res) => {
+  try {
+    const adminCheck = requireStrictAppAdmin(req);
+    if ('status' in adminCheck) {
+      return res.status(adminCheck.status).json({ error: adminCheck.error });
+    }
+    const boardId = String(req.params.id || '').trim();
+    const boards = loadCricketBoards();
+    const boardIdx = boards.findIndex((b: any) => b.id === boardId);
+    if (boardIdx === -1) {
+      return res.status(404).json({ error: 'Cricket Board not found' });
+    }
+
+    const userId = typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
+    const officialRole = typeof req.body?.officialRole === 'string' ? req.body.officialRole.trim().slice(0, 80) : 'Board Official';
+    const designation = typeof req.body?.designation === 'string' ? req.body.designation.trim().slice(0, 80) : officialRole;
+    const canManageBoundary = req.body?.canManageBoundary !== false;
+
+    const users = loadUsers();
+    const targetUser = users.find((u: StoredUser) => u.id === userId);
+    if (!targetUser) {
+      return res.status(404).json({ error: 'Selected user account not found.' });
+    }
+
+    const extras = loadCricketBoardExtras();
+    const targetEmail = isRealUserEmail(targetUser.email) ? targetUser.email : undefined;
+    const existingIdx = extras.officials.findIndex(
+      (o: any) =>
+        o.boardId === boardId &&
+        ((o.linkedUserId && o.linkedUserId === targetUser.id) ||
+          (targetEmail && o.linkedUserEmail && String(o.linkedUserEmail).toLowerCase() === targetEmail.toLowerCase()))
+    );
+    const now = new Date().toISOString();
+
+    let savedOfficial: any;
+    if (existingIdx >= 0) {
+      savedOfficial = {
+        ...extras.officials[existingIdx],
+        fullName: extras.officials[existingIdx].fullName || targetUser.name || 'Board Official',
+        officialRole,
+        designation: designation || officialRole,
+        status: 'ACTIVE',
+        linkedUserId: targetUser.id,
+        linkedUserEmail: targetEmail,
+        canManageBoundary,
+        appointedByUserId: adminCheck.user.id,
+        appointedAt: now,
+        updatedAt: now,
+      };
+      extras.officials[existingIdx] = savedOfficial;
+    } else {
+      const boardCount = extras.officials.filter((o: any) => o.boardId === boardId).length;
+      savedOfficial = {
+        officialId: `off-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        boardId,
+        fullName: targetUser.name || 'Board Official',
+        photo: targetUser.avatar || undefined,
+        officialRole,
+        designation: designation || officialRole,
+        status: 'ACTIVE',
+        startDate: now.slice(0, 10),
+        displayOrder: boardCount + 1,
+        bio: `Appointed Board Official (${designation || officialRole})`,
+        broadcastPublic: true,
+        linkedUserId: targetUser.id,
+        linkedUserEmail: targetEmail,
+        canManageBoundary,
+        appointedByUserId: adminCheck.user.id,
+        appointedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      };
+      extras.officials.push(savedOfficial);
+    }
+
+    saveCricketBoardExtras(extras);
+
+    const existingOfficialIds = Array.isArray(boards[boardIdx].officialIds) ? boards[boardIdx].officialIds : [];
+    if (!existingOfficialIds.includes(savedOfficial.officialId)) {
+      boards[boardIdx] = {
+        ...boards[boardIdx],
+        officialIds: [...existingOfficialIds, savedOfficial.officialId],
+        updatedAt: now,
+      };
+      saveCricketBoards(boards);
+    }
+
+    const safeOfficial = { ...savedOfficial };
+    delete safeOfficial.linkedUserEmail;
+    return res.status(201).json({
+      success: true,
+      official: { ...safeOfficial, isAppointedAccount: true },
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to appoint user as board official' });
+  }
+});
+
+// DELETE /api/boards/:id/officials/:officialId/appointment (App Admin Only: revoke appointed board official)
+app.delete('/api/boards/:id/officials/:officialId/appointment', (req, res) => {
+  try {
+    const adminCheck = requireStrictAppAdmin(req);
+    if ('status' in adminCheck) {
+      return res.status(adminCheck.status).json({ error: adminCheck.error });
+    }
+    const boardId = String(req.params.id || '').trim();
+    const officialId = String(req.params.officialId || '').trim();
+
+    const extras = loadCricketBoardExtras();
+    const beforeLen = extras.officials.length;
+    extras.officials = extras.officials.filter(
+      (o: any) => !(o.boardId === boardId && o.officialId === officialId)
+    );
+    if (extras.officials.length !== beforeLen) {
+      saveCricketBoardExtras(extras);
+    }
+
+    const boards = loadCricketBoards();
+    const boardIdx = boards.findIndex((b: any) => b.id === boardId);
+    if (boardIdx >= 0 && Array.isArray(boards[boardIdx].officialIds)) {
+      boards[boardIdx] = {
+        ...boards[boardIdx],
+        officialIds: boards[boardIdx].officialIds.filter((id: string) => id !== officialId),
+        updatedAt: new Date().toISOString(),
+      };
+      saveCricketBoards(boards);
+    }
+
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to revoke official appointment' });
   }
 });
 
@@ -10813,6 +11507,104 @@ app.delete('/api/players/:id', (req, res) => {
     res.json({ success: true, message: 'Player deleted' });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to delete player' });
+  }
+});
+
+// ======================== GOOGLE MAPS GEOCODING v4 PROXY ========================
+type GeocodeCacheEntry =
+  | { status: 'OK'; lat: number; lng: number; formattedAddress: string; placeId: string; expiresAt: number }
+  | { status: 'NOT_FOUND'; expiresAt: number };
+
+const MAPS_GEOCODE_CACHE = new Map<string, GeocodeCacheEntry>();
+const MAPS_GEOCODE_CACHE_MAX = 500;
+const MAPS_GEOCODE_OK_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (strictly under 30-day ToS limit)
+const MAPS_GEOCODE_MISS_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+
+function setGeocodeCache(key: string, entry: GeocodeCacheEntry) {
+  if (MAPS_GEOCODE_CACHE.size >= MAPS_GEOCODE_CACHE_MAX) {
+    const oldestKey = MAPS_GEOCODE_CACHE.keys().next().value;
+    if (oldestKey) MAPS_GEOCODE_CACHE.delete(oldestKey);
+  }
+  MAPS_GEOCODE_CACHE.set(key, entry);
+}
+
+app.post('/api/maps/geocode', async (req, res) => {
+  try {
+    const rawAddress = typeof req.body?.address === 'string' ? req.body.address.trim() : '';
+    if (rawAddress.length < 2 || rawAddress.length > 220) {
+      return res.status(400).json({ error: 'Address must be between 2 and 220 characters.' });
+    }
+
+    const normalizedKey = rawAddress.toLowerCase().replace(/\s+/g, ' ');
+    const cached = MAPS_GEOCODE_CACHE.get(normalizedKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      if (cached.status === 'OK') {
+        return res.json({
+          success: true,
+          cached: true,
+          lat: cached.lat,
+          lng: cached.lng,
+          formattedAddress: cached.formattedAddress,
+          placeId: cached.placeId,
+        });
+      }
+      return res.status(404).json({ error: 'LOCATION_NOT_FOUND', cached: true });
+    }
+
+    const apiKey = process.env.GOOGLE_MAPS_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY || '';
+    if (!apiKey) {
+      return res.status(503).json({ error: 'Google Maps API key not configured' });
+    }
+
+    const endpoint = `https://geocode.googleapis.com/v4/geocode/address/${encodeURIComponent(rawAddress)}`;
+    const response = await fetch(endpoint, {
+      method: 'GET',
+      headers: {
+        'X-Goog-Api-Key': apiKey,
+        'X-Goog-FieldMask': 'results.placeId,results.location,results.formattedAddress',
+        'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
+      },
+    });
+
+    const data: any = await response.json().catch(() => ({}));
+    if (response.status === 429 || data?.error?.status === 'RESOURCE_EXHAUSTED') {
+      return res.status(429).json({ error: 'QUOTA_EXCEEDED' });
+    }
+    if (!response.ok) {
+      if (response.status === 401 || response.status === 403) {
+        return res.status(502).json({ error: 'MAPS_AUTH_ERROR' });
+      }
+      return res.status(502).json({ error: 'GEOCODE_REQUEST_FAILED' });
+    }
+
+    const first = Array.isArray(data?.results) ? data.results[0] : undefined;
+    const lat = first?.location?.latitude;
+    const lng = first?.location?.longitude;
+    if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      setGeocodeCache(normalizedKey, { status: 'NOT_FOUND', expiresAt: Date.now() + MAPS_GEOCODE_MISS_TTL_MS });
+      return res.status(404).json({ error: 'LOCATION_NOT_FOUND' });
+    }
+
+    const formattedAddress = typeof first?.formattedAddress === 'string' ? first.formattedAddress : rawAddress;
+    const placeId = typeof first?.placeId === 'string' ? first.placeId : '';
+    setGeocodeCache(normalizedKey, {
+      status: 'OK',
+      lat,
+      lng,
+      formattedAddress,
+      placeId,
+      expiresAt: Date.now() + MAPS_GEOCODE_OK_TTL_MS,
+    });
+
+    return res.json({
+      success: true,
+      lat,
+      lng,
+      formattedAddress,
+      placeId,
+    });
+  } catch {
+    return res.status(500).json({ error: 'GEOCODE_INTERNAL_ERROR' });
   }
 });
 
@@ -12498,9 +13290,17 @@ COMPLETE APP KNOWLEDGE (CricSphere):
    - Open any match -> open the "Scorecard" view to see the entire match on one screen (innings tabs, team totals, overs, run rate, full batting card with R/B/4s/6s/SR/dismissal, extras, fall of wickets, full bowling card with O/M/R/W/Econ, and match result summary).
    - Use the Share/Export controls on the scorecard to download a clean PDF file, export/share a Scorecard Image (PNG) for WhatsApp/social media, or copy the public match link.
 
-5. Cricket Boards & Officials:
-   - Open "More" -> "Cricket Boards" to view affiliated boards, clubs, teams, player rosters, and officials hierarchy (President, Chairman, General Secretary, Selection Committee, etc.).
-   - Adding board players or officials automatically updates the Home Page showcase slides with that board's heading and ranks.
+5. Cricket Boards, Maps, Boundaries & Officials:
+   - Open "More" -> "Cricket Boards" (or tap a board on Home) to access the full Board Dashboard.
+   - "Board Guide" tab (and top "Guide" button): Interactive visual presentation in both Urdu & English explaining every single board function step by step — users can pick a single topic or play the full slideshow.
+   - Board Boundary Map: App Admins & active appointed Board Officials tap "Set Boundary on Map / Edit Boundary", place 3+ corners on Google Maps, pick color/label, and press "Save Boundary" so the official border appears on the board front page.
+   - Registered Teams (Clubs): Short form (Club Name, Captain Name, Captain Mobile, Club Area + optional GPS/Google Maps link). App Admin can activate/deactivate or Cut & Move Clubs across boards.
+   - Club Boundary / Range: App Admins & Board Officials can tap "Set Range / Range" on any club to draw a Quick Ring (0.5–15 km radius) or Custom Lines polygon with distinct colors. Multiple and overlapping clubs inside one board boundary are fully allowed and clearly labeled.
+   - Players Registration: Short form; photo is optional (only App Admin can add/update photos later); includes Home Location (WhatsApp/Google Maps live link) shown on the club page and Area Map. CNIC & phone numbers stay hidden from public users.
+   - Live Area Map: Shows real saved club pins, club ranges, and player home pins together with Map/Satellite toggle, club filter pills, and Fit All Pins.
+   - Board Officials & Appointments: App Admin can appoint regular registered users as active Board Officials. Officials can manage boundaries, club ranges, schedule matches, score matches live, and share a scoring link with anyone.
+   - Match Locks & Admin-Only Delete: Once any match is Completed, ONLY the App Admin can edit/re-open it (Admin Locked for everyone else). Deleting ANY match anywhere in the app is strictly App Admin ONLY.
+   - Competitions, Pools, Standings & Seasons: Organize tournaments/leagues into pools with automatic Points Table, NRR, and seasonal rankings.
 
 6. Academy, Training & AI Coach:
    - "Training Sessions": Schedule drills, nets, and attendance.
@@ -13495,7 +14295,7 @@ app.post('/api/ai/command', async (req, res) => {
           title: 'App-Wide Theme Mutation (Stage 2 Integrated)',
           agentId: 'development',
           mutationType: 'THEME_CHANGE',
-          payload: { themeId: 'cyber_stadium' },
+          payload: { themeId: 'obsidian_arena' },
           reason: `Admin requested: "${trimmedCommand}"`,
           status: 'AWAITING_APPROVAL',
           permissionLevelRequired: 'LEVEL_2_ADMIN_APPROVAL',
@@ -13939,7 +14739,7 @@ app.post('/api/ai/approvals/:id/review', async (req, res) => {
     if (normalizedAction === 'APPROVE') {
       if (item.mutationType === 'THEME_CHANGE' || item.payload?.themeId) {
         try {
-          const themeId = item.payload?.themeId || 'cyber_stadium';
+          const themeId = item.payload?.themeId || 'obsidian_arena';
           updateAppTheme(themeId, authUser.name);
         } catch (err) {
           console.error('Failed to auto-apply theme mutation on approval:', err);

@@ -2139,7 +2139,7 @@ class AiAgentService {
 
     // If item is a theme mutation and was approved, apply theme client-side as well
     if (action === 'APPROVE' && (updatedItem.mutationType === 'THEME_CHANGE' || (updatedItem as any).payload?.themeId)) {
-      const targetTheme = (updatedItem as any).payload?.themeId || 'cyber_stadium';
+      const targetTheme = (updatedItem as any).payload?.themeId || 'obsidian_arena';
       themeService.applyTheme(targetTheme, updatedItem.reviewedBy || reviewerName || 'Admin');
     }
 

@@ -3,6 +3,7 @@ import { Player, AcademyState } from '../types';
 import { db } from '../services/db';
 import { Printer, X, Award, CheckCircle, ShieldCheck } from 'lucide-react';
 import { CricSphereLogo } from './CricSphereLogo';
+import { PlayerAvatar } from './common/PlayerAvatar';
 
 interface PlayerReportModalProps {
   playerId: string;
@@ -77,10 +78,11 @@ export const PlayerReportModal: React.FC<PlayerReportModalProps> = ({
           {/* Player Identity Summary */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-950 p-3 rounded-2xl border border-slate-800">
             <div className="sm:col-span-1 flex items-center justify-center sm:justify-start">
-              <img
+              <PlayerAvatar
                 src={player.photoUrl}
-                alt={player.name}
-                className="w-20 h-20 rounded-xl object-cover border border-amber-400"
+                name={player.name}
+                className="w-20 h-20 rounded-xl border border-amber-400"
+                textClassName="text-2xl"
               />
             </div>
             <div className="sm:col-span-3 space-y-1">

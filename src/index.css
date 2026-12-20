@@ -1,21 +1,29 @@
 @import "tailwindcss";
 
 :root {
-  --cs-bg: #040814;
-  --cs-surface: #0b1428;
-  --cs-surface-2: #121f3d;
-  --cs-surface-inset: #060b19;
-  --cs-nav-bg: rgba(7, 13, 28, 0.94);
-  --cs-border: rgba(148, 163, 184, 0.16);
-  --cs-border-strong: rgba(148, 163, 184, 0.28);
+  /* Default: Obsidian Arena (Dark) */
+  --cs-bg: #070b12;
+  --cs-surface: #0f1623;
+  --cs-surface-2: #172133;
+  --cs-surface-inset: #0a101b;
+  --cs-nav-bg: rgba(9, 14, 24, 0.94);
+  --cs-border: #253349;
+  --cs-border-strong: #364a68;
   --cs-text: #f8fafc;
   --cs-text-secondary: #cbd5e1;
   --cs-text-muted: #94a3b8;
   --cs-accent: #10b981;
-  --cs-accent-secondary: #06b6d4;
+  --cs-accent-hover: #059669;
+  --cs-accent-ink: #04120c;
+  --cs-accent-secondary: #38bdf8;
   --cs-gold: #f59e0b;
-  --cs-glow: rgba(16, 185, 129, 0.22);
-  --cs-glow-2: rgba(6, 182, 212, 0.14);
+  --cs-glow: rgba(16, 185, 129, 0.16);
+  --cs-glow-2: rgba(56, 189, 248, 0.1);
+  --cs-radius-card: 18px;
+  --cs-radius-control: 12px;
+  --cs-shadow-card: 0 14px 36px rgba(2, 6, 23, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --cs-shadow-elevated: 0 10px 26px rgba(2, 6, 23, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --cs-font-display: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
 
   /* Global Mobile Bottom Navigation Offset System */
   --bottom-nav-height: 62px;
@@ -42,206 +50,583 @@
   padding-bottom: var(--bottom-content-offset);
 }
 
-/* Theme 1: Emerald Turf Stadium (Default) */
-.theme-emerald-turf,
-[data-theme="emerald_turf"] {
-  --cs-bg: #040814;
-  --cs-surface: #0b1428;
-  --cs-surface-2: #121f3d;
-  --cs-surface-inset: #060b19;
-  --cs-nav-bg: rgba(7, 13, 28, 0.94);
-  --cs-border: rgba(148, 163, 184, 0.16);
-  --cs-border-strong: rgba(52, 211, 153, 0.3);
+/* ==========================================================================
+   1. OBSIDIAN ARENA — Sleek Broadcast Dark (Default)
+   ========================================================================== */
+.theme-obsidian-arena,
+[data-theme="obsidian_arena"] {
+  --cs-bg: #070b12;
+  --cs-surface: #0f1623;
+  --cs-surface-2: #172133;
+  --cs-surface-inset: #0a101b;
+  --cs-nav-bg: rgba(9, 14, 24, 0.94);
+  --cs-border: #253349;
+  --cs-border-strong: #364a68;
   --cs-text: #f8fafc;
   --cs-text-secondary: #cbd5e1;
   --cs-text-muted: #94a3b8;
   --cs-accent: #10b981;
-  --cs-accent-secondary: #06b6d4;
+  --cs-accent-hover: #059669;
+  --cs-accent-ink: #04120c;
+  --cs-accent-secondary: #38bdf8;
   --cs-gold: #f59e0b;
-  --cs-glow: rgba(16, 185, 129, 0.22);
-  --cs-glow-2: rgba(6, 182, 212, 0.15);
+  --cs-glow: rgba(16, 185, 129, 0.16);
+  --cs-glow-2: rgba(56, 189, 248, 0.1);
+  --cs-radius-card: 18px;
+  --cs-radius-control: 12px;
+  --cs-shadow-card: 0 14px 36px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --cs-shadow-elevated: 0 10px 26px rgba(2, 6, 23, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --cs-font-display: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+
+  --color-slate-950: #070b12;
+  --color-slate-900: #0f1623;
+  --color-slate-800: #1a2638;
+  --color-slate-700: #2b3c55;
+  --color-slate-600: #475b78;
+  --color-slate-500: #7a8fa8;
+  --color-slate-400: #9eb0c7;
+  --color-slate-300: #cbd5e1;
+  --color-slate-200: #e2e8f0;
+  --color-slate-100: #f1f5f9;
+  --color-slate-50: #f8fafc;
 }
 
-/* Theme 2: Premium Dark Navy & Emerald */
-.theme-premium-dark,
-[data-theme="premium_dark"] {
-  --cs-bg: #040816;
-  --cs-surface: #0b142c;
-  --cs-surface-2: #132145;
-  --cs-surface-inset: #060b1a;
-  --cs-nav-bg: rgba(6, 12, 28, 0.94);
-  --cs-border: rgba(148, 163, 184, 0.18);
-  --cs-border-strong: rgba(16, 185, 129, 0.34);
-  --cs-text: #f8fafc;
-  --cs-text-secondary: #e2e8f0;
-  --cs-text-muted: #94a3b8;
-  --cs-accent: #10b981;
-  --cs-accent-secondary: #06b6d4;
-  --cs-gold: #fbbf24;
-  --cs-glow: rgba(16, 185, 129, 0.24);
-  --cs-glow-2: rgba(59, 130, 246, 0.16);
-}
-
-/* Theme 3: Cyber Stadium Neo */
-.theme-cyber-stadium,
-[data-theme="cyber_stadium"] {
-  --cs-bg: #02050c;
-  --cs-surface: #081020;
-  --cs-surface-2: #0e1a33;
-  --cs-surface-inset: #040812;
-  --cs-nav-bg: rgba(5, 10, 20, 0.95);
-  --cs-border: rgba(34, 197, 94, 0.18);
-  --cs-border-strong: rgba(20, 184, 166, 0.36);
-  --cs-text: #ffffff;
-  --cs-text-secondary: #cbd5e1;
-  --cs-text-muted: #94a3b8;
-  --cs-accent: #22c55e;
-  --cs-accent-secondary: #14b8a6;
-  --cs-gold: #facc15;
-  --cs-glow: rgba(34, 197, 94, 0.26);
-  --cs-glow-2: rgba(20, 184, 166, 0.18);
-}
-
-/* Theme 4: Midnight Lord's Navy */
-.theme-midnight-lords,
-[data-theme="midnight_lords"] {
-  --cs-bg: #030715;
-  --cs-surface: #0a122c;
-  --cs-surface-2: #121f48;
-  --cs-surface-inset: #050a1c;
-  --cs-nav-bg: rgba(6, 11, 30, 0.94);
-  --cs-border: rgba(56, 189, 248, 0.18);
-  --cs-border-strong: rgba(6, 182, 212, 0.36);
-  --cs-text: #f1f5f9;
-  --cs-text-secondary: #cbd5e1;
-  --cs-text-muted: #94a3b8;
-  --cs-accent: #06b6d4;
-  --cs-accent-secondary: #3b82f6;
-  --cs-gold: #f59e0b;
-  --cs-glow: rgba(6, 182, 212, 0.25);
-  --cs-glow-2: rgba(59, 130, 246, 0.18);
-}
-
-/* Theme 5: ICC Crimson Arena */
-.theme-icc-crimson,
-[data-theme="icc_crimson"] {
-  --cs-bg: #090812;
-  --cs-surface: #141224;
-  --cs-surface-2: #1d1934;
-  --cs-surface-inset: #0c0a16;
-  --cs-nav-bg: rgba(16, 12, 26, 0.94);
-  --cs-border: rgba(244, 63, 94, 0.2);
-  --cs-border-strong: rgba(249, 115, 22, 0.36);
-  --cs-text: #fdf2f8;
-  --cs-text-secondary: #e4e4e7;
-  --cs-text-muted: #a1a1aa;
-  --cs-accent: #f43f5e;
-  --cs-accent-secondary: #f97316;
-  --cs-gold: #fbbf24;
-  --cs-glow: rgba(244, 63, 94, 0.24);
-  --cs-glow-2: rgba(249, 115, 22, 0.16);
-}
-
-/* Theme 6: Stadium Green */
-.theme-stadium-green,
-[data-theme="stadium_green"] {
-  --cs-bg: #030e09;
-  --cs-surface: #081e15;
-  --cs-surface-2: #0e2e20;
-  --cs-surface-inset: #04130d;
-  --cs-nav-bg: rgba(5, 20, 14, 0.94);
-  --cs-border: rgba(74, 222, 128, 0.18);
-  --cs-border-strong: rgba(132, 204, 22, 0.35);
-  --cs-text: #f0fdf4;
-  --cs-text-secondary: #dcfce7;
-  --cs-text-muted: #86efac;
-  --cs-accent: #22c55e;
-  --cs-accent-secondary: #84cc16;
-  --cs-gold: #facc15;
-  --cs-glow: rgba(34, 197, 94, 0.25);
-  --cs-glow-2: rgba(132, 204, 22, 0.15);
-}
-
-/* Theme 7: Gold Elite */
-.theme-gold-elite,
-[data-theme="gold_elite"] {
-  --cs-bg: #08080c;
-  --cs-surface: #13131b;
-  --cs-surface-2: #1c1c28;
-  --cs-surface-inset: #0b0b11;
-  --cs-nav-bg: rgba(14, 14, 20, 0.94);
-  --cs-border: rgba(234, 179, 8, 0.22);
-  --cs-border-strong: rgba(251, 191, 36, 0.4);
-  --cs-text: #fefce8;
-  --cs-text-secondary: #e2e8f0;
-  --cs-text-muted: #94a3b8;
-  --cs-accent: #eab308;
-  --cs-accent-secondary: #f59e0b;
-  --cs-gold: #fde047;
-  --cs-glow: rgba(234, 179, 8, 0.24);
-  --cs-glow-2: rgba(245, 158, 11, 0.15);
-}
-
-/* Theme 8: Neon Tech */
-.theme-neon-tech,
-[data-theme="neon_tech"] {
-  --cs-bg: #020612;
-  --cs-surface: #071024;
-  --cs-surface-2: #0d1c3d;
-  --cs-surface-inset: #040917;
-  --cs-nav-bg: rgba(4, 10, 24, 0.95);
-  --cs-border: rgba(6, 182, 212, 0.22);
-  --cs-border-strong: rgba(16, 185, 129, 0.38);
-  --cs-text: #ecfeff;
-  --cs-text-secondary: #cbd5e1;
-  --cs-text-muted: #94a3b8;
-  --cs-accent: #06b6d4;
-  --cs-accent-secondary: #10b981;
-  --cs-gold: #fbbf24;
-  --cs-glow: rgba(6, 182, 212, 0.28);
-  --cs-glow-2: rgba(16, 185, 129, 0.16);
-}
-
-/* Theme 9: Classic Baseline */
-.theme-classic,
-[data-theme="classic"] {
-  --cs-bg: #050811;
-  --cs-surface: #0b1120;
-  --cs-surface-2: #121c33;
-  --cs-surface-inset: #060a16;
-  --cs-nav-bg: rgba(15, 23, 42, 0.94);
-  --cs-border: rgba(148, 163, 184, 0.16);
-  --cs-border-strong: rgba(16, 185, 129, 0.28);
-  --cs-text: #f8fafc;
-  --cs-text-secondary: #cbd5e1;
-  --cs-text-muted: #94a3b8;
-  --cs-accent: #10b981;
-  --cs-accent-secondary: #059669;
-  --cs-gold: #f59e0b;
-  --cs-glow: rgba(16, 185, 129, 0.2);
-  --cs-glow-2: rgba(6, 182, 212, 0.12);
-}
-
-/* Theme 10 & 11: High-Contrast Daylight Modes */
-.theme-clean-light,
-[data-theme="clean_light"],
-.theme-pitchside-day,
-[data-theme="pitchside_day"] {
-  --cs-bg: #eef3f8;
+/* ==========================================================================
+   2. CRISP DAYLIGHT — Studio Minimal White & Forest Green (Light)
+   ========================================================================== */
+.theme-crisp-daylight,
+[data-theme="crisp_daylight"] {
+  --cs-bg: #eef2f6;
   --cs-surface: #ffffff;
-  --cs-surface-2: #f8fafc;
+  --cs-surface-2: #f5f8fb;
   --cs-surface-inset: #e2e8f0;
-  --cs-nav-bg: rgba(255, 255, 255, 0.95);
+  --cs-nav-bg: rgba(255, 255, 255, 0.96);
   --cs-border: #cbd5e1;
   --cs-border-strong: #94a3b8;
   --cs-text: #0f172a;
   --cs-text-secondary: #334155;
   --cs-text-muted: #475569;
   --cs-accent: #047857;
-  --cs-accent-secondary: #0284c7;
-  --cs-gold: #d97706;
-  --cs-glow: rgba(4, 120, 87, 0.1);
-  --cs-glow-2: rgba(2, 132, 199, 0.08);
+  --cs-accent-hover: #065f46;
+  --cs-accent-ink: #ffffff;
+  --cs-accent-secondary: #0369a1;
+  --cs-gold: #b45309;
+  --cs-glow: rgba(4, 120, 87, 0.08);
+  --cs-glow-2: rgba(3, 105, 161, 0.06);
+  --cs-radius-card: 12px;
+  --cs-radius-control: 8px;
+  --cs-shadow-card: 0 2px 10px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --cs-shadow-elevated: 0 4px 14px rgba(15, 23, 42, 0.08);
+  --cs-font-display: 'Plus Jakarta Sans', 'Outfit', system-ui, sans-serif;
+}
+
+/* ==========================================================================
+   3. PAVILION CREAM — Heritage Editorial Ivory & Maroon (Warm Light)
+   ========================================================================== */
+.theme-lords-pavilion,
+[data-theme="lords_pavilion"] {
+  --cs-bg: #efe9dc;
+  --cs-surface: #fffdf9;
+  --cs-surface-2: #f5efe3;
+  --cs-surface-inset: #e5dccb;
+  --cs-nav-bg: rgba(255, 253, 249, 0.96);
+  --cs-border: #cfc3ae;
+  --cs-border-strong: #b0a087;
+  --cs-text: #1c1917;
+  --cs-text-secondary: #44403c;
+  --cs-text-muted: #57534e;
+  --cs-accent: #881337;
+  --cs-accent-hover: #9f1239;
+  --cs-accent-ink: #fffdf9;
+  --cs-accent-secondary: #14532d;
+  --cs-gold: #92400e;
+  --cs-glow: rgba(136, 19, 55, 0.07);
+  --cs-glow-2: rgba(20, 83, 45, 0.05);
+  --cs-radius-card: 8px;
+  --cs-radius-control: 6px;
+  --cs-shadow-card: 0 3px 12px rgba(68, 64, 60, 0.09);
+  --cs-shadow-elevated: 0 6px 18px rgba(68, 64, 60, 0.12);
+  --cs-font-display: Georgia, 'Times New Roman', serif;
+}
+
+/* ==========================================================================
+   4. GLACIER SPORT — Athletic Cool Ice & Cobalt (Cool Light)
+   ========================================================================== */
+.theme-glacier-sport,
+[data-theme="glacier_sport"] {
+  --cs-bg: #e8f0f8;
+  --cs-surface: #ffffff;
+  --cs-surface-2: #f1f6fc;
+  --cs-surface-inset: #d5e4f3;
+  --cs-nav-bg: rgba(255, 255, 255, 0.95);
+  --cs-border: #b3c9e0;
+  --cs-border-strong: #7fa2c7;
+  --cs-text: #0b192c;
+  --cs-text-secondary: #243b53;
+  --cs-text-muted: #486581;
+  --cs-accent: #1d4ed8;
+  --cs-accent-hover: #1e40af;
+  --cs-accent-ink: #ffffff;
+  --cs-accent-secondary: #0f766e;
+  --cs-gold: #b45309;
+  --cs-glow: rgba(29, 78, 216, 0.09);
+  --cs-glow-2: rgba(13, 148, 136, 0.07);
+  --cs-radius-card: 20px;
+  --cs-radius-control: 14px;
+  --cs-shadow-card: 0 8px 24px rgba(15, 45, 90, 0.08);
+  --cs-shadow-elevated: 0 12px 28px rgba(15, 45, 90, 0.11);
+  --cs-font-display: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+/* ==========================================================================
+   5. ROYAL CHAMPIONSHIP — Velvet Charcoal & Trophy Gold (Dark)
+   ========================================================================== */
+.theme-royal-championship,
+[data-theme="royal_championship"] {
+  --cs-bg: #0b0a0e;
+  --cs-surface: #16141b;
+  --cs-surface-2: #211e29;
+  --cs-surface-inset: #100e14;
+  --cs-nav-bg: rgba(16, 14, 21, 0.96);
+  --cs-border: #3a3345;
+  --cs-border-strong: #6b5629;
+  --cs-text: #faf7f2;
+  --cs-text-secondary: #dcd4c6;
+  --cs-text-muted: #b5ab9a;
+  --cs-accent: #f5b301;
+  --cs-accent-hover: #d99b00;
+  --cs-accent-ink: #120f08;
+  --cs-accent-secondary: #fbbf24;
+  --cs-gold: #f5b301;
+  --cs-glow: rgba(245, 179, 1, 0.14);
+  --cs-glow-2: rgba(168, 85, 247, 0.08);
+  --cs-radius-card: 10px;
+  --cs-radius-control: 8px;
+  --cs-shadow-card: 0 14px 36px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(245, 179, 1, 0.12);
+  --cs-shadow-elevated: 0 10px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(245, 179, 1, 0.16);
+  --cs-font-display: 'Outfit', Georgia, serif;
+
+  --color-slate-950: #0b0a0e;
+  --color-slate-900: #16141b;
+  --color-slate-800: #25212d;
+  --color-slate-700: #3d3548;
+  --color-slate-600: #5c5169;
+  --color-slate-500: #90867a;
+  --color-slate-400: #b5ab9a;
+  --color-slate-300: #dcd4c6;
+  --color-slate-200: #ece6db;
+  --color-slate-100: #f6f2ea;
+  --color-slate-50: #faf7f2;
+}
+
+/* ==========================================================================
+   6. TURF HORIZON — Deep Stadium Emerald & Floodlight Lime (Dark)
+   ========================================================================== */
+.theme-turf-horizon,
+[data-theme="turf_horizon"] {
+  --cs-bg: #04120c;
+  --cs-surface: #0a2218;
+  --cs-surface-2: #113426;
+  --cs-surface-inset: #061810;
+  --cs-nav-bg: rgba(5, 22, 15, 0.95);
+  --cs-border: #1f533e;
+  --cs-border-strong: #2f7a5b;
+  --cs-text: #f0fdf4;
+  --cs-text-secondary: #cbead8;
+  --cs-text-muted: #92d0af;
+  --cs-accent: #34d399;
+  --cs-accent-hover: #10b981;
+  --cs-accent-ink: #03150e;
+  --cs-accent-secondary: #fbbf24;
+  --cs-gold: #fbbf24;
+  --cs-glow: rgba(52, 211, 153, 0.18);
+  --cs-glow-2: rgba(251, 191, 36, 0.08);
+  --cs-radius-card: 24px;
+  --cs-radius-control: 9999px;
+  --cs-shadow-card: 0 16px 38px rgba(0, 12, 8, 0.55), inset 0 1px 0 rgba(167, 243, 208, 0.1);
+  --cs-shadow-elevated: 0 10px 26px rgba(0, 12, 8, 0.45), inset 0 1px 0 rgba(167, 243, 208, 0.12);
+  --cs-font-display: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+
+  --color-slate-950: #04120c;
+  --color-slate-900: #0a2218;
+  --color-slate-800: #123627;
+  --color-slate-700: #1f533e;
+  --color-slate-600: #2f7558;
+  --color-slate-500: #64ad89;
+  --color-slate-400: #92d0af;
+  --color-slate-300: #cbead8;
+  --color-slate-200: #e0f7eb;
+  --color-slate-100: #f0fdf4;
+  --color-slate-50: #f7fef9;
+}
+
+/* ==========================================================================
+   SHARED LIGHT-MODE HIGH-CONTRAST ENGINE
+   Transforms Tailwind v4 neutral/accent scales cleanly across ALL 3 light themes
+   so every tab, heading, button, badge, dropdown, and label stays razor-sharp.
+   Protected scopes ([data-theme-lock="dark"], body.broadcast-mode, filled buttons)
+   keep authentic dark broadcast colors and crisp white text.
+   ========================================================================== */
+[data-theme-mode="light"] {
+  --color-slate-950: var(--cs-bg);
+  --color-slate-900: var(--cs-surface);
+  --color-slate-800: var(--cs-surface-2);
+  --color-slate-700: var(--cs-border);
+  --color-slate-600: var(--cs-border-strong);
+  --color-slate-500: var(--cs-text-muted);
+  --color-slate-400: var(--cs-text-muted);
+  --color-slate-300: var(--cs-text-secondary);
+  --color-slate-200: var(--cs-text);
+  --color-slate-100: var(--cs-text);
+  --color-slate-50: var(--cs-text);
+
+  /* High-contrast foreground inks & airy pastel badge tints */
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #047857;
+  --color-emerald-900: #d1fae5;
+  --color-emerald-950: #ecfdf5;
+  --color-emerald-800: #6ee7b7;
+
+  --color-green-200: #166534;
+  --color-green-300: #15803d;
+  --color-green-400: #15803d;
+  --color-green-900: #dcfce7;
+  --color-green-950: #f0fdf4;
+  --color-green-800: #86efac;
+
+  --color-teal-200: #115e59;
+  --color-teal-300: #0f766e;
+  --color-teal-400: #0f766e;
+  --color-teal-900: #ccfbf1;
+  --color-teal-950: #f0fdfa;
+  --color-teal-800: #5eead4;
+
+  --color-cyan-200: #155e75;
+  --color-cyan-300: #0e7490;
+  --color-cyan-400: #0e7490;
+  --color-cyan-900: #cffafe;
+  --color-cyan-950: #ecfeff;
+  --color-cyan-800: #67e8f9;
+
+  --color-sky-200: #075985;
+  --color-sky-300: #0369a1;
+  --color-sky-400: #0369a1;
+  --color-sky-900: #e0f2fe;
+  --color-sky-950: #f0f9ff;
+  --color-sky-800: #7dd3fc;
+
+  --color-blue-200: #1e40af;
+  --color-blue-300: #1d4ed8;
+  --color-blue-400: #1d4ed8;
+  --color-blue-900: #dbeafe;
+  --color-blue-950: #eff6ff;
+  --color-blue-800: #93c5fd;
+
+  --color-indigo-200: #3730a3;
+  --color-indigo-300: #4338ca;
+  --color-indigo-400: #4338ca;
+  --color-indigo-900: #e0e7ff;
+  --color-indigo-950: #eef2ff;
+  --color-indigo-800: #a5b4fc;
+
+  --color-violet-200: #5b21b6;
+  --color-violet-300: #6d28d9;
+  --color-violet-400: #6d28d9;
+  --color-violet-900: #ede9fe;
+  --color-violet-950: #f5f3ff;
+  --color-violet-800: #c4b5fd;
+
+  --color-purple-200: #6b21a8;
+  --color-purple-300: #7e22ce;
+  --color-purple-400: #7e22ce;
+  --color-purple-900: #f3e8ff;
+  --color-purple-950: #faf5ff;
+  --color-purple-800: #d8b4fe;
+
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
+  --color-amber-400: #b45309;
+  --color-amber-900: #fef3c7;
+  --color-amber-950: #fffbeb;
+  --color-amber-800: #fcd34d;
+
+  --color-yellow-200: #854d0e;
+  --color-yellow-300: #a16207;
+  --color-yellow-400: #a16207;
+  --color-yellow-900: #fef9c3;
+  --color-yellow-950: #fefce8;
+
+  --color-orange-200: #9a3412;
+  --color-orange-300: #c2410c;
+  --color-orange-400: #c2410c;
+  --color-orange-900: #ffedd5;
+  --color-orange-950: #fff7ed;
+
+  --color-rose-200: #9f1239;
+  --color-rose-300: #be123c;
+  --color-rose-400: #be123c;
+  --color-rose-900: #ffe4e6;
+  --color-rose-950: #fff1f2;
+  --color-rose-800: #fda4af;
+
+  --color-red-200: #991b1b;
+  --color-red-300: #b91c1c;
+  --color-red-400: #b91c1c;
+  --color-red-900: #fee2e2;
+  --color-red-950: #fef2f2;
+  --color-red-800: #fca5a5;
+}
+
+/* Pavilion Cream shifts primary accent feel on buttons/borders/active highlights */
+[data-theme="lords_pavilion"] {
+  --color-emerald-500: #881337;
+  --color-emerald-600: #9f1239;
+  --color-emerald-700: #881337;
+  --color-emerald-400: #881337;
+  --color-emerald-300: #881337;
+  --color-emerald-200: #701a2e;
+  --color-emerald-950: #fdf2f4;
+  --color-emerald-900: #fbe4e8;
+  --color-emerald-800: #e5b7c1;
+}
+
+/* Glacier Sport shifts primary accent feel to crisp athletic cobalt */
+[data-theme="glacier_sport"] {
+  --color-emerald-500: #1d4ed8;
+  --color-emerald-600: #1e40af;
+  --color-emerald-700: #1e3a8a;
+  --color-emerald-400: #1d4ed8;
+  --color-emerald-300: #1e40af;
+  --color-emerald-200: #1e3a8a;
+  --color-emerald-950: #eff6ff;
+  --color-emerald-900: #dbeafe;
+  --color-emerald-800: #93c5fd;
+}
+
+/* Royal Championship gives dark mode an unmistakable warm gold accent personality */
+[data-theme="royal_championship"] .cs-panel {
+  border-color: rgba(245, 179, 1, 0.22);
+}
+[data-theme="royal_championship"] .cs-nav-surface {
+  border-bottom-color: rgba(245, 179, 1, 0.28);
+}
+
+/* Turf Horizon gives dark mode bold organic stadium curvature */
+[data-theme="turf_horizon"] .cs-panel {
+  border-radius: 24px;
+}
+[data-theme="turf_horizon"] .cs-tab-rail {
+  border-radius: 9999px;
+}
+
+/* Restore authentic dark tokens inside explicitly dark-locked broadcast / scorecard regions */
+[data-theme-lock="dark"],
+.theme-keep-dark {
+  --color-slate-950: #020617;
+  --color-slate-900: #0f172a;
+  --color-slate-800: #1e293b;
+  --color-slate-700: #334155;
+  --color-slate-600: #475569;
+  --color-slate-500: #64748b;
+  --color-slate-400: #94a3b8;
+  --color-slate-300: #cbd5e1;
+  --color-slate-200: #e2e8f0;
+  --color-slate-100: #f1f5f9;
+  --color-slate-50: #f8fafc;
+
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-300: #6ee7b7;
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-emerald-800: #065f46;
+  --color-emerald-900: #064e3b;
+  --color-emerald-950: #022c22;
+
+  --color-sky-200: #bae6fd;
+  --color-sky-300: #7dd3fc;
+  --color-sky-400: #38bdf8;
+  --color-amber-200: #fde68a;
+  --color-amber-300: #fcd34d;
+  --color-amber-400: #fbbf24;
+  --color-rose-200: #fecdd3;
+  --color-rose-300: #fda4af;
+  --color-rose-400: #fb7185;
+  --color-cyan-200: #a5f3fc;
+  --color-cyan-300: #67e8f9;
+  --color-cyan-400: #22d3ee;
+  color: #f8fafc;
+}
+
+/* Light-mode legible text-white remapping (safely preserves white on solid buttons & dark-locked cards) */
+[data-theme-mode="light"] .app-dynamic-theme-root .text-white {
+  color: var(--cs-text);
+}
+
+[data-theme-mode="light"] [data-theme-lock="dark"] .text-white,
+[data-theme-mode="light"] .theme-keep-dark .text-white,
+[data-theme-mode="light"] .app-dynamic-theme-root :is(
+  [class*="bg-emerald-5"],
+  [class*="bg-emerald-6"],
+  [class*="bg-emerald-7"],
+  [class*="bg-green-5"],
+  [class*="bg-green-6"],
+  [class*="bg-green-7"],
+  [class*="bg-teal-6"],
+  [class*="bg-cyan-6"],
+  [class*="bg-sky-5"],
+  [class*="bg-sky-6"],
+  [class*="bg-blue-5"],
+  [class*="bg-blue-6"],
+  [class*="bg-blue-7"],
+  [class*="bg-indigo-5"],
+  [class*="bg-indigo-6"],
+  [class*="bg-violet-5"],
+  [class*="bg-violet-6"],
+  [class*="bg-purple-5"],
+  [class*="bg-purple-6"],
+  [class*="bg-rose-5"],
+  [class*="bg-rose-6"],
+  [class*="bg-rose-7"],
+  [class*="bg-red-5"],
+  [class*="bg-red-6"],
+  [class*="bg-red-7"],
+  [class*="bg-orange-5"],
+  [class*="bg-orange-6"],
+  [class*="bg-amber-6"],
+  [class*="bg-amber-7"],
+  [class*="from-emerald-"],
+  [class*="from-rose-"],
+  [class*="from-red-"],
+  [class*="from-blue-"],
+  [class*="from-indigo-"],
+  [class*="from-purple-"],
+  [class*="from-cyan-"],
+  [class*="from-teal-"],
+  .bg-black
+):is(.text-white, .text-slate-100, .text-slate-200),
+[data-theme-mode="light"] .app-dynamic-theme-root :is(
+  [class*="bg-emerald-5"],
+  [class*="bg-emerald-6"],
+  [class*="bg-emerald-7"],
+  [class*="bg-green-5"],
+  [class*="bg-green-6"],
+  [class*="bg-rose-5"],
+  [class*="bg-rose-6"],
+  [class*="bg-red-5"],
+  [class*="bg-red-6"],
+  [class*="bg-blue-5"],
+  [class*="bg-blue-6"],
+  [class*="bg-indigo-5"],
+  [class*="bg-indigo-6"],
+  [class*="bg-purple-5"],
+  [class*="bg-purple-6"],
+  [class*="bg-sky-6"],
+  [class*="bg-cyan-6"],
+  [class*="bg-orange-6"],
+  [class*="from-emerald-"],
+  [class*="from-rose-"],
+  [class*="from-blue-"],
+  [class*="from-indigo-"],
+  [class*="from-purple-"],
+  [class*="from-cyan-"],
+  .bg-black
+) .text-white {
+  color: #ffffff;
+}
+
+/* Light-mode visible borders & hover tints where components use border-white/* or bg-white/* */
+[data-theme-mode="light"] .app-dynamic-theme-root :is(
+  [class*="border-white/5"],
+  [class*="border-white/10"],
+  [class*="border-white/12"],
+  [class*="border-white/15"],
+  [class*="border-white/18"],
+  [class*="border-white/20"],
+  [class*="border-white/25"]
+) {
+  border-color: var(--cs-border);
+}
+
+[data-theme-mode="light"] .app-dynamic-theme-root :is(
+  [class*="bg-white/5"],
+  [class*="bg-white/8"],
+  [class*="bg-white/10"]
+):not([data-theme-lock="dark"] *) {
+  background-color: rgba(15, 23, 42, 0.045);
+}
+
+[data-theme-mode="light"] .app-dynamic-theme-root :is(
+  [class*="hover:bg-white/10"]:hover,
+  [class*="hover:bg-white/15"]:hover,
+  [class*="hover:bg-white/20"]:hover
+):not([data-theme-lock="dark"] *) {
+  background-color: rgba(15, 23, 42, 0.08);
+}
+
+/* Map common hardcoded dark surface hexes inside light themes (never touching data-theme-lock="dark") */
+[data-theme-mode="light"] .app-dynamic-theme-root :is(
+  [class*="bg-[#0B111E]"],
+  [class*="bg-[#0b111e]"],
+  [class*="bg-[#0b1329]"],
+  [class*="bg-[#0b1428]"],
+  [class*="bg-[#0f1623]"],
+  [class*="bg-[#0F172A]"],
+  [class*="bg-[#0f172a]"],
+  [class*="bg-[#050914]"],
+  [class*="bg-[#070b12]"],
+  [class*="bg-[#060b19]"],
+  [class*="bg-[#040814]"]
+):not([data-theme-lock="dark"]):not([data-theme-lock="dark"] *) {
+  background-color: var(--cs-surface);
+  color: var(--cs-text);
+}
+
+[data-theme-mode="light"] .app-dynamic-theme-root :is(
+  [class*="bg-slate-950/"],
+  [class*="bg-slate-900/"]
+):not([data-theme-lock="dark"]):not([data-theme-lock="dark"] *) {
+  background-color: var(--cs-surface);
+}
+
+/* Form controls stay sharp and high-contrast in every theme */
+.app-dynamic-theme-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.app-dynamic-theme-root select,
+.app-dynamic-theme-root textarea {
+  color: var(--cs-text);
+  border-color: var(--cs-border);
+}
+
+[data-theme-mode="light"] .app-dynamic-theme-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([data-theme-lock="dark"] *),
+[data-theme-mode="light"] .app-dynamic-theme-root select:not([data-theme-lock="dark"] *),
+[data-theme-mode="light"] .app-dynamic-theme-root textarea:not([data-theme-lock="dark"] *) {
+  background-color: var(--cs-surface);
+  color: var(--cs-text);
+  border-color: var(--cs-border-strong);
+}
+
+[data-theme-mode="light"] .app-dynamic-theme-root input::placeholder,
+[data-theme-mode="light"] .app-dynamic-theme-root textarea::placeholder {
+  color: var(--cs-text-muted);
+  opacity: 0.85;
+}
+
+/* Clear theme-aware focus outline */
+[data-theme-mode="light"] .app-dynamic-theme-root :focus-visible {
+  outline-color: var(--cs-accent);
+}
+
+/* Guarantee dark contrast inside any dark-locked component nested in light mode */
+[data-theme-mode="light"] [data-theme-lock="dark"] [class*="border-white/1"] {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+[data-theme-mode="light"] [data-theme-lock="dark"] :is(
+  [class*="bg-slate-950/"],
+  [class*="bg-slate-900/"]
+) {
+  background-color: rgba(15, 23, 42, 0.9);
 }
 
 @layer base {
@@ -257,11 +642,11 @@
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
-    transition: background-color 0.25s ease, color 0.25s ease;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
   h1, h2, h3, .font-display {
-    font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+    font-family: var(--cs-font-display);
   }
 }
 
@@ -291,40 +676,104 @@
   animation: csFloatEmblem 3.2s ease-in-out infinite;
 }
 
-/* Dynamic Studio Atmosphere & Architectural Contrast Root */
+/* Dynamic Theme Atmosphere & Structural Surface Tokens */
 .app-dynamic-theme-root {
   background-color: var(--cs-bg);
   background-image:
-    radial-gradient(ellipse 88% 36% at 50% -4%, var(--cs-glow), transparent 68%),
-    radial-gradient(circle at 90% 14%, var(--cs-glow-2), transparent 44%);
+    radial-gradient(ellipse 84% 34% at 50% -4%, var(--cs-glow), transparent 68%),
+    radial-gradient(circle at 90% 12%, var(--cs-glow-2), transparent 46%);
   color: var(--cs-text);
 }
 
 .cs-panel {
   background-color: var(--cs-surface);
   border-color: var(--cs-border);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 18px 44px rgba(2, 6, 23, 0.45);
+  border-radius: var(--cs-radius-card);
+  box-shadow: var(--cs-shadow-card);
+  color: var(--cs-text);
 }
 
 .cs-panel-elevated {
   background-color: var(--cs-surface-2);
   border-color: var(--cs-border-strong);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 10px 28px rgba(2, 6, 23, 0.35);
+  border-radius: var(--cs-radius-control);
+  box-shadow: var(--cs-shadow-elevated);
+  color: var(--cs-text);
 }
 
 .cs-tab-rail {
   background-color: var(--cs-surface-inset);
   border: 1px solid var(--cs-border);
-  box-shadow: inset 0 2px 6px rgba(2, 6, 23, 0.4);
+  border-radius: var(--cs-radius-control);
 }
 
 .cs-nav-surface {
   background-color: var(--cs-nav-bg);
-  border-color: var(--cs-border-strong);
+  border-color: var(--cs-border);
+  color: var(--cs-text);
+}
+
+/* Crisp 100%-legible theme-aware navigation tabs (desktop & mobile) */
+.cs-nav-tab {
+  color: var(--cs-text-secondary);
+  background-color: transparent;
+  border-radius: var(--cs-radius-control);
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+.cs-nav-tab:hover {
+  color: var(--cs-text);
+  background-color: color-mix(in srgb, var(--cs-text) 8%, transparent);
+}
+.cs-nav-tab-active {
+  background-color: var(--cs-accent);
+  color: var(--cs-accent-ink);
+  font-weight: 800;
+  border-radius: var(--cs-radius-control);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--cs-accent) 32%, transparent);
+}
+.cs-nav-tab-active svg {
+  color: var(--cs-accent-ink) !important;
+}
+
+.cs-btn-primary {
+  background-color: var(--cs-accent);
+  color: var(--cs-accent-ink);
+  border-radius: var(--cs-radius-control);
+  font-weight: 700;
+  transition: background-color 0.16s ease, transform 0.16s ease;
+}
+.cs-btn-primary:hover {
+  background-color: var(--cs-accent-hover);
+}
+
+/* Preserve crisp dark ink when text-slate-950 sits on bright chromatic buttons/tabs in light themes */
+[data-theme-mode="light"] .app-dynamic-theme-root :is(
+  [class*="from-cyan-3"],
+  [class*="from-cyan-4"],
+  [class*="from-amber-3"],
+  [class*="from-amber-4"],
+  [class*="from-yellow-3"],
+  [class*="from-yellow-4"],
+  [class*="bg-amber-4"],
+  [class*="bg-amber-5"],
+  [class*="bg-yellow-4"],
+  [class*="bg-cyan-4"],
+  [class*="bg-cyan-5"]
+).text-slate-950,
+[data-theme-mode="light"] .app-dynamic-theme-root :is(
+  [class*="from-cyan-3"],
+  [class*="from-cyan-4"],
+  [class*="from-amber-3"],
+  [class*="from-amber-4"],
+  [class*="from-yellow-3"],
+  [class*="from-yellow-4"],
+  [class*="bg-amber-4"],
+  [class*="bg-amber-5"],
+  [class*="bg-yellow-4"],
+  [class*="bg-cyan-4"],
+  [class*="bg-cyan-5"]
+) .text-slate-950 {
+  color: #0f172a;
 }
 
 /* PRISM Live Studio, OBS, vMix, and Browser Source 100% Transparent Canvas */

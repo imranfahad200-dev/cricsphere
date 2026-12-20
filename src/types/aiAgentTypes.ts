@@ -1699,18 +1699,12 @@ export interface DailyImprovementCycleRun {
 // ============================================================================
 
 export type AppThemeId =
-  | 'premium_dark'
-  | 'clean_light'
-  | 'stadium_green'
-  | 'gold_elite'
-  | 'neon_tech'
-  | 'classic'
-  // Legacy aliases for backward compatibility and rollbacks
-  | 'emerald_turf'
-  | 'midnight_lords'
-  | 'cyber_stadium'
-  | 'icc_crimson'
-  | 'pitchside_day';
+  | 'obsidian_arena'
+  | 'crisp_daylight'
+  | 'lords_pavilion'
+  | 'glacier_sport'
+  | 'royal_championship'
+  | 'turf_horizon';
 
 export interface ThemeHistoryEntry {
   version: number;
@@ -1729,6 +1723,7 @@ export interface ThemeDefinition {
   tagline: string;
   description: string;
   researchBasis: string;
+  designStyle: string;
   category: 'dark' | 'light';
   contrastRatio: string;
   primaryColor: string;
@@ -1753,6 +1748,9 @@ export interface ThemeDefinition {
   rootClass: string;
   cardBgClass: string;
   accentGradient: string;
+  radiusCard: string;
+  radiusControl: string;
+  fontDisplayStyle?: string;
 }
 
 export interface AppFeatureFlags {

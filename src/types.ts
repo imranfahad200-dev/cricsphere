@@ -379,6 +379,10 @@ export interface Player {
   phone: string;
   guardianPhone: string;
   address: string;
+  homeLocationLabel?: string;
+  homeLocationMapUrl?: string;
+  homeLat?: number;
+  homeLng?: number;
   joiningDate: string;
   emergencyContact: string;
   battingStyle: BattingStyle;
@@ -991,6 +995,36 @@ export type BoardOfficialRole =
   | 'Other / Custom'
   | string;
 
+export interface BoardBoundaryPoint {
+  lat: number;
+  lng: number;
+}
+
+export interface BoardBoundary {
+  points: BoardBoundaryPoint[];
+  areaSqKm?: number;
+  label?: string;
+  color?: string;
+  updatedAt: string;
+  updatedByUserId?: string;
+  updatedByName?: string;
+  updatedByRole?: 'APP_ADMIN' | 'BOARD_OFFICIAL';
+}
+
+export interface ClubBoundary {
+  mode: 'polygon' | 'circle';
+  points: BoardBoundaryPoint[];
+  center?: BoardBoundaryPoint;
+  radiusKm?: number;
+  areaSqKm?: number;
+  label?: string;
+  color: string;
+  updatedAt: string;
+  updatedByUserId?: string;
+  updatedByName?: string;
+  updatedByRole?: 'APP_ADMIN' | 'BOARD_OFFICIAL';
+}
+
 export interface BoardOfficial {
   officialId: string;
   boardId: string;
@@ -1005,6 +1039,11 @@ export interface BoardOfficial {
   displayOrder: number;
   bio?: string;
   broadcastPublic: boolean;
+  linkedUserId?: string;
+  linkedUserEmail?: string;
+  canManageBoundary?: boolean;
+  appointedByUserId?: string;
+  appointedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -1029,6 +1068,7 @@ export interface CricketBoard {
   updatedAt: string;
   teamIds?: string[];
   officialIds?: string[];
+  boundary?: BoardBoundary;
 }
 
 export type CompetitionStatus = 'Draft' | 'Upcoming' | 'Active' | 'IN_PROGRESS' | 'Completed' | 'COMPLETED';
@@ -1095,6 +1135,12 @@ export interface TournamentTeam {
   coachName?: string;
   contactNumber?: string;
   location?: string;
+  locationMapUrl?: string;
+  locationLat?: number;
+  locationLng?: number;
+  boundary?: ClubBoundary;
+  captainName?: string;
+  captainMobile?: string;
   captainId?: string;
   viceCaptainId?: string;
   wicketkeeperId?: string;
@@ -1545,6 +1591,7 @@ export interface MatchInnings {
   maxOvers: number;
   isCompleted: boolean;
   target?: number;
+  manualTargetOnly?: boolean;
   extras: {
     wides: number;
     noBalls: number;

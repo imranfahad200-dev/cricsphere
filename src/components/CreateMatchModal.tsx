@@ -62,7 +62,12 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
   const [maxOversPerBowler, setMaxOversPerBowler] = useState<number>(2);
   const [ballType, setBallType] = useState<BallType>('Tape Ball');
 
-  // Easy Cricket Toss & Decision step inline
+  // Easy Cricket Toss & Decision step inline (or direct 2nd Innings Target entry)
+  const [startFromSecondInnings, setStartFromSecondInnings] = useState<boolean>(false);
+  const [chasingTeamSide, setChasingTeamSide] = useState<'teamA' | 'teamB'>('teamB');
+  const [targetRuns, setTargetRuns] = useState<string>('');
+  const [firstInningsWickets, setFirstInningsWickets] = useState<string>('');
+  const [firstInningsOvers, setFirstInningsOvers] = useState<string>('');
   const [tossWinnerSide, setTossWinnerSide] = useState<'teamA' | 'teamB'>('teamA');
   const [tossDecision, setTossDecision] = useState<'Bat' | 'Field'>('Bat');
 
@@ -94,6 +99,11 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
     setTotalOvers(10);
     setMaxOversPerBowler(2);
     setBallType('Tape Ball');
+    setStartFromSecondInnings(false);
+    setChasingTeamSide('teamB');
+    setTargetRuns('');
+    setFirstInningsWickets('');
+    setFirstInningsOvers('');
     setTossWinnerSide('teamA');
     setTossDecision('Bat');
     setStartImmediately(true);
@@ -157,6 +167,7 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
     setTeamBName(prevAName);
     setTeamBShort(prevAShort);
     setTossWinnerSide((prev) => (prev === 'teamA' ? 'teamB' : 'teamA'));
+    setChasingTeamSide((prev) => (prev === 'teamA' ? 'teamB' : 'teamA'));
   };
 
   const updateOvers = (nextOvers: number) => {
@@ -181,8 +192,17 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
       ? 'teamA'
       : 'teamB';
 
-  const battingTeamLabel = battingFirstSide === 'teamA' ? displayTeamA : displayTeamB;
-  const bowlingTeamLabel = battingFirstSide === 'teamA' ? displayTeamB : displayTeamA;
+  const battingNowSide: 'teamA' | 'teamB' = startFromSecondInnings
+    ? chasingTeamSide
+    : battingFirstSide;
+
+  const battingTeamLabel = battingNowSide === 'teamA' ? displayTeamA : displayTeamB;
+  const bowlingTeamLabel = battingNowSide === 'teamA' ? displayTeamB : displayTeamA;
+  const parsedTargetRuns = parseInt(targetRuns, 10);
+  const hasValidTarget = Number.isFinite(parsedTargetRuns) && parsedTargetRuns >= 1;
+  const parsedFirstInnWickets = firstInningsWickets.trim() === ''
+    ? 0
+    : Math.min(10, Math.max(0, parseInt(firstInningsWickets, 10) || 0));
 
   if (!isOpen) return null;
 
@@ -200,6 +220,11 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
     }
     if (totalOvers <= 0 || maxOversPerBowler <= 0) {
       setError('Overs must be positive numbers.');
+      return;
+    }
+
+    if (startFromSecondInnings && !hasValidTarget) {
+      setError('Please enter a valid 2nd innings target (1 or more runs).');
       return;
     }
 
@@ -239,6 +264,11 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
         nonStrikerName: nsName || undefined,
         openingBowlerName: bName || undefined,
         startImmediately,
+        startFromSecondInnings,
+        targetRuns: startFromSecondInnings ? parsedTargetRuns : undefined,
+        chasingTeamSide: startFromSecondInnings ? chasingTeamSide : undefined,
+        firstInningsWickets: startFromSecondInnings ? parsedFirstInnWickets : undefined,
+        firstInningsOvers: startFromSecondInnings && firstInningsOvers.trim() ? firstInningsOvers.trim() : undefined,
       });
 
       onMatchCreated(newMatch);
@@ -499,75 +529,194 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
             </div>
           </div>
 
-          {/* SECTION 3: TOSS WON BY & OPTED TO */}
+          {/* SECTION 3: START INNINGS (1ST INNINGS TOSS OR DIRECT 2ND INNINGS TARGET) */}
           <div className="p-3.5 sm:p-4 rounded-2xl bg-[#0B1733]/90 border border-slate-800/90 space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
                 <Coins className="w-4 h-4 shrink-0" />
-                <span>3. Toss Won By &amp; Opted To</span>
+                <span>
+                  {startFromSecondInnings ? '3. 2nd Innings Target Setup' : '3. Toss Won By & Opted To'}
+                </span>
               </div>
-              <span className="text-[11px] font-semibold text-emerald-300">
-                {battingTeamLabel} bats first
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <p className="text-[11px] font-semibold text-slate-400 mb-1.5">Toss Won By</p>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setTossWinnerSide('teamA')}
-                    className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold truncate transition border ${
-                      tossWinnerSide === 'teamA'
-                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                        : 'bg-[#060E23] border-slate-700/80 text-slate-300 hover:border-slate-600'
-                    }`}
-                  >
-                    {displayTeamA}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTossWinnerSide('teamB')}
-                    className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold truncate transition border ${
-                      tossWinnerSide === 'teamB'
-                        ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                        : 'bg-[#060E23] border-slate-700/80 text-slate-300 hover:border-slate-600'
-                    }`}
-                  >
-                    {displayTeamB}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <p className="text-[11px] font-semibold text-slate-400 mb-1.5">Opted To</p>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setTossDecision('Bat')}
-                    className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold transition border ${
-                      tossDecision === 'Bat'
-                        ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md shadow-amber-500/20'
-                        : 'bg-[#060E23] border-slate-700/80 text-slate-300 hover:border-slate-600'
-                    }`}
-                  >
-                    Bat First
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTossDecision('Field')}
-                    className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold transition border ${
-                      tossDecision === 'Field'
-                        ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md shadow-amber-500/20'
-                        : 'bg-[#060E23] border-slate-700/80 text-slate-300 hover:border-slate-600'
-                    }`}
-                  >
-                    Bowl First
-                  </button>
-                </div>
+              <div className="grid grid-cols-2 p-0.5 rounded-xl bg-[#060E23] border border-slate-700/80">
+                <button
+                  type="button"
+                  onClick={() => setStartFromSecondInnings(false)}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition whitespace-nowrap ${
+                    !startFromSecondInnings
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  1st Innings
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStartFromSecondInnings(true)}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition whitespace-nowrap ${
+                    startFromSecondInnings
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  2nd Innings (Target)
+                </button>
               </div>
             </div>
+
+            {!startFromSecondInnings ? (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <p className="text-[11px] font-semibold text-slate-400 mb-1.5">Toss Won By</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setTossWinnerSide('teamA')}
+                        className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold truncate transition border ${
+                          tossWinnerSide === 'teamA'
+                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                            : 'bg-[#060E23] border-slate-700/80 text-slate-300 hover:border-slate-600'
+                        }`}
+                      >
+                        {displayTeamA}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTossWinnerSide('teamB')}
+                        className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold truncate transition border ${
+                          tossWinnerSide === 'teamB'
+                            ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                            : 'bg-[#060E23] border-slate-700/80 text-slate-300 hover:border-slate-600'
+                        }`}
+                      >
+                        {displayTeamB}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-[11px] font-semibold text-slate-400 mb-1.5">Opted To</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setTossDecision('Bat')}
+                        className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold transition border ${
+                          tossDecision === 'Bat'
+                            ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md shadow-amber-500/20'
+                            : 'bg-[#060E23] border-slate-700/80 text-slate-300 hover:border-slate-600'
+                        }`}
+                      >
+                        Bat First
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTossDecision('Field')}
+                        className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold transition border ${
+                          tossDecision === 'Field'
+                            ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md shadow-amber-500/20'
+                            : 'bg-[#060E23] border-slate-700/80 text-slate-300 hover:border-slate-600'
+                        }`}
+                      >
+                        Bowl First
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <p className="text-[11px] font-semibold text-emerald-300">
+                  {battingTeamLabel} bats first
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-[11px] text-slate-300">
+                  1st innings not scored in the app? Just enter the target and start scoring the chase right away.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <p className="text-[11px] font-semibold text-slate-400 mb-1.5">
+                      Which Team is Chasing? *
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setChasingTeamSide('teamA')}
+                        className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold truncate transition border ${
+                          chasingTeamSide === 'teamA'
+                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                            : 'bg-[#060E23] border-slate-700/80 text-slate-300 hover:border-slate-600'
+                        }`}
+                      >
+                        {displayTeamA}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setChasingTeamSide('teamB')}
+                        className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold truncate transition border ${
+                          chasingTeamSide === 'teamB'
+                            ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                            : 'bg-[#060E23] border-slate-700/80 text-slate-300 hover:border-slate-600'
+                        }`}
+                      >
+                        {displayTeamB}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-amber-300 mb-1.5">
+                      Target Runs (To Win) *
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={999}
+                      required={startFromSecondInnings}
+                      value={targetRuns}
+                      onChange={(e) => setTargetRuns(e.target.value)}
+                      placeholder="e.g. 125"
+                      className="w-full min-h-[42px] px-3 py-2 bg-[#060E23] border border-amber-400/60 rounded-xl text-base font-extrabold text-white font-mono tabular-nums placeholder-slate-500 focus:outline-none focus:border-amber-300"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      1st Inn. Wickets (Optional)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10}
+                      value={firstInningsWickets}
+                      onChange={(e) => setFirstInningsWickets(e.target.value)}
+                      placeholder="0–10"
+                      className="w-full px-3 py-2 bg-[#060E23] border border-slate-700 rounded-xl text-xs text-white font-mono tabular-nums placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      1st Inn. Overs (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={firstInningsOvers}
+                      onChange={(e) => setFirstInningsOvers(e.target.value)}
+                      placeholder={`${totalOvers}.0`}
+                      className="w-full px-3 py-2 bg-[#060E23] border border-slate-700 rounded-xl text-xs text-white font-mono tabular-nums placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
+                </div>
+
+                {hasValidTarget && (
+                  <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-400/30 text-xs font-semibold text-amber-200">
+                    {bowlingTeamLabel} scored {Math.max(0, parsedTargetRuns - 1)}/{parsedFirstInnWickets} ({firstInningsOvers.trim() || `${totalOvers}.0`} ov) · {battingTeamLabel} needs <span className="font-mono font-black text-white">{parsedTargetRuns}</span> runs to win.
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* SECTION 4: EASY CRICKET OPENING PLAYERS */}
@@ -741,7 +890,15 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
               className="w-full min-h-[48px] py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 hover:brightness-110 text-slate-950 text-sm font-extrabold shadow-lg shadow-emerald-500/25 transition flex items-center justify-center gap-2 whitespace-nowrap"
             >
               <Play className="w-4 h-4 fill-current shrink-0" />
-              <span>{startImmediately ? 'Start Match & Score Now' : 'Save Match Fixture'}</span>
+              <span>
+                {startFromSecondInnings
+                  ? startImmediately
+                    ? 'Start 2nd Innings & Score Now'
+                    : 'Save 2nd Innings Target'
+                  : startImmediately
+                  ? 'Start Match & Score Now'
+                  : 'Save Match Fixture'}
+              </span>
             </button>
           </div>
         </form>

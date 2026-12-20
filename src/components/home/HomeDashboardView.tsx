@@ -26,6 +26,7 @@ import {
   Link2,
   Pencil,
   Trash2,
+  Eye,
 } from 'lucide-react';
 import {
   BoardCompetition,
@@ -38,7 +39,12 @@ import {
   TournamentTeam,
   UserAccount,
 } from '../../types';
-import { canManageMatch, cricketEngine } from '../../services/cricketEngine';
+import {
+  canDeleteMatch,
+  canManageMatch,
+  cricketEngine,
+  isMatchActivelyLive,
+} from '../../services/cricketEngine';
 import { EditMatchModal } from '../matches/EditMatchModal';
 import { boardService } from '../../services/boardService';
 import { linkedClubService } from '../../services/linkedClubService';
@@ -183,11 +189,25 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
 
   useEffect(() => {
     refreshData();
+    cricketEngine.refreshMatchesFromServer().catch(() => {});
     boardService.syncWithServer().catch(() => {});
     const unsub = cricketEngine.subscribe(refreshData);
     const unsubBoards = boardService.subscribe(refreshData);
     const unsubDb = db.subscribe((next) => setPlayersCount((next.players || []).length));
     const unsubFn = appFunctionsService.subscribe(() => setFnRevision((v) => v + 1));
+
+    const handleSyncMatches = () => {
+      if (document.visibilityState === 'visible') {
+        cricketEngine.refreshMatchesFromServer().catch(() => {});
+      }
+    };
+    window.addEventListener('focus', handleSyncMatches);
+    document.addEventListener('visibilitychange', handleSyncMatches);
+    const livePollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        cricketEngine.refreshMatchesFromServer().catch(() => {});
+      }
+    }, 8000);
 
     let mounted = true;
     linkedClubService
@@ -216,6 +236,9 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
 
     return () => {
       mounted = false;
+      window.clearInterval(livePollTimer);
+      window.removeEventListener('focus', handleSyncMatches);
+      document.removeEventListener('visibilitychange', handleSyncMatches);
       unsub();
       unsubBoards();
       unsubDb();
@@ -233,9 +256,13 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
 
   const liveMatches = useMemo(
     () =>
-      matches.filter(
-        (m) => m.status === 'Live' || m.status === 'Innings Break' || m.status === 'Toss',
-      ),
+      matches
+        .filter((m) => isMatchActivelyLive(m))
+        .sort((a, b) => {
+          const aTs = new Date(a.lastUpdated || a.date || 0).getTime() || 0;
+          const bTs = new Date(b.lastUpdated || b.date || 0).getTime() || 0;
+          return bTs - aTs;
+        }),
     [matches],
   );
 
@@ -281,7 +308,9 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
 
     return [...localItems, ...linkedItems];
   }, [liveMatches, linkedClubs, onViewPublicScoreboard, onNavigateToLinkedClubs]);
-  const upcomingMatches = matches.filter((m) => m.status === 'Fixture').slice(0, 4);
+  const upcomingMatches = matches
+    .filter((m) => m.status === 'Fixture' && !isMatchActivelyLive(m))
+    .slice(0, 4);
   const recentCompletedMatches = matches
     .filter((m) => m.status === 'Completed' || m.status === 'Abandoned')
     .slice(0, 4);
@@ -966,6 +995,203 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         </div>
       </section>
 
+      {/* ==================== 1A. LIVE MATCHES LIST (ALL USER-CREATED MATCHES + ADMIN CONTROLS) ==================== */}
+      {liveMatches.length > 0 && (
+        <section
+          aria-label="Live Matches"
+          className="rounded-3xl border border-rose-500/35 cs-panel p-4 sm:p-6 space-y-4 shadow-[0_20px_54px_rgba(2,6,23,0.55)]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-white/10">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center shrink-0">
+                <Radio className="w-4 h-4 text-rose-400 animate-pulse" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="font-display text-base sm:text-lg font-extrabold text-white tracking-tight flex items-center gap-2">
+                  <span>Live Matches</span>
+                  <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-mono font-black tabular-nums">
+                    {liveMatches.length}
+                  </span>
+                </h2>
+                <p className="text-[11px] sm:text-xs text-slate-300">
+                  Real-time user &amp; board matches with live ball-by-ball scoring
+                </p>
+              </div>
+            </div>
+
+            {isTargetActive('matches') && (
+              <button
+                type="button"
+                onClick={onNavigateToMatches}
+                className="text-xs font-bold text-rose-300 hover:text-rose-200 flex items-center gap-1 transition whitespace-nowrap"
+              >
+                <span>Open Match Center</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {matchActionError && (
+            <div className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-400/40 text-xs font-semibold text-rose-200">
+              {matchActionError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {liveMatches.map((m) => {
+              const inn1 = m.innings1 || (m as any).innings?.[0];
+              const inn2 = m.innings2 || (m as any).innings?.[1];
+              const teamAName = m.teamA?.teamName || (m.teamA as any)?.name || 'Team A';
+              const teamBName = m.teamB?.teamName || (m.teamB as any)?.name || 'Team B';
+              const statusLabel =
+                m.status === 'Innings Break'
+                  ? 'INNINGS BREAK'
+                  : m.status === 'Toss'
+                    ? 'TOSS'
+                    : 'LIVE';
+              const canManage = canManageMatch(m, user);
+              const canDelete = canDeleteMatch(user);
+
+              return (
+                <div
+                  key={m.id}
+                  className="rounded-2xl cs-panel-elevated border border-rose-400/35 hover:border-rose-400/60 p-4 flex flex-col justify-between gap-3 transition"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span className="px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-400/40 text-rose-300 font-black tracking-wider uppercase text-[10px] flex items-center gap-1 shrink-0">
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                        {statusLabel}
+                      </span>
+                      <span className="font-semibold text-slate-300 truncate">
+                        {[m.format || 'T20', m.venue].filter(Boolean).join(' · ')}
+                      </span>
+                    </div>
+                    {(m.ownerName || (userIsAdmin && m.ownerMobile)) && (
+                      <span className="text-[10px] font-semibold text-cyan-300 truncate max-w-[210px]">
+                        Scorer: {m.ownerName || 'User'}
+                        {userIsAdmin && m.ownerMobile ? ` (${m.ownerMobile})` : ''}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5 text-sm tabular-nums">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-bold text-white truncate">{teamAName}</span>
+                      <span className="font-mono font-black text-amber-300 shrink-0">
+                        {inn1 ? `${inn1.totalRuns}/${inn1.wickets}` : '0/0'}
+                        <span className="text-[11px] font-normal text-slate-300 ml-1">
+                          ({inn1?.oversBowled || '0.0'})
+                        </span>
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-bold text-slate-200 truncate">{teamBName}</span>
+                      <span className="font-mono font-black text-cyan-300 shrink-0">
+                        {inn2 && ((inn2.balls?.length || 0) > 0 || inn2.totalRuns > 0 || inn2.wickets > 0)
+                          ? `${inn2.totalRuns}/${inn2.wickets}`
+                          : 'Yet to bat'}
+                        {inn2 && ((inn2.balls?.length || 0) > 0 || inn2.totalRuns > 0 || inn2.wickets > 0) && (
+                          <span className="text-[11px] font-normal text-slate-300 ml-1">
+                            ({inn2.oversBowled || '0.0'})
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  </div>
+
+                  {m.statusNote && (
+                    <div className="text-[11px] text-slate-300 leading-snug line-clamp-2">
+                      {m.statusNote}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-white/10">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onViewPublicScoreboard(m.id)}
+                        className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-xs transition flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-cyan-300" />
+                        <span>Live Scorecard</span>
+                      </button>
+
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={() => onScoreMatch(m.id)}
+                          className="min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs transition flex items-center gap-1.5 whitespace-nowrap shadow"
+                        >
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          <span>{userIsAdmin ? 'Admin Score' : 'Score Match'}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {canManage && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {confirmDeleteMatchId === m.id && canDelete ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                try {
+                                  cricketEngine.deleteMatch(m.id, user);
+                                  setConfirmDeleteMatchId(null);
+                                  setMatchActionError(null);
+                                  refreshData();
+                                } catch (err: any) {
+                                  setMatchActionError(err?.message || 'Unable to delete match.');
+                                  setConfirmDeleteMatchId(null);
+                                }
+                              }}
+                              className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-[11px] transition whitespace-nowrap"
+                            >
+                              Delete
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteMatchId(null)}
+                              className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 font-bold text-[11px] transition whitespace-nowrap"
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setEditingMatch(m)}
+                              aria-label="Edit live match"
+                              title="Edit Match"
+                              className="min-h-[36px] min-w-[36px] p-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 transition flex items-center justify-center"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteMatchId(m.id)}
+                                aria-label="Delete live match"
+                                title="Delete Match (App Admin Only)"
+                                className="min-h-[36px] min-w-[36px] p-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-rose-300 transition flex items-center justify-center"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* ==================== 1B. LINKED CLUB TOP 5 SMART SLIDER (IN-FLOW, ZERO OVERLAP) ==================== */}
       {isTargetActive('linked_clubs') && onNavigateToLinkedClubs && (
         <HomeLinkedClubTickerPanel onOpenLinkedClubs={onNavigateToLinkedClubs} />
@@ -1123,7 +1349,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
 
                     <div className="flex items-center gap-1.5 shrink-0">
                       {canManageMatch(m, user) && (
-                        confirmDeleteMatchId === m.id ? (
+                        confirmDeleteMatchId === m.id && canDeleteMatch(user) ? (
                           <>
                             <button
                               type="button"
@@ -1160,15 +1386,17 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteMatchId(m.id)}
-                              aria-label="Delete scheduled match"
-                              title="Delete Match"
-                              className="min-h-[36px] min-w-[36px] p-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-rose-300 transition flex items-center justify-center"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {canDeleteMatch(user) && (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteMatchId(m.id)}
+                                aria-label="Delete scheduled match"
+                                title="Delete Match (App Admin Only)"
+                                className="min-h-[36px] min-w-[36px] p-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-rose-300 transition flex items-center justify-center"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </>
                         )
                       )}

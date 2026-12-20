@@ -40,6 +40,7 @@ import {
 import { authService } from '../../services/authService';
 import { securityService } from '../../services/securityService';
 import { themeService } from '../../services/themeService';
+import { ThemePreviewCard } from '../common/ThemePreviewCard';
 import { isAppAdmin } from '../../utils/rbac';
 import { AppFunctionsDashboardView } from '../AppFunctionsDashboardView';
 import { StepUpAuthModal } from '../security/StepUpAuthModal';
@@ -1495,33 +1496,20 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   {themeService.getAvailableThemes().map((t) => {
                     const isSelected = activeThemeId === t.id;
                     const isBusy = applyingThemeId === t.id;
                     return (
-                      <button
+                      <ThemePreviewCard
                         key={t.id}
-                        type="button"
-                        disabled={isBusy}
+                        theme={t}
+                        isActive={isSelected}
+                        isSelected={isSelected}
+                        isBusy={isBusy}
                         onClick={() => handleApplyTheme(t.id)}
-                        className={`p-4 rounded-xl border text-left transition space-y-2 ${
-                          isSelected
-                            ? 'bg-emerald-950/40 border-emerald-500 text-white'
-                            : 'bg-slate-950/70 border-slate-800 hover:border-slate-600 text-slate-200'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold">{t.name}</span>
-                          <span
-                            className="w-4 h-4 rounded-full border border-white/20 shrink-0"
-                            style={{ backgroundColor: t.primaryColor }}
-                          />
-                        </div>
-                        <div className="text-[11px] font-semibold text-emerald-400">
-                          {isBusy ? 'Applying...' : isSelected ? 'Active Globally' : 'Apply Theme'}
-                        </div>
-                      </button>
+                        actionLabel={isSelected ? 'Active Globally' : 'Apply Theme'}
+                      />
                     );
                   })}
                 </div>
