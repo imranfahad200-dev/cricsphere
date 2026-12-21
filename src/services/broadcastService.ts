@@ -34,7 +34,7 @@ import {
   DEFAULT_AUTOPILOT_RULES,
   DEFAULT_BROADCAST_SPONSORS,
 } from './broadcastTemplates';
-import { resolvePlayerBroadcastImage } from './broadcastPlayerResolver';
+import { resolvePlayerBroadcastImage, resolvePlayerImage } from './broadcastPlayerResolver';
 import {
   tournamentTopPerformerResolver,
   TournamentTopPerformersResult,
@@ -398,9 +398,42 @@ class BroadcastService {
       (bw) => bw.playerId === currentInnings.currentBowlerId
     );
 
+    const resolveActivePhoto = (
+      playerId: string | undefined,
+      playerName: string | undefined,
+      squad: typeof battingSquad,
+      rawEntry: any
+    ): string | undefined => {
+      const snapById = playerId ? squad.playerSnapshots?.[playerId] : undefined;
+      const otherSquad = squad === battingSquad ? bowlingSquad : battingSquad;
+      const snapOther = playerId ? otherSquad.playerSnapshots?.[playerId] : undefined;
+      const normalized = (playerName || '').trim().toLowerCase();
+      const findByName = (snaps?: Record<string, any>) => {
+        if (!snaps || !normalized) return undefined;
+        return Object.values(snaps).find(
+          (s: any) => s?.name?.trim().toLowerCase() === normalized && (s?.photoUrl || s?.avatar || s?.imageUrl || s?.photo)
+        );
+      };
+      const hintUrl =
+        rawEntry?.photoUrl ||
+        snapById?.photoUrl ||
+        snapOther?.photoUrl ||
+        findByName(squad.playerSnapshots)?.photoUrl ||
+        findByName(otherSquad.playerSnapshots)?.photoUrl;
+      const resolved = resolvePlayerImage(playerId, {
+        photoUrl: hintUrl,
+        name: playerName,
+      });
+      if (resolved && resolved.imageSource !== 'fallback_silhouette' && resolved.imageUrl) {
+        return resolved.imageUrl;
+      }
+      return undefined;
+    };
+
     const striker = {
       id: rawStriker?.playerId || 'striker',
       name: rawStriker?.name || 'Striker',
+      photoUrl: resolveActivePhoto(rawStriker?.playerId, rawStriker?.name, battingSquad, rawStriker),
       runs: rawStriker?.runs || 0,
       balls: rawStriker?.balls || 0,
       fours: rawStriker?.fours || 0,
@@ -412,6 +445,7 @@ class BroadcastService {
     const nonStriker = {
       id: rawNonStriker?.playerId || 'non_striker',
       name: rawNonStriker?.name || 'Non-Striker',
+      photoUrl: resolveActivePhoto(rawNonStriker?.playerId, rawNonStriker?.name, battingSquad, rawNonStriker),
       runs: rawNonStriker?.runs || 0,
       balls: rawNonStriker?.balls || 0,
       fours: rawNonStriker?.fours || 0,
@@ -423,6 +457,7 @@ class BroadcastService {
     const bowler = {
       id: rawBowler?.playerId || 'bowler',
       name: rawBowler?.name || 'Bowler',
+      photoUrl: resolveActivePhoto(rawBowler?.playerId, rawBowler?.name, bowlingSquad, rawBowler),
       overs: rawBowler?.overs || '0.0',
       maidens: rawBowler?.maidens || 0,
       runs: rawBowler?.runs || 0,
@@ -430,12 +465,15 @@ class BroadcastService {
       economy: rawBowler?.economy || 0,
     };
 
-    // Calculate over balls for the current over
+    // Calculate over balls strictly for the ACTIVE over — clears immediately after over completion!
     const ballsPerOver = match.rules?.ballsPerOver || 6;
     const totalBalls = currentInnings.balls || [];
-    const legalBallsInCurrentOver = currentInnings.legalBallsBowled % ballsPerOver;
-    // Extract recent deliveries for current over strip
-    const currentOverDeliveries = this.extractCurrentOverBalls(totalBalls, ballsPerOver, match.rules);
+    const currentOverDeliveries = this.extractCurrentOverBalls(
+      totalBalls,
+      ballsPerOver,
+      match.rules,
+      currentInnings.legalBallsBowled
+    );
 
     // Run rates & equations
     const oversDecimal = currentInnings.legalBallsBowled / ballsPerOver;
@@ -521,15 +559,27 @@ class BroadcastService {
 
   private extractCurrentOverBalls(
     balls: DetailedBall[],
-    _ballsPerOver: number,
-    rules?: { wideRuns?: number; noBallRuns?: number }
+    ballsPerOver: number,
+    rules?: { wideRuns?: number; noBallRuns?: number },
+    legalBallsBowled?: number
   ): BroadcastBallRecord[] {
     if (!balls || balls.length === 0) return [];
 
-    // Find deliveries in the current over
-    // Group by current overNumber from the last ball
-    const lastBall = balls[balls.length - 1];
-    const currentOverBalls = balls.filter((b) => b.overNumber === lastBall.overNumber);
+    const safeBallsPerOver = ballsPerOver > 0 ? ballsPerOver : 6;
+    const effectiveLegalBalls =
+      typeof legalBallsBowled === 'number' && Number.isFinite(legalBallsBowled)
+        ? legalBallsBowled
+        : balls.filter(
+            (b) =>
+              b.isLegalDelivery !== false &&
+              b.extraType !== 'wide' &&
+              b.extraType !== 'noball'
+          ).length;
+
+    // 0-indexed active over number: immediately increments on every completed over (6, 12, 18, ...),
+    // clearing previous over's deliveries so the bowler strip always shows fresh new-over data!
+    const activeOverNumber = Math.floor(effectiveLegalBalls / safeBallsPerOver);
+    const currentOverBalls = balls.filter((b) => b.overNumber === activeOverNumber);
 
     return currentOverBalls.map((b, idx) => {
       const runs = b.totalBallRuns ?? (b.batterRuns + (b.extraRuns || 0));

@@ -108,147 +108,173 @@ export function preloadPlayerImages(urls: (string | undefined)[]): void {
   });
 }
 
+function extractValidPhotoUrl(obj: any): string | null {
+  if (!obj || typeof obj !== 'object') return null;
+  const candidates = [
+    obj.photoUrl,
+    obj.profileImage,
+    obj.avatar,
+    obj.imageUrl,
+    obj.photo,
+    obj.image,
+  ];
+  for (const c of candidates) {
+    if (typeof c === 'string') {
+      const trimmed = c.trim();
+      if (
+        trimmed.length > 5 &&
+        !trimmed.includes('undefined') &&
+        !trimmed.includes('null') &&
+        trimmed !== CRICSPHERE_DEFAULT_PLAYER_SILHOUETTE
+      ) {
+        return trimmed;
+      }
+    }
+  }
+  return null;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('cs-player-photo-updated', ((ev: CustomEvent) => {
+    const pid = ev?.detail?.playerId;
+    if (pid) {
+      // Clear full cache because name-indexed entries may also reference this player
+      resolvedImageCache.clear();
+    } else {
+      invalidatePlayerImageCache();
+    }
+  }) as EventListener);
+}
+
 /**
  * Centralized CricSphere Player Profile Image Resolver returning full NormalizedPlayerImage
  */
 export function resolvePlayerImage(
   playerId?: string | number,
-  playerHint?: { photoUrl?: string; name?: string; imageId?: string }
+  playerHint?: { photoUrl?: string; name?: string; imageId?: string; avatar?: string; imageUrl?: string; photo?: string; image?: string; profileImage?: string }
 ): NormalizedPlayerImage {
-  const pid = playerId !== undefined && playerId !== null ? String(playerId) : 'unknown';
+  const pid = playerId !== undefined && playerId !== null ? String(playerId).trim() : '';
+  const safePid = pid || 'unknown';
+  const hintUrl = extractValidPhotoUrl(playerHint);
+  const candidateName = playerHint?.name?.trim().toLowerCase() || '';
 
-  // Check memory cache
-  const cacheKey = `${pid}_${playerHint?.name || ''}_${playerHint?.photoUrl || ''}`;
-  if (resolvedImageCache.has(cacheKey)) {
-    return resolvedImageCache.get(cacheKey)!;
+  // Check memory cache (only genuine resolved photos are cached — NEVER fallback silhouettes)
+  const cacheKey = `${safePid}_${candidateName}_${hintUrl || ''}`;
+  const cached = resolvedImageCache.get(cacheKey);
+  if (cached && cached.imageSource !== 'fallback_silhouette') {
+    return cached;
   }
 
-  // 1. Check explicit playerHint photoUrl
-  if (playerHint?.photoUrl && typeof playerHint.photoUrl === 'string') {
-    const trimmed = playerHint.photoUrl.trim();
-    if (trimmed.length > 5 && !trimmed.includes('undefined') && !trimmed.includes('null')) {
-      preloadPlayerImage(trimmed);
-      const res: NormalizedPlayerImage = {
-        playerId: pid,
-        imageId: playerHint.imageId,
-        imageUrl: trimmed,
-        imageSource: trimmed.startsWith('data:') ? 'universal_upload' : 'player_profile',
-        mimeType: detectMimeType(trimmed),
-        width: 400,
-        height: 400,
-        aspectRatio: 1,
-        exists: true,
-        accessible: true,
-      };
-      resolvedImageCache.set(cacheKey, res);
-      return res;
-    }
+  // 1. Check explicit playerHint photo URL
+  if (hintUrl) {
+    preloadPlayerImage(hintUrl);
+    const res: NormalizedPlayerImage = {
+      playerId: safePid,
+      imageId: playerHint?.imageId,
+      imageUrl: hintUrl,
+      imageSource: hintUrl.startsWith('data:') ? 'universal_upload' : 'player_profile',
+      mimeType: detectMimeType(hintUrl),
+      width: 400,
+      height: 400,
+      aspectRatio: 1,
+      exists: true,
+      accessible: true,
+    };
+    resolvedImageCache.set(cacheKey, res);
+    return res;
   }
 
-  // 2. Lookup registered player in Board Service or CricSphere Database
-  if (pid && pid !== 'unknown') {
-    try {
-      // First check board service
+  // 2. Lookup registered player in Board Service or CricSphere Database (by ID first, then name)
+  try {
+    if (pid && pid !== 'unknown') {
       const boardPlayer = boardService.getPlayerById(pid);
-      if (boardPlayer?.photoUrl && typeof boardPlayer.photoUrl === 'string') {
-        const trimmed = boardPlayer.photoUrl.trim();
-        if (trimmed.length > 5 && !trimmed.includes('undefined') && !trimmed.includes('null')) {
-          preloadPlayerImage(trimmed);
-          const res: NormalizedPlayerImage = {
-            playerId: pid,
-            imageUrl: trimmed,
-            imageSource: 'board_registry',
-            mimeType: detectMimeType(trimmed),
-            width: 400,
-            height: 400,
-            aspectRatio: 1,
-            exists: true,
-            accessible: true,
-          };
-          resolvedImageCache.set(cacheKey, res);
-          return res;
-        }
+      const bpUrl = extractValidPhotoUrl(boardPlayer);
+      if (bpUrl) {
+        preloadPlayerImage(bpUrl);
+        const res: NormalizedPlayerImage = {
+          playerId: safePid,
+          imageUrl: bpUrl,
+          imageSource: 'board_registry',
+          mimeType: detectMimeType(bpUrl),
+          width: 400,
+          height: 400,
+          aspectRatio: 1,
+          exists: true,
+          accessible: true,
+        };
+        resolvedImageCache.set(cacheKey, res);
+        return res;
       }
 
-      // Then check central db
       const dbPlayer = db.getPlayer(pid);
-      if (dbPlayer?.photoUrl && typeof dbPlayer.photoUrl === 'string') {
-        const trimmed = dbPlayer.photoUrl.trim();
-        if (trimmed.length > 5 && !trimmed.includes('undefined') && !trimmed.includes('null')) {
-          preloadPlayerImage(trimmed);
-          const res: NormalizedPlayerImage = {
-            playerId: pid,
-            imageUrl: trimmed,
-            imageSource: 'player_profile',
-            mimeType: detectMimeType(trimmed),
-            width: 400,
-            height: 400,
-            aspectRatio: 1,
-            exists: true,
-            accessible: true,
-          };
-          resolvedImageCache.set(cacheKey, res);
-          return res;
-        }
+      const dbUrl = extractValidPhotoUrl(dbPlayer);
+      if (dbUrl) {
+        preloadPlayerImage(dbUrl);
+        const res: NormalizedPlayerImage = {
+          playerId: safePid,
+          imageUrl: dbUrl,
+          imageSource: 'player_profile',
+          mimeType: detectMimeType(dbUrl),
+          width: 400,
+          height: 400,
+          aspectRatio: 1,
+          exists: true,
+          accessible: true,
+        };
+        resolvedImageCache.set(cacheKey, res);
+        return res;
       }
-
-      // Also check by name
-      if (playerHint?.name) {
-        const candidateName = playerHint.name.trim().toLowerCase();
-        const allBoardPlayers = boardService.getAllPlayers ? boardService.getAllPlayers() : [];
-        const foundBoard = allBoardPlayers.find((p) => p.name?.trim().toLowerCase() === candidateName);
-        if (foundBoard?.photoUrl && typeof foundBoard.photoUrl === 'string') {
-          const trimmed = foundBoard.photoUrl.trim();
-          if (trimmed.length > 5) {
-            preloadPlayerImage(trimmed);
-            const res: NormalizedPlayerImage = {
-              playerId: pid,
-              imageUrl: trimmed,
-              imageSource: 'board_registry',
-              mimeType: detectMimeType(trimmed),
-              width: 400,
-              height: 400,
-              aspectRatio: 1,
-              exists: true,
-              accessible: true,
-            };
-            resolvedImageCache.set(cacheKey, res);
-            return res;
-          }
-        }
-
-        const allPlayers = db.getState()?.players || [];
-        const found = allPlayers.find(
-          (p) => p.name?.trim().toLowerCase() === candidateName
-        );
-        if (found?.photoUrl && typeof found.photoUrl === 'string') {
-          const trimmed = found.photoUrl.trim();
-          if (trimmed.length > 5) {
-            preloadPlayerImage(trimmed);
-            const res: NormalizedPlayerImage = {
-              playerId: pid,
-              imageUrl: trimmed,
-              imageSource: 'player_profile',
-              mimeType: detectMimeType(trimmed),
-              width: 400,
-              height: 400,
-              aspectRatio: 1,
-              exists: true,
-              accessible: true,
-            };
-            resolvedImageCache.set(cacheKey, res);
-            return res;
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('[BroadcastPlayerResolver] DB player resolution error:', e);
     }
+
+    // Name-based lookup runs even when player ID is missing/temp/mismatched
+    if (candidateName && candidateName !== 'striker' && candidateName !== 'non-striker' && candidateName !== 'bowler') {
+      const allBoardPlayers = boardService.getAllPlayers ? boardService.getAllPlayers() : [];
+      const foundBoard = allBoardPlayers.find((p) => p.name?.trim().toLowerCase() === candidateName && extractValidPhotoUrl(p));
+      const foundBoardUrl = extractValidPhotoUrl(foundBoard);
+      if (foundBoardUrl) {
+        preloadPlayerImage(foundBoardUrl);
+        const res: NormalizedPlayerImage = {
+          playerId: safePid,
+          imageUrl: foundBoardUrl,
+          imageSource: 'board_registry',
+          mimeType: detectMimeType(foundBoardUrl),
+          width: 400,
+          height: 400,
+          aspectRatio: 1,
+          exists: true,
+          accessible: true,
+        };
+        resolvedImageCache.set(cacheKey, res);
+        return res;
+      }
+
+      const allPlayers = db.getState()?.players || [];
+      const foundDb = allPlayers.find((p) => p.name?.trim().toLowerCase() === candidateName && extractValidPhotoUrl(p));
+      const foundDbUrl = extractValidPhotoUrl(foundDb);
+      if (foundDbUrl) {
+        preloadPlayerImage(foundDbUrl);
+        const res: NormalizedPlayerImage = {
+          playerId: safePid,
+          imageUrl: foundDbUrl,
+          imageSource: 'player_profile',
+          mimeType: detectMimeType(foundDbUrl),
+          width: 400,
+          height: 400,
+          aspectRatio: 1,
+          exists: true,
+          accessible: true,
+        };
+        resolvedImageCache.set(cacheKey, res);
+        return res;
+      }
+    }
+  } catch (e) {
+    console.warn('[BroadcastPlayerResolver] DB player resolution error:', e);
   }
 
-  // 3. Fallback: Authoritative CricSphere high-definition cricket silhouette
-  const fallback: NormalizedPlayerImage = {
-    playerId: pid,
+  // 3. Fallback: do NOT cache fallback so newly uploaded/hydrated photos appear immediately!
+  return {
+    playerId: safePid,
     imageUrl: CRICSPHERE_DEFAULT_PLAYER_SILHOUETTE,
     imageSource: 'fallback_silhouette',
     mimeType: 'image/svg+xml',
@@ -258,8 +284,6 @@ export function resolvePlayerImage(
     exists: false,
     accessible: true,
   };
-  resolvedImageCache.set(cacheKey, fallback);
-  return fallback;
 }
 
 /**

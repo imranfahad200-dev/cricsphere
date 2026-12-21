@@ -420,7 +420,7 @@
   border-radius: 9999px;
 }
 
-/* Restore authentic dark tokens inside explicitly dark-locked broadcast / scorecard regions */
+/* Restore authentic dark tokens inside explicitly dark-locked broadcast / slide / scorecard regions */
 [data-theme-lock="dark"],
 .theme-keep-dark {
   --color-slate-950: #020617;
@@ -445,18 +445,97 @@
   --color-emerald-900: #064e3b;
   --color-emerald-950: #022c22;
 
-  --color-sky-200: #bae6fd;
-  --color-sky-300: #7dd3fc;
-  --color-sky-400: #38bdf8;
-  --color-amber-200: #fde68a;
-  --color-amber-300: #fcd34d;
-  --color-amber-400: #fbbf24;
-  --color-rose-200: #fecdd3;
-  --color-rose-300: #fda4af;
-  --color-rose-400: #fb7185;
+  --color-green-200: #bbf7d0;
+  --color-green-300: #86efac;
+  --color-green-400: #4ade80;
+  --color-green-800: #166534;
+  --color-green-900: #14532d;
+  --color-green-950: #052e16;
+
+  --color-teal-200: #99f6e4;
+  --color-teal-300: #5eead4;
+  --color-teal-400: #2dd4bf;
+  --color-teal-800: #115e59;
+  --color-teal-900: #134e4a;
+  --color-teal-950: #042f2e;
+
   --color-cyan-200: #a5f3fc;
   --color-cyan-300: #67e8f9;
   --color-cyan-400: #22d3ee;
+  --color-cyan-800: #155e75;
+  --color-cyan-900: #164e63;
+  --color-cyan-950: #083344;
+
+  --color-sky-200: #bae6fd;
+  --color-sky-300: #7dd3fc;
+  --color-sky-400: #38bdf8;
+  --color-sky-800: #075985;
+  --color-sky-900: #0c4a6e;
+  --color-sky-950: #082f49;
+
+  --color-blue-200: #bfdbfe;
+  --color-blue-300: #93c5fd;
+  --color-blue-400: #60a5fa;
+  --color-blue-800: #1e40af;
+  --color-blue-900: #1e3a8a;
+  --color-blue-950: #172554;
+
+  --color-indigo-200: #c7d2fe;
+  --color-indigo-300: #a5b4fc;
+  --color-indigo-400: #818cf8;
+  --color-indigo-800: #3730a3;
+  --color-indigo-900: #312e81;
+  --color-indigo-950: #1e1b4b;
+
+  --color-violet-200: #ddd6fe;
+  --color-violet-300: #c4b5fd;
+  --color-violet-400: #a78bfa;
+  --color-violet-800: #5b21b6;
+  --color-violet-900: #4c1d95;
+  --color-violet-950: #2e1065;
+
+  --color-purple-200: #e9d5ff;
+  --color-purple-300: #d8b4fe;
+  --color-purple-400: #c084fc;
+  --color-purple-800: #6b21a8;
+  --color-purple-900: #581c87;
+  --color-purple-950: #3b0764;
+
+  --color-amber-200: #fde68a;
+  --color-amber-300: #fcd34d;
+  --color-amber-400: #fbbf24;
+  --color-amber-800: #92400e;
+  --color-amber-900: #78350f;
+  --color-amber-950: #451a03;
+
+  --color-yellow-200: #fef08a;
+  --color-yellow-300: #fde047;
+  --color-yellow-400: #facc15;
+  --color-yellow-900: #713f12;
+  --color-yellow-950: #422006;
+
+  --color-orange-200: #fed7aa;
+  --color-orange-300: #fdba74;
+  --color-orange-400: #fb923c;
+  --color-orange-900: #7c2d12;
+  --color-orange-950: #431407;
+
+  --color-rose-200: #fecdd3;
+  --color-rose-300: #fda4af;
+  --color-rose-400: #fb7185;
+  --color-rose-800: #9f1239;
+  --color-rose-900: #881337;
+  --color-rose-950: #4c0519;
+
+  --color-red-200: #fecaca;
+  --color-red-300: #fca5a5;
+  --color-red-400: #f87171;
+  --color-red-800: #991b1b;
+  --color-red-900: #7f1d1d;
+  --color-red-950: #450a0a;
+}
+
+:where([data-theme-lock="dark"], .theme-keep-dark) {
   color: #f8fafc;
 }
 
@@ -465,8 +544,14 @@
   color: var(--cs-text);
 }
 
+[data-theme-mode="light"] [data-theme-lock="dark"].text-white,
 [data-theme-mode="light"] [data-theme-lock="dark"] .text-white,
+[data-theme-mode="light"] .app-dynamic-theme-root [data-theme-lock="dark"].text-white,
+[data-theme-mode="light"] .app-dynamic-theme-root [data-theme-lock="dark"] .text-white,
+[data-theme-mode="light"] .theme-keep-dark.text-white,
 [data-theme-mode="light"] .theme-keep-dark .text-white,
+[data-theme-mode="light"] .app-dynamic-theme-root .theme-keep-dark.text-white,
+[data-theme-mode="light"] .app-dynamic-theme-root .theme-keep-dark .text-white,
 [data-theme-mode="light"] .app-dynamic-theme-root :is(
   [class*="bg-emerald-5"],
   [class*="bg-emerald-6"],
@@ -513,27 +598,49 @@
   [class*="bg-emerald-7"],
   [class*="bg-green-5"],
   [class*="bg-green-6"],
+  [class*="bg-green-7"],
+  [class*="bg-teal-5"],
+  [class*="bg-teal-6"],
+  [class*="bg-teal-7"],
   [class*="bg-rose-5"],
   [class*="bg-rose-6"],
+  [class*="bg-rose-7"],
   [class*="bg-red-5"],
   [class*="bg-red-6"],
+  [class*="bg-red-7"],
   [class*="bg-blue-5"],
   [class*="bg-blue-6"],
+  [class*="bg-blue-7"],
+  [class*="bg-sky-5"],
+  [class*="bg-sky-6"],
+  [class*="bg-sky-7"],
   [class*="bg-indigo-5"],
   [class*="bg-indigo-6"],
+  [class*="bg-indigo-7"],
+  [class*="bg-violet-5"],
+  [class*="bg-violet-6"],
+  [class*="bg-violet-7"],
   [class*="bg-purple-5"],
   [class*="bg-purple-6"],
-  [class*="bg-sky-6"],
+  [class*="bg-purple-7"],
   [class*="bg-cyan-6"],
+  [class*="bg-cyan-7"],
+  [class*="bg-amber-6"],
+  [class*="bg-amber-7"],
+  [class*="bg-orange-5"],
   [class*="bg-orange-6"],
   [class*="from-emerald-"],
   [class*="from-rose-"],
+  [class*="from-red-"],
   [class*="from-blue-"],
+  [class*="from-sky-"],
   [class*="from-indigo-"],
+  [class*="from-violet-"],
   [class*="from-purple-"],
   [class*="from-cyan-"],
+  [class*="from-teal-"],
   .bg-black
-) .text-white {
+) :is(.text-white, .fill-white) {
   color: #ffffff;
 }
 
@@ -546,7 +653,11 @@
   [class*="border-white/18"],
   [class*="border-white/20"],
   [class*="border-white/25"]
-) {
+):not([data-theme-lock="dark"]):not([data-theme-lock="dark"] *) {
+  border-color: var(--cs-border);
+}
+
+[data-theme-mode="light"] .app-dynamic-theme-root [class*="divide-white/"]:not([data-theme-lock="dark"]):not([data-theme-lock="dark"] *) > :not(:first-child) {
   border-color: var(--cs-border);
 }
 
@@ -554,7 +665,7 @@
   [class*="bg-white/5"],
   [class*="bg-white/8"],
   [class*="bg-white/10"]
-):not([data-theme-lock="dark"] *) {
+):not([data-theme-lock="dark"]):not([data-theme-lock="dark"] *) {
   background-color: rgba(15, 23, 42, 0.045);
 }
 
@@ -562,7 +673,7 @@
   [class*="hover:bg-white/10"]:hover,
   [class*="hover:bg-white/15"]:hover,
   [class*="hover:bg-white/20"]:hover
-):not([data-theme-lock="dark"] *) {
+):not([data-theme-lock="dark"]):not([data-theme-lock="dark"] *) {
   background-color: rgba(15, 23, 42, 0.08);
 }
 
@@ -578,7 +689,8 @@
   [class*="bg-[#050914]"],
   [class*="bg-[#070b12]"],
   [class*="bg-[#060b19]"],
-  [class*="bg-[#040814]"]
+  [class*="bg-[#040814]"],
+  [class*="bg-[#071128]"]
 ):not([data-theme-lock="dark"]):not([data-theme-lock="dark"] *) {
   background-color: var(--cs-surface);
   color: var(--cs-text);
@@ -587,14 +699,14 @@
 [data-theme-mode="light"] .app-dynamic-theme-root :is(
   [class*="bg-slate-950/"],
   [class*="bg-slate-900/"]
-):not([data-theme-lock="dark"]):not([data-theme-lock="dark"] *) {
+):not(.cs-smart-tab-rail):not([data-theme-lock="dark"]):not([data-theme-lock="dark"] *) {
   background-color: var(--cs-surface);
 }
 
-/* Form controls stay sharp and high-contrast in every theme */
-.app-dynamic-theme-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-.app-dynamic-theme-root select,
-.app-dynamic-theme-root textarea {
+/* Form controls stay sharp and high-contrast in every theme (never override dark-locked controls) */
+.app-dynamic-theme-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([data-theme-lock="dark"] *),
+.app-dynamic-theme-root select:not([data-theme-lock="dark"] *),
+.app-dynamic-theme-root textarea:not([data-theme-lock="dark"] *) {
   color: var(--cs-text);
   border-color: var(--cs-border);
 }
@@ -622,11 +734,52 @@
 [data-theme-mode="light"] [data-theme-lock="dark"] [class*="border-white/1"] {
   border-color: rgba(255, 255, 255, 0.14);
 }
+[data-theme-mode="light"] [data-theme-lock="dark"] [class*="border-white/15"] {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+[data-theme-mode="light"] [data-theme-lock="dark"] [class*="border-white/2"] {
+  border-color: rgba(255, 255, 255, 0.24);
+}
 [data-theme-mode="light"] [data-theme-lock="dark"] :is(
   [class*="bg-slate-950/"],
   [class*="bg-slate-900/"]
 ) {
-  background-color: rgba(15, 23, 42, 0.9);
+  background-color: rgba(10, 15, 30, 0.86);
+}
+[data-theme-mode="light"] [data-theme-lock="dark"] .text-white\/95 {
+  color: rgba(255, 255, 255, 0.96);
+}
+[data-theme-mode="light"] [data-theme-lock="dark"] .text-white\/90 {
+  color: rgba(255, 255, 255, 0.92);
+}
+[data-theme-mode="light"] [data-theme-lock="dark"] .text-white\/85,
+[data-theme-mode="light"] [data-theme-lock="dark"] .text-white\/80 {
+  color: rgba(255, 255, 255, 0.86);
+}
+[data-theme-mode="light"] [data-theme-lock="dark"] .text-white\/75,
+[data-theme-mode="light"] [data-theme-lock="dark"] .text-white\/70 {
+  color: rgba(255, 255, 255, 0.78);
+}
+[data-theme-mode="light"] [data-theme-lock="dark"] .text-slate-100\/90 {
+  color: rgba(241, 245, 249, 0.92);
+}
+[data-theme-mode="light"] [data-theme-lock="dark"] .text-slate-200\/90 {
+  color: rgba(226, 232, 240, 0.92);
+}
+[data-theme-mode="light"] [data-theme-lock="dark"] .text-slate-300\/85 {
+  color: rgba(203, 213, 225, 0.9);
+}
+[data-theme-mode="light"] [data-theme-lock="dark"] .text-slate-300\/90 {
+  color: rgba(203, 213, 225, 0.92);
+}
+[data-theme-mode="light"] [data-theme-lock="dark"] :is(.text-slate-100, .text-slate-200) {
+  color: #e2e8f0;
+}
+[data-theme-mode="light"] [data-theme-lock="dark"] .text-slate-300 {
+  color: #cbd5e1;
+}
+[data-theme-mode="light"] [data-theme-lock="dark"] .text-slate-400 {
+  color: #94a3b8;
 }
 
 @layer base {
@@ -702,37 +855,74 @@
 }
 
 .cs-tab-rail {
-  background-color: var(--cs-surface-inset);
-  border: 1px solid var(--cs-border);
+  background-color: color-mix(in srgb, var(--cs-surface-inset) 58%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cs-border) 75%, transparent);
   border-radius: var(--cs-radius-control);
+  backdrop-filter: blur(10px);
 }
 
 .cs-nav-surface {
-  background-color: var(--cs-nav-bg);
-  border-color: var(--cs-border);
+  background-color: color-mix(in srgb, var(--cs-nav-bg) 88%, transparent);
+  border-color: color-mix(in srgb, var(--cs-border) 80%, transparent);
   color: var(--cs-text);
+  backdrop-filter: blur(16px);
 }
 
-/* Crisp 100%-legible theme-aware navigation tabs (desktop & mobile) */
+/* Smart translucent idle state for Home/content-reading navigation bars */
+.cs-nav-surface-idle {
+  background-color: color-mix(in srgb, var(--cs-nav-bg) 42%, transparent);
+  border-color: color-mix(in srgb, var(--cs-border) 45%, transparent);
+  color: var(--cs-text);
+  backdrop-filter: blur(10px);
+}
+
+/* Smart translucent glass rail for in-page Home tabs & filters */
+.cs-smart-tab-rail {
+  background-color: color-mix(in srgb, var(--cs-surface) 38%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cs-border) 68%, transparent);
+  border-radius: var(--cs-radius-control);
+  backdrop-filter: blur(12px);
+  opacity: 0.72;
+  transition: opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease;
+}
+.cs-smart-tab-rail:hover,
+.cs-smart-tab-rail:focus-within,
+.cs-smart-tab-rail:active {
+  opacity: 1;
+  background-color: color-mix(in srgb, var(--cs-surface) 76%, transparent);
+  border-color: var(--cs-border-strong);
+}
+
+/* Crisp sleek smart tabs — refined translucent tint & hairline border instead of heavy full-color blocks */
 .cs-nav-tab {
   color: var(--cs-text-secondary);
   background-color: transparent;
+  border: 1px solid transparent;
   border-radius: var(--cs-radius-control);
-  transition: background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.16s ease;
 }
 .cs-nav-tab:hover {
   color: var(--cs-text);
   background-color: color-mix(in srgb, var(--cs-text) 8%, transparent);
 }
 .cs-nav-tab-active {
-  background-color: var(--cs-accent);
-  color: var(--cs-accent-ink);
+  background-color: color-mix(in srgb, var(--cs-accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cs-accent) 44%, transparent);
+  color: var(--cs-text);
   font-weight: 800;
   border-radius: var(--cs-radius-control);
-  box-shadow: 0 3px 12px color-mix(in srgb, var(--cs-accent) 32%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--cs-accent) 20%, transparent);
 }
 .cs-nav-tab-active svg {
-  color: var(--cs-accent-ink) !important;
+  color: var(--cs-accent) !important;
+}
+
+.cs-smart-tab-active {
+  background-color: color-mix(in srgb, var(--cs-accent) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cs-accent) 48%, transparent);
+  color: var(--cs-text);
+  font-weight: 800;
+  border-radius: var(--cs-radius-control);
 }
 
 .cs-btn-primary {
@@ -1118,3 +1308,563 @@ body.broadcast-mode #cricsphere-live-overlay-container {
   animation-fill-mode: forwards;
 }
 
+/* ==========================================================================
+   INTERNATIONAL BROADCAST TICKER STRIP PLAY STYLES (6 UNIQUE TRANSITIONS)
+   GPU-accelerated, OBS/vMix alpha-safe, respects prefers-reduced-motion
+   ========================================================================== */
+@keyframes tickerKineticSlice {
+  0% {
+    opacity: 0;
+    clip-path: polygon(0 0, 12% 0, 0 100%, 0 100%);
+    transform: translate3d(-28px, 0, 0) skewX(-6deg);
+  }
+  70% {
+    opacity: 1;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+    transform: translate3d(3px, 0, 0) skewX(0deg);
+  }
+  100% {
+    opacity: 1;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+    transform: translate3d(0, 0, 0) skewX(0deg);
+  }
+}
+
+@keyframes tickerShockwaveSlam {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(1.18);
+  }
+  58% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tickerBroadcastCurtain {
+  0% {
+    opacity: 0.1;
+    clip-path: inset(0 100% 0 0);
+    transform: translate3d(-12px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tickerCinemaFlip {
+  0% {
+    opacity: 0;
+    transform: perspective(1200px) rotateX(52deg) translate3d(0, 22px, 0);
+  }
+  68% {
+    opacity: 1;
+    transform: perspective(1200px) rotateX(-5deg) translate3d(0, -2px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1200px) rotateX(0deg) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tickerPowerRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 44px, 0) scale(0.96);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -5px, 0) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tickerGlassGlide {
+  0% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translate3d(34px, 0, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tickerSheenPass {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.48;
+  }
+  82% {
+    opacity: 0.25;
+  }
+  100% {
+    transform: translate3d(240%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes tickerImpactRing {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+@keyframes tickerDigitFlip {
+  0% {
+    opacity: 0;
+    transform: perspective(420px) rotateX(-86deg) translate3d(0, -45%, 0) scale(0.92);
+    filter: brightness(1.75);
+  }
+  58% {
+    opacity: 1;
+    transform: perspective(420px) rotateX(10deg) translate3d(0, 6%, 0) scale(1.04);
+    filter: brightness(1.2);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(420px) rotateX(0deg) translate3d(0, 0, 0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes tickerDigitGlow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.5);
+  }
+  45% {
+    box-shadow: 0 0 18px 2px rgba(255, 255, 255, 0.35);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0);
+  }
+}
+
+@keyframes tickerValueSwap {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tickerRailSlide {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  12% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  88% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+@keyframes tickerRailProgress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes tickerBallPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45) translate3d(6px, 0, 0);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.14) translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tickerRunWhisper {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.8);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.06);
+  }
+  72% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -9px, 0) scale(0.95);
+  }
+}
+
+.ticker-play-kinetic-slice {
+  animation: tickerKineticSlice 0.46s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ticker-play-shockwave-slam {
+  animation: tickerShockwaveSlam 0.44s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.ticker-play-broadcast-curtain {
+  animation: tickerBroadcastCurtain 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ticker-play-cinema-flip {
+  transform-origin: center bottom;
+  animation: tickerCinemaFlip 0.54s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ticker-play-power-rise {
+  animation: tickerPowerRise 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ticker-play-glass-glide {
+  animation: tickerGlassGlide 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ticker-sheen-sweep {
+  animation: tickerSheenPass 5.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.ticker-impact-ring {
+  animation: tickerImpactRing 1.15s ease-out infinite;
+}
+
+.ticker-digit-flip {
+  display: inline-block;
+  transform-origin: center center;
+  animation: tickerDigitFlip 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.ticker-digit-pod-pulse {
+  animation: tickerDigitGlow 0.55s ease-out both;
+}
+
+.ticker-value-swap {
+  display: inline-block;
+  animation: tickerValueSwap 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ticker-rail-slide {
+  animation: tickerRailSlide 5.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ticker-rail-progress {
+  transform-origin: left center;
+  animation: tickerRailProgress 5.5s linear both;
+}
+
+.ticker-ball-pop {
+  animation: tickerBallPop 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ticker-run-whisper {
+  animation: tickerRunWhisper 1.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ADVANCED SCORE NUMBER TRANSITIONS (Glass / Split-Flap / Neon / Chrome) */
+@keyframes tickerDigitPrism {
+  0% {
+    opacity: 0;
+    filter: blur(5px) brightness(1.7);
+    transform: translate3d(0, -14px, 0) scale(1.12);
+  }
+  55% {
+    opacity: 1;
+    filter: blur(0) brightness(1.25);
+    transform: translate3d(0, 2px, 0) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0) brightness(1);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tickerDigitSplitFlap {
+  0% {
+    opacity: 0.25;
+    transform: perspective(360px) rotateX(-92deg);
+    filter: brightness(0.75);
+  }
+  52% {
+    opacity: 1;
+    transform: perspective(360px) rotateX(16deg);
+    filter: brightness(1.25);
+  }
+  78% {
+    transform: perspective(360px) rotateX(-6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(360px) rotateX(0deg);
+    filter: brightness(1);
+  }
+}
+
+@keyframes tickerDigitNeon {
+  0% {
+    opacity: 0;
+    transform: scale(1.36) translate3d(0, 0, 0);
+    filter: brightness(2) drop-shadow(0 0 12px rgba(255, 255, 255, 0.9));
+  }
+  50% {
+    opacity: 1;
+    transform: scale(0.95);
+    filter: brightness(1.35) drop-shadow(0 0 8px rgba(56, 189, 248, 0.95));
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes tickerDigitChrome {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) skewX(-8deg);
+    filter: contrast(1.4) brightness(1.5);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -1px, 0) skewX(2deg);
+    filter: contrast(1.1) brightness(1.15);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) skewX(0deg);
+    filter: none;
+  }
+}
+
+.ticker-digit-prism {
+  display: inline-block;
+  animation: tickerDigitPrism 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ticker-digit-split-flap {
+  display: inline-block;
+  transform-origin: center center;
+  animation: tickerDigitSplitFlap 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ticker-digit-neon {
+  display: inline-block;
+  animation: tickerDigitNeon 0.46s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ticker-digit-chrome {
+  display: inline-block;
+  animation: tickerDigitChrome 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* INLINE HD MOVING-OBJECT FOUR (4) & SIX (6) ANIMATIONS INSIDE THE STRIP */
+@keyframes tickerBoundarySweep {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+  10% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+  88% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    opacity: 0;
+    clip-path: inset(0 0 0 100%);
+  }
+}
+
+@keyframes tickerBallFourRace {
+  0% {
+    transform: translate3d(-120px, 0, 0) rotate(0deg) scale(0.75);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  42% {
+    transform: translate3d(520px, 0, 0) rotate(540deg) scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(1320px, 0, 0) rotate(1180deg) scale(0.95);
+    opacity: 0;
+  }
+}
+
+@keyframes tickerBallSixArc {
+  0% {
+    transform: translate3d(-100px, 28px, 0) rotate(0deg) scale(0.7);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  38% {
+    transform: translate3d(420px, -22px, 0) rotate(480deg) scale(1.22);
+    opacity: 1;
+  }
+  70% {
+    transform: translate3d(880px, -8px, 0) rotate(900deg) scale(1.08);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(1320px, 26px, 0) rotate(1320deg) scale(0.75);
+    opacity: 0;
+  }
+}
+
+@keyframes tickerBoundaryNumPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) skewX(-14deg) translate3d(-24px, 0, 0);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(1.18) skewX(-10deg) translate3d(0, 0, 0);
+  }
+  26% {
+    transform: scale(1) skewX(-10deg);
+  }
+  84% {
+    opacity: 1;
+    transform: scale(1.02) skewX(-10deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.22) skewX(-10deg) translate3d(20px, 0, 0);
+  }
+}
+
+@keyframes tickerCometTrail {
+  0% {
+    transform: translate3d(-40%, 0, 0) scaleX(0.3);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+    transform: translate3d(10%, 0, 0) scaleX(1);
+  }
+  78% {
+    opacity: 0.65;
+    transform: translate3d(100%, 0, 0) scaleX(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(150%, 0, 0) scaleX(0.6);
+  }
+}
+
+@keyframes tickerStarBurst {
+  0% {
+    transform: scale(0.3) rotate(0deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.15) rotate(25deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.75) rotate(70deg);
+  }
+}
+
+.ticker-boundary-sweep {
+  animation: tickerBoundarySweep 3.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ticker-ball-four-race {
+  animation: tickerBallFourRace 2.4s cubic-bezier(0.22, 0.85, 0.36, 1) both;
+}
+
+.ticker-ball-six-arc {
+  animation: tickerBallSixArc 2.8s cubic-bezier(0.22, 0.8, 0.32, 1) both;
+}
+
+.ticker-boundary-num-pop {
+  animation: tickerBoundaryNumPop 3.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ticker-comet-trail {
+  animation: tickerCometTrail 2.3s cubic-bezier(0.22, 0.85, 0.36, 1) both;
+}
+
+.ticker-star-burst {
+  animation: tickerStarBurst 1.3s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticker-play-kinetic-slice,
+  .ticker-play-shockwave-slam,
+  .ticker-play-broadcast-curtain,
+  .ticker-play-cinema-flip,
+  .ticker-play-power-rise,
+  .ticker-play-glass-glide,
+  .ticker-sheen-sweep,
+  .ticker-impact-ring,
+  .ticker-digit-flip,
+  .ticker-digit-pod-pulse,
+  .ticker-digit-prism,
+  .ticker-digit-split-flap,
+  .ticker-digit-neon,
+  .ticker-digit-chrome,
+  .ticker-value-swap,
+  .ticker-rail-slide,
+  .ticker-rail-progress,
+  .ticker-ball-pop,
+  .ticker-run-whisper,
+  .ticker-boundary-sweep,
+  .ticker-ball-four-race,
+  .ticker-ball-six-arc,
+  .ticker-boundary-num-pop,
+  .ticker-comet-trail,
+  .ticker-star-burst {
+    animation: none !important;
+    clip-path: none !important;
+    filter: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}

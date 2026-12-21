@@ -334,14 +334,12 @@ export const AutoLiveGraphicsStudio: React.FC<AutoLiveGraphicsStudioProps> = ({
         </div>
       </div>
 
-      {/* 2. SUB-NAVIGATION TABS */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs font-bold">
+      {/* 2. STREAMLINED SUB-NAVIGATION TABS (duplicate Queue & Audit Trail removed) */}
+      <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-950/80 border border-slate-800 w-fit overflow-x-auto text-xs font-bold">
         {[
           { id: 'SEQUENCES', label: 'Trigger Sequences', icon: Sliders },
-          { id: 'PROFILES', label: 'Profiles Manager', icon: Layers },
+          { id: 'PROFILES', label: 'Profiles', icon: Layers },
           { id: 'OVERRIDES', label: `Match Overrides (${overrides.length})`, icon: Shield },
-          { id: 'QUEUE', label: 'Live Graphics Queue', icon: Tv },
-          { id: 'AUDIT', label: 'Audit Trail', icon: FileText },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = subTab === tab.id;
@@ -349,13 +347,13 @@ export const AutoLiveGraphicsStudio: React.FC<AutoLiveGraphicsStudioProps> = ({
             <button
               key={tab.id}
               onClick={() => setSubTab(tab.id as any)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all shrink-0 ${
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg transition-all shrink-0 whitespace-nowrap ${
                 isActive
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
-                  : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-3.5 h-3.5" />
               <span>{tab.label}</span>
             </button>
           );
@@ -397,14 +395,6 @@ export const AutoLiveGraphicsStudio: React.FC<AutoLiveGraphicsStudioProps> = ({
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Graphic to Sequence</span>
-              </button>
-
-              <button
-                onClick={handleApplyToEntireTournament}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs transition-all shadow-sm"
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>Apply to All Matches</span>
               </button>
             </div>
           </div>
@@ -1020,7 +1010,7 @@ export const AutoLiveGraphicsStudio: React.FC<AutoLiveGraphicsStudioProps> = ({
             </div>
 
             {/* 16:9 Fullscreen Broadcast Preview Viewport */}
-            <div className="relative w-full aspect-video rounded-2xl border-2 border-slate-800 overflow-hidden shadow-2xl bg-slate-950">
+            <div data-theme-lock="dark" className="relative w-full aspect-video rounded-2xl border-2 border-slate-800 overflow-hidden shadow-2xl bg-slate-950">
               {(() => {
                 const targetMatchId = currentMatchId || tournamentMatches[0]?.id;
                 let baseState = targetMatchId ? broadcastService.getBroadcastState(targetMatchId) : null;

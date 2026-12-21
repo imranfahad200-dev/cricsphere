@@ -36,6 +36,8 @@ import {
   Cpu,
   Link2,
   Flame,
+  MessageCircle,
+  Share2,
 } from 'lucide-react';
 import {
   canAccessAdminHub,
@@ -75,6 +77,7 @@ interface NavbarProps {
   onOpenMoreDrawer?: () => void;
   onOpenAdminAccess?: () => void;
   onOpenWhatsNew?: () => void;
+  onOpenShareApp?: () => void;
   syncStatus?: 'SYNCED' | 'SYNCING' | 'OFFLINE';
 }
 
@@ -105,6 +108,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenMoreDrawer,
   onOpenAdminAccess,
   onOpenWhatsNew,
+  onOpenShareApp,
   syncStatus = 'SYNCED',
 }) => {
   const isOnline = useOnlineStatus();
@@ -154,12 +158,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header
       {...smartHeader.interactionProps}
-      className={`sticky top-0 z-40 px-3 sm:px-5 py-2 transition-all duration-200 ease-out border-b cs-nav-surface backdrop-blur-xl ${
+      className={`sticky top-0 z-40 px-3 sm:px-5 py-2 transition-all duration-300 ease-out border-b backdrop-blur-xl ${
         smartHeader.isVisible
-          ? 'shadow-[0_6px_22px_rgba(2,6,23,0.18)]'
+          ? 'cs-nav-surface opacity-100 shadow-[0_6px_22px_rgba(2,6,23,0.14)]'
           : isHomeRoute
-          ? 'shadow-none'
-          : 'shadow-[0_2px_12px_rgba(2,6,23,0.1)]'
+          ? 'cs-nav-surface-idle opacity-75 hover:opacity-100 focus-within:opacity-100 shadow-none'
+          : 'cs-nav-surface opacity-90 hover:opacity-100 shadow-[0_2px_10px_rgba(2,6,23,0.08)]'
       }`}
     >
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4 min-w-0">
@@ -477,6 +481,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </button>
                   )}
 
+                  {onOpenShareApp && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        onOpenShareApp();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-emerald-300 hover:bg-emerald-950/40 flex items-center gap-2 transition"
+                    >
+                      <MessageCircle className="w-4 h-4 text-emerald-400" />
+                      <span>Share App (WhatsApp Link)</span>
+                    </button>
+                  )}
+
                   {onOpenWhatsNew && (
                     <button
                       type="button"
@@ -579,6 +597,20 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span className="hidden xl:inline">Upgrade</span>
+            </button>
+          )}
+
+          {/* Share App on WhatsApp Button */}
+          {onOpenShareApp && (
+            <button
+              type="button"
+              onClick={onOpenShareApp}
+              className="hidden sm:flex min-h-[38px] items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/40 text-xs font-bold transition shadow-sm whitespace-nowrap shrink-0 cursor-pointer"
+              title="Share App Install Link on WhatsApp"
+              aria-label="Share App on WhatsApp"
+            >
+              <Share2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden xl:inline">Share App</span>
             </button>
           )}
 
@@ -778,6 +810,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <div className="text-slate-400 font-medium">Linked Gmail Endpoint</div>
                         <div className="font-mono text-emerald-300 truncate">{user.gmailBackendLink}</div>
                       </div>
+                    )}
+
+                    {onOpenShareApp && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowUserMenu(false);
+                          onOpenShareApp();
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-emerald-300 hover:bg-emerald-950/40 flex items-center gap-2 transition my-1"
+                      >
+                        <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <span>Share App on WhatsApp</span>
+                      </button>
                     )}
 
                     {onOpenAuth && (

@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   Cpu,
   Link2,
+  MessageCircle,
 } from 'lucide-react';
 import { UserAccount } from '../types';
 import {
@@ -71,6 +72,7 @@ interface BottomNavProps {
   onOpenBrandIdentity?: () => void;
   onOpenNotifications?: () => void;
   onOpenWhatsNew?: () => void;
+  onOpenShareApp?: () => void;
   flawsCount?: number;
   unreadCount?: number;
   pendingTargetsCount?: number;
@@ -85,6 +87,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onOpenBrandIdentity,
   onOpenNotifications,
   onOpenWhatsNew,
+  onOpenShareApp,
   unreadCount = 0,
 }) => {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
@@ -223,12 +226,14 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         ref={navRef}
         {...smartTabs.interactionProps}
         aria-label="Primary bottom navigation"
-        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 px-2 py-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] transition-all duration-300 ease-out ${
+        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 px-2 py-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] transition-all duration-300 ease-out border-t ${
           isKeyboardOpen
             ? 'translate-y-full opacity-0 pointer-events-none'
             : smartTabs.isVisible
-            ? 'translate-y-0 opacity-100 cs-nav-surface backdrop-blur-xl border-t shadow-[0_-6px_22px_rgba(2,6,23,0.16)]'
-            : 'translate-y-0 opacity-100 cs-nav-surface backdrop-blur-xl border-t shadow-[0_-2px_12px_rgba(2,6,23,0.08)]'
+            ? 'translate-y-0 opacity-100 cs-nav-surface backdrop-blur-xl shadow-[0_-6px_22px_rgba(2,6,23,0.14)]'
+            : isHomeRoute
+            ? 'translate-y-0 opacity-55 hover:opacity-100 cs-nav-surface-idle backdrop-blur-md shadow-none'
+            : 'translate-y-0 opacity-75 hover:opacity-100 cs-nav-surface-idle backdrop-blur-md shadow-[0_-2px_10px_rgba(2,6,23,0.06)]'
         }`}
       >
         <div className="max-w-lg mx-auto grid grid-cols-5 gap-1">
@@ -343,6 +348,33 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             </div>
 
             <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 gap-2.5 text-xs">
+              {/* Share App Install Link on WhatsApp */}
+              {onOpenShareApp && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    onOpenShareApp();
+                  }}
+                  className="p-3 rounded-2xl bg-gradient-to-r from-emerald-950/80 via-green-950/70 to-slate-900 hover:from-emerald-900/80 border border-emerald-400/45 text-left transition col-span-1 xs:col-span-2 sm:col-span-2 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/35 flex items-center justify-center text-emerald-300 shrink-0">
+                      <MessageCircle className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-black text-emerald-200 truncate">
+                        Share App on WhatsApp
+                      </div>
+                      <div className="text-[11px] text-slate-300 truncate">
+                        دوستوں کو ایپ انسٹال کرنے کا لنک بھیجیں
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-emerald-300 shrink-0" />
+                </button>
+              )}
+
               {/* Cricket Boards */}
               {isTargetActive('boards') && (
                 <button

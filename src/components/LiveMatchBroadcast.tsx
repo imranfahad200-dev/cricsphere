@@ -966,7 +966,7 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
   }, [isLiveScoringConsoleActive, onScoringModeChange]);
 
   return (
-    <>
+    <div data-theme-lock="dark" className="w-full">
       {isLiveScoringConsoleActive ? (
         <ProScoringConsole
           match={match}
@@ -3307,6 +3307,6 @@ export const LiveMatchBroadcast: React.FC<LiveMatchBroadcastProps> = ({
           setMatch((prev) => ({ ...prev, broadcastOverlay: updated }));
         }}
       />
-    </>
+    </div>
   );
 };

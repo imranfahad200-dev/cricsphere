@@ -388,6 +388,7 @@ export const HeroBoardsSlider: React.FC<HeroBoardsSliderProps> = ({
 
   return (
     <div
+      data-theme-lock="dark"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onTouchStart={handleTouchStart}
@@ -802,7 +803,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
           </div>
 
           <div
-            className="flex items-center gap-1 p-1 rounded-xl bg-[#071128] border border-white/10 overflow-x-auto scrollbar-none max-w-full"
+            className="cs-smart-tab-rail flex items-center gap-1 p-1 overflow-x-auto scrollbar-none max-w-full"
             role="group"
             aria-label="Slide design and transition styles"
           >
@@ -817,10 +818,8 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                   key={preset.id}
                   type="button"
                   onClick={() => handleSelectPreset(preset.id)}
-                  className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-400 text-slate-950 font-bold shadow'
-                      : 'text-slate-300 hover:text-white hover:bg-white/10'
+                  className={`min-h-[34px] px-2.5 py-1 text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                    active ? 'cs-smart-tab-active' : 'cs-nav-tab'
                   }`}
                 >
                   {preset.label}
@@ -833,14 +832,12 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
         {/* Filter Bar: Discipline Switcher + Boards/Clubs Filter */}
         <div className="flex flex-wrap items-center gap-2">
           {availableDisciplines.length > 1 && (
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#071128] border border-white/10 overflow-x-auto scrollbar-none max-w-full">
+            <div className="cs-smart-tab-rail flex items-center gap-1 p-1 overflow-x-auto scrollbar-none max-w-full">
               <button
                 type="button"
                 onClick={() => setDisciplineFilter('ALL')}
-                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition whitespace-nowrap shrink-0 ${
-                  disciplineFilter === 'ALL'
-                    ? 'bg-white text-slate-950 font-bold'
-                    : 'text-slate-300 hover:text-white hover:bg-white/10'
+                className={`min-h-[34px] px-3 py-1 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                  disciplineFilter === 'ALL' ? 'cs-smart-tab-active' : 'cs-nav-tab'
                 }`}
               >
                 All Leaders
@@ -853,8 +850,8 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                     key={disc}
                     type="button"
                     onClick={() => setDisciplineFilter(disc)}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition whitespace-nowrap shrink-0 ${
-                      active ? theme.tabActive : 'text-slate-300 hover:text-white hover:bg-white/10'
+                    className={`min-h-[34px] px-3 py-1 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                      active ? 'cs-smart-tab-active' : 'cs-nav-tab'
                     }`}
                   >
                     {theme.label}
@@ -865,14 +862,12 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
           )}
 
           {activeBoardsList.length > 1 && (
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#071128] border border-white/10 overflow-x-auto scrollbar-none max-w-full">
+            <div className="cs-smart-tab-rail flex items-center gap-1 p-1 overflow-x-auto scrollbar-none max-w-full">
               <button
                 type="button"
                 onClick={() => onChangeBoardFilter('ALL')}
-                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition whitespace-nowrap shrink-0 ${
-                  selectedBoardFilter === 'ALL'
-                    ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
-                    : 'text-slate-300 hover:text-white hover:bg-white/10'
+                className={`min-h-[34px] px-3 py-1 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                  selectedBoardFilter === 'ALL' ? 'cs-smart-tab-active' : 'cs-nav-tab'
                 }`}
               >
                 All Sources ({activeBoardsList.length})
@@ -882,10 +877,8 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                   key={b.id}
                   type="button"
                   onClick={() => onChangeBoardFilter(b.id)}
-                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition whitespace-nowrap shrink-0 ${
-                    selectedBoardFilter === b.id
-                      ? 'bg-amber-400 text-slate-950 font-bold'
-                      : 'text-slate-300 hover:text-white hover:bg-white/10'
+                  className={`min-h-[34px] px-3 py-1 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                    selectedBoardFilter === b.id ? 'cs-smart-tab-active' : 'cs-nav-tab'
                   }`}
                 >
                   {b.name}
@@ -901,6 +894,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
         {/* ==================== SLIDER A: REAL TOP PERFORMERS ==================== */}
         {currentPerformer && heroMetric && (
           <article
+            data-theme-lock="dark"
             onMouseEnter={() => setPerfHovered(true)}
             onMouseLeave={() => setPerfHovered(false)}
             onTouchStart={(e) => {
@@ -1270,6 +1264,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
         {/* ==================== SLIDER B: REAL BOARD OFFICIALS ==================== */}
         {currentOfficial && (
           <article
+            data-theme-lock="dark"
             onMouseEnter={() => setOffHovered(true)}
             onMouseLeave={() => setOffHovered(false)}
             onTouchStart={(e) => {

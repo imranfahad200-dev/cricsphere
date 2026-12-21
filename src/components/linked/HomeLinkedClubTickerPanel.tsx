@@ -260,6 +260,7 @@ export const HomeLinkedClubTickerPanel: React.FC<HomeLinkedClubTickerPanelProps>
 
   return (
     <section
+      data-theme-lock="dark"
       aria-label="Linked club top performers"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}

@@ -510,7 +510,7 @@ export const GraphicsDesignerStudio: React.FC<GraphicsDesignerStudioProps> = ({
           </div>
 
           {/* 16:9 SIMULATION CANVAS */}
-          <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-950 border-2 border-slate-800 shadow-2xl flex items-center justify-center">
+          <div data-theme-lock="dark" className="relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-950 border-2 border-slate-800 shadow-2xl flex items-center justify-center">
             {/* Background Stadium Simulation / Pitch Pattern */}
             <div
               className="absolute inset-0 opacity-40 pointer-events-none"

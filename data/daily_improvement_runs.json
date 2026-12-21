@@ -1,5 +1,17 @@
 [
   {
+    "runId": "CYCLE-1797840423374",
+    "startedAt": "2026-12-21T08:07:03.374Z",
+    "completedAt": "2026-12-21T08:07:03.463Z",
+    "initiatedBy": "Autonomous Scheduler (STARTUP_CATCHUP)",
+    "overallStatus": "COMPLETED_NO_WORKTREE_CHANGE",
+    "selectedTaskTitle": "None",
+    "selectedTaskId": null,
+    "selectionRationale": "No eligible queued tasks found. All detected gaps are either staged, approved, or stopped at max retry limit.",
+    "changeRequestId": null,
+    "diffHash": null
+  },
+  {
     "runId": "CYCLE-1797661401525",
     "startedAt": "2026-12-19T06:23:21.525Z",
     "completedAt": "2026-12-19T06:23:21.539Z",
@@ -909,18 +921,6 @@
     "runId": "CYCLE-1792915228494",
     "startedAt": "2026-10-25T08:00:28.494Z",
     "completedAt": "2026-10-25T08:00:28.495Z",
-    "initiatedBy": "App Administrator",
-    "overallStatus": "COMPLETED_NO_WORKTREE_CHANGE",
-    "selectedTaskTitle": "None",
-    "selectedTaskId": null,
-    "selectionRationale": "No eligible queued tasks found. All detected gaps are either staged, approved, or stopped at max retry limit.",
-    "changeRequestId": null,
-    "diffHash": null
-  },
-  {
-    "runId": "CYCLE-1792915187517",
-    "startedAt": "2026-10-25T07:59:47.517Z",
-    "completedAt": "2026-10-25T07:59:47.517Z",
     "initiatedBy": "App Administrator",
     "overallStatus": "COMPLETED_NO_WORKTREE_CHANGE",
     "selectedTaskTitle": "None",

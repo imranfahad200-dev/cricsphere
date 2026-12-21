@@ -9,7 +9,7 @@ import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { useAppTheme } from './hooks/useAppTheme';
 import { themeService } from './services/themeService';
-import { X } from 'lucide-react';
+import { X, MessageCircle } from 'lucide-react';
 
 // UI Components
 import { Navbar } from './components/Navbar';
@@ -20,6 +20,7 @@ import { HomeDashboardView } from './components/home/HomeDashboardView';
 import { MatchesCenterView } from './components/matches/MatchesCenterView';
 import { MyCricketView } from './components/mycricket/MyCricketView';
 import { MoreDrawerModal } from './components/more/MoreDrawerModal';
+import { ShareAppModal } from './components/ShareAppModal';
 import { PublicScoreboardView } from './components/PublicScoreboardView';
 import { PlayerListView } from './components/PlayerListView';
 import { PlayerDetailView } from './components/PlayerDetailView';
@@ -260,6 +261,7 @@ export default function App() {
   const [isCreateBoardModalOpen, setIsCreateBoardModalOpen] = useState(false);
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
   const [isBrandIdentityModalOpen, setIsBrandIdentityModalOpen] = useState(false);
+  const [isShareAppModalOpen, setIsShareAppModalOpen] = useState(false);
   const [isMoreDrawerOpen, setIsMoreDrawerOpen] = useState(false);
   const [isSecurityCenterOpen, setIsSecurityCenterOpen] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -873,6 +875,7 @@ export default function App() {
               : undefined
           }
           onOpenWhatsNew={() => setManualUpdatesOpenTrigger((c) => c + 1)}
+          onOpenShareApp={() => setIsShareAppModalOpen(true)}
           syncStatus={!isOnline ? 'OFFLINE' : syncStatus}
         />
       )}
@@ -889,6 +892,15 @@ export default function App() {
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsShareAppModalOpen(true)}
+                  className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-xs flex items-center gap-1.5 transition"
+                  title="Share install link on WhatsApp"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Share</span>
+                </button>
                 <button
                   type="button"
                   onClick={promptInstall}
@@ -1456,6 +1468,7 @@ export default function App() {
           onOpenBrandIdentity={() => setIsBrandIdentityModalOpen(true)}
           onOpenNotifications={() => setIsNotificationsModalOpen(true)}
           onOpenWhatsNew={() => setManualUpdatesOpenTrigger((c) => c + 1)}
+          onOpenShareApp={() => setIsShareAppModalOpen(true)}
           unreadCount={(state.notifications || []).filter((n) => !n.isRead).length}
           flawsCount={activeFlawsCount}
         />
@@ -1628,6 +1641,12 @@ export default function App() {
         onClose={() => setIsBrandIdentityModalOpen(false)}
       />
 
+      {/* Share App Install Link on WhatsApp Modal */}
+      <ShareAppModal
+        isOpen={isShareAppModalOpen}
+        onClose={() => setIsShareAppModalOpen(false)}
+      />
+
       {/* More Platform Options & Utilities Drawer */}
       <MoreDrawerModal
         isOpen={isMoreDrawerOpen}
@@ -1674,6 +1693,7 @@ export default function App() {
             : undefined
         }
         onOpenWhatsNew={() => setManualUpdatesOpenTrigger((c) => c + 1)}
+        onOpenShareApp={() => setIsShareAppModalOpen(true)}
       />
 
       {/* CricSphere Central Security Center & App Admin Master Modal */}

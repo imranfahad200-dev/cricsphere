@@ -40,6 +40,8 @@ import { isAppAdmin } from '../utils/rbac';
 import { formatLocationPayload } from '../utils/locationUtils';
 import { authService } from './authService';
 import { syncService } from './syncService';
+import { durableBackupService } from './durableBackupService';
+import { cloudPersistenceService } from './cloudPersistenceService';
 
 export interface BoardReachSummary {
   boardId: string;
@@ -180,10 +182,38 @@ class BoardService {
     this.officials = this.loadOfficials();
     this.pools = this.loadPools();
     this.syncInitialToEngine();
+    if (typeof window !== 'undefined') {
+      void this.hydrateFromDurableVault();
+      cloudPersistenceService.onCloudRestore(({ boards }) => {
+        const restoredBoards = boards
+          .filter((r) => r.recordType === 'board' && r.payload?.id && r.payload?.name)
+          .map((r) => r.payload as CricketBoard);
+        if (restoredBoards.length > 0) {
+          this.mergeRemoteCollections({ boards: restoredBoards });
+        }
+      });
+    }
     if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
       setTimeout(() => {
         void this.syncWithServer();
       }, 250);
+    }
+  }
+
+  private async hydrateFromDurableVault(): Promise<void> {
+    try {
+      const [vaultBoards, vaultTeams, vaultPlayers] = await Promise.all([
+        durableBackupService.load<CricketBoard[]>('boards'),
+        durableBackupService.load<TournamentTeam[]>('board_teams'),
+        durableBackupService.load<Player[]>('board_players'),
+      ]);
+      this.mergeRemoteCollections({
+        boards: Array.isArray(vaultBoards) ? vaultBoards : undefined,
+        teams: Array.isArray(vaultTeams) ? vaultTeams : undefined,
+        players: Array.isArray(vaultPlayers) ? vaultPlayers : undefined,
+      });
+    } catch {
+      // Non-fatal IndexedDB fallback
     }
   }
 
@@ -316,6 +346,10 @@ class BoardService {
     } catch (e) {
       console.warn('Failed to persist board service state', e);
     }
+    void durableBackupService.save('boards', this.boards);
+    void durableBackupService.save('board_teams', this.teams);
+    void durableBackupService.save('board_players', this.players);
+    cloudPersistenceService.scheduleBackup({ boards: this.boards });
     this.notify();
     if (!this.isHydratingFromServer) {
       this.scheduleServerSync();
@@ -1235,6 +1269,10 @@ class BoardService {
       console.warn('Synced player update to db', e);
     }
 
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('cs-player-photo-updated', { detail: { playerId: updated.id } }));
+    }
+
     return updated;
   }
 
@@ -1723,130 +1761,13 @@ class BoardService {
     return undefined;
   }
 
-  public ensureDemoOrLiveMatchForBoard(boardId: string): CricketMatch {
+  public ensureDemoOrLiveMatchForBoard(boardId: string): CricketMatch | undefined {
     const existing = this.getMatchesByBoardId(boardId);
     if (existing.length > 0) {
       const live = existing.find((m) => m.status === 'Live');
       return live || existing[0];
     }
-
-    const board = this.getBoardById(boardId);
-    const boardTeams = this.getTeamsByBoardId(boardId);
-    const teamAData = boardTeams[0];
-    const teamBData = boardTeams[1];
-
-    const teamAName = teamAData ? teamAData.name : `${board?.name ? board.name.substring(0, 3).toUpperCase() : 'HQ'} Lions`;
-    const teamBName = teamBData ? teamBData.name : `${board?.name ? board.name.substring(0, 3).toUpperCase() : 'HQ'} Warriors`;
-    const teamAShort = teamAData ? (teamAData.shortName || 'LIONS') : 'LIONS';
-    const teamBShort = teamBData ? (teamBData.shortName || 'WARRIORS') : 'WARRIORS';
-    const teamAId = teamAData ? teamAData.id : `tm_${boardId}_1`;
-    const teamBId = teamBData ? teamBData.id : `tm_${boardId}_2`;
-
-    const matchId = `match_${boardId}_live_${Date.now()}`;
-    const newMatch: CricketMatch = {
-      id: matchId,
-      boardId,
-      boardName: board?.name || 'Cricket Board',
-      matchNumber: 1,
-      matchTitle: `${teamAName} vs ${teamBName}`,
-      tournamentName: `${board?.name || 'Board'} Championship`,
-      venue: board?.city ? `${board.city} Cricket Stadium` : 'National Stadium',
-      date: new Date().toISOString().split('T')[0],
-      time: '14:00',
-      format: 'T20',
-      totalOvers: 20,
-      maxOversPerBowler: 4,
-      ballType: 'Leather White',
-      rules: {
-        totalOvers: 20,
-        maxOversPerBowler: 4,
-        playersPerTeam: 11,
-        playingXISize: 11,
-        wideRuns: 1,
-        wideRebowl: true,
-        noBallRuns: 1,
-        noBallRebowl: true,
-        freeHitOnNoBall: true,
-        byeAllowed: true,
-        legByeAllowed: true,
-        superOverOnTie: true,
-        dlsAllowed: false,
-      },
-      workflowStep: 'innings1_live',
-      currentInningsNumber: 1,
-      lastSyncStatus: 'SYNCED',
-      lastUpdated: new Date().toISOString(),
-      status: 'Live',
-      statusNote: 'Innings 1 in progress',
-      teamA: {
-        teamId: teamAId,
-        teamName: teamAName,
-        shortName: teamAShort,
-        captainId: 'p1',
-        viceCaptainId: 'p2',
-        wicketkeeperId: 'p3',
-        squadPlayerIds: ['p1', 'p2', 'p3'],
-        playingXI: ['p1', 'p2', 'p3'],
-        substitutes: [],
-        isConfirmed: true,
-      },
-      teamB: {
-        teamId: teamBId,
-        teamName: teamBName,
-        shortName: teamBShort,
-        captainId: 'b1',
-        viceCaptainId: 'b2',
-        wicketkeeperId: 'b3',
-        squadPlayerIds: ['b1', 'b2', 'b3'],
-        playingXI: ['b1', 'b2', 'b3'],
-        substitutes: [],
-        isConfirmed: true,
-      },
-      innings1: {
-        inningsNumber: 1,
-        battingTeamId: teamAId,
-        battingTeamName: teamAName,
-        bowlingTeamId: teamBId,
-        bowlingTeamName: teamBName,
-        totalRuns: 142,
-        wickets: 3,
-        oversBowled: '16.4',
-        legalBallsBowled: 100,
-        maxOvers: 20,
-        isCompleted: false,
-        extras: { wides: 4, noBalls: 1, byes: 2, legByes: 1, penalty: 0, total: 8 },
-        batsmen: [
-          { playerId: 'p1', name: 'Z. Farooq', runs: 68, balls: 42, fours: 7, sixes: 3, strikeRate: 161.9, isOut: false, isStriker: true, battingPosition: 1 },
-          { playerId: 'p2', name: 'A. Raza', runs: 44, balls: 31, fours: 4, sixes: 1, strikeRate: 141.9, isOut: false, isStriker: false, battingPosition: 2 },
-        ],
-        bowlers: [
-          { playerId: 'b1', name: 'K. Shah', overs: '3.4', legalBalls: 22, maidens: 0, runs: 28, wickets: 2, economy: 7.64, wides: 2, noBalls: 0, isActive: true },
-        ],
-        balls: [],
-        fallOfWickets: [],
-        partnerships: [
-          { batter1Id: 'p1', batter1Name: 'Z. Farooq', batter2Id: 'p2', batter2Name: 'A. Raza', runs: 62, balls: 41, isCurrent: true },
-        ],
-      },
-      broadcastOverlay: {
-        enabled: true,
-        token: `bcast_${boardId}_${Date.now()}`,
-        lifecycleStatus: 'LIVE',
-        layoutStyle: 'lower_third',
-        theme: 'dark_broadcast',
-        templateFamily: 'modern_international',
-        autopilotEnabled: true,
-        showSponsor: true,
-        showStriker: true,
-        showBowler: true,
-        showRecentBalls: true,
-        showRunRates: true,
-        showTarget: true,
-      },
-    };
-
-    cricketEngine.updateMatchState(newMatch);
-    return newMatch;
+    return undefined;
   }
 
   public getMatchesByCompetitionId(competitionId: string): CricketMatch[] {

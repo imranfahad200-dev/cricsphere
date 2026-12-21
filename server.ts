@@ -8913,7 +8913,23 @@ function isMatchActivelyLiveRecord(match: any): boolean {
 app.get('/api/matches', (req, res) => {
   const authUser = getAuthenticatedUser(req);
   const scorerToken = extractScorerTokenFromRequest(req);
-  let matches = loadCricketMatches();
+  let matches = loadCricketMatches().filter((m: any) => {
+    if (!m || !m.id) return false;
+    if (m.isDemoMatch === true || m.isSeedMatch === true) return false;
+    if (m.id === 'match-ifsl-final-2026') return false;
+    if (
+      /^match_.*_live_\d+$/.test(String(m.id)) &&
+      !m.createdBy &&
+      !m.ownerId &&
+      Number(m.innings1?.balls?.length || 0) === 0 &&
+      Number(m.innings1?.totalRuns || 0) === 142 &&
+      Number(m.innings1?.wickets || 0) === 3 &&
+      m.innings1?.oversBowled === '16.4'
+    ) {
+      return false;
+    }
+    return true;
+  });
   const { userId, tournamentId, leagueId, status, standalone, liveOnly } = req.query;
 
   if (userId) {

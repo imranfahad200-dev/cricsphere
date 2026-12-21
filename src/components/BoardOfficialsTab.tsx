@@ -92,8 +92,7 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
     const live = existing.find((m) => m.status === 'Live');
     if (live) return live.id;
     if (existing.length > 0) return existing[0].id;
-    const demo = boardService.ensureDemoOrLiveMatchForBoard(board.id);
-    return demo.id;
+    return '';
   });
 
   const [broadcastingOfficialId, setBroadcastingOfficialId] = useState<string | null>(null);
@@ -250,6 +249,10 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
     let matchToUse = cricketEngine.getMatch(selectedMatchId);
     if (!matchToUse) {
       matchToUse = boardService.ensureDemoOrLiveMatchForBoard(board.id);
+      if (!matchToUse) {
+        onNotify?.('No live match found. Please create or start a real match first to broadcast officials.');
+        return;
+      }
       setSelectedMatchId(matchToUse.id);
       setBoardMatches(boardService.getMatchesByBoardId(board.id));
     }

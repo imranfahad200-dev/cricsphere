@@ -127,23 +127,11 @@ export const BroadcastHealthAndAuditPanel: React.FC<BroadcastHealthAndAuditPanel
             className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all ${
               activeTab === 'AUDIT'
                 ? 'bg-indigo-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+                : 'text-slate-300 hover:text-white hover:bg-slate-900'
             }`}
           >
             <Shield className="w-4 h-4" />
             <span>Audit Trail ({auditLogs.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('TEST_SANDBOX')}
-            className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all ${
-              activeTab === 'TEST_SANDBOX'
-                ? 'bg-indigo-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
-          >
-            <PlayCircle className="w-4 h-4" />
-            <span>Test Replay Sandbox</span>
           </button>
         </div>
 

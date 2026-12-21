@@ -537,7 +537,7 @@ export const TemplatesStudio: React.FC<TemplatesStudioProps> = ({
         </div>
 
         {/* PREVIEW FRAME CONTAINER */}
-        <div className="relative w-full rounded-2xl bg-slate-950 border border-slate-800 overflow-hidden shadow-inner flex items-center justify-center p-6 min-h-[380px] bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px]">
+        <div data-theme-lock="dark" className="relative w-full rounded-2xl bg-slate-950 border border-slate-800 overflow-hidden shadow-inner flex items-center justify-center p-6 min-h-[380px] bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px]">
           {/* Simulated Broadcast Stream Background */}
           <div
             className={`w-full transition-all duration-300 flex flex-col justify-end p-4 relative ${

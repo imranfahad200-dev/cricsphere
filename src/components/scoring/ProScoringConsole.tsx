@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CricketMatch,
   MatchInnings,
@@ -32,6 +32,7 @@ import { cricketEngine } from '../../services/cricketEngine';
 import { Back3DButton } from '../common/Back3DButton';
 import { ScoringWagonWheel } from './CrickslabWagonWheel';
 import { formatDeliveryBadge } from '../../utils/deliveryNotation';
+import { ScoringStage3D, ScoringSceneEvent, ScoringSceneKind } from './ScoringStage3D';
 
 export type ExtraType = 'wide' | 'noBall' | 'noball' | 'bye' | 'legBye' | 'legbye' | 'penalty';
 
@@ -486,6 +487,66 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
 
   const isFreeHitActive = Boolean(lastBall && lastBall.extraType === 'noball');
 
+  const [sceneEvent, setSceneEvent] = useState<ScoringSceneEvent>({ kind: 'idle', seq: 0 });
+  const mountedBallIdRef = useRef<string | null | undefined>(undefined);
+  const ballCountRef = useRef<number>(currentInnings.balls?.length || 0);
+
+  useEffect(() => {
+    const balls = currentInnings.balls || [];
+    const currentId = lastBall?.id ?? null;
+
+    // On first mount, remember current last ball so opening an existing match stays calm
+    if (mountedBallIdRef.current === undefined) {
+      mountedBallIdRef.current = currentId;
+      ballCountRef.current = balls.length;
+      return;
+    }
+
+    // Ignore undo/shrink or identical ball IDs
+    if (!currentId || currentId === mountedBallIdRef.current || balls.length < ballCountRef.current) {
+      mountedBallIdRef.current = currentId;
+      ballCountRef.current = balls.length;
+      return;
+    }
+
+    mountedBallIdRef.current = currentId;
+    ballCountRef.current = balls.length;
+
+    let kind: ScoringSceneKind = 'idle';
+    if (lastBall?.isWicket || lastBall?.wicket) {
+      kind = 'wicket';
+    } else if (
+      lastBall?.boundaryType === 'SIX' ||
+      lastBall?.boundaryRuns === 6 ||
+      lastBall?.batterRuns === 6
+    ) {
+      kind = 'six';
+    } else if (
+      lastBall?.boundaryType === 'FOUR' ||
+      lastBall?.boundaryRuns === 4 ||
+      lastBall?.batterRuns === 4
+    ) {
+      kind = 'four';
+    } else {
+      // Determine completed running crossings (handles regular runs, byes, legbyes, running wides/noballs)
+      const ran =
+        lastBall?.completedRuns && lastBall.completedRuns > 0
+          ? lastBall.completedRuns
+          : lastBall?.batterRuns && lastBall.batterRuns > 0
+          ? lastBall.batterRuns
+          : lastBall?.extraType === 'bye' || lastBall?.extraType === 'legbye'
+          ? lastBall.extraRuns || lastBall.totalBallRuns || 0
+          : 0;
+      if (ran === 1) kind = 'run1';
+      else if (ran === 2) kind = 'run2';
+      else if (ran >= 3) kind = 'run3';
+    }
+
+    if (kind !== 'idle') {
+      setSceneEvent((prev) => ({ kind, seq: prev.seq + 1 }));
+    }
+  }, [lastBall, currentInnings.balls]);
+
   const lastBallUndoLabel = lastBall
     ? formatDeliveryBadge(lastBall, {
         widePenalty: match.rules?.wideRuns || 1,
@@ -502,6 +563,7 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
 
   return (
     <div
+      data-theme-lock="dark"
       className={`w-full max-w-5xl mx-auto min-h-[100dvh] lg:min-h-[calc(100dvh-1rem)] flex flex-col justify-between select-none transition-colors duration-150 ${currentTheme.bgClass}`}
     >
       {/* 1. ULTRA-CLEAN TOP BAR (Back + Team Name + Single Gear Menu) */}
@@ -575,43 +637,47 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
       <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 lg:gap-4 lg:p-4 justify-between lg:items-stretch">
         {/* TOP (MOBILE) / LEFT (DESKTOP): CLEAN MATCH HUD */}
         <div className="lg:col-span-6 flex flex-col justify-between min-w-0">
-          {/* HERO SCOREBOARD */}
+          {/* HERO SCOREBOARD WITH 3D/4D ANIMATED CRICKET STAGE */}
           <section
             aria-label="Live Match Scoreboard"
-            className={`px-4 py-4 sm:py-5 lg:rounded-t-2xl lg:border-x lg:border-t text-center flex flex-col items-center justify-center ${currentTheme.scoreStripClass}`}
+            className={`relative overflow-hidden min-h-[192px] sm:min-h-[218px] px-4 py-4 sm:py-5 lg:rounded-t-2xl lg:border-x lg:border-t text-center flex flex-col items-center justify-center ${currentTheme.scoreStripClass}`}
           >
-            <div className="px-3 py-1 rounded-full bg-white/10 text-[10px] font-bold uppercase tracking-widest text-sky-300 mb-2">
-              {match.currentInningsNumber === 1 ? '1ST INNINGS' : '2ND INNINGS'}
-            </div>
+            <ScoringStage3D event={sceneEvent} />
 
-            <div className="font-mono font-black leading-none tracking-tight tabular-nums flex items-baseline justify-center">
-              <span className={`text-5xl sm:text-6xl ${currentTheme.scoreColor}`}>
-                {currentInnings.totalRuns}
-              </span>
-              <span className={`text-4xl sm:text-5xl ${currentTheme.wicketColor}`}>
-                /{currentInnings.wickets}
-              </span>
-            </div>
+            <div className="relative z-10 flex flex-col items-center justify-center">
+              <div className="px-3 py-1 rounded-full bg-slate-950/55 border border-white/15 backdrop-blur-sm text-[10px] font-bold uppercase tracking-widest text-sky-300 mb-2">
+                {match.currentInningsNumber === 1 ? '1ST INNINGS' : '2ND INNINGS'}
+              </div>
 
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-2 tabular-nums">
-              <span className={`px-3 py-1 rounded-full bg-white/10 text-xs font-bold font-mono ${currentTheme.oversColor}`}>
-                {currentInnings.oversBowled} / {currentInnings.maxOvers} OV
-              </span>
-              <span className="px-3 py-1 rounded-full bg-white/10 text-xs font-bold font-mono text-slate-200">
-                CRR {crr}
-              </span>
-              {currentInnings.target && (
-                <span className="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/35 text-xs font-bold font-mono text-amber-300">
-                  Need {runsNeeded > 0 ? runsNeeded : 0} ({ballsRemaining}b) · REQ {rrr}
+              <div className="font-mono font-black leading-none tracking-tight tabular-nums flex items-baseline justify-center drop-shadow-[0_4px_18px_rgba(0,0,0,0.85)]">
+                <span className={`text-5xl sm:text-6xl ${currentTheme.scoreColor}`}>
+                  {currentInnings.totalRuns}
                 </span>
+                <span className={`text-4xl sm:text-5xl ${currentTheme.wicketColor}`}>
+                  /{currentInnings.wickets}
+                </span>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 tabular-nums">
+                <span className={`px-3 py-1 rounded-full bg-slate-950/55 border border-white/15 backdrop-blur-sm text-xs font-bold font-mono ${currentTheme.oversColor}`}>
+                  {currentInnings.oversBowled} / {currentInnings.maxOvers} OV
+                </span>
+                <span className="px-3 py-1 rounded-full bg-slate-950/55 border border-white/15 backdrop-blur-sm text-xs font-bold font-mono text-slate-100">
+                  CRR {crr}
+                </span>
+                {currentInnings.target && (
+                  <span className="px-3 py-1 rounded-full bg-amber-500/25 border border-amber-400/45 backdrop-blur-sm text-xs font-bold font-mono text-amber-200">
+                    Need {runsNeeded > 0 ? runsNeeded : 0} ({ballsRemaining}b) · REQ {rrr}
+                  </span>
+                )}
+              </div>
+
+              {isFreeHitActive && (
+                <div className="mt-2.5 px-3 py-1 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-black uppercase tracking-wider shadow-lg">
+                  Free Hit Active
+                </div>
               )}
             </div>
-
-            {isFreeHitActive && (
-              <div className="mt-2.5 px-3 py-1 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-black uppercase tracking-wider">
-                Free Hit Active
-              </div>
-            )}
           </section>
 
           {/* STRIKER & NON-STRIKER DUAL STRIP */}
@@ -714,7 +780,7 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
             </span>
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 py-0.5">
               {thisOverBalls.length === 0 ? (
-                <span className="text-xs text-slate-500 italic">New over</span>
+                <span className="text-xs text-slate-300/90 italic">New over</span>
               ) : (
                 thisOverBalls.map((b, idx) => {
                   const fmt = formatDeliveryBadge(b, {

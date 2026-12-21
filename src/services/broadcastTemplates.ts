@@ -239,7 +239,7 @@ export const DEFAULT_AUTOPILOT_RULES: Record<BroadcastFormatProfile, GraphicAuto
       durationSeconds: 2,
       delaySeconds: 0,
       cooldownSeconds: 0,
-      enabled: true,
+      enabled: false,
       returnGraphic: 'SCOREBUG',
     },
     {
@@ -250,7 +250,7 @@ export const DEFAULT_AUTOPILOT_RULES: Record<BroadcastFormatProfile, GraphicAuto
       durationSeconds: 2,
       delaySeconds: 0,
       cooldownSeconds: 0,
-      enabled: true,
+      enabled: false,
       returnGraphic: 'SCOREBUG',
     },
     {

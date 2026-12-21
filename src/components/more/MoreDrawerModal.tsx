@@ -32,6 +32,7 @@ import {
   Eye,
   EyeOff,
   Flame,
+  MessageCircle,
 } from 'lucide-react';
 import { UserAccount } from '../../types';
 import {
@@ -70,6 +71,7 @@ interface MoreDrawerModalProps {
   onNavigateToArchitecture3D?: () => void;
   onOpenAdminAccess?: () => void;
   onOpenWhatsNew?: () => void;
+  onOpenShareApp?: () => void;
 }
 
 export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
@@ -96,6 +98,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
   onNavigateToArchitecture3D,
   onOpenAdminAccess,
   onOpenWhatsNew,
+  onOpenShareApp,
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
   const [showAdminUnlock, setShowAdminUnlock] = useState(false);
@@ -179,6 +182,33 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
 
         {/* Content Body */}
         <div className="p-5 space-y-5 flex-1">
+          {/* Share App Install Link Card */}
+          {onOpenShareApp && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenShareApp();
+              }}
+              className="w-full p-3.5 rounded-2xl bg-gradient-to-r from-emerald-950/90 via-green-950/75 to-slate-900 hover:from-emerald-900/90 border border-emerald-400/45 flex items-center justify-between gap-3 text-left transition shadow-md"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/35 flex items-center justify-center text-emerald-300 shrink-0">
+                  <MessageCircle className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-emerald-200 truncate">
+                    Share App on WhatsApp
+                  </div>
+                  <div className="text-[11px] text-slate-300 truncate">
+                    دوستوں کو ایپ انسٹال کرنے کا لنک بھیجیں
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-emerald-300 shrink-0" />
+            </button>
+          )}
+
           {/* User Account Tile */}
           <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
             <div className="flex items-center gap-3">

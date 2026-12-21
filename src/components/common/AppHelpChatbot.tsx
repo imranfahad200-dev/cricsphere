@@ -341,50 +341,30 @@ export const AppHelpChatbot: React.FC<AppHelpChatbotProps> = ({
         isOpen ? '!z-50' : ''
       }`}
     >
-      {/* High-Contrast Porcelain & Royal Indigo Edge-Docked Launcher Tab */}
+      {/* Sleek Compact Transparent Glass Edge-Docked Help Trigger */}
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
+        data-theme-lock="dark"
         aria-expanded={isOpen}
         aria-label={isOpen ? 'Minimize Help Bot' : 'Open Help Bot (Urdu & English)'}
-        className={`pointer-events-auto group relative min-h-[48px] w-10 sm:w-11 py-3 px-1 rounded-l-none rounded-r-2xl border-2 border-l-0 flex flex-col items-center justify-center gap-2 transition-all duration-200 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
+        title={isOpen ? 'Hide Help' : 'Help · مدد'}
+        className={`pointer-events-auto group relative min-h-[42px] w-8 py-2 px-0.5 rounded-l-none rounded-r-xl border border-l-0 backdrop-blur-lg flex flex-col items-center justify-center gap-1 transition-all duration-200 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 ${
           isOpen
-            ? 'bg-gradient-to-b from-[#1E1B4B] via-[#312E81] to-[#1E293B] border-amber-400 text-amber-200 shadow-[6px_0_24px_rgba(30,27,75,0.55)]'
-            : 'bg-gradient-to-b from-[#FFFFFF] via-[#F8FAFC] to-[#EEF2FF] hover:from-[#FFFFFF] hover:to-[#FEF3C7] border-amber-400 hover:border-amber-500 text-slate-950 shadow-[6px_0_24px_rgba(15,23,42,0.45)] hover:w-12'
+            ? 'bg-slate-950/70 border-white/30 text-white shadow-md opacity-100'
+            : 'bg-slate-950/28 hover:bg-slate-950/55 border-white/22 hover:border-white/35 text-white/90 hover:text-white shadow-sm opacity-70 hover:opacity-100'
         }`}
       >
-        {/* Subtle Gold/Indigo Dock Accent Strip (kept thin decorative inner bar, not border-l-4) */}
-        <span
-          aria-hidden="true"
-          className={`absolute left-0 top-3 bottom-3 w-[3px] rounded-r-full transition-colors ${
-            isOpen
-              ? 'bg-amber-400'
-              : 'bg-gradient-to-b from-[#312E81] via-[#4F46E5] to-[#D97706]'
-          }`}
-        />
-
-        {/* Icon Badge */}
-        <span
-          className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
-            isOpen
-              ? 'bg-amber-400 text-slate-950 shadow-sm'
-              : 'bg-[#312E81] text-amber-300 shadow-[0_2px_8px_rgba(49,46,129,0.35)]'
-          }`}
-        >
+        <span className="w-5 h-5 rounded-md flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 text-cyan-300">
           {isOpen ? (
-            <Minimize2 className="w-4 h-4" />
+            <Minimize2 className="w-3.5 h-3.5" />
           ) : (
             <MessageCircleQuestion className="w-4 h-4" />
           )}
         </span>
 
-        {/* Crisp High-Contrast Vertical Label */}
-        <span
-          className={`[writing-mode:vertical-rl] rotate-180 text-[11px] font-display font-bold tracking-wider whitespace-nowrap leading-none select-none ${
-            isOpen ? 'text-amber-200' : 'text-[#1E1B4B] group-hover:text-slate-950'
-          }`}
-        >
-          {isOpen ? 'Hide' : 'Help · مدد'}
+        <span className="[writing-mode:vertical-rl] rotate-180 text-[9px] font-semibold tracking-wider whitespace-nowrap leading-none select-none text-white/90">
+          {isOpen ? 'Hide' : 'Help'}
         </span>
       </button>
 

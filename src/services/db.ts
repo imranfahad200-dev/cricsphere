@@ -278,6 +278,9 @@ class AcademyDatabase {
       lastSyncTimestamp: Date.now(),
     };
     this.notify();
+    if (typeof window !== 'undefined' && updates.photoUrl !== undefined) {
+      window.dispatchEvent(new CustomEvent('cs-player-photo-updated', { detail: { playerId: id } }));
+    }
   }
 
   public getPlayer(id: string): Player | undefined {
