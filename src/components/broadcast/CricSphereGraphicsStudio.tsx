@@ -36,6 +36,7 @@ const PREVIEW_EVENTS: {
   { id: 'WICKET', label: 'WICKET', shortLabel: 'W', icon: Flame, accent: 'bg-rose-600' },
   { id: 'PLAYING_XI', label: 'Playing XI Squad', shortLabel: 'Squad', icon: Users, accent: 'bg-emerald-600' },
   { id: 'PLAYER_STATISTICS', label: 'Player Records', shortLabel: 'Records', icon: Award, accent: 'bg-indigo-600' },
+  { id: 'APP_BRAND_SHOWCASE', label: 'CricSphere App', shortLabel: 'App Brand', icon: Sparkles, accent: 'bg-cyan-600' },
 ];
 
 export const CricSphereGraphicsStudio: React.FC<CricSphereGraphicsStudioProps> = ({ match }) => {

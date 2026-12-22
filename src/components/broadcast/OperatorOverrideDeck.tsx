@@ -964,6 +964,20 @@ export const OperatorOverrideDeck: React.FC<OperatorOverrideDeckProps> = ({
                   onQueue: () => handleAddToQueue('PLAYER_STATISTICS', 'Player Records & Stats'),
                   onPreview: () => handleCueToPreview('PLAYER_STATISTICS', 'Player Records & Stats'),
                 })}
+                {renderTile({
+                  key: 'app_brand_showcase',
+                  title: 'APP BRANDING',
+                  subtitle: 'CricSphere 3D bumper',
+                  badge: 'Platform',
+                  icon: Layers,
+                  borderClass: 'border-cyan-500/70 hover:border-cyan-300',
+                  accentClass: 'text-cyan-300',
+                  badgeClass: 'bg-cyan-900/60 text-cyan-200',
+                  btnClass: 'bg-cyan-600 hover:bg-cyan-500',
+                  onLive: () => triggerGraphic('APP_BRAND_SHOWCASE', 'CricSphere App Showcase'),
+                  onQueue: () => handleAddToQueue('APP_BRAND_SHOWCASE', 'CricSphere App Showcase'),
+                  onPreview: () => handleCueToPreview('APP_BRAND_SHOWCASE', 'CricSphere App Showcase'),
+                })}
               </>
             )}
 

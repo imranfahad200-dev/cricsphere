@@ -17,6 +17,15 @@ import { boardService } from '../../../services/boardService';
 import { resolvePlayerImage } from '../../../services/broadcastPlayerResolver';
 import { formatDeliveryBadge } from '../../../utils/deliveryNotation';
 import { useTeamLogoPalette } from '../../../utils/teamLogoColorExtractor';
+import { useSmartCutoutPhoto } from '../../../utils/playerCutout';
+import { BatterMilestoneHeroCard } from './BatterMilestoneHeroCard';
+import {
+  TargetChaseCard,
+  OverSummaryCard,
+  MatchupVersusCard,
+  PlayingXISquadCard,
+} from './BroadcastShowcaseCards';
+import { AppBrandShowcaseCard } from './AppBrandShowcaseCard';
 
 interface InternationalTickerSuiteProps {
   matchState: BroadcastMatchState;
@@ -84,6 +93,18 @@ function trimShort(text?: string, maxLen = 78): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length <= maxLen) return clean;
   return `${clean.slice(0, maxLen - 1).trim()}…`;
+}
+
+// Smart player name formatting so the full recognizable name fits clearly beside a compact portrait
+function formatSmartPlayerName(name?: string): string {
+  const clean = (name || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  if (clean.length <= 13) return clean;
+  const parts = clean.split(' ').filter(Boolean);
+  if (parts.length === 1) return clean.slice(0, 13);
+  const firstInitial = parts[0][0].toUpperCase();
+  const last = parts[parts.length - 1];
+  return `${firstInitial}. ${last}`;
 }
 
 function pickPhotoUrl(obj: any): string | null {
@@ -170,16 +191,35 @@ function getUploadedPlayerPhoto(
 // =========================================================================
 // FLIP DIGITS — Advanced per-digit transition tailored to Score Number Style
 // =========================================================================
+const VARIED_SCORE_ANIMS = [
+  'ticker-digit-orbit-flip',
+  'ticker-digit-odometer',
+  'ticker-digit-prism',
+  'ticker-digit-shutter',
+  'ticker-digit-split-flap',
+  'ticker-digit-neon',
+  'ticker-digit-chrome',
+] as const;
+
 const FlipDigits: React.FC<{
   value: string | number;
   className?: string;
   style?: React.CSSProperties;
   numberStyle?: ScoreNumberStyleId;
   splitFlapCards?: boolean;
-}> = ({ value, className = '', style, numberStyle = 'editorial_mono', splitFlapCards = false }) => {
+  variedAnimations?: boolean;
+}> = ({
+  value,
+  className = '',
+  style,
+  numberStyle = 'editorial_mono',
+  splitFlapCards = false,
+  variedAnimations = false,
+}) => {
   const str = String(value);
   const prevRef = useRef<string>(str);
   const versionRef = useRef<number[]>(str.split('').map(() => 0));
+  const changeCycleRef = useRef<number>(0);
 
   if (prevRef.current !== str) {
     const prev = prevRef.current;
@@ -192,10 +232,11 @@ const FlipDigits: React.FC<{
       nextVersions[i] = prevChar !== str[i] ? oldVer + 1 : oldVer;
     }
     versionRef.current = nextVersions;
+    changeCycleRef.current += 1;
     prevRef.current = str;
   }
 
-  const animClass =
+  const baseAnimClass =
     numberStyle === 'frosted_glass'
       ? 'ticker-digit-prism'
       : numberStyle === 'split_flap'
@@ -205,6 +246,11 @@ const FlipDigits: React.FC<{
       : numberStyle === 'metallic_chrome'
       ? 'ticker-digit-chrome'
       : 'ticker-digit-flip';
+
+  const animClass =
+    variedAnimations && changeCycleRef.current > 0
+      ? VARIED_SCORE_ANIMS[changeCycleRef.current % VARIED_SCORE_ANIMS.length]
+      : baseAnimClass;
 
   return (
     <span className={`inline-flex items-baseline whitespace-nowrap gap-[1px] ${className}`} style={style}>
@@ -220,7 +266,7 @@ const FlipDigits: React.FC<{
               className={`relative inline-flex items-center justify-center min-w-[0.68em] px-[3px] py-[2px] rounded-[4px] bg-black/55 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_10px_rgba(0,0,0,0.4)] overflow-hidden ${
                 ver > 0 ? animClass : ''
               }`}
-              style={ver > 0 ? { animationDelay: `${Math.min(idx, 3) * 28}ms` } : undefined}
+              style={ver > 0 ? { animationDelay: `${Math.min(idx, 3) * 32}ms` } : undefined}
             >
               <span className="relative z-10 text-white">{ch}</span>
               <span
@@ -235,7 +281,7 @@ const FlipDigits: React.FC<{
           <span
             key={`${fromRight}_${ver}`}
             className={ver > 0 ? animClass : 'inline-block'}
-            style={ver > 0 ? { animationDelay: `${Math.min(idx, 3) * 26}ms` } : undefined}
+            style={ver > 0 ? { animationDelay: `${Math.min(idx, 3) * 28}ms` } : undefined}
           >
             {ch === ' ' ? '\u00A0' : ch}
           </span>
@@ -261,8 +307,8 @@ const SmoothSwapText: React.FC<{
 };
 
 // =========================================================================
-// POP-OUT PLAYER PORTRAIT (Willow/ICC Broadcast Cutout Style)
-// Renders ONLY when an actual photo is uploaded — zero empty boxes!
+// TRANSPARENT SUBJECT-ONLY PORTRAIT (Smart Broadcast Cutout)
+// Compact footprint so batter/bowler names ALWAYS stay crisp and fully readable!
 // =========================================================================
 const PopOutPortrait: React.FC<{
   photoUrl: string | null;
@@ -271,62 +317,47 @@ const PopOutPortrait: React.FC<{
   size?: 'bat' | 'bowl';
 }> = ({ photoUrl, alt, accentColor, size = 'bat' }) => {
   const [failed, setFailed] = useState(false);
+  const cutout = useSmartCutoutPhoto(photoUrl, 280);
+  const src = cutout?.url || photoUrl;
+  const isAlphaCutout = Boolean(cutout?.isCutout);
 
   useEffect(() => {
     setFailed(false);
   }, [photoUrl]);
 
-  if (!photoUrl || failed) return null;
+  if (!src || failed) return null;
 
+  // Compact width so names never get squeezed; generous height floats above the strip!
   const dims =
     size === 'bat'
-      ? 'w-[40px] h-[48px] sm:w-[48px] sm:h-[58px]'
-      : 'w-[40px] h-[48px] sm:w-[46px] sm:h-[56px]';
+      ? 'w-[34px] h-[44px] sm:w-[40px] sm:h-[52px] -mt-3 sm:-mt-4 -mr-0.5'
+      : 'w-[36px] h-[46px] sm:w-[42px] sm:h-[54px] -mt-3 sm:-mt-4 -mr-0.5';
+
+  // Soft edge-fade mask only when remote CORS blocks canvas alpha extraction
+  const maskStyle: React.CSSProperties | undefined = isAlphaCutout
+    ? undefined
+    : {
+        WebkitMaskImage:
+          'radial-gradient(ellipse 46% 52% at 50% 42%, #000 58%, rgba(0,0,0,0.8) 76%, transparent 98%)',
+        maskImage:
+          'radial-gradient(ellipse 46% 52% at 50% 42%, #000 58%, rgba(0,0,0,0.8) 76%, transparent 98%)',
+      };
 
   return (
     <div
-      className={`relative shrink-0 ${dims} -mt-2 sm:-mt-3 self-end z-20 pointer-events-none rounded-t-md overflow-hidden`}
-      style={{
-        filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.45))',
-        borderTop: `2px solid ${accentColor}`,
-        borderLeft: `1px solid rgba(255,255,255,0.28)`,
-        borderRight: `1px solid rgba(255,255,255,0.28)`,
-        background: 'rgba(15,23,42,0.25)',
-      }}
+      className={`relative shrink-0 ${dims} self-end z-20 pointer-events-none bg-transparent overflow-visible flex items-end justify-center`}
     >
       <img
-        src={photoUrl}
+        src={src}
         alt={alt}
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className="w-full h-full object-cover object-top"
+        className="w-full h-full object-contain object-bottom bg-transparent select-none"
+        style={{
+          ...maskStyle,
+          filter: `drop-shadow(0 2px 6px rgba(0,0,0,0.48)) drop-shadow(0 0 6px ${accentColor}44)`,
+        }}
       />
-    </div>
-  );
-};
-
-const BrandMark: React.FC<{
-  logo?: string;
-  monogram: string;
-  bg: string;
-  color: string;
-  size?: string;
-}> = ({ logo, monogram, bg, color, size = 'w-8 h-8' }) => {
-  if (logo) {
-    return (
-      <img
-        src={logo}
-        alt={monogram}
-        className={`${size} object-cover rounded-md shrink-0 border border-white/30 bg-black/20 shadow-sm`}
-      />
-    );
-  }
-  return (
-    <div
-      className={`${size} rounded-md flex items-center justify-center font-black text-[10px] tracking-wider shrink-0 border border-white/25`}
-      style={{ background: bg, color }}
-    >
-      {monogram.slice(0, 3).toUpperCase()}
     </div>
   );
 };
@@ -366,44 +397,6 @@ const HdCricketBallSvg: React.FC<{ variant: 'four' | 'six'; size?: number }> = (
     </svg>
   );
 };
-
-function getRealSquads(matchState: BroadcastMatchState) {
-  const match = cricketEngine.getMatch(matchState.matchId);
-  if (!match) {
-    return {
-      teamAName: matchState.homeTeam || 'Home XI',
-      teamAShort: matchState.homeShortName || 'HM',
-      teamALogo: matchState.homeLogo,
-      teamAPlayers: [] as { name: string; role: string; isCaptain?: boolean; isWK?: boolean }[],
-      teamBName: matchState.awayTeam || 'Away XI',
-      teamBShort: matchState.awayShortName || 'AW',
-      teamBLogo: matchState.awayLogo,
-      teamBPlayers: [] as { name: string; role: string; isCaptain?: boolean; isWK?: boolean }[],
-    };
-  }
-  const mapPlayers = (team: typeof match.teamA) => {
-    const ids = (team.playingXI?.length ? team.playingXI : team.squadPlayerIds || []).slice(0, 11);
-    return ids.map((id) => {
-      const snap = team.playerSnapshots?.[id];
-      return {
-        name: snap?.name || id,
-        role: snap?.role || snap?.primaryRole || 'Player',
-        isCaptain: team.captainId === id,
-        isWK: team.wicketkeeperId === id,
-      };
-    });
-  };
-  return {
-    teamAName: match.teamA.teamName,
-    teamAShort: match.teamA.shortName || getInitials(match.teamA.teamName),
-    teamALogo: match.teamA.logo || match.teamA.teamLogo || matchState.homeLogo,
-    teamAPlayers: mapPlayers(match.teamA),
-    teamBName: match.teamB.teamName,
-    teamBShort: match.teamB.shortName || getInitials(match.teamB.teamName),
-    teamBLogo: match.teamB.logo || match.teamB.teamLogo || matchState.awayLogo,
-    teamBPlayers: mapPlayers(match.teamB),
-  };
-}
 
 function getCompetitionIdentity(
   matchState: BroadcastMatchState,
@@ -572,6 +565,15 @@ function buildFeedItems(
     });
   }
 
+  items.push({
+    id: 'powered_by_cricsphere',
+    label: 'CRICSPHERE',
+    detail: 'Live Scoring · 4K Broadcast & Pro Analytics Platform',
+    monogram: 'CS',
+    accent: '#22D3EE',
+    kind: 'sponsor',
+  });
+
   return items;
 }
 
@@ -719,6 +721,53 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
   const [pulseInfo, setPulseInfo] = useState<{ key: number; label: string; color: string } | null>(null);
   const [podPulseKey, setPodPulseKey] = useState(0);
   const [inlineBoundary, setInlineBoundary] = useState<{ kind: 'four' | 'six'; key: number } | null>(null);
+  const [autoMilestone, setAutoMilestone] = useState<{ kind: '50' | '100'; key: number } | null>(null);
+  const prevStrikerRef = useRef<{ id: string; runs: number; matchId: string }>({
+    id: matchState.striker?.id || '',
+    runs: matchState.striker?.runs || 0,
+    matchId: matchState.matchId,
+  });
+  const celebratedMilestonesRef = useRef<Set<string>>(new Set());
+
+  // Automatically trigger grand standalone 50 / 100 celebration graphic the moment a live batter crosses 50 or 100!
+  useEffect(() => {
+    const currId = matchState.striker?.id || matchState.striker?.name || '';
+    const currRuns = matchState.striker?.runs || 0;
+    const prev = prevStrikerRef.current;
+
+    if (prev.matchId !== matchState.matchId) {
+      celebratedMilestonesRef.current.clear();
+      prevStrikerRef.current = { id: currId, runs: currRuns, matchId: matchState.matchId };
+      setAutoMilestone(null);
+      return;
+    }
+
+    if (prev.id === currId && currId) {
+      const key50 = `${matchState.matchId}_${currId}_50`;
+      const key100 = `${matchState.matchId}_${currId}_100`;
+      if (prev.runs < 100 && currRuns >= 100 && !celebratedMilestonesRef.current.has(key100)) {
+        celebratedMilestonesRef.current.add(key100);
+        setAutoMilestone({ kind: '100', key: Date.now() });
+      } else if (
+        prev.runs < 50 &&
+        currRuns >= 50 &&
+        currRuns < 100 &&
+        !celebratedMilestonesRef.current.has(key50)
+      ) {
+        celebratedMilestonesRef.current.add(key50);
+        setAutoMilestone({ kind: '50', key: Date.now() });
+      }
+    }
+
+    prevStrikerRef.current = { id: currId, runs: currRuns, matchId: matchState.matchId };
+  }, [matchState.matchId, matchState.striker?.id, matchState.striker?.name, matchState.striker?.runs]);
+
+  useEffect(() => {
+    if (!autoMilestone) return;
+    const ms = autoMilestone.kind === '100' ? 8600 : 6800;
+    const t = setTimeout(() => setAutoMilestone(null), ms);
+    return () => clearTimeout(t);
+  }, [autoMilestone]);
 
   // Trigger inline 4/6 whenever operator/studio selects FOUR/SIX OR when live score increases by 4 or 6!
   useEffect(() => {
@@ -948,7 +997,7 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
   }
 
   // =========================================================================
-  // COMPANION GRAPHIC 2: SQUAD / PLAYING XI
+  // COMPANION GRAPHIC 2: NEW TRANSPARENT PLAYING XI / SQUAD SHOWCASE
   // =========================================================================
   if (
     !isInlineEvent &&
@@ -961,137 +1010,198 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
       gType === 'TEAM_LINEUP' ||
       gType === 'TEAM_SHEET')
   ) {
-    const squads = getRealSquads(matchState);
-    const hasPlayers = squads.teamAPlayers.length > 0 || squads.teamBPlayers.length > 0;
-    const displayA =
-      squads.teamAPlayers.length > 0
-        ? squads.teamAPlayers
-        : [
-            { name: matchState.striker.name, role: 'Batter', isCaptain: false, isWK: false },
-            { name: matchState.nonStriker.name, role: 'Batter', isCaptain: false, isWK: false },
-          ];
-    const displayB =
-      squads.teamBPlayers.length > 0
-        ? squads.teamBPlayers
-        : [{ name: matchState.bowler.name, role: 'Bowler', isCaptain: false, isWK: false }];
-
-    const headerLogo = compIdentity.boardLogo || compIdentity.tournamentLogo;
-    const headerTitle = compIdentity.boardName || compIdentity.tournamentName || 'International Match';
-
+    const focusMode =
+      gType === 'BATTING_XI' ? 'batting' : gType === 'BOWLING_XI' ? 'bowling' : 'both';
     return (
       <div
         key={overlayKey}
-        className={`absolute inset-x-4 sm:inset-x-8 bottom-4 z-30 pointer-events-none ${playStyle.cssClass}`}
-        style={{ opacity }}
+        className="absolute bottom-4 left-1/2 -translate-x-1/2 z-40 pointer-events-none"
       >
-        <div
-          className="relative overflow-hidden mx-auto max-w-[1040px]"
-          style={{
-            background: palette.stripBg,
-            clipPath: design.cardClipPath !== 'none' ? design.cardClipPath : undefined,
-            borderRadius: design.borderRadius === '18px' ? '16px' : surfaceRadius,
-            border: `1px solid ${palette.border}`,
-            boxShadow: `0 18px 50px rgba(0,0,0,0.56), ${palette.glow}`,
-            backdropFilter: 'blur(12px)',
+        <PlayingXISquadCard
+          matchState={matchState}
+          batPalette={{
+            primary: autoLogoColors ? batLogoPal.primary : palette.accent,
+            accent: autoLogoColors ? batLogoPal.accent : palette.accent,
           }}
-        >
-          <div
-            className="flex items-center justify-between px-4 sm:px-6 py-2.5 gap-3"
-            style={{ background: palette.squadHeaderBg }}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              {headerLogo && (
-                <img
-                  src={headerLogo}
-                  alt={headerTitle}
-                  className="w-5 h-5 rounded object-cover border border-white/25 shrink-0"
-                />
-              )}
-              <span className="text-[10px] font-black uppercase tracking-[0.24em] text-white truncate">
-                Playing XI · {headerTitle}
-              </span>
-            </div>
-            <span className="text-[10px] font-mono font-bold text-white/85 uppercase shrink-0">
-              {matchState.format}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 divide-x" style={{ borderColor: palette.border }}>
-            {[
-              { name: squads.teamAName, short: squads.teamAShort, logo: squads.teamALogo, list: displayA },
-              { name: squads.teamBName, short: squads.teamBShort, logo: squads.teamBLogo, list: displayB },
-            ].map((side) => (
-              <div key={side.name} className="p-3 sm:p-4 space-y-2 min-w-0">
-                <div
-                  className="flex items-center gap-2 pb-1.5 border-b"
-                  style={{ borderColor: palette.border }}
-                >
-                  <BrandMark
-                    logo={side.logo}
-                    monogram={side.short}
-                    bg={palette.scorePodBg}
-                    color={palette.scorePodText}
-                    size="w-6 h-6"
-                  />
-                  <span
-                    className="text-xs sm:text-sm font-black uppercase tracking-wide truncate"
-                    style={{ color: palette.textPrimary }}
-                  >
-                    {side.name}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1">
-                  {side.list.slice(0, 11).map((p, i) => (
-                    <div
-                      key={`${p.name}_${i}`}
-                      className="flex items-center justify-between text-[10px] sm:text-[11px] gap-1.5 min-w-0"
-                    >
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span
-                          className="font-mono text-[9px] font-black w-4 shrink-0"
-                          style={{ color: palette.accent }}
-                        >
-                          {i + 1}
-                        </span>
-                        <span className="font-semibold truncate" style={{ color: palette.textPrimary }}>
-                          {p.name}
-                          {p.isCaptain ? ' (C)' : ''}
-                          {p.isWK ? ' (WK)' : ''}
-                        </span>
-                      </div>
-                      <span
-                        className="text-[9px] uppercase shrink-0 hidden sm:inline"
-                        style={{ color: palette.textMuted }}
-                      >
-                        {p.role.split(' ')[0]}
-                      </span>
-                    </div>
-                  ))}
-                  {!hasPlayers && (
-                    <div className="text-[10px] italic" style={{ color: palette.textMuted }}>
-                      Full squad syncs from match sheet
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+          bowlPalette={{
+            primary: autoLogoColors ? bowlLogoPal.primary : palette.accentAlt,
+            accent: autoLogoColors ? bowlLogoPal.accent : palette.accentAlt,
+          }}
+          competitionLabel={compIdentity.tournamentName || compIdentity.boardName}
+          competitionLogo={compIdentity.tournamentLogo || compIdentity.boardLogo}
+          opacity={opacity}
+          focusMode={focusMode}
+        />
       </div>
     );
   }
 
   // =========================================================================
-  // COMPANION GRAPHIC 3: PLAYER RECORDS / STATS / MILESTONE SPOTLIGHT
+  // COMPANION GRAPHIC 2A: NEW TRANSPARENT TARGET & RRR CHASE SHOWCASE
+  // =========================================================================
+  if (
+    !isInlineEvent &&
+    (gType === 'SCOREBUG_CHASE' ||
+      gType === 'SCOREBUG_RRR' ||
+      gType === 'REQUIRED_RUN_RATE' ||
+      gType === 'TARGET_ANNOUNCEMENT' ||
+      gType === 'TARGET_RRR' ||
+      gType === 'TARGET_CHASE' ||
+      gType === 'TARGET' ||
+      gType === 'CHASE_SUMMARY' ||
+      gType === 'NEED_RUNS')
+  ) {
+    return (
+      <div
+        key={overlayKey}
+        className="absolute bottom-5 left-1/2 -translate-x-1/2 z-40 pointer-events-none"
+      >
+        <TargetChaseCard
+          matchState={matchState}
+          batPalette={{
+            primary: autoLogoColors ? batLogoPal.primary : palette.accent,
+            accent: autoLogoColors ? batLogoPal.accent : palette.accent,
+          }}
+          bowlPalette={{
+            primary: autoLogoColors ? bowlLogoPal.primary : palette.accentAlt,
+            accent: autoLogoColors ? bowlLogoPal.accent : palette.accentAlt,
+          }}
+          competitionLabel={compIdentity.tournamentName || compIdentity.boardName}
+          competitionLogo={compIdentity.tournamentLogo || compIdentity.boardLogo}
+          opacity={opacity}
+        />
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // COMPANION GRAPHIC 2A-2: NEW TRANSPARENT OVER SUMMARY SHOWCASE
+  // =========================================================================
+  if (
+    !isInlineEvent &&
+    (gType === 'OVER_SUMMARY' ||
+      gType === 'OVER_BY_OVER_SUMMARY' ||
+      gType === 'LAST_OVER' ||
+      gType === 'THIS_OVER_SUMMARY' ||
+      gType === 'OVER_RECAP')
+  ) {
+    return (
+      <div
+        key={overlayKey}
+        className="absolute bottom-5 left-1/2 -translate-x-1/2 z-40 pointer-events-none"
+      >
+        <OverSummaryCard
+          matchState={matchState}
+          batPalette={{
+            primary: autoLogoColors ? batLogoPal.primary : palette.accent,
+            accent: autoLogoColors ? batLogoPal.accent : palette.accent,
+          }}
+          bowlPalette={{
+            primary: autoLogoColors ? bowlLogoPal.primary : palette.accentAlt,
+            accent: autoLogoColors ? bowlLogoPal.accent : palette.accentAlt,
+          }}
+          bowlerPhotoUrl={bowlerPhoto}
+          competitionLabel={compIdentity.tournamentName || compIdentity.boardName}
+          competitionLogo={compIdentity.tournamentLogo || compIdentity.boardLogo}
+          opacity={opacity}
+        />
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // COMPANION GRAPHIC 2A-3: NEW TRANSPARENT MATCHUP VERSUS SHOWCASE
+  // =========================================================================
+  if (
+    !isInlineEvent &&
+    (gType === 'MATCHUP_VERSUS_LEAGUE' ||
+      gType === 'TEAM_A_VS_TEAM_B' ||
+      gType === 'MATCH_INTRO' ||
+      gType === 'VERSUS' ||
+      gType === 'MATCHUP')
+  ) {
+    return (
+      <div
+        key={overlayKey}
+        className="absolute bottom-6 left-1/2 -translate-x-1/2 z-40 pointer-events-none"
+      >
+        <MatchupVersusCard
+          matchState={matchState}
+          batPalette={{
+            primary: autoLogoColors ? batLogoPal.primary : palette.accent,
+            accent: autoLogoColors ? batLogoPal.accent : palette.accent,
+          }}
+          bowlPalette={{
+            primary: autoLogoColors ? bowlLogoPal.primary : palette.accentAlt,
+            accent: autoLogoColors ? bowlLogoPal.accent : palette.accentAlt,
+          }}
+          competitionLabel={compIdentity.tournamentName || compIdentity.boardName}
+          competitionLogo={compIdentity.tournamentLogo || compIdentity.boardLogo}
+          opacity={opacity}
+        />
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // COMPANION GRAPHIC 2A-4: CRICSPHERE APP BRAND SHOWCASE BUMPER
+  // =========================================================================
+  if (
+    !isInlineEvent &&
+    (gType === 'APP_BRAND_SHOWCASE' ||
+      gType === 'APP_BRANDING' ||
+      gType === 'PLATFORM_SHOWCASE' ||
+      gType === 'POWERED_BY_APP' ||
+      gType === 'POWERED_BY_CRICSPHERE')
+  ) {
+    return (
+      <div
+        key={overlayKey}
+        className="absolute bottom-6 left-1/2 -translate-x-1/2 z-40 pointer-events-none"
+      >
+        <AppBrandShowcaseCard matchState={matchState} opacity={opacity} />
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // COMPANION GRAPHIC 2B: GRAND STANDALONE 50 (HALF-CENTURY) & 100 (CENTURY)
+  // Separate hero celebration card with XL portrait & full match stats
+  // =========================================================================
+  if (
+    !isInlineEvent &&
+    (gType === 'BATTER_50' || gType === 'BATTER_100' || gType === 'BATTER_MILESTONE')
+  ) {
+    const milestoneKind: '50' | '100' =
+      gType === 'BATTER_100' || (gType === 'BATTER_MILESTONE' && (matchState.striker?.runs || 0) >= 100)
+        ? '100'
+        : '50';
+    return (
+      <div
+        key={overlayKey}
+        className="absolute bottom-5 left-1/2 -translate-x-1/2 z-40 pointer-events-none"
+      >
+        <BatterMilestoneHeroCard
+          kind={milestoneKind}
+          matchState={matchState}
+          photoUrl={strikerPhoto}
+          teamColorPrimary={autoLogoColors ? batLogoPal.primary : undefined}
+          competitionLabel={compIdentity.tournamentName || compIdentity.boardName}
+          competitionLogo={compIdentity.tournamentLogo || compIdentity.boardLogo}
+          opacity={opacity}
+        />
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // COMPANION GRAPHIC 3: PLAYER RECORDS / STATS SPOTLIGHT
   // =========================================================================
   if (
     !isInlineEvent &&
     (gType === 'PLAYER_RECORDS' ||
       gType === 'PLAYER_STATISTICS' ||
       gType === 'PLAYER_STATS' ||
-      gType === 'BATTER_MILESTONE' ||
-      gType === 'BATTER_50' ||
-      gType === 'BATTER_100' ||
       gType === 'BOWLER_3_WICKETS' ||
       gType === 'BOWLER_5_WICKETS' ||
       gType === 'PLAYER_OF_MATCH' ||
@@ -1102,11 +1212,7 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
   ) {
     const isBowlerCard = gType.includes('BOWLER') || gType.includes('WICKET_TAKER');
     const milestoneLabel =
-      gType === 'BATTER_100'
-        ? 'CENTURY · 100'
-        : gType === 'BATTER_50'
-        ? 'HALF-CENTURY · 50'
-        : gType === 'BOWLER_5_WICKETS'
+      gType === 'BOWLER_5_WICKETS'
         ? '5-WICKET HAUL'
         : gType === 'BOWLER_3_WICKETS'
         ? '3-WICKET HAUL'
@@ -1216,8 +1322,6 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
   // COMPANION GRAPHIC 4: GENERIC MODERN BROADCAST CALLOUT
   // =========================================================================
   if (!isInlineEvent && activeGraphic) {
-    const isVersus =
-      gType === 'MATCHUP_VERSUS_LEAGUE' || gType === 'TEAM_A_VS_TEAM_B' || gType === 'MATCH_INTRO';
     const overBalls = matchState.currentOverBalls.slice(-6);
     return (
       <div
@@ -1247,9 +1351,7 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
                   className="text-base sm:text-xl font-black uppercase tracking-tight leading-tight truncate mt-0.5"
                   style={{ color: palette.textPrimary }}
                 >
-                  {isVersus
-                    ? `${matchState.homeShortName}  VS  ${matchState.awayShortName}`
-                    : activeGraphic.title || gType.replace(/_/g, ' ')}
+                  {activeGraphic.title || gType.replace(/_/g, ' ')}
                 </div>
                 <div className="text-[11px] truncate" style={{ color: palette.textMuted }}>
                   {activeGraphic.subtitle || matchState.statusNote || matchState.venue}
@@ -1368,24 +1470,36 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
               paddingRight: !isCompact && design.geometry === 'skew' ? '22px' : undefined,
             }}
           >
-            <BrandMark
-              logo={matchState.battingTeamLogo}
-              monogram={matchState.battingTeamShort}
-              bg="rgba(0,0,0,0.28)"
-              color="#FFFFFF"
-              size={isCompact ? 'w-8 h-8' : 'w-9 h-9 sm:w-10 sm:h-10'}
-            />
-
-            <div className="leading-none hidden sm:block min-w-[38px]">
-              <div className="text-xs sm:text-[14px] font-black uppercase tracking-wider">
-                <SmoothSwapText value={matchState.battingTeamShort} />
+            {/* Show logo + single team short name; if no logo exists, show team short name ONLY ONCE (never duplicate!) */}
+            {matchState.battingTeamLogo ? (
+              <>
+                <img
+                  src={matchState.battingTeamLogo}
+                  alt={matchState.battingTeamShort}
+                  className={`${isCompact ? 'w-8 h-8' : 'w-9 h-9 sm:w-10 sm:h-10'} object-contain rounded-md shrink-0 bg-transparent`}
+                  style={{ filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.4))' }}
+                />
+                <div className="leading-none hidden sm:block min-w-[34px]">
+                  <div className="text-xs sm:text-[14px] font-black uppercase tracking-wider whitespace-nowrap">
+                    <SmoothSwapText value={matchState.battingTeamShort} />
+                  </div>
+                  <div className="text-[8px] font-black uppercase tracking-[0.18em] mt-1" style={{ color: batWingMuted }}>
+                    {matchState.powerplayActive ? 'PP' : 'BAT'}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="leading-none px-1.5 py-1 rounded-md bg-black/25 border border-white/25 min-w-[40px] text-center shrink-0">
+                <div className="text-xs sm:text-[14px] font-black uppercase tracking-wider whitespace-nowrap text-white">
+                  <SmoothSwapText value={matchState.battingTeamShort} />
+                </div>
+                <div className="text-[7px] font-black uppercase tracking-[0.18em] mt-0.5" style={{ color: batWingMuted }}>
+                  {matchState.powerplayActive ? 'PP' : 'BAT'}
+                </div>
               </div>
-              <div className="text-[8px] font-black uppercase tracking-[0.18em] mt-1" style={{ color: batWingMuted }}>
-                {matchState.powerplayActive ? 'PP' : 'BAT'}
-              </div>
-            </div>
+            )}
 
-            {/* GLASS TOTAL SCORE POD */}
+            {/* GLASS TOTAL SCORE POD — Varied Modern Number-Change Animations */}
             <div className="relative flex items-center">
               <div
                 key={podPulseKey > 0 ? `pod_${podPulseKey}` : 'pod_base'}
@@ -1400,12 +1514,14 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
                     value={matchState.runs}
                     numberStyle={numStyle.id}
                     splitFlapCards={numStyle.id === 'split_flap'}
+                    variedAnimations
                   />
                   <span className="opacity-70 mx-[2px] text-[18px] sm:text-[24px] text-white">-</span>
                   <FlipDigits
                     value={matchState.wickets}
                     numberStyle={numStyle.id}
                     splitFlapCards={numStyle.id === 'split_flap'}
+                    variedAnimations
                   />
                 </span>
 
@@ -1435,10 +1551,10 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
             </div>
           </div>
 
-          {/* WING 2: CLEAN CONTRAST CENTER BATTERS STAGE WITH POP-OUT HEADSHOTS */}
+          {/* WING 2: SMART CENTER BATTERS STAGE — Compact transparent cutout + crisp full readable name */}
           {!isCompact && (
             <div
-              className="hidden md:flex relative flex-1 min-w-0 items-stretch justify-around px-3 gap-2 overflow-visible"
+              className="hidden md:flex relative flex-1 min-w-0 items-stretch justify-around px-2 sm:px-2.5 gap-1.5 sm:gap-2 overflow-visible"
               style={{
                 background: centerBg,
                 color: centerText,
@@ -1451,11 +1567,12 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
                 { b: matchState.nonStriker, photo: nonStrikerPhoto, idx: 1 },
               ].map(({ b, photo, idx }) => {
                 const onStrike = b.isOnStrike || idx === 0;
+                const displayName = formatSmartPlayerName(b.name);
                 return (
                   <div
                     key={b.id || idx}
-                    className={`flex items-center gap-2 min-w-0 flex-1 ${
-                      idx === 1 ? 'pl-3 border-l' : ''
+                    className={`flex items-center gap-1 min-w-0 flex-1 overflow-visible ${
+                      idx === 1 ? 'pl-2.5 border-l' : ''
                     }`}
                     style={idx === 1 ? { borderColor: centerDivider } : undefined}
                   >
@@ -1467,23 +1584,27 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
                     />
 
                     <div className="min-w-0 flex-1 py-1 leading-tight">
-                      <div className="flex items-center gap-1 min-w-0">
+                      <div className="flex items-center gap-0.5 min-w-0">
+                        {onStrike && (
+                          <span
+                            className="text-[10px] font-black shrink-0"
+                            style={{ color: centerAccent }}
+                            aria-hidden="true"
+                          >
+                            ▸
+                          </span>
+                        )}
                         <span
-                          className="text-[10px] font-black shrink-0 transition-opacity duration-300"
-                          style={{ color: centerAccent, opacity: onStrike ? 1 : 0 }}
-                        >
-                          ▸
-                        </span>
-                        <span
-                          className={`text-[11px] sm:text-[12px] uppercase truncate ${
-                            onStrike ? 'font-black' : 'font-bold opacity-80'
+                          className={`text-[11px] sm:text-[12px] lg:text-[13px] tracking-tight uppercase truncate ${
+                            onStrike ? 'font-black' : 'font-bold opacity-85'
                           }`}
+                          title={b.name}
                         >
-                          <SmoothSwapText value={b.name.split(' ').slice(-1)[0]} />
+                          <SmoothSwapText value={displayName} />
                         </span>
                       </div>
 
-                      <div className="flex items-baseline gap-1.5 mt-0.5 pl-3 font-mono tabular-nums">
+                      <div className="flex items-baseline gap-1 mt-0.5 font-mono tabular-nums pl-0.5">
                         <span className="text-[15px] sm:text-[17px] font-black leading-none">
                           <FlipDigits value={b.runs} numberStyle={numStyle.id} />
                         </span>
@@ -1570,17 +1691,29 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
                 </div>
               </div>
 
-              <div className="hidden lg:flex flex-col items-center gap-0.5 pl-2 border-l border-white/20">
-                <BrandMark
-                  logo={matchState.bowlingTeamLogo}
-                  monogram={matchState.bowlingTeamShort}
-                  bg="rgba(0,0,0,0.28)"
-                  color="#FFFFFF"
-                  size="w-8 h-8"
-                />
-                <span className="text-[8px] font-black uppercase tracking-wider leading-none" style={{ color: bowlWingMuted }}>
-                  {matchState.bowlingTeamShort}
-                </span>
+              <div className="hidden lg:flex flex-col items-center justify-center gap-0.5 pl-2 border-l border-white/20 shrink-0">
+                {matchState.bowlingTeamLogo ? (
+                  <>
+                    <img
+                      src={matchState.bowlingTeamLogo}
+                      alt={matchState.bowlingTeamShort}
+                      className="w-8 h-8 object-contain rounded-md bg-transparent shrink-0"
+                      style={{ filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.4))' }}
+                    />
+                    <span className="text-[8px] font-black uppercase tracking-wider leading-none" style={{ color: bowlWingMuted }}>
+                      {matchState.bowlingTeamShort}
+                    </span>
+                  </>
+                ) : (
+                  <div className="px-1.5 py-1 rounded-md bg-black/25 border border-white/25 text-center">
+                    <span className="text-[10px] font-black uppercase tracking-wider leading-none text-white">
+                      {matchState.bowlingTeamShort}
+                    </span>
+                    <div className="text-[7px] font-black uppercase tracking-[0.14em] mt-0.5" style={{ color: bowlWingMuted }}>
+                      BWL
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           ) : (
@@ -1588,8 +1721,17 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
               className="flex items-center gap-1 px-2 rounded-r-xl"
               style={{ background: bowlWingBg }}
             >
-              {overBalls.map((b, i) =>
-                renderBallPip(b, i, overBalls.length, design, i === overBalls.length - 1)
+              {overBalls.length > 0 ? (
+                overBalls.map((b, i) =>
+                  renderBallPip(b, i, overBalls.length, design, i === overBalls.length - 1)
+                )
+              ) : (
+                <span
+                  className="text-[9px] font-black font-mono uppercase tracking-wider px-1 opacity-80"
+                  style={{ color: bowlWingMuted }}
+                >
+                  OV {currentOverNumberLabel}
+                </span>
               )}
             </div>
           )}
@@ -1600,8 +1742,17 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
               className="flex sm:hidden flex-1 items-center justify-end gap-1 px-2 rounded-tr-md"
               style={{ background: bowlWingBg }}
             >
-              {overBalls.slice(-4).map((b, i, arr) =>
-                renderBallPip(b, i, arr.length, design, i === arr.length - 1)
+              {overBalls.length > 0 ? (
+                overBalls.slice(-4).map((b, i, arr) =>
+                  renderBallPip(b, i, arr.length, design, i === arr.length - 1)
+                )
+              ) : (
+                <span
+                  className="text-[9px] font-black font-mono uppercase tracking-wider px-1 opacity-80"
+                  style={{ color: bowlWingMuted }}
+                >
+                  OV {currentOverNumberLabel}
+                </span>
               )}
             </div>
           )}
@@ -1782,6 +1933,24 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
           </div>
         )}
       </div>
+
+      {/* Auto-Triggered Standalone 50 / 100 Hero Celebration — floats SEPARATELY directly above the live ticker strip */}
+      {autoMilestone && (
+        <div
+          key={`auto_ms_${autoMilestone.kind}_${autoMilestone.key}`}
+          className="absolute bottom-[calc(100%+14px)] left-1/2 -translate-x-1/2 z-40 pointer-events-none"
+        >
+          <BatterMilestoneHeroCard
+            kind={autoMilestone.kind}
+            matchState={matchState}
+            photoUrl={strikerPhoto}
+            teamColorPrimary={autoLogoColors ? batLogoPal.primary : undefined}
+            competitionLabel={compIdentity.tournamentName || compIdentity.boardName}
+            competitionLogo={compIdentity.tournamentLogo || compIdentity.boardLogo}
+            opacity={opacity}
+          />
+        </div>
+      )}
     </div>
   );
 };

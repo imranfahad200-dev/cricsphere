@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CricketMatch,
   MatchInnings,
@@ -32,7 +32,6 @@ import { cricketEngine } from '../../services/cricketEngine';
 import { Back3DButton } from '../common/Back3DButton';
 import { ScoringWagonWheel } from './CrickslabWagonWheel';
 import { formatDeliveryBadge } from '../../utils/deliveryNotation';
-import { ScoringStage3D, ScoringSceneEvent, ScoringSceneKind } from './ScoringStage3D';
 
 export type ExtraType = 'wide' | 'noBall' | 'noball' | 'bye' | 'legBye' | 'legbye' | 'penalty';
 
@@ -90,8 +89,8 @@ export const SCORING_THEMES: Record<ScoringThemeId, ScoringThemeDefinition> = {
     keypadBoxClass: 'bg-[#E9EEF4] border-slate-300 text-slate-900',
     btnRoundClass: 'rounded-2xl',
     btnNumberClass: 'bg-white hover:bg-slate-50 active:bg-slate-100 border-slate-200/80 text-slate-900 shadow-sm',
-    btnFourClass: 'bg-[#0288D1] hover:bg-[#0277BD] border border-sky-400/30 text-white shadow-sm',
-    btnSixClass: 'bg-[#EC0068] hover:bg-[#D8005F] border border-pink-400/30 text-white shadow-sm',
+    btnFourClass: 'bg-[#0288D1] hover:bg-[#0277BD] active:bg-[#01579B] border border-sky-400/35 text-white shadow-sm',
+    btnSixClass: 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 border border-emerald-400/40 text-white shadow-sm',
     scoreColor: 'text-white',
     wicketColor: 'text-[#0EA5E9]',
     oversColor: 'text-slate-200',
@@ -114,7 +113,7 @@ export const SCORING_THEMES: Record<ScoringThemeId, ScoringThemeDefinition> = {
     btnRoundClass: 'rounded-2xl',
     btnNumberClass: 'bg-white hover:bg-slate-50 border-slate-300 text-slate-900 shadow-sm',
     btnFourClass: 'bg-[#0288D1] hover:bg-[#0277BD] text-white shadow-sm',
-    btnSixClass: 'bg-[#EC0068] hover:bg-[#D8005F] text-white shadow-sm',
+    btnSixClass: 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 border border-emerald-400/40 text-white shadow-sm',
     scoreColor: 'text-white',
     wicketColor: 'text-[#38BDF8]',
     oversColor: 'text-slate-200',
@@ -136,7 +135,7 @@ export const SCORING_THEMES: Record<ScoringThemeId, ScoringThemeDefinition> = {
     btnRoundClass: 'rounded-2xl',
     btnNumberClass: 'bg-[#152242] hover:bg-[#1C2D56] border-slate-700 text-white',
     btnFourClass: 'bg-[#0288D1] hover:bg-[#0277BD] text-white',
-    btnSixClass: 'bg-[#EC0068] hover:bg-[#D8005F] text-white',
+    btnSixClass: 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 border border-emerald-400/40 text-white shadow-sm',
     scoreColor: 'text-white',
     wicketColor: 'text-sky-400',
     oversColor: 'text-slate-300',
@@ -158,7 +157,7 @@ export const SCORING_THEMES: Record<ScoringThemeId, ScoringThemeDefinition> = {
     btnRoundClass: 'rounded-2xl',
     btnNumberClass: 'bg-white hover:bg-slate-50 border-slate-200 text-slate-900 shadow-sm',
     btnFourClass: 'bg-sky-600 hover:bg-sky-500 text-white',
-    btnSixClass: 'bg-amber-500 hover:bg-amber-400 text-slate-950',
+    btnSixClass: 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 border border-emerald-400/40 text-white shadow-sm',
     scoreColor: 'text-yellow-300',
     wicketColor: 'text-sky-300',
     oversColor: 'text-sky-200',
@@ -181,7 +180,7 @@ export const SCORING_THEMES: Record<ScoringThemeId, ScoringThemeDefinition> = {
     btnRoundClass: 'rounded-2xl',
     btnNumberClass: 'bg-white hover:bg-slate-50 border-slate-300 text-slate-900',
     btnFourClass: 'bg-blue-600 hover:bg-blue-700 text-white',
-    btnSixClass: 'bg-pink-600 hover:bg-pink-700 text-white',
+    btnSixClass: 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 border border-emerald-400/40 text-white shadow-sm',
     scoreColor: 'text-white',
     wicketColor: 'text-sky-400',
     oversColor: 'text-slate-200',
@@ -202,8 +201,8 @@ export const SCORING_THEMES: Record<ScoringThemeId, ScoringThemeDefinition> = {
     keypadBoxClass: 'bg-[#E9EEF4] border-emerald-800/40 text-slate-900',
     btnRoundClass: 'rounded-2xl',
     btnNumberClass: 'bg-white hover:bg-slate-50 border-slate-200 text-slate-900',
-    btnFourClass: 'bg-emerald-600 hover:bg-emerald-500 text-white',
-    btnSixClass: 'bg-pink-600 hover:bg-pink-500 text-white',
+    btnFourClass: 'bg-sky-600 hover:bg-sky-500 active:bg-sky-700 border border-sky-400/35 text-white shadow-sm',
+    btnSixClass: 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 border border-emerald-400/40 text-white shadow-sm',
     scoreColor: 'text-white',
     wicketColor: 'text-emerald-300',
     oversColor: 'text-emerald-200',
@@ -225,7 +224,7 @@ export const SCORING_THEMES: Record<ScoringThemeId, ScoringThemeDefinition> = {
     btnRoundClass: 'rounded-2xl',
     btnNumberClass: 'bg-[#172033] hover:bg-slate-800 border-slate-700 text-white',
     btnFourClass: 'bg-sky-600 hover:bg-sky-500 text-white',
-    btnSixClass: 'bg-pink-600 hover:bg-pink-500 text-white',
+    btnSixClass: 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 border border-emerald-400/40 text-white shadow-sm',
     scoreColor: 'text-white',
     wicketColor: 'text-sky-400',
     oversColor: 'text-slate-300',
@@ -247,7 +246,7 @@ export const SCORING_THEMES: Record<ScoringThemeId, ScoringThemeDefinition> = {
     btnRoundClass: 'rounded-2xl',
     btnNumberClass: 'bg-white hover:bg-slate-50 border-slate-200 text-slate-900',
     btnFourClass: 'bg-cyan-600 hover:bg-cyan-500 text-white',
-    btnSixClass: 'bg-pink-600 hover:bg-pink-500 text-white',
+    btnSixClass: 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 border border-emerald-400/40 text-white shadow-sm',
     scoreColor: 'text-white',
     wicketColor: 'text-cyan-400',
     oversColor: 'text-cyan-200',
@@ -269,7 +268,7 @@ export const SCORING_THEMES: Record<ScoringThemeId, ScoringThemeDefinition> = {
     btnRoundClass: 'rounded-2xl',
     btnNumberClass: 'bg-white hover:bg-slate-50 border-slate-200 text-slate-900',
     btnFourClass: 'bg-sky-600 hover:bg-sky-500 text-white',
-    btnSixClass: 'bg-amber-500 hover:bg-amber-400 text-slate-950',
+    btnSixClass: 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 border border-emerald-400/40 text-white shadow-sm',
     scoreColor: 'text-amber-300',
     wicketColor: 'text-white',
     oversColor: 'text-amber-200',
@@ -291,7 +290,7 @@ export const SCORING_THEMES: Record<ScoringThemeId, ScoringThemeDefinition> = {
     btnRoundClass: 'rounded-2xl',
     btnNumberClass: 'bg-white hover:bg-slate-50 border-slate-200 text-slate-900',
     btnFourClass: 'bg-blue-600 hover:bg-blue-500 text-white',
-    btnSixClass: 'bg-pink-600 hover:bg-pink-500 text-white',
+    btnSixClass: 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 border border-emerald-400/40 text-white shadow-sm',
     scoreColor: 'text-yellow-300',
     wicketColor: 'text-sky-400',
     oversColor: 'text-slate-200',
@@ -313,7 +312,7 @@ export const SCORING_THEMES: Record<ScoringThemeId, ScoringThemeDefinition> = {
     btnRoundClass: 'rounded-2xl',
     btnNumberClass: 'bg-white hover:bg-slate-50 border-slate-200 text-slate-900',
     btnFourClass: 'bg-teal-600 hover:bg-teal-500 text-white',
-    btnSixClass: 'bg-rose-600 hover:bg-rose-500 text-white',
+    btnSixClass: 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 border border-emerald-400/40 text-white shadow-sm',
     scoreColor: 'text-white',
     wicketColor: 'text-teal-300',
     oversColor: 'text-teal-100',
@@ -335,7 +334,7 @@ export const SCORING_THEMES: Record<ScoringThemeId, ScoringThemeDefinition> = {
     btnRoundClass: 'rounded-2xl',
     btnNumberClass: 'bg-white hover:bg-zinc-50 border-zinc-200 text-zinc-900',
     btnFourClass: 'bg-sky-600 hover:bg-sky-500 text-white',
-    btnSixClass: 'bg-pink-600 hover:bg-pink-500 text-white',
+    btnSixClass: 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 border border-emerald-400/40 text-white shadow-sm',
     scoreColor: 'text-white',
     wicketColor: 'text-sky-400',
     oversColor: 'text-zinc-300',
@@ -487,65 +486,21 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
 
   const isFreeHitActive = Boolean(lastBall && lastBall.extraType === 'noball');
 
-  const [sceneEvent, setSceneEvent] = useState<ScoringSceneEvent>({ kind: 'idle', seq: 0 });
-  const mountedBallIdRef = useRef<string | null | undefined>(undefined);
-  const ballCountRef = useRef<number>(currentInnings.balls?.length || 0);
+  const ballsPerOver = match.rules?.ballsPerOver || 6;
+  const oversProgressPct = useMemo(() => {
+    const parts = String(currentInnings.oversBowled || '0.0').split('.');
+    const completedOvers = parseInt(parts[0] || '0', 10) || 0;
+    const remBalls = parseInt(parts[1] || '0', 10) || 0;
+    const totalLegalBalls = completedOvers * ballsPerOver + remBalls;
+    const maxBalls = Math.max(1, (currentInnings.maxOvers || 20) * ballsPerOver);
+    return Math.min(100, Math.max(0, (totalLegalBalls / maxBalls) * 100));
+  }, [currentInnings.oversBowled, currentInnings.maxOvers, ballsPerOver]);
 
-  useEffect(() => {
-    const balls = currentInnings.balls || [];
-    const currentId = lastBall?.id ?? null;
-
-    // On first mount, remember current last ball so opening an existing match stays calm
-    if (mountedBallIdRef.current === undefined) {
-      mountedBallIdRef.current = currentId;
-      ballCountRef.current = balls.length;
-      return;
-    }
-
-    // Ignore undo/shrink or identical ball IDs
-    if (!currentId || currentId === mountedBallIdRef.current || balls.length < ballCountRef.current) {
-      mountedBallIdRef.current = currentId;
-      ballCountRef.current = balls.length;
-      return;
-    }
-
-    mountedBallIdRef.current = currentId;
-    ballCountRef.current = balls.length;
-
-    let kind: ScoringSceneKind = 'idle';
-    if (lastBall?.isWicket || lastBall?.wicket) {
-      kind = 'wicket';
-    } else if (
-      lastBall?.boundaryType === 'SIX' ||
-      lastBall?.boundaryRuns === 6 ||
-      lastBall?.batterRuns === 6
-    ) {
-      kind = 'six';
-    } else if (
-      lastBall?.boundaryType === 'FOUR' ||
-      lastBall?.boundaryRuns === 4 ||
-      lastBall?.batterRuns === 4
-    ) {
-      kind = 'four';
-    } else {
-      // Determine completed running crossings (handles regular runs, byes, legbyes, running wides/noballs)
-      const ran =
-        lastBall?.completedRuns && lastBall.completedRuns > 0
-          ? lastBall.completedRuns
-          : lastBall?.batterRuns && lastBall.batterRuns > 0
-          ? lastBall.batterRuns
-          : lastBall?.extraType === 'bye' || lastBall?.extraType === 'legbye'
-          ? lastBall.extraRuns || lastBall.totalBallRuns || 0
-          : 0;
-      if (ran === 1) kind = 'run1';
-      else if (ran === 2) kind = 'run2';
-      else if (ran >= 3) kind = 'run3';
-    }
-
-    if (kind !== 'idle') {
-      setSceneEvent((prev) => ({ kind, seq: prev.seq + 1 }));
-    }
-  }, [lastBall, currentInnings.balls]);
+  const numericCrr = parseFloat(crr);
+  const projectedScore =
+    match.currentInningsNumber === 1 && numericCrr > 0 && currentInnings.maxOvers > 0 && oversProgressPct > 0
+      ? Math.round(numericCrr * currentInnings.maxOvers)
+      : null;
 
   const lastBallUndoLabel = lastBall
     ? formatDeliveryBadge(lastBall, {
@@ -564,20 +519,27 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
   return (
     <div
       data-theme-lock="dark"
-      className={`w-full max-w-5xl mx-auto min-h-[100dvh] lg:min-h-[calc(100dvh-1rem)] flex flex-col justify-between select-none transition-colors duration-150 ${currentTheme.bgClass}`}
+      className={`w-full max-w-6xl mx-auto min-h-[100dvh] lg:h-[calc(100dvh-1rem)] lg:max-h-[920px] lg:my-2 lg:rounded-3xl lg:overflow-hidden lg:border lg:border-white/10 lg:shadow-2xl flex flex-col justify-between select-none transition-colors duration-150 ${currentTheme.bgClass}`}
     >
-      {/* 1. ULTRA-CLEAN TOP BAR (Back + Team Name + Single Gear Menu) */}
+      {/* 1. COMPACT SMART TOP BAR */}
       <header
-        className={`flex items-center justify-between gap-3 px-3 sm:px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 border-b flex-shrink-0 ${currentTheme.navClass}`}
+        className={`flex items-center justify-between gap-2.5 px-3 sm:px-4 pt-[max(0.4rem,env(safe-area-inset-top))] pb-2 border-b flex-shrink-0 ${currentTheme.navClass}`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
           {onBackToDashboard && (
             <Back3DButton onClick={onBackToDashboard} label="Back" size="sm" />
           )}
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-black uppercase tracking-wide text-white truncate">
-              {currentInnings.battingTeamName || 'MY TEAM'}
-            </h1>
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="text-sm sm:text-base font-black uppercase tracking-wide text-white truncate">
+                {currentInnings.battingTeamName || 'MY TEAM'}
+              </h1>
+              {match.format && (
+                <span className="hidden sm:inline-flex px-2 py-0.5 rounded-md bg-white/10 border border-white/10 text-[10px] font-bold uppercase tracking-wider text-sky-300 shrink-0">
+                  {match.format}
+                </span>
+              )}
+            </div>
             {(activeScorersCount > 1 || isCoScorerMode) && (
               <p className="text-[10px] text-emerald-400 font-semibold leading-none mt-0.5 tabular-nums">
                 {activeScorersCount > 1 ? `${activeScorersCount} Scorers Synced` : '2nd Scorer Active'}
@@ -586,18 +548,44 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setOptionsTab('actions');
-            setIsOptionsSheetOpen(true);
-          }}
-          aria-label="Match settings and tabs"
-          title="Match Settings & Essential Tabs"
-          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-white/90 hover:text-white hover:bg-white/10 transition active:scale-95 shrink-0"
-        >
-          <Settings className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={toggleShotMap}
+            title={shotMapEnabled ? 'Shot Map ON (tap to turn off)' : 'Shot Map OFF (tap to turn on)'}
+            aria-label="Toggle Shot Map"
+            aria-pressed={shotMapEnabled}
+            className={`min-h-[38px] px-2.5 rounded-xl flex items-center gap-1.5 text-[11px] font-bold border transition active:scale-95 ${
+              shotMapEnabled
+                ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                : 'bg-white/[0.06] border-white/10 text-slate-300 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Compass className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">Shot Map</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowThemeModal(true)}
+            title="Change Scoring Theme"
+            aria-label="Change Scoring Theme"
+            className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center bg-white/[0.06] border border-white/10 text-slate-200 hover:text-white hover:bg-white/10 transition active:scale-95"
+          >
+            <Palette className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOptionsTab('actions');
+              setIsOptionsSheetOpen(true);
+            }}
+            aria-label="Match settings and tabs"
+            title="Match Settings & Essential Tabs"
+            className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center bg-white/[0.06] border border-white/10 text-white hover:bg-white/15 transition active:scale-95"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
+        </div>
       </header>
 
       {/* NOTICES */}
@@ -633,309 +621,373 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
         </div>
       )}
 
-      {/* 2. MAIN SCORING WORKSPACE */}
-      <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 lg:gap-4 lg:p-4 justify-between lg:items-stretch">
-        {/* TOP (MOBILE) / LEFT (DESKTOP): CLEAN MATCH HUD */}
-        <div className="lg:col-span-6 flex flex-col justify-between min-w-0">
-          {/* HERO SCOREBOARD WITH 3D/4D ANIMATED CRICKET STAGE */}
+      {/* 2. BALANCED RESPONSIVE SCORING WORKSPACE */}
+      <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 lg:gap-3.5 lg:p-3.5 justify-between lg:items-stretch overflow-y-auto lg:overflow-hidden">
+        {/* TOP (MOBILE) / LEFT (DESKTOP): SLEEK MATCH HUD */}
+        <div className="lg:col-span-6 flex flex-col lg:justify-between lg:gap-2.5 min-w-0 min-h-0 flex-shrink-0 lg:flex-shrink">
+          {/* CLEAN FLAT HERO SCOREBOARD (NO 3D BACKGROUND) */}
           <section
             aria-label="Live Match Scoreboard"
-            className={`relative overflow-hidden min-h-[192px] sm:min-h-[218px] px-4 py-4 sm:py-5 lg:rounded-t-2xl lg:border-x lg:border-t text-center flex flex-col items-center justify-center ${currentTheme.scoreStripClass}`}
+            className={`relative overflow-hidden px-4 py-3 sm:py-4 lg:py-5 lg:flex-1 lg:rounded-2xl lg:border text-center flex flex-col items-center justify-center ${currentTheme.scoreStripClass}`}
           >
-            <ScoringStage3D event={sceneEvent} />
+            {/* Subtle flat radial glow for crisp visual depth */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(56,189,248,0.14),transparent_65%)]"
+            />
 
-            <div className="relative z-10 flex flex-col items-center justify-center">
-              <div className="px-3 py-1 rounded-full bg-slate-950/55 border border-white/15 backdrop-blur-sm text-[10px] font-bold uppercase tracking-widest text-sky-300 mb-2">
-                {match.currentInningsNumber === 1 ? '1ST INNINGS' : '2ND INNINGS'}
-              </div>
-
-              <div className="font-mono font-black leading-none tracking-tight tabular-nums flex items-baseline justify-center drop-shadow-[0_4px_18px_rgba(0,0,0,0.85)]">
-                <span className={`text-5xl sm:text-6xl ${currentTheme.scoreColor}`}>
-                  {currentInnings.totalRuns}
+            <div className="relative z-10 w-full max-w-md mx-auto flex flex-col items-center justify-center">
+              <div className="flex items-center justify-center gap-2 mb-1.5">
+                <span className="px-2.5 py-0.5 rounded-full bg-white/[0.08] border border-white/15 text-[10px] font-bold uppercase tracking-widest text-sky-300">
+                  {match.currentInningsNumber === 1 ? '1ST INNINGS' : '2ND INNINGS'}
                 </span>
-                <span className={`text-4xl sm:text-5xl ${currentTheme.wicketColor}`}>
-                  /{currentInnings.wickets}
-                </span>
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 tabular-nums">
-                <span className={`px-3 py-1 rounded-full bg-slate-950/55 border border-white/15 backdrop-blur-sm text-xs font-bold font-mono ${currentTheme.oversColor}`}>
-                  {currentInnings.oversBowled} / {currentInnings.maxOvers} OV
-                </span>
-                <span className="px-3 py-1 rounded-full bg-slate-950/55 border border-white/15 backdrop-blur-sm text-xs font-bold font-mono text-slate-100">
-                  CRR {crr}
-                </span>
-                {currentInnings.target && (
-                  <span className="px-3 py-1 rounded-full bg-amber-500/25 border border-amber-400/45 backdrop-blur-sm text-xs font-bold font-mono text-amber-200">
-                    Need {runsNeeded > 0 ? runsNeeded : 0} ({ballsRemaining}b) · REQ {rrr}
+                {isFreeHitActive && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow-sm">
+                    Free Hit
                   </span>
                 )}
               </div>
 
-              {isFreeHitActive && (
-                <div className="mt-2.5 px-3 py-1 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-black uppercase tracking-wider shadow-lg">
-                  Free Hit Active
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* STRIKER & NON-STRIKER DUAL STRIP */}
-          <section
-            aria-label="Batters at Crease"
-            className={`grid grid-cols-2 divide-x divide-white/10 border-t border-white/10 lg:border-x ${currentTheme.playerBoxClass}`}
-          >
-            {/* Striker */}
-            <div className="px-3.5 py-2.5 sm:px-4 flex flex-col justify-between min-w-0">
-              <div className="flex items-center justify-between gap-1">
-                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  <span className="w-3.5 h-3.5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[8px] font-black shrink-0" aria-hidden="true">
-                    ▶
-                  </span>
-                  <span>STRIKER</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={onManualSwapStrike}
-                  title="Swap Strike"
-                  aria-label="Swap Strike"
-                  className="p-1 -m-1 rounded-md text-sky-400 hover:bg-white/10 transition"
-                >
-                  <ArrowRightLeft className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <div className="text-sm font-bold text-white truncate mt-1">
-                {striker?.name || 'Select Batter'}
-              </div>
-              <div className="mt-0.5 tabular-nums font-mono">
-                <span className="text-base font-black text-[#38BDF8]">{striker?.runs ?? 0}</span>{' '}
-                <span className="text-xs text-slate-400">({striker?.balls ?? 0})</span>
-              </div>
-            </div>
-
-            {/* Non-Striker */}
-            <div className="px-3.5 py-2.5 sm:px-4 flex flex-col justify-between min-w-0">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                NON-STRIKER
-              </div>
-              <div className="text-sm font-bold text-white truncate mt-1">
-                {nonStriker?.name || 'Select Batter'}
-              </div>
-              <div className="mt-0.5 tabular-nums font-mono">
-                <span className="text-base font-black text-[#38BDF8]">{nonStriker?.runs ?? 0}</span>{' '}
-                <span className="text-xs text-slate-400">({nonStriker?.balls ?? 0})</span>
-              </div>
-            </div>
-          </section>
-
-          {/* BOWLER CARD ROW */}
-          <section
-            aria-label="Current Bowler"
-            className={`px-3 py-2 border-t border-white/10 lg:border-x ${currentTheme.playerBoxClass}`}
-          >
-            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.06] border border-white/10">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  aria-hidden="true"
-                  className="w-7 h-7 rounded-lg bg-rose-500/20 border border-rose-500/40 flex items-center justify-center shrink-0"
-                >
-                  <span className="w-3.5 h-3.5 rounded-full bg-rose-600 border border-rose-300/60 block" />
+              <div className="font-mono font-black leading-none tracking-tight tabular-nums flex items-baseline justify-center">
+                <span className={`text-5xl sm:text-6xl lg:text-7xl ${currentTheme.scoreColor}`}>
+                  {currentInnings.totalRuns}
                 </span>
-                <div className="min-w-0">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 leading-none">
-                    BOWLER
+                <span className={`text-3xl sm:text-4xl lg:text-5xl ml-0.5 ${currentTheme.wicketColor}`}>
+                  /{currentInnings.wickets}
+                </span>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 tabular-nums">
+                <span className={`px-2.5 py-1 rounded-lg bg-white/[0.08] border border-white/10 text-[11px] sm:text-xs font-bold font-mono ${currentTheme.oversColor}`}>
+                  {currentInnings.oversBowled} / {currentInnings.maxOvers} OV
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-white/[0.08] border border-white/10 text-[11px] sm:text-xs font-bold font-mono text-slate-100">
+                  CRR {crr}
+                </span>
+                {projectedScore !== null && !currentInnings.target && (
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-[11px] sm:text-xs font-bold font-mono text-emerald-200">
+                    PROJ {projectedScore}
+                  </span>
+                )}
+                {currentInnings.target && (
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-[11px] sm:text-xs font-bold font-mono text-amber-200">
+                    Need {runsNeeded > 0 ? runsNeeded : 0} ({ballsRemaining}b) · RRR {rrr}
+                  </span>
+                )}
+              </div>
+
+              {/* Clean Overs Progress Bar */}
+              <div className="mt-3 w-full max-w-[240px] sm:max-w-[280px] h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-sky-400 via-emerald-400 to-emerald-500 transition-all duration-300"
+                  style={{ width: `${oversProgressPct}%` }}
+                />
+              </div>
+
+              {/* Compact Partnership & Extras Row */}
+              <div className="mt-2.5 flex items-center justify-center gap-3 text-[11px] text-slate-300/90 tabular-nums">
+                <span>
+                  P&apos;ship <strong className="text-white font-mono">{activePartnership.runs}</strong>
+                  <span className="text-slate-400"> ({activePartnership.balls})</span>
+                </span>
+                <span className="text-white/20">•</span>
+                <span>
+                  Extras <strong className="text-white font-mono">{currentInnings.extras.total}</strong>
+                </span>
+              </div>
+            </div>
+          </section>
+
+          {/* STACKED LIVE CARDS (BATTERS + BOWLER + THIS OVER) */}
+          <div className="flex flex-col lg:rounded-2xl lg:overflow-hidden lg:border lg:border-white/10 flex-shrink-0">
+            {/* STRIKER & NON-STRIKER DUAL STRIP */}
+            <section
+              aria-label="Batters at Crease"
+              className={`grid grid-cols-2 divide-x divide-white/10 border-t border-white/10 lg:border-t-0 ${currentTheme.playerBoxClass}`}
+            >
+              {/* Striker */}
+              <div className="px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-col justify-between min-w-0 bg-white/[0.04]">
+                <div className="flex items-center justify-between gap-1">
+                  <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    <span className="w-3.5 h-3.5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[8px] font-black shrink-0" aria-hidden="true">
+                      ▶
+                    </span>
+                    <span>STRIKER</span>
                   </div>
-                  <div className="flex items-baseline gap-2 mt-1 min-w-0">
-                    <span className="text-sm font-bold text-white truncate">
+                  <button
+                    type="button"
+                    onClick={onManualSwapStrike}
+                    title="Swap Strike"
+                    aria-label="Swap Strike"
+                    className="p-1 -m-1 rounded-md text-sky-400 hover:bg-white/10 transition active:scale-95"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="text-xs sm:text-sm font-bold text-white truncate mt-0.5">
+                  {striker?.name || 'Select Batter'}
+                </div>
+                <div className="mt-0.5 flex items-baseline justify-between gap-1 tabular-nums font-mono">
+                  <div>
+                    <span className="text-sm sm:text-base font-black text-[#38BDF8]">{striker?.runs ?? 0}</span>{' '}
+                    <span className="text-[11px] text-slate-400">({striker?.balls ?? 0})</span>
+                  </div>
+                  <span className="hidden sm:inline text-[10px] text-slate-400">
+                    SR {striker ? striker.strikeRate.toFixed(0) : 0}
+                  </span>
+                </div>
+              </div>
+
+              {/* Non-Striker */}
+              <div className="px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-col justify-between min-w-0">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    NON-STRIKER
+                  </span>
+                  {nonStriker && (nonStriker.fours > 0 || nonStriker.sixes > 0) && (
+                    <span className="hidden sm:inline text-[9px] font-mono text-slate-400 tabular-nums">
+                      {nonStriker.fours}×4 {nonStriker.sixes}×6
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs sm:text-sm font-bold text-white truncate mt-0.5">
+                  {nonStriker?.name || 'Select Batter'}
+                </div>
+                <div className="mt-0.5 flex items-baseline justify-between gap-1 tabular-nums font-mono">
+                  <div>
+                    <span className="text-sm sm:text-base font-black text-slate-200">{nonStriker?.runs ?? 0}</span>{' '}
+                    <span className="text-[11px] text-slate-400">({nonStriker?.balls ?? 0})</span>
+                  </div>
+                  <span className="hidden sm:inline text-[10px] text-slate-400">
+                    SR {nonStriker ? nonStriker.strikeRate.toFixed(0) : 0}
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            {/* BOWLER CARD ROW */}
+            <section
+              aria-label="Current Bowler"
+              className={`px-3 py-1.5 sm:py-2 border-t border-white/10 ${currentTheme.playerBoxClass}`}
+            >
+              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/[0.06] border border-white/10">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    aria-hidden="true"
+                    className="w-6 h-6 rounded-lg bg-rose-500/20 border border-rose-500/40 flex items-center justify-center shrink-0"
+                  >
+                    <span className="w-3 h-3 rounded-full bg-rose-500 border border-rose-200/60 block" />
+                  </span>
+                  <div className="min-w-0 flex items-baseline gap-2">
+                    <span className="text-xs sm:text-sm font-bold text-white truncate">
                       {currentBowler?.name || 'Select Bowler'}
                     </span>
                     {currentBowler && (
-                      <span className="text-xs font-mono font-bold text-[#38BDF8] shrink-0 tabular-nums">
-                        {currentBowler.overs || '0.0'}-{currentBowler.runs ?? 0}-{currentBowler.wickets ?? 0}
+                      <span className="text-[11px] sm:text-xs font-mono font-bold text-[#38BDF8] shrink-0 tabular-nums">
+                        {currentBowler.wickets ?? 0}-{currentBowler.runs ?? 0} ({currentBowler.overs || '0.0'})
+                      </span>
+                    )}
+                    {currentBowler && (
+                      <span className="hidden sm:inline text-[10px] font-mono text-slate-400 shrink-0 tabular-nums">
+                        ECON {currentBowler.economy.toFixed(1)}
                       </span>
                     )}
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={onOpenChangeBowler || onOpenMoreOptions}
+                  aria-label="Change Bowler"
+                  title="Change Bowler"
+                  className="min-h-[34px] px-2.5 rounded-lg flex items-center gap-1 text-[11px] font-bold text-slate-200 hover:text-white bg-white/[0.06] hover:bg-white/15 border border-white/10 transition shrink-0 active:scale-95"
+                >
+                  <Pencil className="w-3 h-3" />
+                  <span className="hidden sm:inline">Change</span>
+                </button>
               </div>
+            </section>
 
-              <button
-                type="button"
-                onClick={onOpenChangeBowler || onOpenMoreOptions}
-                aria-label="Change Bowler"
-                title="Change Bowler"
-                className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"
-              >
-                <Pencil className="w-4 h-4" />
-              </button>
-            </div>
-          </section>
-
-          {/* THIS OVER CIRCLES TIMELINE */}
-          <section
-            aria-label="This Over Deliveries"
-            className={`px-3.5 py-2.5 border-t border-white/10 lg:border lg:rounded-b-2xl flex items-center gap-3 ${currentTheme.overStripClass}`}
-          >
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap shrink-0">
-              THIS OVER
-            </span>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 py-0.5">
-              {thisOverBalls.length === 0 ? (
-                <span className="text-xs text-slate-300/90 italic">New over</span>
-              ) : (
-                thisOverBalls.map((b, idx) => {
-                  const fmt = formatDeliveryBadge(b, {
-                    widePenalty: match.rules?.wideRuns || 1,
-                    noBallPenalty: match.rules?.noBallRuns || 1,
-                  });
-                  let badgeStyle = 'bg-[#4B586E] text-white';
-                  if (fmt.kind === 'four') {
-                    badgeStyle = 'bg-[#0288D1] text-white';
-                  } else if (fmt.kind === 'six') {
-                    badgeStyle = 'bg-[#EC0068] text-white';
-                  } else if (fmt.kind === 'wicket') {
-                    badgeStyle = 'bg-[#EF233C] text-white';
-                  } else if (fmt.kind === 'wide' || fmt.kind === 'noball' || fmt.kind === 'bye' || fmt.kind === 'legbye') {
-                    badgeStyle = 'bg-[#FFB300] text-slate-950 font-black';
-                  } else if (fmt.kind === 'dot') {
-                    badgeStyle = 'bg-[#5A6577] text-slate-100';
-                  }
-
-                  const shortText = fmt.label === '•' ? '0' : fmt.label;
-
-                  return (
-                    <span
-                      key={b.id || idx}
-                      title={fmt.tooltip}
-                      className={`min-w-[28px] h-7 px-1.5 rounded-full text-[11px] font-mono font-bold flex items-center justify-center shrink-0 tabular-nums shadow-sm ${badgeStyle}`}
-                    >
-                      {shortText}
-                    </span>
-                  );
-                })
-              )}
-            </div>
-          </section>
-
-          {/* Subtle Desktop-Only Partnership & Last Ball Line so lg: left column feels balanced without clutter */}
-          <div className="hidden lg:flex items-center justify-between px-4 py-2.5 mt-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-slate-300 tabular-nums">
-            <span>
-              Partnership: <strong className="text-white font-mono">{activePartnership.runs}</strong> ({activePartnership.balls}b)
-            </span>
-            {currentInnings.lastBallCompletedOver ? (
-              <button
-                type="button"
-                onClick={onOpenChangeBowler || onOpenMoreOptions}
-                className="text-amber-300 font-bold hover:underline"
-              >
-                Over Complete · Pick Next Bowler
-              </button>
-            ) : (
-              <span className="text-slate-400">
-                {match.format} · Extras {currentInnings.extras.total}
+            {/* THIS OVER CIRCLES TIMELINE */}
+            <section
+              aria-label="This Over Deliveries"
+              className={`px-3 py-2 border-t border-white/10 flex items-center gap-2.5 ${currentTheme.overStripClass}`}
+            >
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap shrink-0">
+                THIS OVER
               </span>
-            )}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 py-0.5">
+                {thisOverBalls.length === 0 ? (
+                  <span className="text-xs text-slate-300/80 italic">New over</span>
+                ) : (
+                  thisOverBalls.map((b, idx) => {
+                    const fmt = formatDeliveryBadge(b, {
+                      widePenalty: match.rules?.wideRuns || 1,
+                      noBallPenalty: match.rules?.noBallRuns || 1,
+                    });
+                    let badgeStyle = 'bg-[#4B586E] text-white';
+                    if (fmt.kind === 'four') {
+                      badgeStyle = 'bg-[#0288D1] text-white';
+                    } else if (fmt.kind === 'six') {
+                      badgeStyle = 'bg-emerald-600 text-white';
+                    } else if (fmt.kind === 'wicket') {
+                      badgeStyle = 'bg-[#EF233C] text-white';
+                    } else if (fmt.kind === 'wide' || fmt.kind === 'noball' || fmt.kind === 'bye' || fmt.kind === 'legbye') {
+                      badgeStyle = 'bg-[#FFB300] text-slate-950 font-black';
+                    } else if (fmt.kind === 'dot') {
+                      badgeStyle = 'bg-[#5A6577] text-slate-100';
+                    }
+
+                    const shortText = fmt.label === '•' ? '0' : fmt.label;
+
+                    return (
+                      <span
+                        key={b.id || idx}
+                        title={fmt.tooltip}
+                        className={`min-w-[26px] h-[26px] px-1.5 rounded-full text-[11px] font-mono font-bold flex items-center justify-center shrink-0 tabular-nums shadow-sm ${badgeStyle}`}
+                      >
+                        {shortText}
+                      </span>
+                    );
+                  })
+                )}
+              </div>
+              {currentInnings.lastBallCompletedOver && (
+                <button
+                  type="button"
+                  onClick={onOpenChangeBowler || onOpenMoreOptions}
+                  className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black uppercase tracking-wide whitespace-nowrap shrink-0 transition active:scale-95 shadow-sm"
+                >
+                  Next Bowler
+                </button>
+              )}
+            </section>
           </div>
         </div>
 
-        {/* BOTTOM (MOBILE) / RIGHT (DESKTOP): ULTRA-CLEAN 4x4 TACTILE KEYPAD */}
+        {/* BOTTOM (MOBILE) / RIGHT (DESKTOP): SMART 4x4 TACTILE KEYPAD */}
         <section
           aria-label="Live Scoring Keypad"
-          className={`lg:col-span-6 p-3 sm:p-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:rounded-2xl lg:border flex flex-col justify-center ${currentTheme.keypadBoxClass}`}
+          className={`lg:col-span-6 flex-1 min-h-0 p-2.5 sm:p-3.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] lg:rounded-2xl lg:border flex flex-col gap-2 ${currentTheme.keypadBoxClass}`}
         >
-          <div className="grid grid-cols-4 gap-2 sm:gap-2.5 flex-1">
+          <div className="grid grid-cols-4 grid-rows-4 gap-2 sm:gap-2.5 flex-1 min-h-0">
             {/* ROW 1: 0, 1, 2, UNDO */}
-            {[0, 1, 2].map((run) => (
+            {[
+              { run: 0, label: 'DOT' },
+              { run: 1, label: 'SINGLE' },
+              { run: 2, label: 'DOUBLE' },
+            ].map(({ run, label }) => (
               <button
                 key={run}
                 type="button"
                 onClick={() => handlePrimaryRunTap(run)}
-                className={`min-h-[60px] sm:min-h-[72px] ${currentTheme.btnRoundClass} ${currentTheme.btnNumberClass} border font-black text-2xl sm:text-3xl font-mono tabular-nums flex items-center justify-center transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500`}
+                className={`min-h-[54px] sm:min-h-[64px] lg:min-h-0 ${currentTheme.btnRoundClass} ${currentTheme.btnNumberClass} border flex flex-col items-center justify-center gap-0.5 transition active:scale-[0.96] active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500`}
               >
-                {run}
+                <span className="font-black text-2xl sm:text-3xl font-mono leading-none tabular-nums">
+                  {run}
+                </span>
+                <span className="text-[9px] font-bold tracking-widest opacity-55 leading-none">
+                  {label}
+                </span>
               </button>
             ))}
             <button
               type="button"
               onClick={onUndoLastBall}
               title={lastBallUndoLabel ? `Undo ${lastBallUndoLabel}` : 'Undo last ball'}
-              className={`min-h-[60px] sm:min-h-[72px] ${currentTheme.btnRoundClass} bg-[#6E828E] hover:bg-[#5F7380] active:scale-95 text-white font-extrabold text-xs sm:text-sm tracking-wide flex flex-col items-center justify-center shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400`}
+              className={`min-h-[54px] sm:min-h-[64px] lg:min-h-0 ${currentTheme.btnRoundClass} bg-[#64748B] hover:bg-[#526072] active:scale-[0.96] active:translate-y-[1px] text-white font-extrabold flex flex-col items-center justify-center gap-0.5 shadow-sm border border-white/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400`}
             >
-              <span>UNDO</span>
-              {lastBallUndoLabel && (
-                <span className="text-[10px] font-mono opacity-85 mt-0.5 leading-none">
-                  ({lastBallUndoLabel})
-                </span>
-              )}
+              <span className="text-xs sm:text-sm tracking-wider leading-none">UNDO</span>
+              <span className="text-[9px] font-mono opacity-85 leading-none">
+                {lastBallUndoLabel ? `LAST: ${lastBallUndoLabel}` : 'REVERT'}
+              </span>
             </button>
 
-            {/* ROW 2: 3, 4, 6, 5/7/P */}
+            {/* ROW 2: 3, 4 (BLUE), 6 (GREEN), 5/7/P */}
             <button
               type="button"
               onClick={() => handlePrimaryRunTap(3)}
-              className={`min-h-[60px] sm:min-h-[72px] ${currentTheme.btnRoundClass} ${currentTheme.btnNumberClass} border font-black text-2xl sm:text-3xl font-mono tabular-nums flex items-center justify-center transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500`}
+              className={`min-h-[54px] sm:min-h-[64px] lg:min-h-0 ${currentTheme.btnRoundClass} ${currentTheme.btnNumberClass} border flex flex-col items-center justify-center gap-0.5 transition active:scale-[0.96] active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500`}
             >
-              3
+              <span className="font-black text-2xl sm:text-3xl font-mono leading-none tabular-nums">
+                3
+              </span>
+              <span className="text-[9px] font-bold tracking-widest opacity-55 leading-none">
+                TRIPLE
+              </span>
             </button>
             <button
               type="button"
               onClick={() => handlePrimaryRunTap(4)}
-              className={`min-h-[60px] sm:min-h-[72px] ${currentTheme.btnRoundClass} ${currentTheme.btnFourClass} font-black text-2xl sm:text-3xl font-mono tabular-nums flex items-center justify-center transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300`}
+              className={`min-h-[54px] sm:min-h-[64px] lg:min-h-0 ${currentTheme.btnRoundClass} ${currentTheme.btnFourClass} flex flex-col items-center justify-center gap-0.5 transition active:scale-[0.96] active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300`}
             >
-              4
+              <span className="font-black text-2xl sm:text-3xl font-mono leading-none tabular-nums">
+                4
+              </span>
+              <span className="text-[9px] font-bold tracking-widest opacity-85 leading-none">
+                FOUR
+              </span>
             </button>
             <button
               type="button"
               onClick={() => handlePrimaryRunTap(6)}
-              className={`min-h-[60px] sm:min-h-[72px] ${currentTheme.btnRoundClass} ${currentTheme.btnSixClass} font-black text-2xl sm:text-3xl font-mono tabular-nums flex items-center justify-center transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300`}
+              className={`min-h-[54px] sm:min-h-[64px] lg:min-h-0 ${currentTheme.btnRoundClass} ${currentTheme.btnSixClass} flex flex-col items-center justify-center gap-0.5 transition active:scale-[0.96] active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300`}
             >
-              6
+              <span className="font-black text-2xl sm:text-3xl font-mono leading-none tabular-nums">
+                6
+              </span>
+              <span className="text-[9px] font-bold tracking-widest opacity-90 leading-none">
+                SIX
+              </span>
             </button>
             <button
               type="button"
               onClick={() => setShowFiveSevenModal(true)}
               title="Score 5 runs, 7 runs, or Penalty runs"
-              className={`min-h-[60px] sm:min-h-[72px] ${currentTheme.btnRoundClass} bg-[#8E24AA] hover:bg-[#7B1FA2] active:scale-95 text-white font-black text-sm sm:text-base font-mono flex items-center justify-center shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300`}
+              className={`min-h-[54px] sm:min-h-[64px] lg:min-h-0 ${currentTheme.btnRoundClass} bg-[#7C3AED] hover:bg-[#6D28D9] active:scale-[0.96] active:translate-y-[1px] text-white border border-violet-300/30 flex flex-col items-center justify-center gap-0.5 shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300`}
             >
-              5/7/P
+              <span className="font-black text-sm sm:text-base font-mono leading-none">5/7/P</span>
+              <span className="text-[9px] font-bold tracking-widest opacity-80 leading-none">
+                OTHER
+              </span>
             </button>
 
             {/* ROW 3: WD, NB, BYE, LB */}
-            <button
-              type="button"
-              onClick={() => setActiveExtraModal('wide')}
-              className={`min-h-[60px] sm:min-h-[72px] ${currentTheme.btnRoundClass} bg-[#FFB300] hover:bg-[#FFA000] active:scale-95 text-slate-950 font-black text-sm sm:text-base tracking-wide flex items-center justify-center shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300`}
-            >
-              WD
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveExtraModal('noball')}
-              className={`min-h-[60px] sm:min-h-[72px] ${currentTheme.btnRoundClass} bg-[#FFB300] hover:bg-[#FFA000] active:scale-95 text-slate-950 font-black text-sm sm:text-base tracking-wide flex items-center justify-center shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300`}
-            >
-              NB
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveExtraModal('bye')}
-              className={`min-h-[60px] sm:min-h-[72px] ${currentTheme.btnRoundClass} bg-[#FFB300] hover:bg-[#FFA000] active:scale-95 text-slate-950 font-black text-sm sm:text-base tracking-wide flex items-center justify-center shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300`}
-            >
-              BYE
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveExtraModal('legbye')}
-              className={`min-h-[60px] sm:min-h-[72px] ${currentTheme.btnRoundClass} bg-[#FFB300] hover:bg-[#FFA000] active:scale-95 text-slate-950 font-black text-sm sm:text-base tracking-wide flex items-center justify-center shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300`}
-            >
-              LB
-            </button>
+            {[
+              { type: 'wide' as const, short: 'WD', sub: 'WIDE' },
+              { type: 'noball' as const, short: 'NB', sub: 'NO BALL' },
+              { type: 'bye' as const, short: 'BYE', sub: 'BYE RUN' },
+              { type: 'legbye' as const, short: 'LB', sub: 'LEG BYE' },
+            ].map(({ type, short, sub }) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => setActiveExtraModal(type)}
+                className={`min-h-[54px] sm:min-h-[64px] lg:min-h-0 ${currentTheme.btnRoundClass} bg-[#FFB300] hover:bg-[#FFA000] active:scale-[0.96] active:translate-y-[1px] text-slate-950 border border-amber-300/60 flex flex-col items-center justify-center gap-0.5 shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300`}
+              >
+                <span className="font-black text-sm sm:text-base tracking-wide leading-none">
+                  {short}
+                </span>
+                <span className="text-[9px] font-extrabold tracking-wider opacity-70 leading-none">
+                  {sub}
+                </span>
+              </button>
+            ))}
 
             {/* ROW 4: OUT + MATCH OPTIONS (3 cols) */}
             <button
               type="button"
               onClick={onOpenWicketModal}
-              className={`min-h-[60px] sm:min-h-[72px] ${currentTheme.btnRoundClass} bg-[#F41F3A] hover:bg-[#DC143C] active:scale-95 text-white font-black text-sm sm:text-base tracking-wider flex items-center justify-center shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300`}
+              className={`min-h-[54px] sm:min-h-[64px] lg:min-h-0 ${currentTheme.btnRoundClass} bg-[#E11D48] hover:bg-[#BE123C] active:scale-[0.96] active:translate-y-[1px] text-white border ${
+                isFreeHitActive ? 'border-amber-300 ring-2 ring-amber-400/70' : 'border-rose-300/30'
+              } flex flex-col items-center justify-center gap-0.5 shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300`}
             >
-              OUT
+              <span className="font-black text-sm sm:text-base tracking-wider leading-none">
+                OUT
+              </span>
+              <span className="text-[9px] font-bold tracking-widest opacity-85 leading-none">
+                {isFreeHitActive ? 'RUN OUT' : 'WICKET'}
+              </span>
             </button>
             <button
               type="button"
@@ -943,15 +995,22 @@ export const ProScoringConsole: React.FC<ProScoringConsoleProps> = ({
                 setOptionsTab('actions');
                 setIsOptionsSheetOpen(true);
               }}
-              className={`col-span-3 min-h-[60px] sm:min-h-[72px] ${currentTheme.btnRoundClass} ${
+              className={`col-span-3 min-h-[54px] sm:min-h-[64px] lg:min-h-0 ${currentTheme.btnRoundClass} ${
                 isDarkKeypad
-                  ? 'bg-[#17254D] hover:bg-[#1E3063]'
-                  : 'bg-gradient-to-r from-[#091334] via-[#121F52] to-[#1A2A6A] hover:brightness-110'
-              } active:scale-[0.99] text-white font-extrabold text-xs sm:text-sm tracking-wider uppercase flex items-center justify-center gap-2.5 shadow-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400`}
+                  ? 'bg-[#17254D] hover:bg-[#1E3063] border border-white/10'
+                  : 'bg-gradient-to-r from-[#091334] via-[#121F52] to-[#1A2A6A] hover:brightness-110 border border-white/10'
+              } active:scale-[0.985] text-white flex items-center justify-center gap-2.5 shadow-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400`}
             >
               <SlidersHorizontal className="w-4 h-4 text-sky-400 shrink-0" />
-              <span>MATCH OPTIONS</span>
-              <ChevronUp className="w-4 h-4 text-slate-300 shrink-0" />
+              <div className="flex flex-col items-start leading-tight">
+                <span className="font-extrabold text-xs sm:text-sm tracking-wider uppercase">
+                  MATCH OPTIONS
+                </span>
+                <span className="text-[9px] font-semibold text-slate-300/80 tracking-wide">
+                  Scorecard · Swap · Retire · Extras · Share
+                </span>
+              </div>
+              <ChevronUp className="w-4 h-4 text-slate-300 shrink-0 ml-1" />
             </button>
           </div>
         </section>

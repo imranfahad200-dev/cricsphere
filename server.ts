@@ -16262,13 +16262,32 @@ function buildBroadcastFeedPayload(match: any, token: string) {
     ? parseFloat(((runsRequired / ballsRemaining) * 6).toFixed(2))
     : undefined;
 
-  const recentDeliveries = (match.currentOver || currentInnings.currentOverBalls || []).slice(-6).map((b: any, idx: number) => ({
+  const ballsPerOverJson = match.rules?.ballsPerOver || 6;
+  const recentRawBalls = Array.isArray(currentInnings.balls) && currentInnings.balls.length > 0
+    ? (() => {
+        const activeOverIdx = Math.floor(legalBalls / ballsPerOverJson);
+        let runLegal = 0;
+        return currentInnings.balls.filter((b: any) => {
+          const isExtraW = b.extraType === 'wide' || b.deliveryType === 'WIDE';
+          const isExtraNb = b.extraType === 'noball' || b.deliveryType === 'NO_BALL';
+          const isPenalty = b.extraType === 'penalty' || b.deliveryType === 'PENALTY';
+          const isLegal = b.isLegalDelivery !== false && b.legalDelivery !== false && !isExtraW && !isExtraNb && !isPenalty;
+          const computedOver = isLegal
+            ? Math.floor(runLegal / ballsPerOverJson)
+            : Math.floor(runLegal / ballsPerOverJson);
+          const ballOver = typeof b.overNumber === 'number' && Number.isFinite(b.overNumber) ? b.overNumber : computedOver;
+          if (isLegal) runLegal++;
+          return ballOver === activeOverIdx;
+        });
+      })()
+    : (match.currentOver || currentInnings.currentOverBalls || []);
+  const recentDeliveries = recentRawBalls.slice(-6).map((b: any, idx: number) => ({
     ballNumber: idx + 1,
-    runs: b.runs ?? 0,
+    runs: b.runs ?? b.totalBallRuns ?? 0,
     isWicket: !!b.isWicket,
-    isExtra: !!b.isExtra,
+    isExtra: !!b.isExtra || (b.extraRuns ?? 0) > 0 || Boolean(b.extraType),
     extraType: b.extraType || '',
-    text: b.text || (b.isWicket ? 'W' : String(b.runs ?? 0)),
+    text: b.text || (b.isWicket ? 'W' : String(b.runs ?? b.batterRuns ?? 0)),
   }));
 
   return {
@@ -16477,9 +16496,43 @@ function buildBroadcastMatchState(match: any, token: string): any {
   const rawNonStriker = batsmen.find((b: any) => b.playerId === currentInnings.currentNonStrikerId) || batsmen[1] || {};
   const rawBowler = bowlers.find((bw: any) => bw.playerId === currentInnings.currentBowlerId) || bowlers[0] || {};
 
+  const pickServerPhoto = (obj: any): string | undefined => {
+    if (!obj || typeof obj !== 'object') return undefined;
+    for (const k of ['photoUrl', 'profileImage', 'avatar', 'imageUrl', 'photo', 'image']) {
+      const val = obj[k];
+      if (typeof val === 'string' && val.trim().length > 5 && !val.includes('undefined') && !val.includes('null')) {
+        return val.trim();
+      }
+    }
+    return undefined;
+  };
+
+  const resolveServerPlayerPhoto = (playerId: any, playerName: any, squad: any, rawEntry: any): string | undefined => {
+    const direct = pickServerPhoto(rawEntry);
+    if (direct) return direct;
+    const pid = playerId ? String(playerId) : '';
+    const otherSquad = squad === battingSquad ? bowlingSquad : battingSquad;
+    if (pid) {
+      const fromSnap = pickServerPhoto(squad?.playerSnapshots?.[pid]) || pickServerPhoto(otherSquad?.playerSnapshots?.[pid]);
+      if (fromSnap) return fromSnap;
+    }
+    const normName = String(playerName || '').trim().toLowerCase();
+    if (normName) {
+      const allSnaps = [
+        ...Object.values(squad?.playerSnapshots || {}),
+        ...Object.values(otherSquad?.playerSnapshots || {}),
+      ];
+      const byName = allSnaps.find((s: any) => String(s?.name || '').trim().toLowerCase() === normName && pickServerPhoto(s));
+      const snapPhoto = pickServerPhoto(byName);
+      if (snapPhoto) return snapPhoto;
+    }
+    return undefined;
+  };
+
   const striker = {
     id: rawStriker.playerId || 'striker',
     name: rawStriker.name || 'Striker',
+    photoUrl: resolveServerPlayerPhoto(rawStriker.playerId, rawStriker.name, battingSquad, rawStriker),
     runs: rawStriker.runs ?? 0,
     balls: rawStriker.balls ?? 0,
     fours: rawStriker.fours ?? 0,
@@ -16491,6 +16544,7 @@ function buildBroadcastMatchState(match: any, token: string): any {
   const nonStriker = {
     id: rawNonStriker.playerId || 'non_striker',
     name: rawNonStriker.name || 'Non-Striker',
+    photoUrl: resolveServerPlayerPhoto(rawNonStriker.playerId, rawNonStriker.name, battingSquad, rawNonStriker),
     runs: rawNonStriker.runs ?? 0,
     balls: rawNonStriker.balls ?? 0,
     fours: rawNonStriker.fours ?? 0,
@@ -16502,6 +16556,7 @@ function buildBroadcastMatchState(match: any, token: string): any {
   const bowler = {
     id: rawBowler.playerId || 'bowler',
     name: rawBowler.name || 'Bowler',
+    photoUrl: resolveServerPlayerPhoto(rawBowler.playerId, rawBowler.name, bowlingSquad, rawBowler),
     overs: rawBowler.overs || '0.0',
     maidens: rawBowler.maidens ?? 0,
     runs: rawBowler.runs ?? 0,
@@ -16534,18 +16589,58 @@ function buildBroadcastMatchState(match: any, token: string): any {
     }
   }
 
-  // Extract recent deliveries
-  const allBalls = currentInnings.balls || [];
-  const currentOverDeliveries = allBalls.slice(-6).map((b: any, idx: number) => ({
-    ballNumber: idx + 1,
-    text: b.text || (b.isWicket ? 'W' : (b.extraType ? `${b.extraType.toUpperCase()}` : String(b.runs ?? b.batterRuns ?? 0))),
-    runs: b.runs ?? b.totalBallRuns ?? (b.batterRuns ?? 0) + (b.extraRuns ?? 0),
-    isWicket: !!b.isWicket,
-    isExtra: !!b.isExtra,
-    extraType: b.extraType,
-    isFour: (b.batterRuns === 4 || b.runs === 4),
-    isSix: (b.batterRuns === 6 || b.runs === 6),
-  }));
+  // Strictly extract deliveries belonging ONLY to the ACTIVE over (never slice previous over's balls!)
+  const allBalls = Array.isArray(currentInnings.balls) ? currentInnings.balls : [];
+  const activeOverNumber = Math.floor(legalBalls / ballsPerOver);
+  let runningLegal = 0;
+  const activeOverBalls = allBalls.filter((b: any) => {
+    const delType = String(b?.deliveryType || '').toUpperCase();
+    const extType = String(b?.extraType || '').toLowerCase();
+    const isWide = delType === 'WIDE' || extType === 'wide';
+    const isNoBall = delType === 'NO_BALL' || extType === 'noball';
+    const isPenalty = delType === 'PENALTY' || extType === 'penalty';
+    const isLegal = b?.isLegalDelivery !== false && b?.legalDelivery !== false && !isWide && !isNoBall && !isPenalty;
+    const computedOverIdx = Math.floor(runningLegal / ballsPerOver);
+    const ballOverIdx =
+      typeof b?.overNumber === 'number' && Number.isFinite(b.overNumber) ? b.overNumber : computedOverIdx;
+    if (isLegal) runningLegal++;
+    return ballOverIdx === activeOverNumber;
+  });
+
+  const currentOverDeliveries = activeOverBalls.map((b: any, idx: number) => {
+    const delType = String(b?.deliveryType || '').toUpperCase();
+    const extType = String(b?.extraType || '').toLowerCase();
+    const isWide = delType === 'WIDE' || extType === 'wide';
+    const isNoBall = delType === 'NO_BALL' || extType === 'noball';
+    const isBye = delType === 'BYE' || extType === 'bye';
+    const isLegBye = delType === 'LEG_BYE' || extType === 'legbye';
+    const totalBallRuns = b.totalBallRuns ?? b.runs ?? ((b.batterRuns ?? 0) + (b.extraRuns ?? 0));
+    const badgeText =
+      b.text ||
+      (b.isWicket
+        ? 'W'
+        : isWide
+        ? `${totalBallRuns > 1 ? totalBallRuns : ''}WD`
+        : isNoBall
+        ? `${b.batterRuns > 0 ? `${b.batterRuns}+` : ''}NB`
+        : isBye
+        ? `${totalBallRuns}B`
+        : isLegBye
+        ? `${totalBallRuns}LB`
+        : totalBallRuns === 0
+        ? '·'
+        : String(totalBallRuns));
+    return {
+      ballNumber: idx + 1,
+      text: badgeText,
+      runs: totalBallRuns,
+      isWicket: !!b.isWicket,
+      isExtra: !!b.isExtra || isWide || isNoBall || isBye || isLegBye || (b.extraRuns ?? 0) > 0,
+      extraType: isWide ? 'WD' : isNoBall ? 'NB' : isBye ? 'B' : isLegBye ? 'LB' : b.extraType,
+      isFour: b.batterRuns === 4 && !isWide && !isBye && !isLegBye,
+      isSix: b.batterRuns === 6 && !isWide && !isBye && !isLegBye,
+    };
+  });
 
   const currentPartnership = currentInnings.partnerships?.find((p: any) => p.isCurrent) || match.partnership;
 

@@ -1695,6 +1695,85 @@ body.broadcast-mode #cricsphere-live-overlay-container {
   animation: tickerDigitChrome 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes tickerDigitOdometer {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 115%, 0) scaleY(1.22);
+    filter: blur(3px);
+  }
+  58% {
+    opacity: 1;
+    transform: translate3d(0, -10%, 0) scaleY(0.96);
+    filter: blur(0);
+  }
+  82% {
+    transform: translate3d(0, 3%, 0) scaleY(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleY(1);
+    filter: none;
+  }
+}
+
+@keyframes tickerDigitShutter {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+    transform: translate3d(-10px, 0, 0) scale(1.14);
+    filter: brightness(1.65);
+  }
+  55% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    transform: translate3d(2px, 0, 0) scale(0.98);
+    filter: brightness(1.2);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: none;
+  }
+}
+
+@keyframes tickerDigitOrbitFlip {
+  0% {
+    opacity: 0;
+    transform: perspective(460px) rotateY(-120deg) scale(0.75);
+    filter: brightness(1.75) blur(1.5px);
+  }
+  56% {
+    opacity: 1;
+    transform: perspective(460px) rotateY(16deg) scale(1.1);
+    filter: brightness(1.22);
+  }
+  80% {
+    transform: perspective(460px) rotateY(-6deg) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(460px) rotateY(0deg) scale(1);
+    filter: none;
+  }
+}
+
+.ticker-digit-odometer {
+  display: inline-block;
+  animation: tickerDigitOdometer 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ticker-digit-shutter {
+  display: inline-block;
+  animation: tickerDigitShutter 0.46s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ticker-digit-orbit-flip {
+  display: inline-block;
+  transform-origin: center center;
+  animation: tickerDigitOrbitFlip 0.56s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 /* INLINE HD MOVING-OBJECT FOUR (4) & SIX (6) ANIMATIONS INSIDE THE STRIP */
 @keyframes tickerBoundarySweep {
   0% {
@@ -1835,6 +1914,650 @@ body.broadcast-mode #cricsphere-live-overlay-container {
   animation: tickerStarBurst 1.3s ease-out infinite;
 }
 
+/* ==========================================================================
+   STANDALONE BATTER MILESTONE CELEBRATIONS (50 & 100) — ICC / WORLD CUP GRADE
+   ========================================================================== */
+@keyframes milestoneHeroEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 42px, 0) scale(0.92);
+    filter: blur(8px);
+  }
+  58% {
+    opacity: 1;
+    transform: translate3d(0, -6px, 0) scale(1.015);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes milestonePortraitRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(-24px, 34px, 0) scale(0.92);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes milestonePortraitBreathe {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.035);
+  }
+}
+
+@keyframes milestoneNumSlam {
+  0% {
+    opacity: 0;
+    transform: scale(0.42) translateY(18px);
+    filter: blur(6px);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.12) translateY(-4px);
+    filter: blur(0);
+  }
+  78% {
+    transform: scale(0.97) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes milestoneSunburstSpin {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes milestoneFoilSweep {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.9;
+  }
+  58% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(240%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes milestoneSparkleFloat {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.4) rotate(0deg);
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--spark-dx, 14px), -140px, 0) scale(1.15) rotate(160deg);
+  }
+}
+
+@keyframes milestoneStatStagger {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes milestoneRingPulse {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.92);
+  }
+  70% {
+    opacity: 0.15;
+    transform: scale(1.22);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+.milestone-hero-enter {
+  animation: milestoneHeroEnter 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.milestone-portrait-rise {
+  animation: milestonePortraitRise 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+}
+
+.milestone-portrait-breathe {
+  animation: milestonePortraitBreathe 4.2s ease-in-out infinite;
+}
+
+.milestone-num-slam {
+  animation: milestoneNumSlam 0.78s cubic-bezier(0.16, 1, 0.3, 1) 0.18s both;
+}
+
+.milestone-sunburst-spin {
+  animation: milestoneSunburstSpin 16s linear infinite;
+}
+
+.milestone-foil-sweep {
+  animation: milestoneFoilSweep 2.9s cubic-bezier(0.22, 0.8, 0.32, 1) 0.25s infinite;
+}
+
+.milestone-sparkle-float {
+  animation: milestoneSparkleFloat var(--spark-dur, 3.2s) ease-out var(--spark-delay, 0s) infinite;
+}
+
+.milestone-stat-stagger {
+  animation: milestoneStatStagger 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.milestone-ring-pulse {
+  animation: milestoneRingPulse 2.1s ease-out infinite;
+}
+
+/* SEPARATE 3D FLIP & DEDICATED AMBIENT ANIMATIONS FOR TRANSPARENT 50/100 PORTRAIT */
+@keyframes milestonePortraitFlipIn {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) rotateY(-108deg) translate3d(-26px, 24px, 0) scale(0.76);
+    filter: blur(5px) brightness(1.45);
+  }
+  52% {
+    opacity: 1;
+    transform: perspective(900px) rotateY(14deg) translate3d(4px, -6px, 0) scale(1.06);
+    filter: blur(0) brightness(1.16);
+  }
+  76% {
+    transform: perspective(900px) rotateY(-5deg) translate3d(0, 2px, 0) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(900px) rotateY(0deg) translate3d(0, 0, 0) scale(1);
+    filter: none;
+  }
+}
+
+@keyframes milestonePhotoFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0) scale(1.028);
+  }
+}
+
+@keyframes milestoneAuraOrbit {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg) scale(0.98);
+  }
+  50% {
+    transform: translate(-50%, -50%) rotate(180deg) scale(1.04);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg) scale(0.98);
+  }
+}
+
+@keyframes milestonePhotoGlint {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.72;
+  }
+  52% {
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(180%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes milestoneStatsSlideIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(38px, 14px, 0) scale(0.95);
+    filter: blur(6px);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(-4px, -2px, 0) scale(1.01);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: none;
+  }
+}
+
+.milestone-portrait-flip-in {
+  transform-style: preserve-3d;
+  animation: milestonePortraitFlipIn 0.92s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.milestone-photo-float {
+  animation: milestonePhotoFloat 3.6s ease-in-out 0.92s infinite;
+}
+
+.milestone-aura-orbit {
+  animation: milestoneAuraOrbit 7.5s linear infinite;
+}
+
+.milestone-photo-glint {
+  animation: milestonePhotoGlint 3.4s ease-in-out 0.6s infinite;
+}
+
+.milestone-stats-slide-in {
+  animation: milestoneStatsSlideIn 0.68s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
+}
+
+/* ==========================================================================
+   TRANSPARENT BROADCAST SHOWCASE SUITE
+   (Target & RRR · Over Summary · Matchup Versus · Playing XI Squad)
+   ========================================================================== */
+@keyframes bcChaseEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 32px, 0) scale(0.94);
+    filter: blur(7px);
+  }
+  62% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) scale(1.015);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: none;
+  }
+}
+
+@keyframes bcOverEnter {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 18% 0 18% round 16px);
+    transform: translate3d(0, 22px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 16px);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes bcBallDrop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -24px, 0) scale(0.35) rotate(-35deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, 3px, 0) scale(1.12) rotate(6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes bcVsLeftClash {
+  0% {
+    opacity: 0;
+    transform: translate3d(-80px, 0, 0) skewX(-8deg) scale(0.92);
+    filter: blur(6px);
+  }
+  68% {
+    opacity: 1;
+    transform: translate3d(6px, 0, 0) skewX(1deg) scale(1.015);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) skewX(0deg) scale(1);
+    filter: none;
+  }
+}
+
+@keyframes bcVsRightClash {
+  0% {
+    opacity: 0;
+    transform: translate3d(80px, 0, 0) skewX(8deg) scale(0.92);
+    filter: blur(6px);
+  }
+  68% {
+    opacity: 1;
+    transform: translate3d(-6px, 0, 0) skewX(-1deg) scale(1.015);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) skewX(0deg) scale(1);
+    filter: none;
+  }
+}
+
+@keyframes bcVsCoreSlam {
+  0% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-180deg);
+    filter: brightness(2) blur(4px);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.22) rotate(12deg);
+    filter: brightness(1.3) blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+    filter: none;
+  }
+}
+
+@keyframes bcSquadWingLeft {
+  0% {
+    opacity: 0;
+    transform: translate3d(-44px, 18px, 0) scale(0.95);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: none;
+  }
+}
+
+@keyframes bcSquadWingRight {
+  0% {
+    opacity: 0;
+    transform: translate3d(44px, 18px, 0) scale(0.95);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: none;
+  }
+}
+
+@keyframes bcPlayerRowIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes bcPulseGlow {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes bcBarShimmer {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(220%, 0, 0);
+  }
+}
+
+.bc-chase-enter {
+  animation: bcChaseEnter 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.bc-over-enter {
+  animation: bcOverEnter 0.56s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.bc-ball-drop {
+  animation: bcBallDrop 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bc-vs-left-clash {
+  animation: bcVsLeftClash 0.68s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.bc-vs-right-clash {
+  animation: bcVsRightClash 0.68s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.bc-vs-core-slam {
+  animation: bcVsCoreSlam 0.72s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
+}
+
+.bc-squad-wing-left {
+  animation: bcSquadWingLeft 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.bc-squad-wing-right {
+  animation: bcSquadWingRight 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+}
+
+.bc-player-row-in {
+  animation: bcPlayerRowIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bc-pulse-glow {
+  animation: bcPulseGlow 2.4s ease-in-out infinite;
+}
+
+.bc-bar-shimmer {
+  animation: bcBarShimmer 2.6s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   CRICSPHERE APP BRAND SHOWCASE — NEXT-LEVEL BROADCAST PLATFORM BUMPER
+   ========================================================================== */
+@keyframes appCrestFlipIn {
+  0% {
+    opacity: 0;
+    transform: perspective(1000px) rotateY(-140deg) rotateZ(-14deg) scale(0.5);
+    filter: blur(8px) brightness(1.8);
+  }
+  56% {
+    opacity: 1;
+    transform: perspective(1000px) rotateY(16deg) rotateZ(2deg) scale(1.08);
+    filter: blur(0) brightness(1.22);
+  }
+  80% {
+    transform: perspective(1000px) rotateY(-6deg) rotateZ(-1deg) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1000px) rotateY(0deg) rotateZ(0deg) scale(1);
+    filter: none;
+  }
+}
+
+@keyframes appCrestFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+@keyframes appOrbitA {
+  0% {
+    transform: rotateX(68deg) rotateY(18deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(68deg) rotateY(18deg) rotateZ(360deg);
+  }
+}
+
+@keyframes appOrbitB {
+  0% {
+    transform: rotateX(70deg) rotateY(-24deg) rotateZ(360deg);
+  }
+  100% {
+    transform: rotateX(70deg) rotateY(-24deg) rotateZ(0deg);
+  }
+}
+
+@keyframes appBallSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes appRadarPulse {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.68);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes appPanelReveal {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0 round 18px);
+    transform: translate3d(-24px, 0, 0) scale(0.96);
+    filter: blur(6px);
+  }
+  68% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 18px);
+    transform: translate3d(3px, 0, 0) scale(1.01);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 18px);
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: none;
+  }
+}
+
+@keyframes appWordmarkShimmer {
+  0% {
+    background-position: -140% center;
+  }
+  100% {
+    background-position: 240% center;
+  }
+}
+
+@keyframes appChipPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.84);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes appSignalBar {
+  0%, 100% {
+    transform: scaleY(0.35);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.app-crest-flip-in {
+  transform-style: preserve-3d;
+  animation: appCrestFlipIn 0.96s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.app-crest-float {
+  animation: appCrestFloat 3.4s ease-in-out 0.96s infinite;
+}
+
+.app-orbit-a {
+  animation: appOrbitA 4.8s linear infinite;
+}
+
+.app-orbit-b {
+  animation: appOrbitB 6.2s linear infinite;
+}
+
+.app-ball-spin {
+  animation: appBallSpin 9s linear infinite;
+}
+
+.app-radar-pulse {
+  animation: appRadarPulse 2.4s ease-out infinite;
+}
+
+.app-panel-reveal {
+  animation: appPanelReveal 0.72s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
+}
+
+.app-wordmark-shimmer {
+  background-size: 220% auto;
+  animation: appWordmarkShimmer 3.2s linear infinite;
+}
+
+.app-chip-pop {
+  animation: appChipPop 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.app-signal-bar {
+  transform-origin: bottom center;
+  animation: appSignalBar 1.1s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ticker-play-kinetic-slice,
   .ticker-play-shockwave-slam,
@@ -1850,6 +2573,9 @@ body.broadcast-mode #cricsphere-live-overlay-container {
   .ticker-digit-split-flap,
   .ticker-digit-neon,
   .ticker-digit-chrome,
+  .ticker-digit-odometer,
+  .ticker-digit-shutter,
+  .ticker-digit-orbit-flip,
   .ticker-value-swap,
   .ticker-rail-slide,
   .ticker-rail-progress,
@@ -1860,7 +2586,42 @@ body.broadcast-mode #cricsphere-live-overlay-container {
   .ticker-ball-six-arc,
   .ticker-boundary-num-pop,
   .ticker-comet-trail,
-  .ticker-star-burst {
+  .ticker-star-burst,
+  .milestone-hero-enter,
+  .milestone-portrait-rise,
+  .milestone-portrait-breathe,
+  .milestone-portrait-flip-in,
+  .milestone-photo-float,
+  .milestone-aura-orbit,
+  .milestone-photo-glint,
+  .milestone-stats-slide-in,
+  .milestone-num-slam,
+  .milestone-sunburst-spin,
+  .milestone-foil-sweep,
+  .milestone-sparkle-float,
+  .milestone-stat-stagger,
+  .milestone-ring-pulse,
+  .bc-chase-enter,
+  .bc-over-enter,
+  .bc-ball-drop,
+  .bc-vs-left-clash,
+  .bc-vs-right-clash,
+  .bc-vs-core-slam,
+  .bc-squad-wing-left,
+  .bc-squad-wing-right,
+  .bc-player-row-in,
+  .bc-pulse-glow,
+  .bc-bar-shimmer,
+  .app-crest-flip-in,
+  .app-crest-float,
+  .app-orbit-a,
+  .app-orbit-b,
+  .app-ball-spin,
+  .app-radar-pulse,
+  .app-panel-reveal,
+  .app-wordmark-shimmer,
+  .app-chip-pop,
+  .app-signal-bar {
     animation: none !important;
     clip-path: none !important;
     filter: none !important;
