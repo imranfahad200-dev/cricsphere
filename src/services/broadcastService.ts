@@ -26,6 +26,7 @@ import {
 } from '../types';
 import { cricketEngine } from './cricketEngine';
 import { authService } from './authService';
+import { broadcastAccessService } from './broadcastAccessService';
 import { boardService } from './boardService';
 import { BoardOfficialImageResolver } from './boardOfficialImageResolver';
 import { formatDeliveryBadge } from '../utils/deliveryNotation';
@@ -150,6 +151,12 @@ class BroadcastService {
     }
     if (match.ownerId && match.ownerId === user.id) return true;
     if (match.createdBy && match.createdBy === user.id) return true;
+    if (
+      broadcastAccessService.hasFeature('live_overlay', user.id) ||
+      broadcastAccessService.hasFeature('obs_link_only', user.id)
+    ) {
+      return true;
+    }
     return false;
   }
 

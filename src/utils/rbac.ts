@@ -275,16 +275,7 @@ export function canAccessFunctionTarget(
   }
 
   if (normalized === 'broadcast_center') {
-    if (canAccessBroadcast(user)) {
-      return { allowed: true, requiresAuth: false, requiresAdmin: false, reasonEn: '', reasonUr: '' };
-    }
-    return {
-      allowed: false,
-      requiresAuth: !user,
-      requiresAdmin: true,
-      reasonEn: 'Broadcast Center requires App Administrator or granted Broadcast Personnel clearance.',
-      reasonUr: 'Broadcast Center requires App Administrator or granted Broadcast Personnel clearance.',
-    };
+    return { allowed: true, requiresAuth: false, requiresAdmin: false, reasonEn: '', reasonUr: '' };
   }
 
   if (normalized === 'modal:security') {

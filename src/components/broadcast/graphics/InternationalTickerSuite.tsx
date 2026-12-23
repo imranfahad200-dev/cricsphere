@@ -317,7 +317,7 @@ const PopOutPortrait: React.FC<{
   size?: 'bat' | 'bowl';
 }> = ({ photoUrl, alt, accentColor, size = 'bat' }) => {
   const [failed, setFailed] = useState(false);
-  const cutout = useSmartCutoutPhoto(photoUrl, 280);
+  const cutout = useSmartCutoutPhoto(photoUrl, 360);
   const src = cutout?.url || photoUrl;
   const isAlphaCutout = Boolean(cutout?.isCutout);
 
@@ -327,11 +327,11 @@ const PopOutPortrait: React.FC<{
 
   if (!src || failed) return null;
 
-  // Compact width so names never get squeezed; generous height floats above the strip!
+  // Broadcast-grade balanced portrait size: tall pop-out presence above the strip while keeping names legible!
   const dims =
     size === 'bat'
-      ? 'w-[34px] h-[44px] sm:w-[40px] sm:h-[52px] -mt-3 sm:-mt-4 -mr-0.5'
-      : 'w-[36px] h-[46px] sm:w-[42px] sm:h-[54px] -mt-3 sm:-mt-4 -mr-0.5';
+      ? 'w-[50px] h-[64px] sm:w-[60px] sm:h-[76px] lg:w-[66px] lg:h-[82px] -mt-5 sm:-mt-6 lg:-mt-7 -mr-0.5'
+      : 'w-[52px] h-[66px] sm:w-[62px] sm:h-[78px] lg:w-[68px] lg:h-[84px] -mt-5 sm:-mt-6 lg:-mt-7 -mr-0.5';
 
   // Soft edge-fade mask only when remote CORS blocks canvas alpha extraction
   const maskStyle: React.CSSProperties | undefined = isAlphaCutout

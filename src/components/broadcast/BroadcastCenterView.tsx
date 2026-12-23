@@ -45,25 +45,69 @@ import {
   Monitor,
   Video,
   Wand2,
+  Lock,
+  Wallet,
+  Gift,
+  Clock,
+  ShieldCheck,
+  Loader2,
 } from 'lucide-react';
 import { Back3DButton } from '../common/Back3DButton';
+import { broadcastAccessService } from '../../services/broadcastAccessService';
+import {
+  BROADCAST_FEATURE_LABELS,
+  type BroadcastFeatureKey,
+  type UserBroadcastAccessSummary,
+} from '../../types/broadcastAccess';
+import { isAppAdmin } from '../../utils/rbac';
 
 type PrimaryHub = 'console' | 'graphics' | 'automation' | 'system';
 type GraphicsSubTab = 'templates' | 'graphics_library' | 'designer';
 type AutomationSubTab = 'autopilot' | 'tournament_rules' | 'sponsors' | 'social';
 type SystemSubTab = 'ground_screen' | 'overlay' | 'health_audit' | 'event_bus';
 
+const HUB_FEATURE_MAP: Record<PrimaryHub, BroadcastFeatureKey[]> = {
+  console: ['live_overlay', 'obs_link_only'],
+  graphics: ['graphics_library', 'graphics_designer'],
+  automation: ['autopilot_ads'],
+  system: ['screens_health'],
+};
+
+const FULL_STUDIO_FEATURES: BroadcastFeatureKey[] = [
+  'live_overlay',
+  'graphics_library',
+  'graphics_designer',
+  'autopilot_ads',
+  'screens_health',
+];
+
+function formatRemainingTime(ms: number | null): string {
+  if (ms === null) return 'Permanent';
+  if (ms <= 0) return 'Expired';
+  const days = Math.floor(ms / 86400000);
+  const hours = Math.floor((ms % 86400000) / 3600000);
+  if (days > 0) return `${days}d ${hours}h left`;
+  const mins = Math.max(1, Math.floor((ms % 3600000) / 60000));
+  return hours > 0 ? `${hours}h left` : `${mins}m left`;
+}
+
 interface BroadcastCenterViewProps {
   user: UserAccount | null;
   initialMatchId?: string;
+  initialFeature?: BroadcastFeatureKey;
   onSelectMatch?: (matchId: string) => void;
   onBack?: () => void;
+  onOpenBroadcastAccess?: (tab?: 'buy' | 'status' | 'referral') => void;
+  onOpenAdminBroadcastAccess?: () => void;
 }
 
 export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
   user,
   initialMatchId,
+  initialFeature,
   onBack,
+  onOpenBroadcastAccess,
+  onOpenAdminBroadcastAccess,
 }) => {
   const [matches, setMatches] = useState<CricketMatch[]>(() => cricketEngine.getMatches());
   const [selectedMatchId, setSelectedMatchId] = useState<string>(() => {
@@ -86,8 +130,54 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
   const [showRevokeModal, setShowRevokeModal] = useState<boolean>(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
+  const [access, setAccess] = useState<UserBroadcastAccessSummary | null>(null);
+  const [loadingAccess, setLoadingAccess] = useState<boolean>(Boolean(user));
+  const [matchQuotaError, setMatchQuotaError] = useState<string | null>(null);
+  const [clockTick, setClockTick] = useState<number>(() => Date.now());
+  const consumedMatchIdsRef = React.useRef<Set<string>>(new Set());
+
+  const userIsAdmin = Boolean(isAppAdmin(user) || access?.isAdmin);
+  const activeNonExpiredFeatures = React.useMemo(() => {
+    if (userIsAdmin) {
+      return ['obs_link_only', 'live_overlay', 'graphics_library', 'graphics_designer', 'autopilot_ads', 'screens_health'] as BroadcastFeatureKey[];
+    }
+    if (!access || !access.hasAnyAccess) return [];
+    const set = new Set<BroadcastFeatureKey>();
+    for (const g of access.activeGrants || []) {
+      if (g.status !== 'ACTIVE') continue;
+      if (g.expiresAt) {
+        const expMs = new Date(g.expiresAt).getTime();
+        if (!Number.isFinite(expMs) || expMs <= clockTick) continue;
+      }
+      for (const f of g.allowedFeatures || []) {
+        set.add(f);
+      }
+    }
+    return Array.from(set);
+  }, [access, userIsAdmin, clockTick]);
+
+  const hasAnyActiveFeature = userIsAdmin || activeNonExpiredFeatures.length > 0;
+  const hasFeature = (key: BroadcastFeatureKey): boolean => {
+    if (userIsAdmin) return true;
+    return activeNonExpiredFeatures.includes(key);
+  };
+  const hasHubAccess = (hubId: PrimaryHub): boolean => {
+    if (userIsAdmin) return true;
+    return HUB_FEATURE_MAP[hubId].some((f) => hasFeature(f));
+  };
+
+  const isObsLinkOnlyMode =
+    !userIsAdmin && activeNonExpiredFeatures.length === 1 && activeNonExpiredFeatures[0] === 'obs_link_only';
+  const hasFullStudioAccess =
+    userIsAdmin || FULL_STUDIO_FEATURES.every((k) => activeNonExpiredFeatures.includes(k));
+  const showLinkOnlyConsole = !hasFeature('live_overlay') && hasFeature('obs_link_only');
+
   const selectedMatch = matches.find((m) => m.id === selectedMatchId) || null;
-  const isAuthorized = selectedMatch ? broadcastService.canManageBroadcast(selectedMatch, user) : false;
+  const isAuthorized = selectedMatch
+    ? userIsAdmin ||
+      ((hasFeature('live_overlay') || hasFeature('obs_link_only')) &&
+        (broadcastService.canManageBroadcast(selectedMatch, user) || hasAnyActiveFeature))
+    : false;
 
   const [broadcastState, setBroadcastState] = useState<BroadcastMatchState | null>(() =>
     selectedMatchId ? broadcastService.getBroadcastState(selectedMatchId) : null
@@ -96,6 +186,155 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
   const [eventHistory, setEventHistory] = useState<BroadcastEvent[]>(() =>
     selectedMatchId ? broadcastService.getEventHistory(selectedMatchId) : []
   );
+
+  // Jump directly to requested approved feature when opened from "My Access"
+  useEffect(() => {
+    if (!initialFeature) return;
+    if (initialFeature === 'live_overlay' || initialFeature === 'obs_link_only') setActiveHub('console');
+    else if (initialFeature === 'graphics_library') {
+      setActiveHub('graphics');
+      setGraphicsSubTab('graphics_library');
+    } else if (initialFeature === 'graphics_designer') {
+      setActiveHub('graphics');
+      setGraphicsSubTab('designer');
+    } else if (initialFeature === 'autopilot_ads') setActiveHub('automation');
+    else if (initialFeature === 'screens_health') setActiveHub('system');
+  }, [initialFeature]);
+
+  // Live expiry ticker (every 15 seconds) so UI locks immediately when approved time ends
+  useEffect(() => {
+    if (userIsAdmin || !access?.hasAnyAccess) return;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setClockTick(now);
+      const anyJustExpired = (access.activeGrants || []).some((g) => {
+        if (g.status !== 'ACTIVE' || !g.expiresAt) return false;
+        const expMs = new Date(g.expiresAt).getTime();
+        return Number.isFinite(expMs) && expMs <= now;
+      });
+      if (anyJustExpired && user?.id) {
+        broadcastAccessService.fetchMyAccess().catch(() => {});
+      }
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [userIsAdmin, access, user?.id]);
+
+  useEffect(() => {
+    let active = true;
+    const loadAccess = async () => {
+      if (!user) {
+        if (active) {
+          setAccess(null);
+          setLoadingAccess(false);
+          setMatchQuotaError(null);
+        }
+        return;
+      }
+      const cached = broadcastAccessService.getCachedAccess(user.id);
+      if (cached && active) {
+        setAccess(cached);
+        setLoadingAccess(false);
+      } else {
+        setLoadingAccess(true);
+      }
+      try {
+        const summary = await broadcastAccessService.fetchMyAccess();
+        if (active) {
+          if (summary) {
+            setAccess(summary);
+          } else if (!cached) {
+            setAccess(null);
+          }
+          setMatchQuotaError(null);
+        }
+      } catch {
+        if (active && !cached) {
+          setAccess(null);
+        }
+      } finally {
+        if (active) setLoadingAccess(false);
+      }
+    };
+    loadAccess();
+    // Subscribe to cache updates only (no recursive fetchMyAccess!)
+    const unsub = broadcastAccessService.subscribe(() => {
+      if (!active) return;
+      const latest = user?.id ? broadcastAccessService.getCachedAccess(user.id) : null;
+      setAccess(latest);
+      setClockTick(Date.now());
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [user?.id, user?.offlineSession]);
+
+  // Auto-select first unlocked hub when limited access loads
+  useEffect(() => {
+    if (!access || access.isAdmin || !access.hasAnyAccess) return;
+    if (!hasHubAccess(activeHub)) {
+      const firstAllowed = (['console', 'graphics', 'automation', 'system'] as PrimaryHub[]).find((h) =>
+        hasHubAccess(h)
+      );
+      if (firstAllowed) setActiveHub(firstAllowed);
+    }
+    if (activeHub === 'graphics') {
+      if (graphicsSubTab === 'designer' && !hasFeature('graphics_designer') && hasFeature('graphics_library')) {
+        setGraphicsSubTab('graphics_library');
+      } else if (
+        (graphicsSubTab === 'graphics_library' || graphicsSubTab === 'templates') &&
+        !hasFeature('graphics_library') &&
+        hasFeature('graphics_designer')
+      ) {
+        setGraphicsSubTab('designer');
+      }
+    }
+  }, [access]);
+
+  // Enforce match quota for capped passes (wallet/admin/referral)
+  useEffect(() => {
+    if (!user || !access || access.isAdmin || !access.hasAnyAccess) return;
+    if (!selectedMatchId) return;
+    if (access.remainingMatches === null) {
+      setMatchQuotaError(null);
+      return;
+    }
+    if (consumedMatchIdsRef.current.has(selectedMatchId)) return;
+    if (access.activeGrants.some((g) => g.usedMatchIds.includes(selectedMatchId))) {
+      consumedMatchIdsRef.current.add(selectedMatchId);
+      setMatchQuotaError(null);
+      return;
+    }
+    if (access.remainingMatches <= 0) {
+      setMatchQuotaError('Match limit reached for your current Broadcast Pass. Please renew or upgrade to operate more matches.');
+      return;
+    }
+    let cancelled = false;
+    consumedMatchIdsRef.current.add(selectedMatchId);
+    broadcastAccessService
+      .consumeMatch(selectedMatchId)
+      .then((res) => {
+        if (cancelled) return;
+        if (!res.allowed) {
+          consumedMatchIdsRef.current.delete(selectedMatchId);
+          setMatchQuotaError(res.reason || 'Match limit reached. Please renew your Broadcast Pass.');
+          return;
+        }
+        setAccess((prev) =>
+          prev ? { ...prev, remainingMatches: res.remainingMatches } : prev
+        );
+        setMatchQuotaError(null);
+      })
+      .catch((err: any) => {
+        consumedMatchIdsRef.current.delete(selectedMatchId);
+        if (!cancelled) {
+          setMatchQuotaError(err?.message || 'Match limit reached. Please renew your Broadcast Pass.');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedMatchId, user?.id, access?.remainingMatches, access?.hasAnyAccess]);
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -206,15 +445,23 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
 
   const handleToggleEnable = () => {
     if (!selectedMatch) return;
-    const currentEnabled = selectedMatch.broadcastOverlay?.enabled ?? false;
-    broadcastService.updateConfig(selectedMatch.id, { enabled: !currentEnabled });
-    showNotification(`Broadcast feed ${!currentEnabled ? 'enabled' : 'disabled'}.`);
+    try {
+      const currentEnabled = selectedMatch.broadcastOverlay?.enabled ?? false;
+      broadcastService.updateConfig(selectedMatch.id, { enabled: !currentEnabled });
+      showNotification(`Broadcast feed ${!currentEnabled ? 'enabled' : 'disabled'}.`);
+    } catch (e: any) {
+      showNotification(e.message || 'Not authorized to update broadcast feed.');
+    }
   };
 
   const handleUpdateLifecycle = (status: BroadcastLifecycle) => {
     if (!selectedMatch) return;
-    broadcastService.setLifecycleStatus(selectedMatch.id, status);
-    showNotification(`Broadcast state updated to ${status}`);
+    try {
+      broadcastService.setLifecycleStatus(selectedMatch.id, status);
+      showNotification(`Broadcast state updated to ${status}`);
+    } catch (e: any) {
+      showNotification(e.message || 'Not authorized to change broadcast state.');
+    }
   };
 
   const handleCopyUrl = () => {
@@ -317,7 +564,7 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <h1 className="text-lg font-black text-[var(--cs-text)] tracking-tight truncate">
-                    Broadcast Center
+                    {isObsLinkOnlyMode ? 'Match OBS Live Link' : 'Broadcast Center'}
                   </h1>
                   {overlayConfig?.enabled && (
                     <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[10px] font-black uppercase tracking-wider shrink-0">
@@ -326,7 +573,9 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
                   )}
                 </div>
                 <p className="text-[11px] text-[var(--cs-text-muted)] truncate">
-                  Unified control room · Live overlays, design, automation &amp; screens
+                  {isObsLinkOnlyMode
+                    ? 'Generate & copy your live match OBS / vMix URL (graphics studio not included)'
+                    : 'Unified control room · Live overlays, design, automation & screens'}
                 </p>
               </div>
             </div>
@@ -365,7 +614,29 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
                 )}
               </select>
 
-              {overlayConfig?.token && (
+              {userIsAdmin && onOpenAdminBroadcastAccess && (
+                <button
+                  onClick={onOpenAdminBroadcastAccess}
+                  className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center gap-1.5 transition shrink-0"
+                  title="Manage Broadcaster Grants, Pricing & Wallets"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Manage Access</span>
+                </button>
+              )}
+
+              {!userIsAdmin && onOpenBroadcastAccess && (
+                <button
+                  onClick={() => onOpenBroadcastAccess(access?.hasAnyAccess ? 'status' : 'buy')}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 transition shrink-0"
+                  title="View or Renew Broadcast Pass"
+                >
+                  <Wallet className="w-3.5 h-3.5" />
+                  <span>{access?.hasAnyAccess ? 'My Pass' : 'Unlock'}</span>
+                </button>
+              )}
+
+              {overlayConfig?.token && (hasFeature('live_overlay') || hasFeature('obs_link_only')) && (
                 <button
                   onClick={handleCopyUrl}
                   className="px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs font-bold flex items-center gap-1.5 transition shrink-0"
@@ -378,49 +649,266 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
             </div>
           </div>
 
-          {/* 4-HUB MODERN CONTROL RAIL (consolidated from 13 tabs) */}
-          <nav
-            aria-label="Broadcast Center hubs"
-            className="grid grid-cols-2 lg:grid-cols-4 gap-2 mt-4 pt-3 border-t border-[var(--cs-border)]"
-          >
-            {hubs.map((hub) => {
-              const Icon = hub.icon;
-              const isActive = activeHub === hub.id;
-              return (
+          {/* ACTIVE PASS SUMMARY STRIP (for non-admin granted/paid/referral broadcasters) */}
+          {!userIsAdmin && hasAnyActiveFeature && access && (
+            <div className="mt-3 pt-2.5 border-t border-[var(--cs-border)] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-bold">
+                  <ShieldCheck className="w-3 h-3" />
+                  {hasFullStudioAccess
+                    ? 'Full Broadcast Pass'
+                    : isObsLinkOnlyMode
+                    ? 'OBS Live Link Only'
+                    : `Approved Features (${activeNonExpiredFeatures.length})`}
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--cs-surface-inset)] border border-[var(--cs-border)] text-[var(--cs-text-secondary)] font-semibold tabular-nums">
+                  <Clock className="w-3 h-3 text-cyan-400" />
+                  {formatRemainingTime(
+                    access.latestExpiresAt
+                      ? Math.max(0, new Date(access.latestExpiresAt).getTime() - clockTick)
+                      : null
+                  )}
+                </span>
+                {access.remainingMatches !== null && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-amber-300 font-semibold">
+                    {access.remainingMatches} match{access.remainingMatches === 1 ? '' : 'es'} left
+                  </span>
+                )}
+              </div>
+              {onOpenBroadcastAccess && (
                 <button
-                  key={hub.id}
-                  onClick={() => setActiveHub(hub.id)}
-                  className={`group flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all ${
-                    isActive
-                      ? 'bg-[var(--cs-surface-2)] border-[var(--cs-accent)] shadow-md'
-                      : 'bg-[var(--cs-surface-inset)] border-[var(--cs-border)] hover:border-[var(--cs-border-strong)] hover:bg-[var(--cs-surface-2)]'
-                  }`}
+                  onClick={() => onOpenBroadcastAccess('buy')}
+                  className="text-cyan-300 hover:underline font-bold"
                 >
-                  <div
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition ${
-                      isActive
-                        ? `bg-gradient-to-br ${hub.accent} text-white shadow-md`
-                        : 'bg-[var(--cs-surface)] border border-[var(--cs-border)] text-[var(--cs-text-secondary)] group-hover:text-[var(--cs-text)]'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className={`text-xs font-black truncate ${isActive ? 'text-[var(--cs-text)]' : 'text-[var(--cs-text-secondary)]'}`}>
-                      {hub.label}
-                    </div>
-                    <div className="text-[10px] text-[var(--cs-text-muted)] truncate hidden sm:block">
-                      {hub.subtitle}
-                    </div>
-                  </div>
+                  {hasFullStudioAccess ? 'Renew →' : isObsLinkOnlyMode ? 'Need Graphics? Upgrade →' : '+ Add More / Renew →'}
                 </button>
-              );
-            })}
-          </nav>
+              )}
+            </div>
+          )}
+
+          {/* CONTROL RAIL: Hidden in OBS Link Only mode; admins see all hubs; approved users see ONLY their approved hubs until expiry */}
+          {!isObsLinkOnlyMode && (() => {
+            const visibleHubs =
+              userIsAdmin || !hasAnyActiveFeature
+                ? hubs
+                : hubs.filter((hub) => hasHubAccess(hub.id));
+            const gridColsClass =
+              visibleHubs.length <= 1
+                ? 'grid-cols-1 sm:max-w-xs'
+                : visibleHubs.length === 2
+                ? 'grid-cols-2 sm:max-w-xl'
+                : visibleHubs.length === 3
+                ? 'grid-cols-2 lg:grid-cols-3'
+                : 'grid-cols-2 lg:grid-cols-4';
+            return (
+              <nav
+                aria-label="Broadcast Center hubs"
+                className={`grid ${gridColsClass} gap-2 mt-4 pt-3 border-t border-[var(--cs-border)]`}
+              >
+                {visibleHubs.map((hub) => {
+                  const Icon = hub.icon;
+                  const isActive = activeHub === hub.id;
+                  return (
+                    <button
+                      key={hub.id}
+                      onClick={() => setActiveHub(hub.id)}
+                      className={`group flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all ${
+                        isActive
+                          ? 'bg-[var(--cs-surface-2)] border-[var(--cs-accent)] shadow-md'
+                          : 'bg-[var(--cs-surface-inset)] border-[var(--cs-border)] hover:border-[var(--cs-border-strong)] hover:bg-[var(--cs-surface-2)]'
+                      }`}
+                    >
+                      <div
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition ${
+                          isActive
+                            ? `bg-gradient-to-br ${hub.accent} text-white shadow-md`
+                            : 'bg-[var(--cs-surface)] border border-[var(--cs-border)] text-[var(--cs-text-secondary)] group-hover:text-[var(--cs-text)]'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className={`text-xs font-black truncate ${isActive ? 'text-[var(--cs-text)]' : 'text-[var(--cs-text-secondary)]'}`}>
+                          {hub.label}
+                        </div>
+                        <div className="text-[10px] text-[var(--cs-text-muted)] truncate hidden sm:block">
+                          {hub.subtitle}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </nav>
+            );
+          })()}
         </header>
 
+        {/* LOADING ACCESS */}
+        {loadingAccess && !userIsAdmin && (
+          <div className="p-12 cs-panel border flex flex-col items-center justify-center gap-2 text-[var(--cs-text-muted)]">
+            <Loader2 className="w-6 h-6 animate-spin text-cyan-400" />
+            <span className="text-xs font-semibold">Checking Broadcast access...</span>
+          </div>
+        )}
+
+        {/* PAID / PERMISSION / REFERRAL ACCESS GATE */}
+        {!loadingAccess && !userIsAdmin && (!user || !hasAnyActiveFeature) && (
+          <section className="cs-panel border border-amber-500/35 p-6 sm:p-8 space-y-6">
+            {(access?.hasExpiredGrant || (access?.activeGrants?.length ?? 0) > 0) && (
+              <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs font-semibold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>Your previous Broadcast Pass has expired. Please renew via Wallet payment or earn a new referral pass to continue broadcasting.</span>
+              </div>
+            )}
+
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 text-amber-400 text-xs font-black uppercase tracking-wider">
+                  <Lock className="w-3.5 h-3.5" /> Broadcast Center Locked
+                </div>
+                <h2 className="text-xl sm:text-2xl font-black text-[var(--cs-text)] tracking-tight">
+                  Unlock Professional Live Cricket Broadcast
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--cs-text-muted)] max-w-2xl">
+                  Choose a full Broadcast bundle or only the features you need. Access activates immediately after Admin confirmation and expires cleanly when your pass ends.
+                </p>
+              </div>
+              {onOpenBroadcastAccess && (
+                <div className="flex flex-wrap gap-2 shrink-0">
+                  <button
+                    onClick={() => onOpenBroadcastAccess('buy')}
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs flex items-center gap-2 shadow-lg transition"
+                  >
+                    <Wallet className="w-4 h-4" />
+                    <span>Unlock via Wallet</span>
+                  </button>
+                  <button
+                    onClick={() => onOpenBroadcastAccess('referral')}
+                    className="px-4 py-2.5 rounded-xl bg-[var(--cs-surface-inset)] hover:bg-[var(--cs-surface-2)] border border-[var(--cs-border-strong)] text-[var(--cs-text)] font-bold text-xs flex items-center gap-2 transition"
+                  >
+                    <Gift className="w-4 h-4 text-amber-400" />
+                    <span>Free via Referrals</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="p-4 rounded-xl bg-[var(--cs-surface-inset)] border border-[var(--cs-border)] space-y-2">
+                <div className="flex items-center gap-2 text-emerald-400 text-xs font-black">
+                  <Wallet className="w-4 h-4" /> Online Wallet Payment
+                </div>
+                <p className="text-xs text-[var(--cs-text-secondary)]">
+                  Pay via <strong className="text-[var(--cs-text)]">JazzCash</strong>, <strong className="text-[var(--cs-text)]">SadaPay</strong>, or <strong className="text-[var(--cs-text)]">Easypaisa</strong>. Submit your Transaction ID (TID) and get access after Admin confirmation.
+                </p>
+              </div>
+              <div className="p-4 rounded-xl bg-[var(--cs-surface-inset)] border border-[var(--cs-border)] space-y-2">
+                <div className="flex items-center gap-2 text-cyan-400 text-xs font-black">
+                  <ShieldCheck className="w-4 h-4" /> Admin Broadcaster Grant
+                </div>
+                <p className="text-xs text-[var(--cs-text-secondary)]">
+                  App Admin can assign your account full Broadcast access or selected limited features directly without payment.
+                </p>
+              </div>
+              <div className="p-4 rounded-xl bg-[var(--cs-surface-inset)] border border-[var(--cs-border)] space-y-2">
+                <div className="flex items-center gap-2 text-amber-400 text-xs font-black">
+                  <Gift className="w-4 h-4" /> Free Referral Pass
+                </div>
+                {access?.referralProgress?.enabled ? (
+                  <div className="space-y-2">
+                    <p className="text-xs text-[var(--cs-text-secondary)]">
+                      Invite <strong className="text-[var(--cs-text)]">{access.referralProgress.requiredReferrals}</strong> new users via your share link to unlock <strong className="text-[var(--cs-text)]">{access.referralProgress.rewardLabel}</strong> ({access.referralProgress.rewardMaxMatches} matches, {access.referralProgress.rewardDurationDays} days).
+                    </p>
+                    <div className="h-2 rounded-full bg-[var(--cs-surface)] overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.round(
+                              ((access.referralProgress.joinedCount % access.referralProgress.requiredReferrals) /
+                                Math.max(1, access.referralProgress.requiredReferrals)) *
+                                100
+                            )
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                    <div className="text-[11px] font-bold text-[var(--cs-text-muted)]">
+                      {access.referralProgress.joinedCount} joined · next reward at {access.referralProgress.nextMilestoneAt}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-[var(--cs-text-secondary)]">
+                    Share your app link with friends to earn limited Broadcast passes automatically when rewards are active.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {access && access.paymentRequests.some((r) => r.status === 'PENDING') && (
+              <div className="p-3.5 rounded-xl bg-cyan-500/10 border border-cyan-500/35 text-xs text-cyan-200 flex items-center justify-between gap-2">
+                <span>
+                  You have {access.paymentRequests.filter((r) => r.status === 'PENDING').length} pending wallet payment request(s) awaiting Admin confirmation.
+                </span>
+                {onOpenBroadcastAccess && (
+                  <button
+                    onClick={() => onOpenBroadcastAccess('status')}
+                    className="font-bold text-cyan-300 hover:underline shrink-0"
+                  >
+                    View Status →
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* MATCH QUOTA EXHAUSTED BANNER */}
+        {!loadingAccess && !userIsAdmin && hasAnyActiveFeature && matchQuotaError && (
+          <div className="p-5 cs-panel border border-rose-500/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-xs text-rose-200">
+              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <div>
+                <div className="font-black text-rose-300">Match Limit Reached</div>
+                <p className="mt-0.5">{matchQuotaError}</p>
+              </div>
+            </div>
+            {onOpenBroadcastAccess && (
+              <button
+                onClick={() => onOpenBroadcastAccess('buy')}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shrink-0"
+              >
+                Renew / Upgrade Pass
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* LOCKED HUB NOTICE FOR LIMITED PASS */}
+        {!loadingAccess && hasAnyActiveFeature && !matchQuotaError && !hasHubAccess(activeHub) && (
+          <div className="p-10 text-center cs-panel border border-dashed border-amber-500/40 space-y-3">
+            <Lock className="w-9 h-9 text-amber-400 mx-auto" />
+            <div className="text-sm font-black text-[var(--cs-text)]">
+              This section is not included in your current Broadcast Pass
+            </div>
+            <p className="text-xs text-[var(--cs-text-muted)] max-w-md mx-auto">
+              Required feature:{' '}
+              {HUB_FEATURE_MAP[activeHub].map((k) => BROADCAST_FEATURE_LABELS[k].label).join(' or ')}.
+            </p>
+            {onOpenBroadcastAccess && (
+              <button
+                onClick={() => onOpenBroadcastAccess('buy')}
+                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5"
+              >
+                <Wallet className="w-3.5 h-3.5" /> Unlock Feature
+              </button>
+            )}
+          </div>
+        )}
+
         {/* EMPTY MATCH STATE */}
-        {!selectedMatch && activeHub !== 'graphics' && (
+        {!loadingAccess && hasAnyActiveFeature && !matchQuotaError && hasHubAccess(activeHub) && !selectedMatch && activeHub !== 'graphics' && (
           <div className="p-12 text-center cs-panel border border-dashed border-[var(--cs-border-strong)] space-y-2">
             <Tv className="w-9 h-9 text-[var(--cs-text-muted)] mx-auto" />
             <div className="text-sm font-bold text-[var(--cs-text)]">No Active Match Selected</div>
@@ -430,8 +918,160 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
           </div>
         )}
 
+        {/* ==================== HUB 1A: MATCH OBS LIVE LINK ONLY MODE (NO GRAPHICS) ==================== */}
+        {!loadingAccess && hasAnyActiveFeature && !matchQuotaError && showLinkOnlyConsole && activeHub === 'console' && selectedMatch && (
+          <section className="cs-panel border border-cyan-500/35 p-5 sm:p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[var(--cs-border)]">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 text-cyan-300 text-xs font-black uppercase tracking-wider">
+                  <Radio className="w-3.5 h-3.5" /> Match OBS Live Link Only
+                </div>
+                <h2 className="text-base sm:text-lg font-black text-[var(--cs-text)]">
+                  {selectedMatch.teamA.teamName} vs {selectedMatch.teamB.teamName}
+                </h2>
+                <p className="text-xs text-[var(--cs-text-muted)]">
+                  Generate and copy your live OBS / vMix match link. Custom graphics, ticker studio, and ads are not included in this pass.
+                </p>
+              </div>
+              {overlayConfig && (
+                <span
+                  className={`px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider ${
+                    overlayConfig.enabled
+                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/35'
+                      : 'bg-rose-500/15 text-rose-400 border border-rose-500/35'
+                  }`}
+                >
+                  {overlayConfig.enabled ? 'Online' : 'Offline'}
+                </span>
+              )}
+            </div>
+
+            {overlayConfig?.token ? (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-[var(--cs-text-secondary)] flex items-center justify-between">
+                    <span>OBS / vMix Browser Source URL</span>
+                    <span className="text-[11px] text-cyan-400 font-mono">1080p</span>
+                  </label>
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={overlayFullUrl}
+                      className="flex-1 px-3.5 py-2.5 bg-[var(--cs-surface-inset)] border border-[var(--cs-border-strong)] rounded-xl text-xs font-mono text-cyan-300 select-all truncate"
+                    />
+                    <button
+                      onClick={handleCopyUrl}
+                      className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition"
+                    >
+                      {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copied ? 'Copied!' : 'Copy OBS URL'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={() =>
+                      handleCopyCustomUrl(
+                        `${origin}/?broadcast_token=${overlayConfig.token}&res=720p`,
+                        '720p URL'
+                      )
+                    }
+                    className="px-3 py-1.5 bg-[var(--cs-surface-inset)] hover:bg-[var(--cs-surface-2)] text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)] rounded-lg text-xs font-bold flex items-center gap-1.5 border border-[var(--cs-border)] transition"
+                  >
+                    <Monitor className="w-3.5 h-3.5 text-emerald-400" /> Copy 720p
+                  </button>
+                  <button
+                    onClick={() =>
+                      handleCopyCustomUrl(
+                        `${origin}/?broadcast_token=${overlayConfig.token}&res=vertical`,
+                        '9:16 Vertical URL'
+                      )
+                    }
+                    className="px-3 py-1.5 bg-[var(--cs-surface-inset)] hover:bg-[var(--cs-surface-2)] text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)] rounded-lg text-xs font-bold flex items-center gap-1.5 border border-[var(--cs-border)] transition"
+                  >
+                    <Video className="w-3.5 h-3.5 text-pink-400" /> Copy 9:16 Vertical
+                  </button>
+                  <button
+                    onClick={() =>
+                      handleCopyCustomUrl(
+                        `${origin}/api/broadcast/${overlayConfig.token}/data`,
+                        'JSON Feed URL'
+                      )
+                    }
+                    className="px-3 py-1.5 bg-[var(--cs-surface-inset)] hover:bg-[var(--cs-surface-2)] text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)] rounded-lg text-xs font-bold flex items-center gap-1.5 border border-[var(--cs-border)] transition"
+                  >
+                    <Activity className="w-3.5 h-3.5 text-amber-400" /> Copy JSON Feed
+                  </button>
+                  <button
+                    onClick={() =>
+                      handleCopyCustomUrl(
+                        `${origin}/api/broadcast/${overlayConfig.token}/xml`,
+                        'XML vMix URL'
+                      )
+                    }
+                    className="px-3 py-1.5 bg-[var(--cs-surface-inset)] hover:bg-[var(--cs-surface-2)] text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)] rounded-lg text-xs font-bold flex items-center gap-1.5 border border-[var(--cs-border)] transition"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-violet-400" /> Copy XML Feed
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--cs-border)]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={overlayFullUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3.5 py-2 bg-[var(--cs-surface-inset)] hover:bg-[var(--cs-surface-2)] border border-[var(--cs-border)] text-[var(--cs-text)] rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-cyan-400" /> Open Feed
+                    </a>
+                    {isAuthorized && (
+                      <button
+                        onClick={handleToggleEnable}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
+                          overlayConfig.enabled
+                            ? 'bg-rose-500/15 text-rose-400 border border-rose-500/40 hover:bg-rose-500/25'
+                            : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/25'
+                        }`}
+                      >
+                        <PowerOff className="w-3.5 h-3.5" />
+                        <span>{overlayConfig.enabled ? 'Disable Link' : 'Enable Link'}</span>
+                      </button>
+                    )}
+                  </div>
+                  {onOpenBroadcastAccess && (
+                    <button
+                      onClick={() => onOpenBroadcastAccess('buy')}
+                      className="text-xs font-bold text-amber-300 hover:underline"
+                    >
+                      Need graphics studio? Upgrade →
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="p-8 bg-[var(--cs-surface-inset)] border border-dashed border-[var(--cs-border-strong)] rounded-xl text-center space-y-3">
+                <p className="text-xs text-[var(--cs-text-secondary)]">
+                  No OBS live link has been generated for this match yet.
+                </p>
+                {isAuthorized && (
+                  <button
+                    onClick={handleEnsureToken}
+                    className="px-5 py-2.5 cs-btn-primary text-xs font-bold shadow-md inline-flex items-center gap-2"
+                  >
+                    <Radio className="w-4 h-4" />
+                    Generate OBS Live Link
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
         {/* ==================== HUB 1: LIVE AIR ==================== */}
-        {activeHub === 'console' && selectedMatch && (
+        {!loadingAccess && hasAnyActiveFeature && !matchQuotaError && hasFeature('live_overlay') && activeHub === 'console' && selectedMatch && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
               {/* 16:9 LIVE MONITOR */}
@@ -834,29 +1474,43 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
         )}
 
         {/* ==================== HUB 2: DESIGN & GRAPHICS ==================== */}
-        {activeHub === 'graphics' && (
+        {!loadingAccess && hasAnyActiveFeature && !matchQuotaError && hasHubAccess('graphics') && activeHub === 'graphics' && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-1.5 p-1 cs-tab-rail w-fit">
               {[
-                { id: 'graphics_library', label: 'Ticker Strips (6)' },
-                { id: 'templates', label: 'Templates' },
-                { id: 'designer', label: 'Designer' },
-              ].map((sub) => (
-                <button
-                  key={sub.id}
-                  onClick={() => setGraphicsSubTab(sub.id as GraphicsSubTab)}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                    graphicsSubTab === sub.id
-                      ? 'bg-[var(--cs-accent)] text-[var(--cs-accent-ink)] shadow-sm'
-                      : 'text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)]'
-                  }`}
-                >
-                  {sub.label}
-                </button>
-              ))}
+                { id: 'graphics_library', label: 'Ticker Strips (6)', req: 'graphics_library' as BroadcastFeatureKey },
+                { id: 'templates', label: 'Templates', req: 'graphics_library' as BroadcastFeatureKey },
+                { id: 'designer', label: 'Designer', req: 'graphics_designer' as BroadcastFeatureKey },
+              ]
+                .filter((sub) => userIsAdmin || hasFeature(sub.req))
+                .map((sub) => (
+                  <button
+                    key={sub.id}
+                    onClick={() => setGraphicsSubTab(sub.id as GraphicsSubTab)}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                      graphicsSubTab === sub.id
+                        ? 'bg-[var(--cs-accent)] text-[var(--cs-accent-ink)] shadow-sm'
+                        : 'text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)]'
+                    }`}
+                  >
+                    <span>{sub.label}</span>
+                  </button>
+                ))}
             </div>
 
-            {graphicsSubTab === 'templates' && selectedMatch && (
+            {graphicsSubTab === 'templates' && !hasFeature('graphics_library') && (
+              <div className="p-8 text-center cs-panel border border-dashed border-amber-500/35 space-y-2">
+                <Lock className="w-7 h-7 text-amber-400 mx-auto" />
+                <div className="text-xs font-bold text-[var(--cs-text)]">Pro Graphics Library is locked on your pass.</div>
+                {onOpenBroadcastAccess && (
+                  <button onClick={() => onOpenBroadcastAccess('buy')} className="px-3.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold text-xs">
+                    Unlock Graphics Library
+                  </button>
+                )}
+              </div>
+            )}
+
+            {graphicsSubTab === 'templates' && hasFeature('graphics_library') && selectedMatch && (
               <TemplatesStudio
                 matchId={selectedMatch.id}
                 currentConfig={overlayConfig}
@@ -867,7 +1521,19 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
               />
             )}
 
-            {graphicsSubTab === 'graphics_library' && (
+            {graphicsSubTab === 'graphics_library' && !hasFeature('graphics_library') && (
+              <div className="p-8 text-center cs-panel border border-dashed border-amber-500/35 space-y-2">
+                <Lock className="w-7 h-7 text-amber-400 mx-auto" />
+                <div className="text-xs font-bold text-[var(--cs-text)]">Pro Graphics Library is locked on your pass.</div>
+                {onOpenBroadcastAccess && (
+                  <button onClick={() => onOpenBroadcastAccess('buy')} className="px-3.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold text-xs">
+                    Unlock Graphics Library
+                  </button>
+                )}
+              </div>
+            )}
+
+            {graphicsSubTab === 'graphics_library' && hasFeature('graphics_library') && (
               selectedMatch ? (
                 <CricSphereGraphicsStudio match={selectedMatch} />
               ) : matches.length > 0 ? (
@@ -879,7 +1545,19 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
               )
             )}
 
-            {graphicsSubTab === 'designer' && selectedMatch && (
+            {graphicsSubTab === 'designer' && !hasFeature('graphics_designer') && (
+              <div className="p-8 text-center cs-panel border border-dashed border-amber-500/35 space-y-2">
+                <Lock className="w-7 h-7 text-amber-400 mx-auto" />
+                <div className="text-xs font-bold text-[var(--cs-text)]">Custom Graphics Designer Studio is locked on your pass.</div>
+                {onOpenBroadcastAccess && (
+                  <button onClick={() => onOpenBroadcastAccess('buy')} className="px-3.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold text-xs">
+                    Unlock Designer Studio
+                  </button>
+                )}
+              </div>
+            )}
+
+            {graphicsSubTab === 'designer' && hasFeature('graphics_designer') && selectedMatch && (
               <GraphicsDesignerStudio
                 matchId={selectedMatch.id}
                 currentConfig={overlayConfig}
@@ -894,7 +1572,7 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
         )}
 
         {/* ==================== HUB 3: AUTOMATION & ADS ==================== */}
-        {activeHub === 'automation' && selectedMatch && (
+        {!loadingAccess && hasAnyActiveFeature && !matchQuotaError && hasFeature('autopilot_ads') && activeHub === 'automation' && selectedMatch && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-1.5 p-1 cs-tab-rail w-fit">
               {[
@@ -943,7 +1621,7 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
         )}
 
         {/* ==================== HUB 4: SCREENS & HEALTH ==================== */}
-        {activeHub === 'system' && selectedMatch && (
+        {!loadingAccess && hasAnyActiveFeature && !matchQuotaError && hasFeature('screens_health') && activeHub === 'system' && selectedMatch && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-1.5 p-1 cs-tab-rail w-fit">
               {[

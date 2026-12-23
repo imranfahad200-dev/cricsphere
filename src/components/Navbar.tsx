@@ -49,6 +49,7 @@ import {
 } from '../utils/rbac';
 import { appFunctionsService } from '../services/appFunctionsService';
 import { useSmartTabsVisibility } from '../hooks/useSmartTabsVisibility';
+import { useBroadcastAccess } from '../hooks/useBroadcastAccess';
 
 interface NavbarProps {
   user: UserAccount | null;
@@ -129,7 +130,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const isTargetActive = (target: string) => appFunctionsService.isTargetEnabled(target).allowed;
 
-  const hasBroadcastAccess = canAccessBroadcast(user) && isTargetActive('broadcast_center');
+  const broadcastAccess = useBroadcastAccess(user);
+  const hasBroadcastAccess =
+    (canAccessBroadcast(user) || broadcastAccess.hasActiveAccess) &&
+    isTargetActive('broadcast_center');
   const hasAiAccess = canAccessAiCommand(user) && isTargetActive('ai_command_center');
   const hasThemeAccess = canManageThemes(user) && isTargetActive('modal:themes');
 
@@ -421,7 +425,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-rose-300 hover:bg-rose-950/40 flex items-center gap-2 transition"
                     >
                       <Tv className="w-4 h-4 text-rose-400" />
-                      <span>Broadcast Center</span>
+                      <span>{broadcastAccess.isObsLinkOnly ? 'Match OBS Link' : 'Broadcast Center'}</span>
                     </button>
                   )}
 
@@ -587,16 +591,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </div>
 
-          {/* Upgrade / Pro Button */}
+          {/* Broadcast Access / Wallet Button */}
           {onOpenCheckout && isTargetActive('modal:payments') && (
             <button
               type="button"
               onClick={() => onOpenCheckout()}
               className="hidden sm:flex min-h-[38px] items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-emerald-500/20 hover:from-amber-500/30 hover:to-emerald-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition shadow-sm whitespace-nowrap shrink-0"
-              title="CricSphere Pro Plans & Checkout"
+              title="Broadcast Access & Wallet (JazzCash / SadaPay / Easypaisa)"
             >
               <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="hidden xl:inline">Upgrade</span>
+              <span className="hidden xl:inline">Broadcast Pass</span>
             </button>
           )}
 
@@ -710,7 +714,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-emerald-300 hover:bg-slate-800 flex items-center gap-2 transition"
                       >
                         <CreditCard className="w-4 h-4 text-emerald-400" />
-                        <span>Payments &amp; Subscriptions</span>
+                        <span>My Broadcast Access &amp; Wallet</span>
                       </button>
                     )}
 
@@ -766,7 +770,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         className="w-full text-left px-3 py-2 rounded-xl text-xs font-black text-yellow-300 hover:bg-yellow-950/40 border border-yellow-500/30 flex items-center gap-2 transition my-1"
                       >
                         <CreditCard className="w-4 h-4 text-yellow-400" />
-                        <span>Admin Payment Operations</span>
+                        <span>Broadcast Access &amp; Wallets</span>
                       </button>
                     )}
 

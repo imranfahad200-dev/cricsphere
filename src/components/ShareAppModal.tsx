@@ -10,6 +10,10 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { MyReferralStats, referralService } from '../services/referralService';
+import { authService } from '../services/authService';
+import { useEffect } from 'react';
+import { ReferralRewardTargetsCard } from './broadcast/ReferralRewardTargetsCard';
 
 const PUBLIC_FALLBACK_APP_URL =
   'https://ais-pre-uy5fcluxfhcfyd54nz3lj3-699975646130.asia-east1.run.app';
@@ -63,16 +67,47 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({ isOpen, onClose })
   const [lang, setLang] = useState<'ur' | 'en'>('ur');
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
+  const [myStats, setMyStats] = useState<MyReferralStats | null>(null);
   const { isInstallable, isInstalled, isIOS, promptInstall } = usePWAInstall();
 
-  const appUrl = useMemo(() => getShareableAppUrl(), []);
+  useEffect(() => {
+    if (!isOpen) return;
+    const user = authService.getUser();
+    if (!user) {
+      setMyStats(null);
+      return;
+    }
+    referralService.fetchMyReferralStats().then((stats) => {
+      if (stats) setMyStats(stats);
+    });
+  }, [isOpen]);
+
+  const baseAppUrl = useMemo(() => getShareableAppUrl(), []);
+  const appUrl = useMemo(() => {
+    if (!myStats?.referralCode) return baseAppUrl;
+    const sep = baseAppUrl.includes('?') ? '&' : '?';
+    return `${baseAppUrl}${sep}ref=${encodeURIComponent(myStats.referralCode)}`;
+  }, [baseAppUrl, myStats?.referralCode]);
+
   const shareMessage = useMemo(() => buildAppShareMessage(appUrl, lang), [appUrl, lang]);
-  const whatsappHref = useMemo(
-    () => `https://wa.me/?text=${encodeURIComponent(shareMessage)}`,
-    [shareMessage]
-  );
+  const whatsappHref = useMemo(() => {
+    const waUrl = myStats?.referralCode
+      ? `${appUrl}&ch=whatsapp`
+      : appUrl;
+    const waMsg = buildAppShareMessage(waUrl, lang);
+    return `https://wa.me/?text=${encodeURIComponent(waMsg)}`;
+  }, [appUrl, lang, myStats?.referralCode]);
 
   if (!isOpen) return null;
+
+  const logShare = (channel: 'whatsapp' | 'copy_link' | 'copy_message' | 'native_share') => {
+    if (!authService.getUser()) return;
+    referralService.trackShare(channel).then(() => {
+      referralService.fetchMyReferralStats().then((stats) => {
+        if (stats) setMyStats(stats);
+      });
+    });
+  };
 
   const copyText = async (text: string, onSuccess: () => void) => {
     try {
@@ -95,6 +130,7 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({ isOpen, onClose })
   };
 
   const handleCopyLink = () => {
+    logShare('copy_link');
     copyText(appUrl, () => {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2400);
@@ -102,6 +138,7 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({ isOpen, onClose })
   };
 
   const handleCopyMessage = () => {
+    logShare('copy_message');
     copyText(shareMessage, () => {
       setCopiedMsg(true);
       setTimeout(() => setCopiedMsg(false), 2400);
@@ -109,6 +146,7 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({ isOpen, onClose })
   };
 
   const handleNativeShare = async () => {
+    logShare('native_share');
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
@@ -193,6 +231,24 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({ isOpen, onClose })
             </div>
           </div>
 
+          {/* Personal Invite Stats (Signed-in Users Only) */}
+          {myStats && (
+            <div className="rounded-2xl bg-slate-950/90 border border-emerald-500/25 p-3 grid grid-cols-3 gap-2 text-center">
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">Shares</div>
+                <div className="text-base font-black text-white font-mono">{myStats.sharesCount}</div>
+              </div>
+              <div className="border-x border-slate-800">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">Clicks</div>
+                <div className="text-base font-black text-cyan-300 font-mono">{myStats.clicksCount}</div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">Joined</div>
+                <div className="text-base font-black text-emerald-300 font-mono">{myStats.joinedCount}</div>
+              </div>
+            </div>
+          )}
+
           {/* Direct App Link Field */}
           <div className="space-y-1.5">
             <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 block">
@@ -258,6 +314,7 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({ isOpen, onClose })
           {/* Primary WhatsApp Share CTA */}
           <a
             href={whatsappHref}
+            onClick={() => logShare('whatsapp')}
             target="_blank"
             rel="noopener noreferrer"
             className="w-full min-h-[46px] px-4 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-400 hover:to-green-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/50 transition"
@@ -287,6 +344,9 @@ export const ShareAppModal: React.FC<ShareAppModalProps> = ({ isOpen, onClose })
               <span>Open Link</span>
             </a>
           </div>
+
+          {/* Live Referral Reward Targets & Glowing Box */}
+          <ReferralRewardTargetsCard user={authService.getUser()} compact />
 
           {/* Direct Install Hint for Current Device */}
           {!isInstalled && (

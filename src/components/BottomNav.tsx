@@ -35,6 +35,7 @@ import {
 } from '../utils/rbac';
 import { appFunctionsService } from '../services/appFunctionsService';
 import { useSmartTabsVisibility } from '../hooks/useSmartTabsVisibility';
+import { useBroadcastAccess } from '../hooks/useBroadcastAccess';
 
 export type NavTab =
   | 'dashboard'
@@ -108,7 +109,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
   const isTargetActive = (t: string) => appFunctionsService.isTargetEnabled(t).allowed;
 
-  const hasBroadcastAccess = canAccessBroadcast(user) && isTargetActive('broadcast_center');
+  const broadcastAccess = useBroadcastAccess(user);
+  const hasBroadcastAccess =
+    (canAccessBroadcast(user) || broadcastAccess.hasActiveAccess) &&
+    isTargetActive('broadcast_center');
   const hasAiAccess = canAccessAiCommand(user) && isTargetActive('ai_command_center');
   const hasThemeAccess = canManageThemes(user) && isTargetActive('modal:themes');
 
@@ -594,13 +598,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
                       <Tv className="w-4 h-4 text-rose-400" />
-                      <span className="font-bold text-rose-200">Broadcast Center (Admin Only)</span>
+                      <span className="font-bold text-rose-200">
+                        {broadcastAccess.isObsLinkOnly ? 'Match OBS Link' : 'Broadcast Center'}
+                      </span>
                     </div>
                     <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500 text-white font-mono font-bold">
                       OBS / vMix
                     </span>
                   </div>
-                  <div className="text-[10px] text-slate-400">Scorebugs, lower-thirds &amp; hardware feeds</div>
+                  <div className="text-[10px] text-slate-400">Live overlay link, graphics &amp; approved tools</div>
                 </button>
               )}
 

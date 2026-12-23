@@ -48,11 +48,13 @@ import { UsersAnalyticsSection } from './UsersAnalyticsSection';
 import { LiveTrafficDashboard } from './LiveTrafficDashboard';
 import { Back3DButton } from '../common/Back3DButton';
 import { AdaptiveShieldPanel } from '../security/AdaptiveShieldPanel';
+import { ReferralsNetworkSection } from './ReferralsNetworkSection';
 
 export type AdminHubSection =
   | 'overview'
   | 'live_traffic'
   | 'analytics'
+  | 'referrals'
   | 'functions'
   | 'data_control'
   | 'users'
@@ -94,6 +96,11 @@ const NAV_ITEMS: Array<{
     id: 'analytics',
     label: 'Users & Locations',
     icon: <MapPin className="w-4 h-4 shrink-0" />,
+  },
+  {
+    id: 'referrals',
+    label: 'Referrals & Network',
+    icon: <Link2 className="w-4 h-4 shrink-0" />,
   },
   {
     id: 'functions',
@@ -787,7 +794,7 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                   className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/40 text-left transition space-y-2"
                 >
                   <div className="flex items-center justify-between text-xs text-slate-400">
-                    <span>Payments &amp; Ads</span>
+                    <span>Broadcast Access &amp; Ads</span>
                     <CreditCard className="w-4 h-4 text-amber-400" />
                   </div>
                   <div className="text-2xl font-bold text-white font-mono tabular-nums">
@@ -795,8 +802,8 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                   </div>
                   <div className="text-xs text-slate-400">
                     {overview
-                      ? `${overview.paymentsSummary.activeSubscriptionsCount} subs · ${overview.adsSummary.pendingAdReviewsCount} pending ads`
-                      : 'Loading finance...'}
+                      ? `${overview.paymentsSummary.activeSubscriptionsCount} broadcasters · ${overview.paymentsSummary.pendingRefundsCount} pending wallets`
+                      : 'Loading broadcast access...'}
                   </div>
                 </button>
 
@@ -986,6 +993,14 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                 setUserSearch(searchTerm);
                 setSection('users');
               }}
+            />
+          )}
+
+          {/* 1C. REFERRALS, LINKED ACCOUNTS & BLOCK/FREEZE */}
+          {section === 'referrals' && (
+            <ReferralsNetworkSection
+              onSuccess={(msg) => showNotice('success', msg)}
+              onError={(msg) => showNotice('error', msg)}
             />
           )}
 
@@ -1392,34 +1407,34 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 text-amber-400">
                     <CreditCard className="w-5 h-5" />
-                    <h2 className="text-base font-bold text-white">Payments &amp; Subscriptions</h2>
+                    <h2 className="text-base font-bold text-white">Broadcast Access &amp; Wallet</h2>
                   </div>
                   <p className="text-xs text-slate-400">
-                    Review member orders, approve refund requests, and switch payment gateway mode.
+                    Confirm JazzCash / SadaPay / Easypaisa payments, grant full or limited broadcaster access, set feature rates, and configure referral pass rewards.
                   </p>
                   <div className="grid grid-cols-2 gap-3 pt-3 text-xs border-t border-slate-800">
                     <div>
-                      <div className="text-slate-400">Revenue</div>
+                      <div className="text-slate-400">Confirmed PKR</div>
                       <div className="text-lg font-bold text-white font-mono tabular-nums mt-0.5">
                         PKR {overview ? overview.paymentsSummary.totalRevenuePKR.toLocaleString() : '0'}
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-400">Active Subscriptions</div>
+                      <div className="text-slate-400">Active Broadcasters</div>
                       <div className="text-lg font-bold text-white font-mono tabular-nums mt-0.5">
                         {overview?.paymentsSummary.activeSubscriptionsCount ?? 0}
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-400">Pending Refunds</div>
+                      <div className="text-slate-400">Pending Confirmations</div>
                       <div className="text-sm font-semibold text-amber-300 font-mono tabular-nums mt-0.5">
                         {overview?.paymentsSummary.pendingRefundsCount ?? 0}
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-400">Gateway Mode</div>
+                      <div className="text-slate-400">Payment Mode</div>
                       <div className="text-sm font-semibold text-slate-200 mt-0.5">
-                        {overview?.paymentsSummary.gatewayMode || 'SANDBOX'}
+                        {overview?.paymentsSummary.gatewayMode || 'WALLET_MANUAL'}
                       </div>
                     </div>
                   </div>
@@ -1430,7 +1445,7 @@ export const AppAdminHubView: React.FC<AppAdminHubViewProps> = ({
                   onClick={onOpenAdminPayments}
                   className="min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition whitespace-nowrap"
                 >
-                  Open Payment Operations
+                  Open Broadcast Access Control
                 </button>
               </div>
 

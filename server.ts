@@ -937,6 +937,21 @@ export interface StoredUser {
   authProvider?: 'password' | 'phone_otp' | 'name_signup' | 'gmail_signup' | 'google' | 'apple' | 'passkey' | 'guest_auto';
   guestDeviceKey?: string;
   locationTelemetry?: UserLocationTelemetry;
+  referralCode?: string;
+  referredByUserId?: string | null;
+  referredByCode?: string | null;
+  referredAt?: string | null;
+  knownDeviceHashes?: string[];
+  knownEnvHashes?: string[];
+  knownIpPrefixes?: string[];
+  referralVerificationStatus?: 'PENDING' | 'VERIFIED' | 'FLAGGED' | 'REJECTED';
+  referralVerificationReasons?: string[];
+  referralVerifiedAt?: string | null;
+  referralReviewedByAdmin?: boolean;
+  moderationReason?: string | null;
+  moderatedAt?: string | null;
+  moderatedByUserId?: string | null;
+  moderatedByName?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -1543,7 +1558,33 @@ function getAuthenticatedUser(req: express.Request): StoredUser | null {
   saveSessions(sessions);
 
   const users = loadUsers();
-  return users.find((u) => u.id === session.userId) || null;
+  const matched = users.find((u) => u.id === session.userId) || null;
+  if (!matched) return null;
+
+  // Auto-unfreeze expired temporary freezes
+  if (matched.accountStatus === 'LOCKED' && matched.securityMetadata?.lockedUntil) {
+    const untilMs = Date.parse(matched.securityMetadata.lockedUntil);
+    if (Number.isFinite(untilMs) && untilMs <= Date.now()) {
+      matched.accountStatus = 'ACTIVE';
+      matched.securityMetadata.lockedUntil = null;
+      matched.moderationReason = null;
+      matched.moderatedAt = new Date().toISOString();
+      matched.updatedAt = new Date().toISOString();
+      saveUsers(users);
+      return matched;
+    }
+  }
+
+  // Strictly block suspended (Blocked), locked (Frozen), or deactivated accounts
+  if (
+    matched.accountStatus === 'SUSPENDED' ||
+    matched.accountStatus === 'LOCKED' ||
+    matched.accountStatus === 'DEACTIVATED'
+  ) {
+    return null;
+  }
+
+  return matched;
 }
 
 function checkBroadcastApiAuthorization(
@@ -6981,9 +7022,1836 @@ function activateUserEntitlement(
   return entitlementRecord;
 }
 
-// GET /api/payment/products (Authoritative Product Catalog)
-app.get('/api/payment/products', (_req, res) => {
-  res.json({ success: true, products: AUTHORITATIVE_PRODUCTS });
+// ======================== BROADCAST ACCESS, WALLET & REFERRAL REWARD ENGINE ========================
+// Legacy payment routes are retired and permanently disabled.
+app.all(
+  [
+    '/api/payment/*',
+    '/api/admin/payments/*',
+    '/api/admin/payment-settings',
+  ],
+  (_req, res) => {
+    return res.status(410).json({
+      success: false,
+      error: 'Legacy payment system has been removed. Use Broadcast Access with JazzCash, SadaPay, or Easypaisa.',
+      code: 'LEGACY_PAYMENTS_REMOVED',
+    });
+  }
+);
+
+const BROADCAST_ACCESS_FILE = path.join(DATA_DIR, 'broadcast_access.json');
+const BROADCAST_ACCESS_BACKUP_FILE = path.join(DATA_DIR, 'broadcast_access.backup.json');
+const BROADCAST_ACCESS_SCHEMA_VERSION = 4;
+
+type BroadcastFeatureKey =
+  | 'obs_link_only'
+  | 'live_overlay'
+  | 'graphics_library'
+  | 'graphics_designer'
+  | 'autopilot_ads'
+  | 'screens_health';
+
+type WalletProviderId = 'JazzCash' | 'SadaPay' | 'Easypaisa';
+
+const VALID_BROADCAST_FEATURES: BroadcastFeatureKey[] = [
+  'obs_link_only',
+  'live_overlay',
+  'graphics_library',
+  'graphics_designer',
+  'autopilot_ads',
+  'screens_health',
+];
+
+const VALID_WALLET_PROVIDERS: WalletProviderId[] = ['JazzCash', 'SadaPay', 'Easypaisa'];
+
+interface BroadcastAccessStoreData {
+  config: {
+    schemaVersion?: number;
+    currency: 'PKR';
+    fullAccessBundle: {
+      enabled: boolean;
+      label: string;
+      pricePKR: number;
+      durationDays: number;
+      maxMatches: number | null;
+    };
+    featureRates: Array<{
+      key: BroadcastFeatureKey;
+      label: string;
+      description: string;
+      pricePKR: number;
+      durationDays: number;
+      maxMatches?: number | null;
+      enabled: boolean;
+    }>;
+    wallets: Record<
+      WalletProviderId,
+      {
+        enabled: boolean;
+        accountTitle: string;
+        accountNumber: string;
+        instructions: string;
+      }
+    >;
+    referralReward: {
+      enabled: boolean;
+      requiredReferrals: number;
+      rewardFeatures: BroadcastFeatureKey[];
+      rewardDurationDays: number;
+      rewardMaxMatches: number;
+      rewardLabel: string;
+      milestones?: Array<{
+        id: string;
+        title: string;
+        requiredReferrals: number;
+        rewardMaxMatches: number;
+        rewardDurationDays: number;
+        rewardFeatures: BroadcastFeatureKey[];
+        isMega?: boolean;
+        consecutiveRequired?: boolean;
+        enabled: boolean;
+      }>;
+      minAccountAgeHours: number;
+      requireRealActivity: boolean;
+      minActivityScore: number;
+      requirePhoneOrEmail: boolean;
+      blockSameDevice: boolean;
+      blockSameNetwork: boolean;
+      maxDailyVerifiedPerReferrer: number;
+      maxRewardsPerMonth: number;
+      requireAdminApproval: boolean;
+    };
+    updatedAt: string;
+    updatedByName?: string;
+  };
+  grants: any[];
+  paymentRequests: any[];
+  auditLog: any[];
+}
+
+function getDefaultBroadcastAccessConfig(): BroadcastAccessStoreData['config'] {
+  return {
+    schemaVersion: BROADCAST_ACCESS_SCHEMA_VERSION,
+    currency: 'PKR',
+    fullAccessBundle: {
+      enabled: true,
+      label: 'Full Broadcast Studio Pass',
+      pricePKR: 1500,
+      durationDays: 30,
+      maxMatches: null,
+    },
+    featureRates: [
+      {
+        key: 'obs_link_only',
+        label: 'Match OBS Live Link Only',
+        description: 'Generate OBS/vMix live match link only (no graphics studio, designer, or ads). Includes time & match limit.',
+        pricePKR: 200,
+        durationDays: 7,
+        maxMatches: 3,
+        enabled: true,
+      },
+      {
+        key: 'live_overlay',
+        label: 'Live Air & OBS/vMix URL',
+        description: 'Generate live overlay link, control feed on/off, monitor preview & live deck.',
+        pricePKR: 500,
+        durationDays: 30,
+        maxMatches: null,
+        enabled: true,
+      },
+      {
+        key: 'graphics_library',
+        label: 'Pro Graphics Library & Templates',
+        description: 'Ticker strips, 50/100 cards, matchup, over summary, squad & board official graphics.',
+        pricePKR: 450,
+        durationDays: 30,
+        maxMatches: null,
+        enabled: true,
+      },
+      {
+        key: 'graphics_designer',
+        label: 'Custom Graphics Designer Studio',
+        description: 'Design, customize and save branded broadcast graphics and layouts.',
+        pricePKR: 400,
+        durationDays: 30,
+        maxMatches: null,
+        enabled: true,
+      },
+      {
+        key: 'autopilot_ads',
+        label: 'Autopilot, Sponsors & Ads Studio',
+        description: 'Automated ball-by-ball graphic triggers, sponsors, live broadcast ads & social drafts.',
+        pricePKR: 500,
+        durationDays: 30,
+        maxMatches: null,
+        enabled: true,
+      },
+      {
+        key: 'screens_health',
+        label: 'Ground Screen & System Health',
+        description: 'Stadium jumbotron display, overlay defaults, broadcast audit trail & health checks.',
+        pricePKR: 300,
+        durationDays: 30,
+        maxMatches: null,
+        enabled: true,
+      },
+    ],
+    wallets: {
+      JazzCash: {
+        enabled: true,
+        accountTitle: 'Set in Admin Settings',
+        accountNumber: '',
+        instructions: 'Send exact PKR amount via JazzCash and paste your Transaction ID (TID) below.',
+      },
+      SadaPay: {
+        enabled: true,
+        accountTitle: 'Set in Admin Settings',
+        accountNumber: '',
+        instructions: 'Transfer exact PKR amount via SadaPay and enter your Transaction Reference ID below.',
+      },
+      Easypaisa: {
+        enabled: true,
+        accountTitle: 'Set in Admin Settings',
+        accountNumber: '',
+        instructions: 'Send exact PKR amount via Easypaisa and paste your Transaction ID (TID) below.',
+      },
+    },
+    referralReward: {
+      enabled: true,
+      requiredReferrals: 2,
+      rewardFeatures: ['obs_link_only'],
+      rewardDurationDays: 7,
+      rewardMaxMatches: 2,
+      rewardLabel: 'Referral Live OBS Link Pass',
+      milestones: [
+        {
+          id: 'tier_starter',
+          title: 'Starter OBS Reward',
+          requiredReferrals: 2,
+          rewardMaxMatches: 2,
+          rewardDurationDays: 7,
+          rewardFeatures: ['obs_link_only'],
+          isMega: false,
+          consecutiveRequired: false,
+          enabled: true,
+        },
+        {
+          id: 'tier_rising',
+          title: 'Rising Broadcaster Box',
+          requiredReferrals: 5,
+          rewardMaxMatches: 5,
+          rewardDurationDays: 14,
+          rewardFeatures: ['obs_link_only'],
+          isMega: false,
+          consecutiveRequired: false,
+          enabled: true,
+        },
+        {
+          id: 'tier_mega_10',
+          title: 'Mega 10-Streak OBS Box',
+          requiredReferrals: 10,
+          rewardMaxMatches: 12,
+          rewardDurationDays: 30,
+          rewardFeatures: ['obs_link_only'],
+          isMega: true,
+          consecutiveRequired: true,
+          enabled: true,
+        },
+      ],
+      minAccountAgeHours: 24,
+      requireRealActivity: true,
+      minActivityScore: 1,
+      requirePhoneOrEmail: true,
+      blockSameDevice: true,
+      blockSameNetwork: true,
+      maxDailyVerifiedPerReferrer: 3,
+      maxRewardsPerMonth: 4,
+      requireAdminApproval: false,
+    },
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function sanitizeReferralMilestones(
+  rawList: any,
+  fallbackBase: {
+    requiredReferrals: number;
+    rewardMaxMatches: number;
+    rewardDurationDays: number;
+    rewardLabel: string;
+  }
+) {
+  const defaultTiers = [
+    {
+      id: 'tier_starter',
+      title: fallbackBase.rewardLabel || 'Starter OBS Reward',
+      requiredReferrals: Math.max(1, Math.min(200, Math.round(Number(fallbackBase.requiredReferrals) || 2))),
+      rewardMaxMatches: Math.max(1, Math.min(500, Math.round(Number(fallbackBase.rewardMaxMatches) || 2))),
+      rewardDurationDays: Math.max(1, Math.min(3650, Math.round(Number(fallbackBase.rewardDurationDays) || 7))),
+      rewardFeatures: ['obs_link_only'] as BroadcastFeatureKey[],
+      isMega: false,
+      consecutiveRequired: false,
+      enabled: true,
+    },
+    {
+      id: 'tier_rising',
+      title: 'Rising Broadcaster Box',
+      requiredReferrals: 5,
+      rewardMaxMatches: 5,
+      rewardDurationDays: 14,
+      rewardFeatures: ['obs_link_only'] as BroadcastFeatureKey[],
+      isMega: false,
+      consecutiveRequired: false,
+      enabled: true,
+    },
+    {
+      id: 'tier_mega_10',
+      title: 'Mega 10-Streak OBS Box',
+      requiredReferrals: 10,
+      rewardMaxMatches: 12,
+      rewardDurationDays: 30,
+      rewardFeatures: ['obs_link_only'] as BroadcastFeatureKey[],
+      isMega: true,
+      consecutiveRequired: true,
+      enabled: true,
+    },
+  ];
+
+  if (!Array.isArray(rawList) || rawList.length === 0) {
+    return defaultTiers;
+  }
+
+  const seenIds = new Set<string>();
+  const sanitized = rawList
+    .slice(0, 20)
+    .map((item: any, idx: number) => {
+      if (!item || typeof item !== 'object') return null;
+      let rawId = String(item.id || `tier_${idx + 1}`)
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]/g, '_')
+        .slice(0, 48);
+      if (!rawId) rawId = `tier_${idx + 1}`;
+      if (seenIds.has(rawId)) rawId = `${rawId}_${idx + 1}`;
+      seenIds.add(rawId);
+
+      const allowed = sanitizeFeatureList(item.rewardFeatures);
+      const features: BroadcastFeatureKey[] = allowed.length > 0 ? allowed : ['obs_link_only'];
+      const requiredReferrals = Math.max(1, Math.min(500, Math.round(Number(item.requiredReferrals) || 1)));
+
+      return {
+        id: rawId,
+        title: String(item.title || `Target ${requiredReferrals} Referrals`).trim().slice(0, 80),
+        requiredReferrals,
+        rewardMaxMatches: Math.max(1, Math.min(500, Math.round(Number(item.rewardMaxMatches) || 1))),
+        rewardDurationDays: Math.max(1, Math.min(3650, Math.round(Number(item.rewardDurationDays) || 7))),
+        rewardFeatures: features,
+        isMega: Boolean(item.isMega),
+        consecutiveRequired: Boolean(item.consecutiveRequired),
+        enabled: item.enabled !== false,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x))
+    .sort((a, b) => a.requiredReferrals - b.requiredReferrals);
+
+  return sanitized.length > 0 ? sanitized : defaultTiers;
+}
+
+function hydrateBroadcastAccessStore(raw: any): { store: BroadcastAccessStoreData; migrated: boolean } {
+  const defaults = getDefaultBroadcastAccessConfig();
+  const rawConfig = raw?.config || {};
+  const existingRates = Array.isArray(rawConfig.featureRates) ? rawConfig.featureRates : [];
+  let migrated = false;
+
+  // Non-destructive feature rate merge: preserve all admin-edited rates & add newly introduced options (e.g. obs_link_only)
+  const mergedRates = defaults.featureRates.map((defRate) => {
+    const found = existingRates.find((x: any) => x?.key === defRate.key);
+    if (!found) {
+      migrated = true;
+      return defRate;
+    }
+    const rawCap = found.maxMatches;
+    const normalizedCap =
+      defRate.key === 'obs_link_only'
+        ? Math.max(1, Math.round(Number(rawCap) || defRate.maxMatches || 3))
+        : rawCap === null || rawCap === undefined || rawCap === '' || Number(rawCap) <= 0
+        ? null
+        : Math.max(1, Math.round(Number(rawCap)));
+    return {
+      ...defRate,
+      ...found,
+      maxMatches: normalizedCap,
+    };
+  });
+
+  const existingVersion = Number(rawConfig.schemaVersion || 1);
+  const rawReferral = rawConfig.referralReward || {};
+  let rewardFeatures: BroadcastFeatureKey[] = ['obs_link_only'];
+  let rewardLabel = String(rawReferral.rewardLabel || defaults.referralReward.rewardLabel).trim();
+
+  if (existingVersion < BROADCAST_ACCESS_SCHEMA_VERSION) {
+    // One-time config migration only — existing ACTIVE user grants are NEVER altered or removed!
+    migrated = true;
+    rewardFeatures = ['obs_link_only'];
+    if (rewardLabel === 'Referral Starter Broadcast Pass') {
+      rewardLabel = 'Referral Live OBS Link Pass';
+    }
+  } else {
+    rewardFeatures = ['obs_link_only'];
+  }
+
+  return {
+    store: {
+      config: {
+        ...defaults,
+        ...rawConfig,
+        schemaVersion: BROADCAST_ACCESS_SCHEMA_VERSION,
+        fullAccessBundle: {
+          ...defaults.fullAccessBundle,
+          ...(rawConfig.fullAccessBundle || {}),
+        },
+        featureRates: mergedRates,
+        wallets: {
+          JazzCash: { ...defaults.wallets.JazzCash, ...(rawConfig.wallets?.JazzCash || {}) },
+          SadaPay: { ...defaults.wallets.SadaPay, ...(rawConfig.wallets?.SadaPay || {}) },
+          Easypaisa: { ...defaults.wallets.Easypaisa, ...(rawConfig.wallets?.Easypaisa || {}) },
+        },
+        referralReward: {
+          ...defaults.referralReward,
+          ...rawReferral,
+          rewardFeatures,
+          rewardDurationDays: Math.max(1, Math.round(Number(rawReferral.rewardDurationDays) || defaults.referralReward.rewardDurationDays)),
+          rewardMaxMatches: Math.max(1, Math.round(Number(rawReferral.rewardMaxMatches) || defaults.referralReward.rewardMaxMatches)),
+          rewardLabel,
+          milestones: sanitizeReferralMilestones(rawReferral.milestones, {
+            requiredReferrals: Number(rawReferral.requiredReferrals) || defaults.referralReward.requiredReferrals,
+            rewardMaxMatches: Number(rawReferral.rewardMaxMatches) || defaults.referralReward.rewardMaxMatches,
+            rewardDurationDays: Number(rawReferral.rewardDurationDays) || defaults.referralReward.rewardDurationDays,
+            rewardLabel,
+          }),
+          minAccountAgeHours:
+            rawReferral.minAccountAgeHours !== undefined
+              ? Math.max(0, Math.min(720, Math.round(Number(rawReferral.minAccountAgeHours) || 0)))
+              : defaults.referralReward.minAccountAgeHours,
+          requireRealActivity:
+            rawReferral.requireRealActivity !== undefined
+              ? Boolean(rawReferral.requireRealActivity)
+              : defaults.referralReward.requireRealActivity,
+          minActivityScore:
+            rawReferral.minActivityScore !== undefined
+              ? Math.max(1, Math.min(10, Math.round(Number(rawReferral.minActivityScore) || 1)))
+              : defaults.referralReward.minActivityScore,
+          requirePhoneOrEmail:
+            rawReferral.requirePhoneOrEmail !== undefined
+              ? Boolean(rawReferral.requirePhoneOrEmail)
+              : defaults.referralReward.requirePhoneOrEmail,
+          blockSameDevice:
+            rawReferral.blockSameDevice !== undefined
+              ? Boolean(rawReferral.blockSameDevice)
+              : defaults.referralReward.blockSameDevice,
+          blockSameNetwork:
+            rawReferral.blockSameNetwork !== undefined
+              ? Boolean(rawReferral.blockSameNetwork)
+              : defaults.referralReward.blockSameNetwork,
+          maxDailyVerifiedPerReferrer:
+            rawReferral.maxDailyVerifiedPerReferrer !== undefined
+              ? Math.max(1, Math.min(50, Math.round(Number(rawReferral.maxDailyVerifiedPerReferrer) || 3)))
+              : defaults.referralReward.maxDailyVerifiedPerReferrer,
+          maxRewardsPerMonth:
+            rawReferral.maxRewardsPerMonth !== undefined
+              ? Math.max(1, Math.min(20, Math.round(Number(rawReferral.maxRewardsPerMonth) || 4)))
+              : defaults.referralReward.maxRewardsPerMonth,
+          requireAdminApproval:
+            rawReferral.requireAdminApproval !== undefined
+              ? Boolean(rawReferral.requireAdminApproval)
+              : defaults.referralReward.requireAdminApproval,
+        },
+      },
+      // Preserve ALL user grants (active, expired, revoked), payment requests & audit trail across every update
+      grants: Array.isArray(raw?.grants) ? raw.grants : [],
+      paymentRequests: Array.isArray(raw?.paymentRequests) ? raw.paymentRequests : [],
+      auditLog: Array.isArray(raw?.auditLog) ? raw.auditLog : [],
+    },
+    migrated,
+  };
+}
+
+function loadBroadcastAccessStore(): BroadcastAccessStoreData {
+  ensureDataDir();
+  const candidates = [BROADCAST_ACCESS_FILE, BROADCAST_ACCESS_BACKUP_FILE];
+  for (const filePath of candidates) {
+    if (!fs.existsSync(filePath)) continue;
+    try {
+      const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+      const { store, migrated } = hydrateBroadcastAccessStore(raw);
+      if (migrated || filePath === BROADCAST_ACCESS_BACKUP_FILE) {
+        saveBroadcastAccessStore(store);
+      }
+      return store;
+    } catch (e) {
+      console.error(`Error reading ${path.basename(filePath)}`, e);
+    }
+  }
+  const initial: BroadcastAccessStoreData = {
+    config: getDefaultBroadcastAccessConfig(),
+    grants: [],
+    paymentRequests: [],
+    auditLog: [],
+  };
+  saveBroadcastAccessStore(initial);
+  return initial;
+}
+
+function saveBroadcastAccessStore(store: BroadcastAccessStoreData) {
+  ensureDataDir();
+  const serialized = JSON.stringify(store, null, 2);
+  const tmpFile = `${BROADCAST_ACCESS_FILE}.tmp`;
+  fs.writeFileSync(tmpFile, serialized, 'utf-8');
+  if (fs.existsSync(BROADCAST_ACCESS_FILE)) {
+    try {
+      fs.copyFileSync(BROADCAST_ACCESS_FILE, BROADCAST_ACCESS_BACKUP_FILE);
+    } catch {
+      // ignore backup copy warning
+    }
+  }
+  fs.renameSync(tmpFile, BROADCAST_ACCESS_FILE);
+}
+
+function recordBroadcastAccessAudit(
+  store: BroadcastAccessStoreData,
+  entry: {
+    type: string;
+    actorName: string;
+    targetName?: string;
+    details: string;
+  }
+) {
+  store.auditLog.unshift({
+    id: `ba_log_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    ...entry,
+    createdAt: new Date().toISOString(),
+  });
+  if (store.auditLog.length > 250) {
+    store.auditLog = store.auditLog.slice(0, 250);
+  }
+}
+
+function sanitizeFeatureList(input: any): BroadcastFeatureKey[] {
+  if (!Array.isArray(input)) return [];
+  const valid = new Set<BroadcastFeatureKey>();
+  for (const item of input) {
+    if (VALID_BROADCAST_FEATURES.includes(item as BroadcastFeatureKey)) {
+      valid.add(item as BroadcastFeatureKey);
+    }
+  }
+  return Array.from(valid);
+}
+
+function expireStaleBroadcastGrants(store: BroadcastAccessStoreData): boolean {
+  const nowMs = Date.now();
+  let changed = false;
+  for (const grant of store.grants) {
+    if (grant.status === 'ACTIVE' && grant.expiresAt) {
+      const expMs = new Date(grant.expiresAt).getTime();
+      if (Number.isFinite(expMs) && expMs <= nowMs) {
+        grant.status = 'EXPIRED';
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
+interface UserRealActivity {
+  matchesCount: number;
+  teamsCount: number;
+  tournamentsCount: number;
+  totalScore: number;
+}
+
+function hashEnvFingerprint(raw?: string): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const cleaned = raw.trim().slice(0, 240);
+  if (cleaned.length < 8) return '';
+  return crypto.createHash('sha256').update(`cs_env_${cleaned}`).digest('hex').slice(0, 20);
+}
+
+function extractHashedIpPrefix(ip?: string): string {
+  if (!ip || typeof ip !== 'string') return '';
+  const clean = ip.replace(/^::ffff:/i, '').trim();
+  if (!clean || clean === '127.0.0.1' || clean === '::1') return '';
+  let prefix = '';
+  if (clean.includes(':')) {
+    const parts = clean.split(':').filter(Boolean);
+    if (parts.length < 2) return '';
+    prefix = parts.slice(0, 3).join(':');
+  } else {
+    const parts = clean.split('.');
+    if (parts.length !== 4) return '';
+    prefix = `${parts[0]}.${parts[1]}.${parts[2]}`;
+  }
+  return crypto.createHash('sha256').update(`cs_net_${prefix}`).digest('hex').slice(0, 16);
+}
+
+function attachHashToList(list: string[] | undefined, value: string, max = 12): { next: string[]; added: boolean } {
+  const cur = Array.isArray(list) ? list.filter(Boolean) : [];
+  if (!value || cur.includes(value)) return { next: cur, added: false };
+  return { next: [value, ...cur].slice(0, max), added: true };
+}
+
+function normalizeNameForFraudCheck(raw?: string): string {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/[^a-z\u0600-\u06ff]/g, '')
+    .trim();
+}
+
+function hasSequentialPhonePair(phoneA?: string, phoneB?: string): boolean {
+  const a = String(phoneA || '').replace(/\D/g, '').slice(-10);
+  const b = String(phoneB || '').replace(/\D/g, '').slice(-10);
+  if (a.length < 9 || b.length < 9) return false;
+  if (a === b) return true;
+  if (a.slice(0, 7) !== b.slice(0, 7)) return false;
+  const nA = Number(a.slice(-3));
+  const nB = Number(b.slice(-3));
+  if (!Number.isFinite(nA) || !Number.isFinite(nB)) return false;
+  return Math.abs(nA - nB) <= 3;
+}
+
+function isRealVerifiedContact(user: StoredUser): boolean {
+  const hasRealPhone = Boolean(
+    user.normalizedPhone && user.normalizedPhone.replace(/\D/g, '').length >= 10
+  );
+  const hasRealEmail = Boolean(
+    user.email &&
+      user.email.includes('@') &&
+      !user.email.endsWith('@cricsphere.phone') &&
+      !user.email.endsWith('@member.cricsphere.local') &&
+      !user.email.endsWith('@guest.cricsphere.local')
+  );
+  return hasRealPhone || hasRealEmail;
+}
+
+function computeUserRealActivityMap(): Map<string, UserRealActivity> {
+  const map = new Map<string, UserRealActivity>();
+  const bump = (uid: string | undefined, field: 'matchesCount' | 'teamsCount' | 'tournamentsCount') => {
+    if (!uid || typeof uid !== 'string') return;
+    const cur = map.get(uid) || { matchesCount: 0, teamsCount: 0, tournamentsCount: 0, totalScore: 0 };
+    cur[field] += 1;
+    cur.totalScore = cur.matchesCount + cur.teamsCount + cur.tournamentsCount;
+    map.set(uid, cur);
+  };
+
+  try {
+    const matches = loadCricketMatches();
+    for (const m of matches) {
+      if (!m || typeof m !== 'object') continue;
+      // Only count genuine matches (at least 1 delivery scored, or started/completed)
+      const balls1 = Array.isArray(m.innings1?.balls) ? m.innings1.balls.length : 0;
+      const balls2 = Array.isArray(m.innings2?.balls) ? m.innings2.balls.length : 0;
+      const legal1 = Number(m.innings1?.legalBallsBowled || 0);
+      const isRealMatch =
+        balls1 > 0 || balls2 > 0 || legal1 > 0 || m.status === 'Live' || m.status === 'Completed';
+      if (!isRealMatch) continue;
+      const ownerId = m.ownerId || m.createdBy;
+      bump(ownerId, 'matchesCount');
+    }
+  } catch {
+    // ignore read fallback
+  }
+
+  try {
+    const teams = loadCricketTeams();
+    for (const t of teams) {
+      if (!t || typeof t !== 'object') continue;
+      const playerCount = Array.isArray(t.players) ? t.players.length : 0;
+      if (playerCount >= 2) {
+        bump(t.ownerId || t.createdBy, 'teamsCount');
+      }
+    }
+  } catch {
+    // ignore read fallback
+  }
+
+  try {
+    const tournaments = loadCricketTournaments();
+    for (const tr of tournaments) {
+      if (!tr || typeof tr !== 'object') continue;
+      bump(tr.ownerId || tr.createdBy, 'tournamentsCount');
+    }
+  } catch {
+    // ignore read fallback
+  }
+
+  return map;
+}
+
+function evaluateSingleReferralCandidate(params: {
+  referrer: StoredUser;
+  candidate: StoredUser;
+  siblings: StoredUser[];
+  activityMap: Map<string, UserRealActivity>;
+  rr: BroadcastAccessStoreData['config']['referralReward'];
+}): { status: 'PENDING' | 'VERIFIED' | 'FLAGGED' | 'REJECTED'; reasons: string[] } {
+  const { referrer, candidate, siblings, activityMap, rr } = params;
+  const effState = getEffectiveAccountState(candidate);
+
+  // Blocked, frozen, or deactivated accounts are never eligible
+  if (effState !== 'ACTIVE') {
+    return { status: 'REJECTED', reasons: ['Account blocked or frozen'] };
+  }
+
+  // Respect explicit Admin manual review decision (unless account is now blocked/frozen)
+  if (
+    candidate.referralReviewedByAdmin &&
+    (candidate.referralVerificationStatus === 'VERIFIED' ||
+      candidate.referralVerificationStatus === 'REJECTED')
+  ) {
+    return {
+      status: candidate.referralVerificationStatus,
+      reasons:
+        Array.isArray(candidate.referralVerificationReasons) &&
+        candidate.referralVerificationReasons.length > 0
+          ? candidate.referralVerificationReasons
+          : [candidate.referralVerificationStatus === 'VERIFIED' ? 'Approved by Admin' : 'Rejected by Admin'],
+    };
+  }
+
+  const hardRejects: string[] = [];
+  const flags: string[] = [];
+  const pendingReasons: string[] = [];
+
+  if (candidate.authProvider === 'guest_auto') {
+    hardRejects.push('Guest account not eligible');
+  }
+
+  const candDev = new Set(candidate.knownDeviceHashes || []);
+  const candEnv = new Set(candidate.knownEnvHashes || []);
+  const candIps = new Set(candidate.knownIpPrefixes || []);
+
+  // Same device or same hardware/browser fingerprint (catches Incognito / cleared storage!)
+  if (rr.blockSameDevice) {
+    const sharesWithReferrer =
+      (referrer.knownDeviceHashes || []).some((h) => candDev.has(h)) ||
+      (referrer.knownEnvHashes || []).some((h) => candEnv.has(h));
+    if (sharesWithReferrer) {
+      hardRejects.push('Same device or browser as referrer');
+    } else {
+      const sharesWithSibling = siblings.some(
+        (s) =>
+          s.id !== candidate.id &&
+          ((s.knownDeviceHashes || []).some((h) => candDev.has(h)) ||
+            (s.knownEnvHashes || []).some((h) => candEnv.has(h)))
+      );
+      if (sharesWithSibling) {
+        hardRejects.push('Same device as another invited account');
+      }
+    }
+  }
+
+  if (hardRejects.length > 0) {
+    return { status: 'REJECTED', reasons: hardRejects };
+  }
+
+  // Same Wi-Fi / IP subnet check (catches two phones sitting on the same home Wi-Fi!)
+  if (rr.blockSameNetwork && candIps.size > 0) {
+    const sharesIpWithReferrer = (referrer.knownIpPrefixes || []).some((h) => candIps.has(h));
+    if (sharesIpWithReferrer) {
+      flags.push('Same Wi-Fi / network as referrer');
+    } else {
+      const sevenDaysMs = 7 * 86400000;
+      const candJoinedMs = Date.parse(candidate.referredAt || candidate.createdAt || '') || Date.now();
+      const sharesIpWithRecentSibling = siblings.some((s) => {
+        if (s.id === candidate.id) return false;
+        const sMs = Date.parse(s.referredAt || s.createdAt || '') || 0;
+        if (Math.abs(candJoinedMs - sMs) > sevenDaysMs) return false;
+        return (s.knownIpPrefixes || []).some((h) => candIps.has(h));
+      });
+      if (sharesIpWithRecentSibling) {
+        flags.push('Same network as another recent invite');
+      }
+    }
+  }
+
+  // Rapid signup burst detection (2+ invites joining under same referrer within 10 minutes)
+  const candTimeMs = Date.parse(candidate.referredAt || candidate.createdAt || '') || 0;
+  if (candTimeMs > 0) {
+    const nearSiblings = siblings.filter((s) => {
+      if (s.id === candidate.id) return false;
+      const sMs = Date.parse(s.referredAt || s.createdAt || '') || 0;
+      return sMs > 0 && Math.abs(candTimeMs - sMs) < 10 * 60_000;
+    });
+    if (nearSiblings.length >= 1) {
+      flags.push('Rapid signup burst (<10 min apart)');
+    }
+  }
+
+  // Identity / sequential phone pattern heuristic (e.g. "Ali", "Ali 2", or consecutive SIM digits)
+  const candNameNorm = normalizeNameForFraudCheck(candidate.name);
+  const refNameNorm = normalizeNameForFraudCheck(referrer.name);
+  if (candNameNorm.length >= 3 && refNameNorm.length >= 3 && candNameNorm === refNameNorm) {
+    flags.push('Identical name to referrer');
+  } else if (
+    candNameNorm.length >= 3 &&
+    siblings.some(
+      (s) => s.id !== candidate.id && normalizeNameForFraudCheck(s.name) === candNameNorm
+    )
+  ) {
+    flags.push('Duplicate name among invited users');
+  }
+  const candPhone = candidate.normalizedPhone || candidate.phone || '';
+  if (
+    candPhone &&
+    (hasSequentialPhonePair(referrer.normalizedPhone || referrer.phone, candPhone) ||
+      siblings.some((s) => s.id !== candidate.id && hasSequentialPhonePair(s.normalizedPhone || s.phone, candPhone)))
+  ) {
+    flags.push('Sequential / similar phone number');
+  }
+
+  if (rr.requirePhoneOrEmail && !isRealVerifiedContact(candidate)) {
+    pendingReasons.push('Real mobile number or email required');
+  }
+
+  // Account age requirement (stops instant 5-minute farming)
+  const minAgeHours = Math.max(0, Number(rr.minAccountAgeHours) || 0);
+  if (minAgeHours > 0) {
+    const createdMs = Date.parse(candidate.createdAt || candidate.referredAt || '') || Date.now();
+    const ageHours = (Date.now() - createdMs) / 3600_000;
+    if (ageHours < minAgeHours) {
+      const remH = Math.max(1, Math.ceil(minAgeHours - ageHours));
+      pendingReasons.push(`Waiting ${remH}h account age check`);
+    }
+  }
+
+  // Real cricket app activity requirement (stops empty-shell 2-phone fake accounts!)
+  if (rr.requireRealActivity) {
+    const act = activityMap.get(candidate.id) || {
+      matchesCount: 0,
+      teamsCount: 0,
+      tournamentsCount: 0,
+      totalScore: 0,
+    };
+    const requiredScore = Math.max(1, Number(rr.minActivityScore) || 1);
+    if (act.totalScore < requiredScore) {
+      pendingReasons.push('Needs real match scoring, team (2+ players) or tournament');
+    }
+  }
+
+  if (flags.length > 0) {
+    return { status: 'FLAGGED', reasons: [...flags, ...pendingReasons] };
+  }
+  if (pendingReasons.length > 0) {
+    return { status: 'PENDING', reasons: pendingReasons };
+  }
+  if (rr.requireAdminApproval) {
+    return { status: 'PENDING', reasons: ['Awaiting Admin approval'] };
+  }
+
+  return { status: 'VERIFIED', reasons: ['Verified unique genuine user'] };
+}
+
+function syncReferrerVerificationStats(
+  referrerId: string,
+  users: StoredUser[],
+  rr: BroadcastAccessStoreData['config']['referralReward']
+): {
+  verifiedCount: number;
+  consecutiveVerifiedCount: number;
+  pendingCount: number;
+  flaggedCount: number;
+  rejectedCount: number;
+  totalJoined: number;
+  usersDirty: boolean;
+} {
+  const referrer = users.find((u) => u.id === referrerId);
+  if (!referrer) {
+    return {
+      verifiedCount: 0,
+      consecutiveVerifiedCount: 0,
+      pendingCount: 0,
+      flaggedCount: 0,
+      rejectedCount: 0,
+      totalJoined: 0,
+      usersDirty: false,
+    };
+  }
+  const siblings = users
+    .filter((u) => u.referredByUserId === referrerId)
+    .sort((a, b) => (Date.parse(a.referredAt || a.createdAt || '') || 0) - (Date.parse(b.referredAt || b.createdAt || '') || 0));
+
+  const activityMap = computeUserRealActivityMap();
+  const maxPerDay = Math.max(1, Number(rr.maxDailyVerifiedPerReferrer) || 3);
+  const dailyVerifiedCounts = new Map<string, number>();
+
+  let verifiedCount = 0;
+  let consecutiveVerifiedCount = 0;
+  let pendingCount = 0;
+  let flaggedCount = 0;
+  let rejectedCount = 0;
+  let usersDirty = false;
+
+  for (const child of siblings) {
+    let evalRes = evaluateSingleReferralCandidate({
+      referrer,
+      candidate: child,
+      siblings,
+      activityMap,
+      rr,
+    });
+
+    // Enforce daily verified cap per referrer (chronological order)
+    if (evalRes.status === 'VERIFIED' && !child.referralReviewedByAdmin) {
+      const dayKey = (child.referralVerifiedAt || new Date().toISOString()).slice(0, 10);
+      const countToday = dailyVerifiedCounts.get(dayKey) || 0;
+      if (countToday >= maxPerDay) {
+        evalRes = { status: 'PENDING', reasons: [`Daily limit reached (${maxPerDay}/day)`] };
+      } else {
+        dailyVerifiedCounts.set(dayKey, countToday + 1);
+      }
+    }
+
+    const prevStatus = child.referralVerificationStatus;
+    const prevReasonsKey = (child.referralVerificationReasons || []).join('|');
+    const nextReasonsKey = evalRes.reasons.join('|');
+    if (prevStatus !== evalRes.status || prevReasonsKey !== nextReasonsKey) {
+      child.referralVerificationStatus = evalRes.status;
+      child.referralVerificationReasons = evalRes.reasons;
+      if (evalRes.status === 'VERIFIED' && !child.referralVerifiedAt) {
+        child.referralVerifiedAt = new Date().toISOString();
+      }
+      usersDirty = true;
+    }
+
+    if (evalRes.status === 'VERIFIED') {
+      verifiedCount++;
+      consecutiveVerifiedCount++;
+    } else if (evalRes.status === 'FLAGGED') {
+      flaggedCount++;
+    } else if (evalRes.status === 'REJECTED') {
+      rejectedCount++;
+      // Confirmed fraud/duplicate resets consecutive streak
+      consecutiveVerifiedCount = 0;
+    } else {
+      pendingCount++;
+    }
+  }
+
+  return {
+    verifiedCount,
+    consecutiveVerifiedCount,
+    pendingCount,
+    flaggedCount,
+    rejectedCount,
+    totalJoined: siblings.length,
+    usersDirty,
+  };
+}
+
+function evaluateAndSyncReferralRewards(userId: string): boolean {
+  const users = loadUsers();
+  const user = users.find((u) => u.id === userId);
+  if (!user) return false;
+
+  const store = loadBroadcastAccessStore();
+  let changed = expireStaleBroadcastGrants(store);
+
+  const rr = store.config.referralReward;
+  if (!rr.enabled || rr.requiredReferrals < 1 || rr.rewardFeatures.length === 0) {
+    if (changed) saveBroadcastAccessStore(store);
+    return false;
+  }
+
+  // Milestone rewards are now explicitly claimed by users from the glowing reward bar
+  // so they experience opening each reward box (while preserving all existing grants).
+  const stats = syncReferrerVerificationStats(userId, users, rr);
+  if (stats.usersDirty) {
+    saveUsers(users);
+  }
+  if (changed) saveBroadcastAccessStore(store);
+  return false;
+
+  // Dead legacy auto-grant block removed safely; claiming now runs via POST /api/broadcast-access/referral/claim-milestone
+}
+
+function buildUserBroadcastAccessSummary(user: StoredUser) {
+  evaluateAndSyncReferralRewards(user.id);
+  const store = loadBroadcastAccessStore();
+  if (expireStaleBroadcastGrants(store)) {
+    saveBroadcastAccessStore(store);
+  }
+
+  const users = loadUsers();
+  const rr = store.config.referralReward;
+  const stats = syncReferrerVerificationStats(user.id, users, rr);
+  if (stats.usersDirty) {
+    saveUsers(users);
+  }
+  const reqCount = Math.max(1, Number(rr.requiredReferrals) || 2);
+  const unlockedMilestones = Math.floor(stats.verifiedCount / reqCount);
+
+  const thirtyDaysAgoMs = Date.now() - 30 * 86400000;
+  const rewardsThisMonth = store.grants.filter(
+    (g) =>
+      g.userId === user.id &&
+      g.source === 'REFERRAL_REWARD' &&
+      Date.parse(g.startedAt || '') >= thirtyDaysAgoMs
+  ).length;
+
+  const isAdmin = isAuthoritativeAppAdmin(user);
+  const userGrants = store.grants.filter((g) => g.userId === user.id);
+  const activeGrants = userGrants.filter((g) => g.status === 'ACTIVE');
+  const grantHistory = userGrants.filter((g) => g.status !== 'ACTIVE');
+  const paymentRequests = store.paymentRequests.filter((r) => r.userId === user.id);
+
+  const featureSet = new Set<BroadcastFeatureKey>();
+  let latestExpiresMs: number | null = null;
+  let hasPermanentGrant = false;
+  let hasUnlimitedMatches = false;
+  let totalRemainingMatches = 0;
+
+  if (isAdmin) {
+    VALID_BROADCAST_FEATURES.forEach((f) => featureSet.add(f));
+    hasPermanentGrant = true;
+    hasUnlimitedMatches = true;
+  } else {
+    for (const g of activeGrants) {
+      for (const f of sanitizeFeatureList(g.allowedFeatures)) {
+        featureSet.add(f);
+      }
+      if (!g.expiresAt) {
+        hasPermanentGrant = true;
+      } else {
+        const expMs = new Date(g.expiresAt).getTime();
+        if (Number.isFinite(expMs)) {
+          latestExpiresMs = latestExpiresMs === null ? expMs : Math.max(latestExpiresMs, expMs);
+        }
+      }
+      if (g.maxMatches === null || g.maxMatches === undefined) {
+        hasUnlimitedMatches = true;
+      } else {
+        const usedCount = Array.isArray(g.usedMatchIds) ? g.usedMatchIds.length : 0;
+        totalRemainingMatches += Math.max(0, Number(g.maxMatches) - usedCount);
+      }
+    }
+  }
+
+  const allowedFeatures = Array.from(featureSet);
+  const hasUnlockedMatchSlots = activeGrants.some(
+    (g) => Array.isArray(g.usedMatchIds) && g.usedMatchIds.length > 0
+  );
+  const hasAnyAccess =
+    isAdmin ||
+    (activeGrants.length > 0 &&
+      allowedFeatures.length > 0 &&
+      (hasUnlimitedMatches || totalRemainingMatches > 0 || hasUnlockedMatchSlots));
+  const isFullAccess = isAdmin || allowedFeatures.length >= VALID_BROADCAST_FEATURES.length;
+  const latestExpiresAt =
+    hasPermanentGrant || latestExpiresMs === null ? null : new Date(latestExpiresMs).toISOString();
+  const remainingMs =
+    hasPermanentGrant || latestExpiresMs === null ? null : Math.max(0, latestExpiresMs - Date.now());
+
+  const configuredMilestones = sanitizeReferralMilestones(rr.milestones, {
+    requiredReferrals: rr.requiredReferrals,
+    rewardMaxMatches: rr.rewardMaxMatches,
+    rewardDurationDays: rr.rewardDurationDays,
+    rewardLabel: rr.rewardLabel,
+  }).filter((t) => t.enabled);
+
+  const milestoneStatuses = configuredMilestones.map((tier) => {
+    const currentProgress = tier.consecutiveRequired
+      ? stats.consecutiveVerifiedCount
+      : stats.verifiedCount;
+    const req = Math.max(1, tier.requiredReferrals);
+    const remaining = Math.max(0, req - currentProgress);
+    const progressPercent = Math.min(100, Math.round((currentProgress / req) * 100));
+
+    const claimedGrant = userGrants.find(
+      (g) =>
+        g.source === 'REFERRAL_REWARD' &&
+        (g.referralMilestoneTierId === tier.id ||
+          (!g.referralMilestoneTierId &&
+            tier.id === 'tier_starter' &&
+            g.referralMilestoneCount === 1))
+    );
+
+    const status: 'LOCKED' | 'CLAIMABLE' | 'CLAIMED' = claimedGrant
+      ? 'CLAIMED'
+      : rr.enabled && currentProgress >= req
+      ? 'CLAIMABLE'
+      : 'LOCKED';
+
+    const claimedRemainingMatches =
+      claimedGrant && claimedGrant.maxMatches !== null && claimedGrant.maxMatches !== undefined
+        ? Math.max(
+            0,
+            Number(claimedGrant.maxMatches) -
+              (Array.isArray(claimedGrant.usedMatchIds) ? claimedGrant.usedMatchIds.length : 0)
+          )
+        : null;
+
+    return {
+      id: tier.id,
+      title: tier.title,
+      requiredReferrals: req,
+      currentProgress,
+      remaining,
+      progressPercent,
+      rewardMaxMatches: tier.rewardMaxMatches,
+      rewardDurationDays: tier.rewardDurationDays,
+      rewardFeatures: tier.rewardFeatures,
+      isMega: Boolean(tier.isMega),
+      consecutiveRequired: Boolean(tier.consecutiveRequired),
+      status,
+      claimedGrantId: claimedGrant?.id,
+      claimedAt: claimedGrant?.startedAt,
+      claimedExpiresAt: claimedGrant?.expiresAt ?? null,
+      claimedRemainingMatches,
+    };
+  });
+
+  const claimableCount = milestoneStatuses.filter((m) => m.status === 'CLAIMABLE').length;
+  const claimedCount = milestoneStatuses.filter((m) => m.status === 'CLAIMED').length;
+  const nextPendingTier = milestoneStatuses.find((m) => m.status !== 'CLAIMED');
+  const nextMilestoneAt = nextPendingTier ? nextPendingTier.requiredReferrals : reqCount;
+
+  return {
+    isAdmin,
+    hasAnyAccess,
+    isFullAccess,
+    allowedFeatures,
+    expiresAt: latestExpiresAt,
+    latestExpiresAt,
+    remainingMs,
+    remainingMatches: hasUnlimitedMatches ? null : totalRemainingMatches,
+    hasExpiredGrant: grantHistory.some((g) => g.status === 'EXPIRED'),
+    activeGrants,
+    grantHistory: grantHistory.slice(0, 20),
+    paymentRequests: paymentRequests.slice(0, 20),
+    referralProgress: {
+      enabled: rr.enabled,
+      joinedCount: stats.verifiedCount,
+      consecutiveVerifiedCount: stats.consecutiveVerifiedCount,
+      pendingCount: stats.pendingCount,
+      flaggedCount: stats.flaggedCount,
+      rejectedCount: stats.rejectedCount,
+      rewardsThisMonth,
+      maxRewardsPerMonth: Math.max(1, Number(rr.maxRewardsPerMonth) || 4),
+      requiredReferrals: reqCount,
+      nextMilestoneAt,
+      unlockedMilestones: claimedCount || unlockedMilestones,
+      claimableCount,
+      milestones: milestoneStatuses,
+      rewardFeatures: rr.rewardFeatures,
+      rewardDurationDays: rr.rewardDurationDays,
+      rewardMaxMatches: rr.rewardMaxMatches,
+      rewardLabel: rr.rewardLabel,
+      rules: {
+        minAccountAgeHours: rr.minAccountAgeHours,
+        requireRealActivity: rr.requireRealActivity,
+        minActivityScore: rr.minActivityScore,
+        requirePhoneOrEmail: rr.requirePhoneOrEmail,
+        blockSameDevice: rr.blockSameDevice,
+        blockSameNetwork: rr.blockSameNetwork,
+        maxDailyVerifiedPerReferrer: rr.maxDailyVerifiedPerReferrer,
+        maxRewardsPerMonth: rr.maxRewardsPerMonth,
+        requireAdminApproval: rr.requireAdminApproval,
+      },
+    },
+  };
+}
+
+app.get('/api/broadcast-access/config', (_req, res) => {
+  setNoStoreHeaders(res);
+  const store = loadBroadcastAccessStore();
+  return res.json({ success: true, config: store.config });
+});
+
+app.get('/api/broadcast-access/me', (req, res) => {
+  setNoStoreHeaders(res);
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: 'Authentication required.' });
+  }
+  const access = buildUserBroadcastAccessSummary(authUser);
+  return res.json({ success: true, access });
+});
+
+app.post('/api/broadcast-access/referral/claim-milestone', (req, res) => {
+  setNoStoreHeaders(res);
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: 'Please sign in to claim your referral reward.' });
+  }
+
+  const tierId = String(req.body?.tierId || '').trim();
+  if (!tierId) {
+    return res.status(400).json({ success: false, error: 'Reward tier ID is required.' });
+  }
+
+  const store = loadBroadcastAccessStore();
+  let changed = expireStaleBroadcastGrants(store);
+  const rr = store.config.referralReward;
+  if (!rr.enabled) {
+    if (changed) saveBroadcastAccessStore(store);
+    return res.status(400).json({ success: false, error: 'Referral rewards are currently paused by Admin.' });
+  }
+
+  const milestones = sanitizeReferralMilestones(rr.milestones, {
+    requiredReferrals: rr.requiredReferrals,
+    rewardMaxMatches: rr.rewardMaxMatches,
+    rewardDurationDays: rr.rewardDurationDays,
+    rewardLabel: rr.rewardLabel,
+  });
+  const tier = milestones.find((m) => m.id === tierId && m.enabled);
+  if (!tier) {
+    if (changed) saveBroadcastAccessStore(store);
+    return res.status(404).json({ success: false, error: 'Selected reward offer is not available.' });
+  }
+
+  const existingGrant = store.grants.find(
+    (g) =>
+      g.userId === authUser.id &&
+      g.source === 'REFERRAL_REWARD' &&
+      (g.referralMilestoneTierId === tier.id ||
+        (!g.referralMilestoneTierId &&
+          tier.id === 'tier_starter' &&
+          g.referralMilestoneCount === 1))
+  );
+  if (existingGrant) {
+    if (changed) saveBroadcastAccessStore(store);
+    return res.status(409).json({ success: false, error: 'You have already claimed this reward box.' });
+  }
+
+  const users = loadUsers();
+  const stats = syncReferrerVerificationStats(authUser.id, users, rr);
+  if (stats.usersDirty) {
+    saveUsers(users);
+  }
+
+  const progress = tier.consecutiveRequired
+    ? stats.consecutiveVerifiedCount
+    : stats.verifiedCount;
+  if (progress < tier.requiredReferrals) {
+    if (changed) saveBroadcastAccessStore(store);
+    const needed = tier.requiredReferrals - progress;
+    return res.status(400).json({
+      success: false,
+      error: tier.consecutiveRequired
+        ? `Need ${needed} more consecutive verified referrals to unlock ${tier.title}.`
+        : `Need ${needed} more verified referrals to unlock ${tier.title}.`,
+    });
+  }
+
+  const thirtyDaysAgoMs = Date.now() - 30 * 86400000;
+  const rewardsThisMonth = store.grants.filter(
+    (g) =>
+      g.userId === authUser.id &&
+      g.source === 'REFERRAL_REWARD' &&
+      Date.parse(g.startedAt || '') >= thirtyDaysAgoMs
+  ).length;
+  const maxPerMonth = Math.max(1, Number(rr.maxRewardsPerMonth) || 4);
+  if (!tier.isMega && rewardsThisMonth >= maxPerMonth) {
+    if (changed) saveBroadcastAccessStore(store);
+    return res.status(400).json({
+      success: false,
+      error: `Monthly referral reward limit (${maxPerMonth}/30 days) reached.`,
+    });
+  }
+
+  const allowedFeatures: BroadcastFeatureKey[] =
+    Array.isArray(tier.rewardFeatures) && tier.rewardFeatures.length > 0
+      ? sanitizeFeatureList(tier.rewardFeatures)
+      : ['obs_link_only'];
+  const finalFeatures: BroadcastFeatureKey[] =
+    allowedFeatures.length > 0 ? allowedFeatures : ['obs_link_only'];
+
+  const now = new Date();
+  const expiresAt = new Date(
+    now.getTime() + Math.max(1, tier.rewardDurationDays) * 86400000
+  ).toISOString();
+
+  const grant = {
+    id: `ba_ref_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    userId: authUser.id,
+    userName: authUser.name,
+    userPhone: authUser.normalizedPhone || authUser.phone || '',
+    userEmail: authUser.email || '',
+    source: 'REFERRAL_REWARD',
+    grantType: finalFeatures.length >= VALID_BROADCAST_FEATURES.length ? 'FULL' : 'LIMITED',
+    allowedFeatures: finalFeatures,
+    startedAt: now.toISOString(),
+    expiresAt,
+    maxMatches: Math.max(1, Number(tier.rewardMaxMatches) || 1),
+    usedMatchIds: [],
+    status: 'ACTIVE',
+    grantedByName: 'Referral Reward Box',
+    note: `${tier.title} — ${tier.rewardMaxMatches} Matches · ${tier.rewardDurationDays} Days (${tier.requiredReferrals} ${tier.consecutiveRequired ? 'consecutive ' : ''}verified referrals)`,
+    referralMilestoneTierId: tier.id,
+  };
+
+  store.grants.unshift(grant);
+  recordBroadcastAccessAudit(store, {
+    type: 'REFERRAL_REWARD_GRANTED',
+    actorName: authUser.name,
+    targetName: authUser.name,
+    details: `${authUser.name} claimed "${tier.title}" (${tier.rewardMaxMatches} matches, ${tier.rewardDurationDays} days, features: ${finalFeatures.join(', ')}).`,
+  });
+  changed = true;
+  saveBroadcastAccessStore(store);
+
+  const access = buildUserBroadcastAccessSummary(authUser);
+  return res.json({
+    success: true,
+    grant,
+    access,
+    message: `Reward claimed! Unlocked ${tier.title}: ${tier.rewardMaxMatches} matches for ${tier.rewardDurationDays} days.`,
+  });
+});
+
+app.post('/api/broadcast-access/payment-requests', (req, res) => {
+  setNoStoreHeaders(res);
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: 'Please sign in before submitting a payment.' });
+  }
+
+  const planType = req.body?.planType === 'FULL_BUNDLE' ? 'FULL_BUNDLE' : 'CUSTOM_FEATURES';
+  const walletProvider = req.body?.walletProvider as WalletProviderId;
+  const senderAccountNumber = String(req.body?.senderAccountNumber || '').trim().slice(0, 40);
+  const transactionId = String(req.body?.transactionId || '').trim().slice(0, 80);
+  const note = String(req.body?.note || '').trim().slice(0, 240);
+
+  if (!VALID_WALLET_PROVIDERS.includes(walletProvider)) {
+    return res.status(400).json({ success: false, error: 'Select JazzCash, SadaPay, or Easypaisa.' });
+  }
+  if (senderAccountNumber.length < 7) {
+    return res.status(400).json({ success: false, error: 'Enter your valid sender wallet mobile/account number.' });
+  }
+  if (transactionId.length < 4) {
+    return res.status(400).json({ success: false, error: 'Enter a valid Transaction ID (TID) from your wallet receipt.' });
+  }
+
+  const store = loadBroadcastAccessStore();
+  const walletCfg = store.config.wallets[walletProvider];
+  if (!walletCfg?.enabled) {
+    return res.status(400).json({ success: false, error: `${walletProvider} is currently disabled by admin.` });
+  }
+
+  const tidLower = transactionId.toLowerCase();
+  const dup = store.paymentRequests.find(
+    (r) => r.status !== 'REJECTED' && String(r.transactionId || '').toLowerCase() === tidLower
+  );
+  if (dup) {
+    return res.status(409).json({
+      success: false,
+      error: 'This Transaction ID has already been submitted. Please check your payment history or contact admin.',
+    });
+  }
+
+  let requestedFeatures: BroadcastFeatureKey[] = [];
+  let amountPKR = 0;
+  let durationDays = 30;
+  let maxMatches: number | null = null;
+
+  if (planType === 'FULL_BUNDLE') {
+    if (!store.config.fullAccessBundle.enabled) {
+      return res.status(400).json({ success: false, error: 'Full Broadcast bundle is currently unavailable.' });
+    }
+    requestedFeatures = [...VALID_BROADCAST_FEATURES];
+    amountPKR = Math.max(0, Number(store.config.fullAccessBundle.pricePKR) || 0);
+    durationDays = Math.max(1, Number(store.config.fullAccessBundle.durationDays) || 30);
+    maxMatches = store.config.fullAccessBundle.maxMatches ?? null;
+  } else {
+    requestedFeatures = sanitizeFeatureList(req.body?.requestedFeatures);
+    if (requestedFeatures.length === 0) {
+      return res.status(400).json({ success: false, error: 'Select at least one Broadcast feature.' });
+    }
+    let maxDur = 0;
+    let tightestCap: number | null = null;
+    for (const key of requestedFeatures) {
+      const rate = store.config.featureRates.find((r) => r.key === key && r.enabled);
+      if (!rate) {
+        return res.status(400).json({ success: false, error: `Selected feature (${key}) is not available.` });
+      }
+      amountPKR += Math.max(0, Number(rate.pricePKR) || 0);
+      maxDur = Math.max(maxDur, Math.max(1, Number(rate.durationDays) || 30));
+      const rateCap =
+        key === 'obs_link_only'
+          ? Math.max(1, Math.round(Number(rate.maxMatches) || 3))
+          : rate.maxMatches !== null && rate.maxMatches !== undefined && Number(rate.maxMatches) > 0
+          ? Math.max(1, Math.round(Number(rate.maxMatches)))
+          : null;
+      if (rateCap !== null) {
+        tightestCap = tightestCap === null ? rateCap : Math.min(tightestCap, rateCap);
+      }
+    }
+    durationDays = maxDur || 30;
+    maxMatches = tightestCap;
+  }
+
+  const nowIso = new Date().toISOString();
+  const dateTag = nowIso.slice(0, 10).replace(/-/g, '');
+  const paymentRequest = {
+    id: `PAY-${dateTag}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+    userId: authUser.id,
+    userName: authUser.name,
+    userPhone: authUser.normalizedPhone || authUser.phone || '',
+    userEmail: authUser.email || '',
+    planType,
+    requestedFeatures,
+    amountPKR,
+    durationDays,
+    maxMatches,
+    walletProvider,
+    senderAccountNumber,
+    transactionId,
+    note: note || undefined,
+    status: 'PENDING',
+    createdAt: nowIso,
+  };
+
+  store.paymentRequests.unshift(paymentRequest);
+  recordBroadcastAccessAudit(store, {
+    type: 'PAYMENT_SUBMITTED',
+    actorName: authUser.name,
+    details: `Submitted ${walletProvider} payment (${paymentRequest.id}) of PKR ${amountPKR} · TID ${transactionId}.`,
+  });
+  saveBroadcastAccessStore(store);
+
+  return res.status(201).json({
+    success: true,
+    request: paymentRequest,
+    message: 'Payment submitted! Broadcast access will activate right after admin confirmation.',
+  });
+});
+
+app.post('/api/broadcast-access/consume-match', (req, res) => {
+  setNoStoreHeaders(res);
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: 'Authentication required.' });
+  }
+  const matchId = String(req.body?.matchId || '').trim().slice(0, 100);
+  if (!matchId) {
+    return res.status(400).json({ success: false, error: 'Match ID required.' });
+  }
+
+  if (isAuthoritativeAppAdmin(authUser)) {
+    return res.json({ success: true, allowed: true, remainingMatches: null });
+  }
+
+  const store = loadBroadcastAccessStore();
+  let changed = expireStaleBroadcastGrants(store);
+
+  const activeGrants = store.grants.filter((g) => g.userId === authUser.id && g.status === 'ACTIVE');
+  if (activeGrants.length === 0) {
+    if (changed) saveBroadcastAccessStore(store);
+    return res.status(403).json({
+      success: false,
+      allowed: false,
+      error: 'No active Broadcast access found. Please pay via wallet, earn via referrals, or request admin permission.',
+    });
+  }
+
+  const hasUnlimited = activeGrants.some((g) => g.maxMatches === null || g.maxMatches === undefined);
+  if (hasUnlimited) {
+    if (changed) saveBroadcastAccessStore(store);
+    return res.json({ success: true, allowed: true, remainingMatches: null });
+  }
+
+  const alreadyUsedGrant = activeGrants.find(
+    (g) => Array.isArray(g.usedMatchIds) && g.usedMatchIds.includes(matchId)
+  );
+  if (alreadyUsedGrant) {
+    const remainingMatches = activeGrants.reduce(
+      (sum, g) => sum + Math.max(0, Number(g.maxMatches || 0) - (Array.isArray(g.usedMatchIds) ? g.usedMatchIds.length : 0)),
+      0
+    );
+    if (changed) saveBroadcastAccessStore(store);
+    return res.json({ success: true, allowed: true, remainingMatches });
+  }
+
+  const grantWithSlot = activeGrants.find((g) => {
+    const used = Array.isArray(g.usedMatchIds) ? g.usedMatchIds.length : 0;
+    return used < Number(g.maxMatches || 0);
+  });
+
+  if (!grantWithSlot) {
+    if (changed) saveBroadcastAccessStore(store);
+    return res.status(403).json({
+      success: false,
+      allowed: false,
+      error: 'Your Broadcast match limit is finished. Please renew or upgrade via JazzCash, SadaPay, or Easypaisa.',
+    });
+  }
+
+  if (!Array.isArray(grantWithSlot.usedMatchIds)) grantWithSlot.usedMatchIds = [];
+  grantWithSlot.usedMatchIds.push(matchId);
+  changed = true;
+  if (changed) saveBroadcastAccessStore(store);
+
+  const remainingMatches = activeGrants.reduce(
+    (sum, g) => sum + Math.max(0, Number(g.maxMatches || 0) - (Array.isArray(g.usedMatchIds) ? g.usedMatchIds.length : 0)),
+    0
+  );
+  return res.json({ success: true, allowed: true, remainingMatches });
+});
+
+app.get('/api/admin/broadcast-access/overview', (req, res) => {
+  setNoStoreHeaders(res);
+  const adminCheck = requireStrictAppAdmin(req);
+  if (!('isAuthenticatedAdmin' in adminCheck)) {
+    return res.status(adminCheck.status).json({ success: false, error: adminCheck.error });
+  }
+  const adminUser = adminCheck.user;
+  void adminUser;
+
+  const store = loadBroadcastAccessStore();
+  if (expireStaleBroadcastGrants(store)) {
+    saveBroadcastAccessStore(store);
+  }
+
+  const confirmedRequests = store.paymentRequests.filter((r) => r.status === 'CONFIRMED');
+  const pendingRequests = store.paymentRequests.filter((r) => r.status === 'PENDING');
+  const rejectedRequests = store.paymentRequests.filter((r) => r.status === 'REJECTED');
+  const activeGrants = store.grants.filter((g) => g.status === 'ACTIVE');
+  const activeBroadcasterUserIds = new Set(activeGrants.map((g) => g.userId));
+
+  return res.json({
+    success: true,
+    overview: {
+      metrics: {
+        totalConfirmedPKR: confirmedRequests.reduce((sum, r) => sum + (Number(r.amountPKR) || 0), 0),
+        pendingRequestsCount: pendingRequests.length,
+        confirmedRequestsCount: confirmedRequests.length,
+        rejectedRequestsCount: rejectedRequests.length,
+        activeBroadcastersCount: activeBroadcasterUserIds.size,
+        adminGrantsCount: activeGrants.filter((g) => g.source === 'ADMIN_GRANT').length,
+        referralGrantsCount: activeGrants.filter((g) => g.source === 'REFERRAL_REWARD').length,
+        expiredGrantsCount: store.grants.filter((g) => g.status === 'EXPIRED').length,
+      },
+      config: store.config,
+      paymentRequests: store.paymentRequests,
+      grants: store.grants,
+      auditLog: store.auditLog.slice(0, 100),
+    },
+  });
+});
+
+app.put('/api/admin/broadcast-access/config', (req, res) => {
+  setNoStoreHeaders(res);
+  const adminCheck = requireStrictAppAdmin(req);
+  if (!('isAuthenticatedAdmin' in adminCheck)) {
+    return res.status(adminCheck.status).json({ success: false, error: adminCheck.error });
+  }
+  const adminUser = adminCheck.user;
+
+  const incoming = req.body?.config;
+  if (!incoming || typeof incoming !== 'object') {
+    return res.status(400).json({ success: false, error: 'Valid config object required.' });
+  }
+
+  const store = loadBroadcastAccessStore();
+  if (incoming.fullAccessBundle && typeof incoming.fullAccessBundle === 'object') {
+    const b = incoming.fullAccessBundle;
+    store.config.fullAccessBundle = {
+      enabled: Boolean(b.enabled),
+      label: String(b.label || 'Full Broadcast Studio Pass').trim().slice(0, 80),
+      pricePKR: Math.max(0, Math.round(Number(b.pricePKR) || 0)),
+      durationDays: Math.max(1, Math.min(3650, Math.round(Number(b.durationDays) || 30))),
+      maxMatches:
+        b.maxMatches === null || b.maxMatches === '' || Number(b.maxMatches) <= 0
+          ? null
+          : Math.max(1, Math.round(Number(b.maxMatches))),
+    };
+  }
+
+  if (Array.isArray(incoming.featureRates)) {
+    store.config.featureRates = store.config.featureRates.map((existing) => {
+      const match = incoming.featureRates.find((x: any) => x?.key === existing.key);
+      if (!match) return existing;
+      const rawMax = match.maxMatches;
+      const maxMatches =
+        existing.key === 'obs_link_only'
+          ? Math.max(1, Math.min(500, Math.round(Number(rawMax) || existing.maxMatches || 3)))
+          : rawMax === null || rawMax === '' || rawMax === undefined || Number(rawMax) <= 0
+          ? null
+          : Math.max(1, Math.min(1000, Math.round(Number(rawMax))));
+      return {
+        ...existing,
+        label: String(match.label || existing.label).trim().slice(0, 80),
+        description: String(match.description || existing.description).trim().slice(0, 180),
+        pricePKR: Math.max(0, Math.round(Number(match.pricePKR) || 0)),
+        durationDays: Math.max(1, Math.min(3650, Math.round(Number(match.durationDays) || 30))),
+        maxMatches,
+        enabled: Boolean(match.enabled),
+      };
+    });
+  }
+
+  if (incoming.wallets && typeof incoming.wallets === 'object') {
+    for (const provider of VALID_WALLET_PROVIDERS) {
+      const w = incoming.wallets[provider];
+      if (!w || typeof w !== 'object') continue;
+      store.config.wallets[provider] = {
+        enabled: Boolean(w.enabled),
+        accountTitle: String(w.accountTitle || '').trim().slice(0, 80),
+        accountNumber: String(w.accountNumber || '').trim().slice(0, 40),
+        instructions: String(w.instructions || '').trim().slice(0, 220),
+      };
+    }
+  }
+
+  if (incoming.referralReward && typeof incoming.referralReward === 'object') {
+    const rr = incoming.referralReward;
+    const prev = store.config.referralReward;
+    const sanitizedMilestones = sanitizeReferralMilestones(
+      rr.milestones !== undefined ? rr.milestones : prev.milestones,
+      {
+        requiredReferrals: Number(rr.requiredReferrals) || prev.requiredReferrals || 2,
+        rewardMaxMatches: Number(rr.rewardMaxMatches) || prev.rewardMaxMatches || 2,
+        rewardDurationDays: Number(rr.rewardDurationDays) || prev.rewardDurationDays || 7,
+        rewardLabel: String(rr.rewardLabel || prev.rewardLabel || 'Referral Live OBS Link Pass').trim().slice(0, 80),
+      }
+    );
+    const primaryTier = sanitizedMilestones.find((m) => m.enabled) || sanitizedMilestones[0];
+
+    store.config.referralReward = {
+      enabled: Boolean(rr.enabled),
+      requiredReferrals: primaryTier
+        ? primaryTier.requiredReferrals
+        : Math.max(1, Math.min(100, Math.round(Number(rr.requiredReferrals) || 2))),
+      rewardFeatures: primaryTier?.rewardFeatures?.length
+        ? primaryTier.rewardFeatures
+        : ['obs_link_only'],
+      rewardDurationDays: primaryTier
+        ? primaryTier.rewardDurationDays
+        : Math.max(1, Math.min(365, Math.round(Number(rr.rewardDurationDays) || 7))),
+      rewardMaxMatches: primaryTier
+        ? primaryTier.rewardMaxMatches
+        : Math.max(1, Math.min(100, Math.round(Number(rr.rewardMaxMatches) || 2))),
+      rewardLabel: primaryTier
+        ? primaryTier.title
+        : String(rr.rewardLabel || 'Referral Live OBS Link Pass').trim().slice(0, 80),
+      milestones: sanitizedMilestones,
+      minAccountAgeHours:
+        rr.minAccountAgeHours !== undefined
+          ? Math.max(0, Math.min(720, Math.round(Number(rr.minAccountAgeHours) || 0)))
+          : prev.minAccountAgeHours,
+      requireRealActivity:
+        rr.requireRealActivity !== undefined ? Boolean(rr.requireRealActivity) : prev.requireRealActivity,
+      minActivityScore:
+        rr.minActivityScore !== undefined
+          ? Math.max(1, Math.min(10, Math.round(Number(rr.minActivityScore) || 1)))
+          : prev.minActivityScore,
+      requirePhoneOrEmail:
+        rr.requirePhoneOrEmail !== undefined ? Boolean(rr.requirePhoneOrEmail) : prev.requirePhoneOrEmail,
+      blockSameDevice:
+        rr.blockSameDevice !== undefined ? Boolean(rr.blockSameDevice) : prev.blockSameDevice,
+      blockSameNetwork:
+        rr.blockSameNetwork !== undefined ? Boolean(rr.blockSameNetwork) : prev.blockSameNetwork,
+      maxDailyVerifiedPerReferrer:
+        rr.maxDailyVerifiedPerReferrer !== undefined
+          ? Math.max(1, Math.min(50, Math.round(Number(rr.maxDailyVerifiedPerReferrer) || 3)))
+          : prev.maxDailyVerifiedPerReferrer,
+      maxRewardsPerMonth:
+        rr.maxRewardsPerMonth !== undefined
+          ? Math.max(1, Math.min(20, Math.round(Number(rr.maxRewardsPerMonth) || 4)))
+          : prev.maxRewardsPerMonth,
+      requireAdminApproval:
+        rr.requireAdminApproval !== undefined ? Boolean(rr.requireAdminApproval) : prev.requireAdminApproval,
+    };
+  }
+
+  store.config.updatedAt = new Date().toISOString();
+  store.config.updatedByName = adminUser.name;
+  recordBroadcastAccessAudit(store, {
+    type: 'CONFIG_UPDATED',
+    actorName: adminUser.name,
+    details: 'Updated Broadcast feature pricing, wallet accounts, and referral reward rules.',
+  });
+  saveBroadcastAccessStore(store);
+
+  return res.json({ success: true, config: store.config });
+});
+
+app.post('/api/admin/broadcast-access/payments/:id/review', (req, res) => {
+  setNoStoreHeaders(res);
+  const adminCheck = requireStrictAppAdmin(req);
+  if (!('isAuthenticatedAdmin' in adminCheck)) {
+    return res.status(adminCheck.status).json({ success: false, error: adminCheck.error });
+  }
+  const adminUser = adminCheck.user;
+
+  const requestId = String(req.params.id || '').trim();
+  const decision = req.body?.decision === 'CONFIRM' ? 'CONFIRM' : req.body?.decision === 'REJECT' ? 'REJECT' : '';
+  const reviewNote = String(req.body?.reviewNote || '').trim().slice(0, 220);
+
+  if (!decision) {
+    return res.status(400).json({ success: false, error: 'Decision must be CONFIRM or REJECT.' });
+  }
+
+  const store = loadBroadcastAccessStore();
+  const paymentReq = store.paymentRequests.find((r) => r.id === requestId);
+  if (!paymentReq) {
+    return res.status(404).json({ success: false, error: 'Payment request not found.' });
+  }
+  if (paymentReq.status !== 'PENDING') {
+    return res.status(400).json({ success: false, error: `This request is already ${paymentReq.status}.` });
+  }
+
+  const now = new Date();
+  paymentReq.reviewedAt = now.toISOString();
+  paymentReq.reviewedByName = adminUser.name;
+  paymentReq.reviewNote = reviewNote || undefined;
+
+  let activatedGrant: any = undefined;
+  if (decision === 'CONFIRM') {
+    paymentReq.status = 'CONFIRMED';
+    const expiresAt = new Date(
+      now.getTime() + Math.max(1, Number(paymentReq.durationDays) || 30) * 86400000
+    ).toISOString();
+    activatedGrant = {
+      id: `ba_pay_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      userId: paymentReq.userId,
+      userName: paymentReq.userName,
+      userPhone: paymentReq.userPhone || '',
+      userEmail: paymentReq.userEmail || '',
+      source: 'WALLET_PAYMENT',
+      grantType: paymentReq.planType === 'FULL_BUNDLE' ? 'FULL' : 'LIMITED',
+      allowedFeatures: sanitizeFeatureList(paymentReq.requestedFeatures),
+      startedAt: now.toISOString(),
+      expiresAt,
+      maxMatches: paymentReq.maxMatches ?? null,
+      usedMatchIds: [],
+      status: 'ACTIVE',
+      grantedByName: adminUser.name,
+      note: `${paymentReq.walletProvider} payment confirmed (TID: ${paymentReq.transactionId})`,
+      paymentRequestId: paymentReq.id,
+    };
+    paymentReq.activatedGrantId = activatedGrant.id;
+    store.grants.unshift(activatedGrant);
+    recordBroadcastAccessAudit(store, {
+      type: 'PAYMENT_CONFIRMED',
+      actorName: adminUser.name,
+      targetName: paymentReq.userName,
+      details: `Confirmed ${paymentReq.walletProvider} PKR ${paymentReq.amountPKR} (TID ${paymentReq.transactionId}) — unlocked for ${paymentReq.durationDays} days.`,
+    });
+  } else {
+    paymentReq.status = 'REJECTED';
+    recordBroadcastAccessAudit(store, {
+      type: 'PAYMENT_REJECTED',
+      actorName: adminUser.name,
+      targetName: paymentReq.userName,
+      details: `Rejected ${paymentReq.walletProvider} payment ${paymentReq.id}${reviewNote ? `: ${reviewNote}` : '.'}`,
+    });
+  }
+
+  saveBroadcastAccessStore(store);
+  return res.json({ success: true, request: paymentReq, grant: activatedGrant });
+});
+
+app.post('/api/admin/broadcast-access/grants', (req, res) => {
+  setNoStoreHeaders(res);
+  const adminCheck = requireStrictAppAdmin(req);
+  if (!('isAuthenticatedAdmin' in adminCheck)) {
+    return res.status(adminCheck.status).json({ success: false, error: adminCheck.error });
+  }
+  const adminUser = adminCheck.user;
+
+  const targetUserId = String(req.body?.targetUserId || '').trim();
+  const grantType = req.body?.grantType === 'FULL' ? 'FULL' : 'LIMITED';
+  const rawDuration = req.body?.durationDays;
+  const durationDays =
+    rawDuration === null || rawDuration === '' || rawDuration === undefined
+      ? null
+      : Math.max(1, Math.min(3650, Math.round(Number(rawDuration) || 30)));
+  const rawMaxMatches = req.body?.maxMatches;
+  const maxMatches =
+    rawMaxMatches === null || rawMaxMatches === '' || rawMaxMatches === undefined || Number(rawMaxMatches) <= 0
+      ? null
+      : Math.max(1, Math.round(Number(rawMaxMatches)));
+  const note = String(req.body?.note || '').trim().slice(0, 220);
+
+  const users = loadUsers();
+  const targetUser = users.find((u) => u.id === targetUserId);
+  if (!targetUser) {
+    return res.status(404).json({ success: false, error: 'Target user not found.' });
+  }
+
+  const allowedFeatures =
+    grantType === 'FULL'
+      ? [...VALID_BROADCAST_FEATURES]
+      : sanitizeFeatureList(req.body?.allowedFeatures);
+
+  if (allowedFeatures.length === 0) {
+    return res.status(400).json({ success: false, error: 'Select at least one Broadcast feature to grant.' });
+  }
+
+  const store = loadBroadcastAccessStore();
+  const now = new Date();
+  const expiresAt =
+    durationDays === null ? null : new Date(now.getTime() + durationDays * 86400000).toISOString();
+
+  const grant = {
+    id: `ba_adm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    userId: targetUser.id,
+    userName: targetUser.name,
+    userPhone: targetUser.normalizedPhone || targetUser.phone || '',
+    userEmail: targetUser.email || '',
+    source: 'ADMIN_GRANT',
+    grantType: allowedFeatures.length >= VALID_BROADCAST_FEATURES.length ? 'FULL' : 'LIMITED',
+    allowedFeatures,
+    startedAt: now.toISOString(),
+    expiresAt,
+    maxMatches,
+    usedMatchIds: [],
+    status: 'ACTIVE',
+    grantedByName: adminUser.name,
+    note: note || `Granted by ${adminUser.name}`,
+  };
+
+  store.grants.unshift(grant);
+  recordBroadcastAccessAudit(store, {
+    type: 'ADMIN_GRANT_CREATED',
+    actorName: adminUser.name,
+    targetName: targetUser.name,
+    details: `Granted ${grant.grantType} broadcaster access (${allowedFeatures.length} features, ${durationDays === null ? 'No expiry' : `${durationDays} days`}).`,
+  });
+  saveBroadcastAccessStore(store);
+
+  return res.status(201).json({ success: true, grant });
+});
+
+app.post('/api/admin/broadcast-access/grants/:id/revoke', (req, res) => {
+  setNoStoreHeaders(res);
+  const adminCheck = requireStrictAppAdmin(req);
+  if (!('isAuthenticatedAdmin' in adminCheck)) {
+    return res.status(adminCheck.status).json({ success: false, error: adminCheck.error });
+  }
+  const adminUser = adminCheck.user;
+
+  const grantId = String(req.params.id || '').trim();
+  const reason = String(req.body?.reason || '').trim().slice(0, 180);
+
+  const store = loadBroadcastAccessStore();
+  const grant = store.grants.find((g) => g.id === grantId);
+  if (!grant) {
+    return res.status(404).json({ success: false, error: 'Grant not found.' });
+  }
+
+  grant.status = 'REVOKED';
+  grant.note = reason ? `${grant.note ? `${grant.note} · ` : ''}Revoked: ${reason}` : grant.note;
+
+  recordBroadcastAccessAudit(store, {
+    type: 'GRANT_REVOKED',
+    actorName: adminUser.name,
+    targetName: grant.userName,
+    details: `Revoked broadcaster grant ${grant.id}${reason ? ` (${reason})` : ''}.`,
+  });
+  saveBroadcastAccessStore(store);
+
+  return res.json({ success: true, grant });
 });
 
 // POST /api/payment/checkout (or /api/payment/orders) - Idempotent Order Creation
@@ -16857,9 +18725,8 @@ function buildTelemetryEntityContext() {
   const boards = loadCricketBoards();
   const players = loadCricketPlayers();
   const adCampaigns = Object.values(loadAdCampaigns() || {});
-  const paymentsStore = loadPaymentsStore();
-  const paymentsCount =
-    Object.keys(paymentsStore?.orders || {}).length + Object.keys(paymentsStore?.transactions || {}).length;
+  const baStore = loadBroadcastAccessStore();
+  const paymentsCount = baStore.paymentRequests.length + baStore.grants.length;
   const securityEvents = loadSecurityAuditEvents();
 
   return {
@@ -17813,8 +19680,8 @@ app.get('/api/admin/system/overview', (req, res) => {
   const fnSummary = computeFunctionsSummary(registry.functions);
   const appConfig = loadAppGlobalSettings();
   const activeTheme = SERVER_AVAILABLE_THEMES[appConfig.activeThemeId as keyof typeof SERVER_AVAILABLE_THEMES];
-  const paymentsStore = loadPaymentsStore();
-  const paymentSettings = loadPaymentSettings();
+  const baStore = loadBroadcastAccessStore();
+  expireStaleBroadcastGrants(baStore);
   const campaigns = Object.values(loadAdCampaigns());
   const securityEvents = loadSecurityAuditEvents();
 
@@ -17825,18 +19692,16 @@ app.get('/api/admin/system/overview', (req, res) => {
     (u) => u.accountStatus === 'SUSPENDED' || u.accountStatus === 'LOCKED' || u.accountStatus === 'DEACTIVATED'
   ).length;
 
-  const allOrders = Object.values(paymentsStore.orders || {});
-  const paidOrders = allOrders.filter((o: any) => o.status === 'PAID');
-  const totalRevenuePKR = paidOrders.reduce((sum: number, o: any) => sum + (Number(o.amount) || 0), 0);
-  let activeSubscriptionsCount = 0;
-  Object.values(paymentsStore.subscriptions || {}).forEach((subsList: any) => {
-    if (Array.isArray(subsList)) {
-      activeSubscriptionsCount += subsList.filter((s: any) => s.status === 'ACTIVE').length;
-    }
-  });
-  const pendingRefundsCount = Object.values(paymentsStore.refunds || {}).filter(
-    (r: any) => r.status === 'REQUESTED'
-  ).length;
+  const confirmedWalletReqs = baStore.paymentRequests.filter((r: any) => r.status === 'CONFIRMED');
+  const pendingWalletReqs = baStore.paymentRequests.filter((r: any) => r.status === 'PENDING');
+  const totalRevenuePKR = confirmedWalletReqs.reduce((sum: number, r: any) => sum + (Number(r.amountPKR) || 0), 0);
+  const activeSubscriptionsCount = new Set(
+    baStore.grants.filter((g: any) => g.status === 'ACTIVE').map((g: any) => g.userId)
+  ).size;
+  const pendingRefundsCount = pendingWalletReqs.length;
+  const allOrders = baStore.paymentRequests;
+  const paidOrders = confirmedWalletReqs;
+  const paymentSettings = { gatewayMode: 'MANUAL_WALLET' };
 
   const activeAdsCount = campaigns.filter((c: any) => c.status === 'ACTIVE').length;
   const pendingAdReviewsCount = campaigns.filter((c: any) => c.status === 'PENDING_REVIEW').length;
@@ -17934,6 +19799,1009 @@ app.get('/api/admin/analytics/users', (req, res) => {
   return res.json({
     success: true,
     ...analytics,
+  });
+});
+
+// =========================================================================
+// ADVANCED REFERRAL, SHARE TRACKING, LINKED ACCOUNTS & BLOCK/FREEZE SYSTEM
+// =========================================================================
+type ReferralShareChannel = 'whatsapp' | 'copy_link' | 'copy_message' | 'native_share' | 'direct_open';
+
+interface ReferralShareRecord {
+  id: string;
+  sharerUserId: string;
+  referralCode: string;
+  channel: ReferralShareChannel;
+  deviceHash?: string;
+  ipMasked?: string;
+  createdAt: string;
+}
+
+interface ReferralVisitRecord {
+  id: string;
+  referralCode: string;
+  referrerUserId?: string;
+  channel?: string;
+  visitorKey?: string;
+  deviceHash?: string;
+  deviceType?: string;
+  browser?: string;
+  city?: string;
+  country?: string;
+  ipMasked?: string;
+  createdAt: string;
+}
+
+interface ReferralAuditEvent {
+  id: string;
+  type:
+    | 'SHARE'
+    | 'CLICK'
+    | 'JOIN'
+    | 'LINKED_DEVICE'
+    | 'FRAUD_FLAG'
+    | 'VERIFIED'
+    | 'REJECTED'
+    | 'BLOCK'
+    | 'FREEZE'
+    | 'UNBLOCK'
+    | 'UNFREEZE';
+  actorUserId?: string;
+  actorName?: string;
+  targetUserId?: string;
+  targetName?: string;
+  referralCode?: string;
+  channel?: string;
+  details: string;
+  createdAt: string;
+}
+
+interface ReferralStoreData {
+  shares: ReferralShareRecord[];
+  visits: ReferralVisitRecord[];
+  events: ReferralAuditEvent[];
+}
+
+const REFERRALS_FILE = path.join(DATA_DIR, 'referrals.json');
+const referralRateMap = new Map<string, { count: number; resetAt: number }>();
+
+function loadReferralStore(): ReferralStoreData {
+  ensureDataDir();
+  if (fs.existsSync(REFERRALS_FILE)) {
+    try {
+      const raw = JSON.parse(fs.readFileSync(REFERRALS_FILE, 'utf-8'));
+      return {
+        shares: Array.isArray(raw?.shares) ? raw.shares : [],
+        visits: Array.isArray(raw?.visits) ? raw.visits : [],
+        events: Array.isArray(raw?.events) ? raw.events : [],
+      };
+    } catch (e) {
+      console.error('Error reading REFERRALS_FILE', e);
+    }
+  }
+  return { shares: [], visits: [], events: [] };
+}
+
+function saveReferralStore(store: ReferralStoreData) {
+  // Keep logs compact and fast while retaining full history
+  const trimmed: ReferralStoreData = {
+    shares: store.shares.slice(0, 5000),
+    visits: store.visits.slice(0, 8000),
+    events: store.events.slice(0, 4000),
+  };
+  writeJsonAtomic(REFERRALS_FILE, trimmed);
+}
+
+function hashDeviceIdentifier(rawDeviceId?: string): string {
+  if (!rawDeviceId || typeof rawDeviceId !== 'string') return '';
+  const cleaned = rawDeviceId.trim().slice(0, 160);
+  if (!cleaned) return '';
+  return crypto.createHash('sha256').update(`cs_dev_${cleaned}`).digest('hex').slice(0, 20);
+}
+
+function maskIpSimple(ip?: string): string {
+  if (!ip) return '';
+  if (ip.includes(':')) {
+    const parts = ip.split(':').filter(Boolean);
+    return parts.slice(0, 3).join(':') + '::***';
+  }
+  const parts = ip.split('.');
+  if (parts.length === 4) return `${parts[0]}.${parts[1]}.${parts[2]}.***`;
+  return ip.slice(0, 12);
+}
+
+function generateStableReferralCode(userId: string): string {
+  const hash = crypto.createHash('sha256').update(`cs_ref_${userId}`).digest('hex').toUpperCase();
+  return `CS${hash.slice(0, 6)}`;
+}
+
+function ensureUserReferralCode(user: StoredUser): string {
+  if (user.referralCode && /^[A-Z0-9_-]{4,16}$/.test(user.referralCode)) {
+    return user.referralCode;
+  }
+  user.referralCode = generateStableReferralCode(user.id);
+  return user.referralCode;
+}
+
+function sanitizeReferralCode(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16);
+}
+
+function checkReferralRateLimit(ip: string, maxPerMin = 60): boolean {
+  const now = Date.now();
+  const bucket = referralRateMap.get(ip);
+  if (!bucket || bucket.resetAt < now) {
+    referralRateMap.set(ip, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  bucket.count++;
+  return bucket.count <= maxPerMin;
+}
+
+function recordReferralAudit(
+  store: ReferralStoreData,
+  event: Omit<ReferralAuditEvent, 'id' | 'createdAt'>
+) {
+  store.events.unshift({
+    id: `refevt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    createdAt: new Date().toISOString(),
+    ...event,
+  });
+}
+
+function attachDeviceHashToUser(user: StoredUser, deviceHash: string): boolean {
+  if (!deviceHash) return false;
+  const list = Array.isArray(user.knownDeviceHashes) ? user.knownDeviceHashes : [];
+  if (list.includes(deviceHash)) return false;
+  user.knownDeviceHashes = [deviceHash, ...list].slice(0, 12);
+  return true;
+}
+
+function revokeUserSessionsByIds(userIds: Set<string>) {
+  const sessions = loadSessions();
+  let changed = false;
+  for (const token of Object.keys(sessions)) {
+    if (userIds.has(sessions[token].userId)) {
+      delete sessions[token];
+      changed = true;
+    }
+  }
+  if (changed) saveSessions(sessions);
+}
+
+function getEffectiveAccountState(user: StoredUser): 'ACTIVE' | 'FROZEN' | 'BLOCKED' | 'DEACTIVATED' {
+  if (user.accountStatus === 'LOCKED') {
+    const until = user.securityMetadata?.lockedUntil;
+    if (until) {
+      const ms = Date.parse(until);
+      if (Number.isFinite(ms) && ms <= Date.now()) return 'ACTIVE';
+    }
+    return 'FROZEN';
+  }
+  if (user.accountStatus === 'SUSPENDED') return 'BLOCKED';
+  if (user.accountStatus === 'DEACTIVATED') return 'DEACTIVATED';
+  return 'ACTIVE';
+}
+
+// POST /api/referrals/track-visit (Public: logs click on a ?ref=CODE link)
+app.post('/api/referrals/track-visit', (req, res) => {
+  setNoStoreHeaders(res);
+  const ip = getClientIp(req);
+  if (!checkReferralRateLimit(ip, 60)) {
+    return res.status(429).json({ success: false, error: 'Too many requests.' });
+  }
+  const referralCode = sanitizeReferralCode(req.body?.refCode);
+  if (!referralCode) {
+    return res.status(400).json({ success: false, error: 'Valid refCode is required.' });
+  }
+
+  const users = loadUsers();
+  let referrer = users.find((u) => ensureUserReferralCode(u) === referralCode);
+  const channel = String(req.body?.channel || 'direct_open').slice(0, 24);
+  const visitorKey = typeof req.body?.visitorId === 'string' ? req.body.visitorId.trim().slice(0, 80) : '';
+  const deviceHash = hashDeviceIdentifier(req.body?.deviceId);
+  const ua = String(req.headers['user-agent'] || '');
+  const deviceType = /Mobile|Android|iPhone|iPod/i.test(ua)
+    ? 'Mobile'
+    : /iPad|Tablet/i.test(ua)
+    ? 'Tablet'
+    : 'Desktop';
+  const browser = /Edg\//i.test(ua)
+    ? 'Edge'
+    : /Chrome\//i.test(ua)
+    ? 'Chrome'
+    : /Safari\//i.test(ua) && !/Chrome\//i.test(ua)
+    ? 'Safari'
+    : /Firefox\//i.test(ua)
+    ? 'Firefox'
+    : 'Browser';
+
+  const store = loadReferralStore();
+  // Deduplicate same visitor clicking same code within 10 minutes
+  const tenMinAgo = Date.now() - 10 * 60_000;
+  const recentDup = store.visits.find(
+    (v) =>
+      v.referralCode === referralCode &&
+      ((deviceHash && v.deviceHash === deviceHash) || (visitorKey && v.visitorKey === visitorKey)) &&
+      Date.parse(v.createdAt) >= tenMinAgo
+  );
+
+  if (!recentDup) {
+    store.visits.unshift({
+      id: `refv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      referralCode,
+      referrerUserId: referrer?.id,
+      channel,
+      visitorKey: visitorKey || undefined,
+      deviceHash: deviceHash || undefined,
+      deviceType,
+      browser,
+      city: typeof req.body?.city === 'string' ? req.body.city.slice(0, 60) : undefined,
+      country: typeof req.body?.country === 'string' ? req.body.country.slice(0, 60) : undefined,
+      ipMasked: maskIpSimple(ip),
+      createdAt: new Date().toISOString(),
+    });
+    recordReferralAudit(store, {
+      type: 'CLICK',
+      actorUserId: referrer?.id,
+      actorName: referrer?.name || referralCode,
+      referralCode,
+      channel,
+      details: `App link clicked via ${channel} (${deviceType} · ${browser})`,
+    });
+    saveReferralStore(store);
+  }
+
+  return res.json({
+    success: true,
+    valid: Boolean(referrer),
+    referrerName: referrer?.name || null,
+  });
+});
+
+// POST /api/referrals/track-share (Authenticated: logs user sharing app link)
+app.post('/api/referrals/track-share', (req, res) => {
+  setNoStoreHeaders(res);
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: 'Authentication required.' });
+  }
+  const ip = getClientIp(req);
+  if (!checkReferralRateLimit(ip, 60)) {
+    return res.status(429).json({ success: false, error: 'Too many requests.' });
+  }
+
+  const allowedChannels: ReferralShareChannel[] = ['whatsapp', 'copy_link', 'copy_message', 'native_share', 'direct_open'];
+  const rawChannel = String(req.body?.channel || 'whatsapp') as ReferralShareChannel;
+  const channel: ReferralShareChannel = allowedChannels.includes(rawChannel) ? rawChannel : 'whatsapp';
+  const deviceHash = hashDeviceIdentifier(req.body?.deviceId);
+  const envHash = hashEnvFingerprint(req.body?.envFingerprint);
+  const ipPrefixHash = extractHashedIpPrefix(ip);
+
+  const users = loadUsers();
+  const idx = users.findIndex((u) => u.id === authUser.id);
+  if (idx === -1) return res.status(404).json({ success: false, error: 'User not found.' });
+
+  const referralCode = ensureUserReferralCode(users[idx]);
+  if (deviceHash) attachDeviceHashToUser(users[idx], deviceHash);
+  if (envHash) {
+    const r = attachHashToList(users[idx].knownEnvHashes, envHash);
+    users[idx].knownEnvHashes = r.next;
+  }
+  if (ipPrefixHash) {
+    const r = attachHashToList(users[idx].knownIpPrefixes, ipPrefixHash);
+    users[idx].knownIpPrefixes = r.next;
+  }
+  users[idx].updatedAt = new Date().toISOString();
+  saveUsers(users);
+
+  const store = loadReferralStore();
+  store.shares.unshift({
+    id: `refs_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    sharerUserId: authUser.id,
+    referralCode,
+    channel,
+    deviceHash: deviceHash || undefined,
+    ipMasked: maskIpSimple(ip),
+    createdAt: new Date().toISOString(),
+  });
+  recordReferralAudit(store, {
+    type: 'SHARE',
+    actorUserId: authUser.id,
+    actorName: authUser.name,
+    referralCode,
+    channel,
+    details: `${authUser.name} shared app link via ${channel}.`,
+  });
+  saveReferralStore(store);
+
+  return res.json({ success: true, referralCode });
+});
+
+// POST /api/referrals/claim (Authenticated: links current user to referrer & records device/hardware/network linkage)
+app.post('/api/referrals/claim', (req, res) => {
+  setNoStoreHeaders(res);
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: 'Authentication required.' });
+  }
+
+  const ip = getClientIp(req);
+  const refCode = sanitizeReferralCode(req.body?.refCode);
+  const deviceHash = hashDeviceIdentifier(req.body?.deviceId);
+  const envHash = hashEnvFingerprint(req.body?.envFingerprint);
+  const ipPrefixHash = extractHashedIpPrefix(ip);
+  const users = loadUsers();
+  const userIdx = users.findIndex((u) => u.id === authUser.id);
+  if (userIdx === -1) return res.status(404).json({ success: false, error: 'User not found.' });
+
+  let usersChanged = false;
+  const user = users[userIdx];
+  ensureUserReferralCode(user);
+  const deviceAdded = deviceHash ? attachDeviceHashToUser(user, deviceHash) : false;
+  if (deviceAdded) usersChanged = true;
+
+  let envAdded = false;
+  if (envHash) {
+    const resEnv = attachHashToList(user.knownEnvHashes, envHash);
+    if (resEnv.added) {
+      user.knownEnvHashes = resEnv.next;
+      envAdded = true;
+      usersChanged = true;
+    }
+  }
+  if (ipPrefixHash) {
+    const resIp = attachHashToList(user.knownIpPrefixes, ipPrefixHash);
+    if (resIp.added) {
+      user.knownIpPrefixes = resIp.next;
+      usersChanged = true;
+    }
+  }
+
+  const store = loadReferralStore();
+  let storeChanged = false;
+  let claimed = false;
+
+  // Record if this device OR hardware fingerprint is already linked to another existing account
+  if ((deviceAdded && deviceHash) || (envAdded && envHash)) {
+    const siblings = users.filter(
+      (other) =>
+        other.id !== user.id &&
+        ((deviceHash && Array.isArray(other.knownDeviceHashes) && other.knownDeviceHashes.includes(deviceHash)) ||
+          (envHash && Array.isArray(other.knownEnvHashes) && other.knownEnvHashes.includes(envHash)))
+    );
+    if (siblings.length > 0) {
+      recordReferralAudit(store, {
+        type: 'LINKED_DEVICE',
+        actorUserId: user.id,
+        actorName: user.name,
+        targetUserId: siblings[0].id,
+        targetName: siblings[0].name,
+        details: `${user.name} matched the same device/browser fingerprint as ${siblings.map((s) => s.name).join(', ')}.`,
+      });
+      storeChanged = true;
+    }
+  }
+
+  if (refCode && !user.referredByUserId) {
+    const referrer = users.find((u) => ensureUserReferralCode(u) === refCode);
+    if (referrer && referrer.id !== user.id) {
+      // Prevent circular referral chains (A -> B -> A)
+      if (referrer.referredByUserId !== user.id) {
+        user.referredByUserId = referrer.id;
+        user.referredByCode = refCode;
+        user.referredAt = new Date().toISOString();
+        user.referralVerificationStatus = 'PENDING';
+        user.referralVerificationReasons = ['Pending anti-fraud verification'];
+        user.updatedAt = new Date().toISOString();
+        usersChanged = true;
+        claimed = true;
+
+        recordReferralAudit(store, {
+          type: 'JOIN',
+          actorUserId: referrer.id,
+          actorName: referrer.name,
+          targetUserId: user.id,
+          targetName: user.name,
+          referralCode: refCode,
+          details: `${user.name} joined via ${referrer.name}'s invite link (${refCode}) — queued for anti-fraud verification.`,
+        });
+        storeChanged = true;
+      }
+    }
+  }
+
+  // Run immediate anti-fraud evaluation so same-device/same-env/same-network/burst flags record right away
+  let referrerRewardUnlocked = false;
+  if (claimed && user.referredByUserId) {
+    const baStore = loadBroadcastAccessStore();
+    const stats = syncReferrerVerificationStats(user.referredByUserId, users, baStore.config.referralReward);
+    if (stats.usersDirty) usersChanged = true;
+    if (user.referralVerificationStatus === 'FLAGGED' || user.referralVerificationStatus === 'REJECTED') {
+      recordReferralAudit(store, {
+        type: user.referralVerificationStatus === 'REJECTED' ? 'REJECTED' : 'FRAUD_FLAG',
+        actorUserId: user.referredByUserId,
+        targetUserId: user.id,
+        targetName: user.name,
+        referralCode: refCode,
+        details: `Referral ${user.referralVerificationStatus} for ${user.name}: ${(user.referralVerificationReasons || []).join('; ')}`,
+      });
+      storeChanged = true;
+    }
+  }
+
+  if (usersChanged) saveUsers(users);
+  if (storeChanged) saveReferralStore(store);
+
+  if (claimed && user.referredByUserId) {
+    try {
+      referrerRewardUnlocked = evaluateAndSyncReferralRewards(user.referredByUserId);
+    } catch {
+      // non-blocking
+    }
+  }
+
+  return res.json({
+    success: true,
+    claimed,
+    verificationStatus: user.referralVerificationStatus || null,
+    referrerRewardUnlocked,
+    referralCode: user.referralCode,
+    referredByCode: user.referredByCode || null,
+  });
+});
+
+// GET /api/referrals/me (Authenticated: returns current user's personal referral stats with verification states)
+app.get('/api/referrals/me', (req, res) => {
+  setNoStoreHeaders(res);
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: 'Authentication required.' });
+  }
+
+  const users = loadUsers();
+  const idx = users.findIndex((u) => u.id === authUser.id);
+  if (idx === -1) return res.status(404).json({ success: false, error: 'User not found.' });
+
+  let usersDirty = false;
+  if (!users[idx].referralCode) {
+    ensureUserReferralCode(users[idx]);
+    usersDirty = true;
+  }
+  const referralCode = ensureUserReferralCode(users[idx]);
+
+  const baStore = loadBroadcastAccessStore();
+  const stats = syncReferrerVerificationStats(authUser.id, users, baStore.config.referralReward);
+  if (usersDirty || stats.usersDirty) saveUsers(users);
+
+  const store = loadReferralStore();
+  const myShares = store.shares.filter((s) => s.sharerUserId === authUser.id);
+  const myClicks = store.visits.filter((v) => v.referralCode === referralCode || v.referrerUserId === authUser.id);
+  const invitedUsers = users
+    .filter((u) => u.referredByUserId === authUser.id)
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      role: u.role,
+      joinedAt: u.referredAt || u.createdAt,
+      status: getEffectiveAccountState(u),
+      verificationStatus: u.referralVerificationStatus || 'PENDING',
+      verificationReasons: u.referralVerificationReasons || [],
+    }));
+
+  return res.json({
+    success: true,
+    referralCode,
+    sharesCount: myShares.length,
+    clicksCount: myClicks.length,
+    joinedCount: invitedUsers.length,
+    verifiedCount: stats.verifiedCount,
+    pendingCount: stats.pendingCount,
+    flaggedCount: stats.flaggedCount,
+    rejectedCount: stats.rejectedCount,
+    conversionRate: myClicks.length > 0 ? Math.round((stats.verifiedCount / myClicks.length) * 100) : 0,
+    invitedUsers,
+  });
+});
+
+// GET /api/admin/referrals/overview (Strictly App Admin Only: full referral & linked accounts graph)
+app.get('/api/admin/referrals/overview', (req, res) => {
+  setNoStoreHeaders(res);
+  const authCheck = requireStrictAppAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+
+  const users = loadUsers();
+  const sessions = loadSessions();
+  const store = loadReferralStore();
+
+  // Ensure every user has a stable referralCode
+  let dirty = false;
+  for (const u of users) {
+    if (!u.referralCode) {
+      ensureUserReferralCode(u);
+      dirty = true;
+    }
+  }
+  if (dirty) saveUsers(users);
+
+  const onlineThreshold = Date.now() - 5 * 60_000;
+  const activeSessionCounts = new Map<string, number>();
+  const onlineUserIds = new Set<string>();
+  Object.values(sessions).forEach((s) => {
+    if (s.expiresAt > Date.now()) {
+      activeSessionCounts.set(s.userId, (activeSessionCounts.get(s.userId) || 0) + 1);
+      if (Date.parse(s.lastActivityAt) >= onlineThreshold) {
+        onlineUserIds.add(s.userId);
+      }
+    }
+  });
+
+  const sharesByUser = new Map<string, ReferralShareRecord[]>();
+  for (const sh of store.shares) {
+    const arr = sharesByUser.get(sh.sharerUserId) || [];
+    arr.push(sh);
+    sharesByUser.set(sh.sharerUserId, arr);
+  }
+
+  const clicksByCode = new Map<string, ReferralVisitRecord[]>();
+  for (const v of store.visits) {
+    const arr = clicksByCode.get(v.referralCode) || [];
+    arr.push(v);
+    clicksByCode.set(v.referralCode, arr);
+  }
+
+  const referredByMap = new Map<string, StoredUser[]>();
+  for (const u of users) {
+    if (u.referredByUserId) {
+      const arr = referredByMap.get(u.referredByUserId) || [];
+      arr.push(u);
+      referredByMap.set(u.referredByUserId, arr);
+    }
+  }
+
+  // Build device hash, hardware env hash, and network prefix maps to catch all multi-account patterns
+  const deviceToUsers = new Map<string, StoredUser[]>();
+  const envToUsers = new Map<string, StoredUser[]>();
+  const ipToUsers = new Map<string, StoredUser[]>();
+  for (const u of users) {
+    for (const h of Array.isArray(u.knownDeviceHashes) ? u.knownDeviceHashes : []) {
+      if (!h) continue;
+      const arr = deviceToUsers.get(h) || [];
+      if (!arr.some((x) => x.id === u.id)) arr.push(u);
+      deviceToUsers.set(h, arr);
+    }
+    for (const h of Array.isArray(u.knownEnvHashes) ? u.knownEnvHashes : []) {
+      if (!h) continue;
+      const arr = envToUsers.get(h) || [];
+      if (!arr.some((x) => x.id === u.id)) arr.push(u);
+      envToUsers.set(h, arr);
+    }
+    for (const h of Array.isArray(u.knownIpPrefixes) ? u.knownIpPrefixes : []) {
+      if (!h) continue;
+      const arr = ipToUsers.get(h) || [];
+      if (!arr.some((x) => x.id === u.id)) arr.push(u);
+      ipToUsers.set(h, arr);
+    }
+  }
+
+  // Sync live anti-fraud verification status across all referrers so Admin sees real-time accuracy
+  const baStore = loadBroadcastAccessStore();
+  const rr = baStore.config.referralReward;
+  const activityMap = computeUserRealActivityMap();
+  let syncDirty = false;
+  for (const refId of referredByMap.keys()) {
+    const resSync = syncReferrerVerificationStats(refId, users, rr);
+    if (resSync.usersDirty) syncDirty = true;
+  }
+  if (syncDirty) saveUsers(users);
+
+  const serializeMiniUser = (u: StoredUser, linkType?: 'REFERRED' | 'SAME_DEVICE' | 'BOTH' | 'SAME_NETWORK') => ({
+    id: u.id,
+    name: u.name,
+    role: u.role,
+    isAppAdmin: isAuthoritativeAppAdmin(u),
+    isRootAdmin: Boolean(u.isRootAdmin),
+    phone: u.localMobile || u.phone || '',
+    email: u.email && !u.email.endsWith('@cricsphere.phone') && !u.email.endsWith('@member.cricsphere.local') ? u.email : '',
+    referralCode: ensureUserReferralCode(u),
+    accountState: getEffectiveAccountState(u),
+    accountStatus: u.accountStatus,
+    lockedUntil: u.securityMetadata?.lockedUntil || null,
+    moderationReason: u.moderationReason || null,
+    moderatedByName: u.moderatedByName || null,
+    moderatedAt: u.moderatedAt || null,
+    onlineNow: onlineUserIds.has(u.id),
+    activeSessions: activeSessionCounts.get(u.id) || 0,
+    city: u.locationTelemetry?.city || '',
+    country: u.locationTelemetry?.country || '',
+    deviceType: u.locationTelemetry?.deviceType || '',
+    lastLoginAt: u.securityMetadata?.lastLoginAt || u.updatedAt,
+    createdAt: u.referredAt || u.createdAt,
+    linkType,
+    verificationStatus: u.referralVerificationStatus || 'PENDING',
+    verificationReasons: u.referralVerificationReasons || [],
+    activitySummary: activityMap.get(u.id) || {
+      matchesCount: 0,
+      teamsCount: 0,
+      tournamentsCount: 0,
+      totalScore: 0,
+    },
+    referralReviewedByAdmin: Boolean(u.referralReviewedByAdmin),
+  });
+
+  // Build referrers list (all users with shares, clicks, referrals, or linked devices)
+  const referrers = users
+    .map((u) => {
+      const code = ensureUserReferralCode(u);
+      const userShares = sharesByUser.get(u.id) || [];
+      const userClicks = clicksByCode.get(code) || [];
+      const referredList = referredByMap.get(u.id) || [];
+      const referredIds = new Set(referredList.map((r) => r.id));
+
+      // Find same-device OR same-hardware-fingerprint sibling accounts
+      const sameDeviceMap = new Map<string, StoredUser>();
+      for (const h of u.knownDeviceHashes || []) {
+        for (const other of deviceToUsers.get(h) || []) {
+          if (other.id !== u.id) sameDeviceMap.set(other.id, other);
+        }
+      }
+      for (const h of u.knownEnvHashes || []) {
+        for (const other of envToUsers.get(h) || []) {
+          if (other.id !== u.id) sameDeviceMap.set(other.id, other);
+        }
+      }
+
+      const sameNetworkIds = new Set<string>();
+      for (const h of u.knownIpPrefixes || []) {
+        for (const other of ipToUsers.get(h) || []) {
+          if (other.id !== u.id) sameNetworkIds.add(other.id);
+        }
+      }
+
+      const channelBreakdown: Record<string, number> = {};
+      for (const s of userShares) {
+        channelBreakdown[s.channel] = (channelBreakdown[s.channel] || 0) + 1;
+      }
+
+      const sameDeviceIds = new Set(sameDeviceMap.keys());
+      const referredUsers = referredList.map((r) =>
+        serializeMiniUser(
+          r,
+          sameDeviceIds.has(r.id) ? 'BOTH' : sameNetworkIds.has(r.id) ? 'SAME_NETWORK' : 'REFERRED'
+        )
+      );
+      const linkedSameDeviceAccounts = Array.from(sameDeviceMap.values())
+        .filter((other) => !referredIds.has(other.id))
+        .map((other) => serializeMiniUser(other, 'SAME_DEVICE'));
+
+      const verifiedReferralsCount = referredList.filter((r) => r.referralVerificationStatus === 'VERIFIED').length;
+      const pendingReferralsCount = referredList.filter((r) => (r.referralVerificationStatus || 'PENDING') === 'PENDING').length;
+      const flaggedReferralsCount = referredList.filter((r) => r.referralVerificationStatus === 'FLAGGED').length;
+      const rejectedReferralsCount = referredList.filter((r) => r.referralVerificationStatus === 'REJECTED').length;
+
+      const sameDeviceRiskCount = Array.from(sameDeviceMap.keys()).length;
+      const riskLevel =
+        sameDeviceRiskCount >= 2 || flaggedReferralsCount >= 2 || rejectedReferralsCount >= 2
+          ? 'HIGH'
+          : sameDeviceRiskCount === 1 || flaggedReferralsCount >= 1 || rejectedReferralsCount >= 1
+          ? 'MEDIUM'
+          : 'LOW';
+
+      return {
+        ...serializeMiniUser(u),
+        sharesCount: userShares.length,
+        clicksCount: userClicks.length,
+        joinedCount: referredList.length,
+        verifiedReferralsCount,
+        pendingReferralsCount,
+        flaggedReferralsCount,
+        rejectedReferralsCount,
+        linkedDeviceCount: sameDeviceRiskCount,
+        sameNetworkCount: sameNetworkIds.size,
+        conversionRate: userClicks.length > 0 ? Math.round((verifiedReferralsCount / userClicks.length) * 100) : 0,
+        channelBreakdown,
+        lastSharedAt: userShares[0]?.createdAt || null,
+        lastClickAt: userClicks[0]?.createdAt || null,
+        riskLevel,
+        referredUsers,
+        linkedSameDeviceAccounts,
+      };
+    })
+    .sort((a, b) => {
+      const scoreA = a.flaggedReferralsCount * 15 + a.joinedCount * 10 + a.sharesCount * 3 + a.clicksCount + a.linkedDeviceCount * 8;
+      const scoreB = b.flaggedReferralsCount * 15 + b.joinedCount * 10 + b.sharesCount * 3 + b.clicksCount + b.linkedDeviceCount * 8;
+      return scoreB - scoreA;
+    });
+
+  // Device, Hardware & Network clusters with 2+ accounts
+  const deviceClusters = [
+    ...Array.from(deviceToUsers.entries())
+      .filter(([, group]) => group.length >= 2)
+      .map(([hash, group]) => ({
+        clusterId: `dev_${hash.slice(0, 10)}`,
+        deviceHashShort: hash.slice(0, 10).toUpperCase(),
+        clusterType: 'DEVICE' as const,
+        accountsCount: group.length,
+        riskLevel: (group.length >= 3 ? 'HIGH' : 'MEDIUM') as 'HIGH' | 'MEDIUM',
+        hasBlockedOrFrozen: group.some((u) => getEffectiveAccountState(u) !== 'ACTIVE'),
+        accounts: group.map((u) => serializeMiniUser(u, 'SAME_DEVICE')),
+      })),
+    ...Array.from(envToUsers.entries())
+      .filter(([, group]) => group.length >= 2)
+      .map(([hash, group]) => ({
+        clusterId: `hw_${hash.slice(0, 10)}`,
+        deviceHashShort: `HW-${hash.slice(0, 8).toUpperCase()}`,
+        clusterType: 'HARDWARE' as const,
+        accountsCount: group.length,
+        riskLevel: (group.length >= 3 ? 'HIGH' : 'MEDIUM') as 'HIGH' | 'MEDIUM',
+        hasBlockedOrFrozen: group.some((u) => getEffectiveAccountState(u) !== 'ACTIVE'),
+        accounts: group.map((u) => serializeMiniUser(u, 'SAME_DEVICE')),
+      })),
+    ...Array.from(ipToUsers.entries())
+      .filter(([, group]) => group.length >= 2)
+      .map(([hash, group]) => ({
+        clusterId: `net_${hash.slice(0, 10)}`,
+        deviceHashShort: `NET-${hash.slice(0, 8).toUpperCase()}`,
+        clusterType: 'NETWORK' as const,
+        accountsCount: group.length,
+        riskLevel: (group.length >= 3 ? 'HIGH' : 'MEDIUM') as 'HIGH' | 'MEDIUM',
+        hasBlockedOrFrozen: group.some((u) => getEffectiveAccountState(u) !== 'ACTIVE'),
+        accounts: group.map((u) => serializeMiniUser(u, 'SAME_NETWORK')),
+      })),
+  ].sort((a, b) => b.accountsCount - a.accountsCount);
+
+  const moderatedUsers = users
+    .filter((u) => getEffectiveAccountState(u) !== 'ACTIVE')
+    .map((u) => ({
+      ...serializeMiniUser(u),
+      referredByName: u.referredByUserId ? users.find((x) => x.id === u.referredByUserId)?.name || null : null,
+      linkedDeviceCount: Math.max(
+        0,
+        new Set((u.knownDeviceHashes || []).flatMap((h) => (deviceToUsers.get(h) || []).map((x) => x.id))).size - 1
+      ),
+    }));
+
+  const activeSharers = referrers.filter((r) => r.sharesCount > 0 || r.clicksCount > 0 || r.joinedCount > 0);
+  const totalShares = store.shares.length;
+  const totalClicks = store.visits.length;
+  const referredUsersAll = users.filter((u) => Boolean(u.referredByUserId));
+  const totalReferredJoins = referredUsersAll.length;
+  const verifiedReferralsCount = referredUsersAll.filter((u) => u.referralVerificationStatus === 'VERIFIED').length;
+  const pendingReferralsCount = referredUsersAll.filter((u) => (u.referralVerificationStatus || 'PENDING') === 'PENDING').length;
+  const flaggedReferralsCount = referredUsersAll.filter((u) => u.referralVerificationStatus === 'FLAGGED').length;
+  const rejectedReferralsCount = referredUsersAll.filter((u) => u.referralVerificationStatus === 'REJECTED').length;
+
+  return res.json({
+    success: true,
+    summary: {
+      totalUsers: users.length,
+      totalSharers: activeSharers.length,
+      totalShares,
+      totalClicks,
+      totalReferredJoins,
+      verifiedReferralsCount,
+      pendingReferralsCount,
+      flaggedReferralsCount,
+      rejectedReferralsCount,
+      conversionRate: totalClicks > 0 ? Math.round((verifiedReferralsCount / totalClicks) * 100) : 0,
+      linkedAccountClusters: deviceClusters.length,
+      multiAccountUsers: new Set(deviceClusters.flatMap((c) => c.accounts.map((a) => a.id))).size,
+      blockedUsersCount: moderatedUsers.filter((u) => u.accountState === 'BLOCKED').length,
+      frozenUsersCount: moderatedUsers.filter((u) => u.accountState === 'FROZEN').length,
+    },
+    referrers,
+    deviceClusters,
+    moderatedUsers,
+    recentEvents: store.events.slice(0, 120),
+    generatedAt: new Date().toISOString(),
+  });
+});
+
+// POST /api/admin/referrals/users/:id/review (Strictly App Admin Only: Manually Approve or Reject a Referral)
+app.post('/api/admin/referrals/users/:id/review', (req, res) => {
+  setNoStoreHeaders(res);
+  const authCheck = requireStrictAppAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+  const actor = authCheck.user;
+  const targetUserId = String(req.params.id || '').trim();
+  const decision = String(req.body?.decision || '').toUpperCase() as 'VERIFY' | 'REJECT';
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 200) : '';
+
+  if (decision !== 'VERIFY' && decision !== 'REJECT') {
+    return res.status(400).json({ success: false, error: 'Decision must be VERIFY or REJECT.' });
+  }
+
+  const users = loadUsers();
+  const target = users.find((u) => u.id === targetUserId);
+  if (!target) {
+    return res.status(404).json({ success: false, error: 'User not found.' });
+  }
+  if (!target.referredByUserId) {
+    return res.status(400).json({ success: false, error: 'This user was not invited via a referral link.' });
+  }
+
+  const nextStatus = decision === 'VERIFY' ? 'VERIFIED' : 'REJECTED';
+  target.referralReviewedByAdmin = true;
+  target.referralVerificationStatus = nextStatus;
+  target.referralVerificationReasons = [
+    reason || (decision === 'VERIFY' ? 'Manually approved by Admin' : 'Manually rejected by Admin'),
+  ];
+  if (decision === 'VERIFY') {
+    target.referralVerifiedAt = new Date().toISOString();
+  }
+  target.updatedAt = new Date().toISOString();
+  saveUsers(users);
+
+  const store = loadReferralStore();
+  recordReferralAudit(store, {
+    type: nextStatus,
+    actorUserId: actor.id,
+    actorName: actor.name,
+    targetUserId: target.id,
+    targetName: target.name,
+    details: `${actor.name} marked referral for ${target.name} as ${nextStatus}${reason ? ` (${reason})` : ''}.`,
+  });
+  saveReferralStore(store);
+
+  let referrerRewardUnlocked = false;
+  try {
+    referrerRewardUnlocked = evaluateAndSyncReferralRewards(target.referredByUserId);
+  } catch {
+    // non-blocking
+  }
+
+  return res.json({
+    success: true,
+    verificationStatus: nextStatus,
+    referrerRewardUnlocked,
+    message:
+      decision === 'VERIFY'
+        ? `${target.name}'s referral approved.${referrerRewardUnlocked ? ' Referrer unlocked a reward pass!' : ''}`
+        : `${target.name}'s referral rejected and excluded from rewards.`,
+  });
+});
+
+// POST /api/admin/referrals/users/:id/action (Strictly App Admin Only: Block, Freeze, Unblock, Unfreeze)
+app.post('/api/admin/referrals/users/:id/action', (req, res) => {
+  setNoStoreHeaders(res);
+  const authCheck = requireStrictAppAdmin(req);
+  if ('status' in authCheck) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+  const actor = authCheck.user;
+  const targetUserId = String(req.params.id || '').trim();
+  const action = String(req.body?.action || '').toUpperCase() as 'BLOCK' | 'FREEZE' | 'UNBLOCK' | 'UNFREEZE';
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 240) : '';
+  const freezeHours = Number(req.body?.freezeHours || 0);
+  const applyToLinked = Boolean(req.body?.applyToLinked);
+
+  if (!['BLOCK', 'FREEZE', 'UNBLOCK', 'UNFREEZE'].includes(action)) {
+    return res.status(400).json({ success: false, error: 'Invalid moderation action.' });
+  }
+
+  const users = loadUsers();
+  const setupState = loadAdminSetupState();
+  const target = users.find((u) => u.id === targetUserId);
+  if (!target) {
+    return res.status(404).json({ success: false, error: 'User not found.' });
+  }
+
+  // Collect targets (primary user + optional linked referred / same-device accounts)
+  const targetIds = new Set<string>([target.id]);
+  if (applyToLinked) {
+    const devHashes = new Set(target.knownDeviceHashes || []);
+    for (const u of users) {
+      if (u.id === target.id) continue;
+      const sameRef = u.referredByUserId === target.id;
+      const sameDevice = (u.knownDeviceHashes || []).some((h) => devHashes.has(h));
+      if (sameRef || sameDevice) {
+        // Never cascade onto protected admins
+        if (!isAuthoritativeAppAdmin(u)) {
+          targetIds.add(u.id);
+        }
+      }
+    }
+  }
+
+  const store = loadReferralStore();
+  const revokedSessionUserIds = new Set<string>();
+  const affectedNames: string[] = [];
+  const skippedNames: string[] = [];
+  const nowIso = new Date().toISOString();
+  const frozenUntilIso =
+    action === 'FREEZE' && Number.isFinite(freezeHours) && freezeHours > 0
+      ? new Date(Date.now() + freezeHours * 3600_000).toISOString()
+      : null;
+
+  for (const uid of targetIds) {
+    const idx = users.findIndex((u) => u.id === uid);
+    if (idx === -1) continue;
+    const candidate = users[idx];
+
+    const hierarchyCheck = evaluateAdminHierarchyAuthority(actor, candidate, users, setupState, 'suspend');
+    if (!hierarchyCheck.allowed) {
+      if (uid === target.id) {
+        return res.status(hierarchyCheck.statusCode).json({
+          success: false,
+          error: hierarchyCheck.reason,
+          code: hierarchyCheck.code,
+        });
+      }
+      skippedNames.push(candidate.name);
+      continue;
+    }
+
+    if (action === 'BLOCK') {
+      candidate.accountStatus = 'SUSPENDED';
+      candidate.securityMetadata.lockedUntil = null;
+      candidate.moderationReason = reason || 'Blocked by App Admin from Referrals & Network control.';
+      revokedSessionUserIds.add(candidate.id);
+    } else if (action === 'FREEZE') {
+      candidate.accountStatus = 'LOCKED';
+      candidate.securityMetadata.lockedUntil = frozenUntilIso;
+      candidate.moderationReason =
+        reason ||
+        (frozenUntilIso
+          ? `Frozen by App Admin until ${new Date(frozenUntilIso).toLocaleString()}.`
+          : 'Temporarily frozen by App Admin.');
+      revokedSessionUserIds.add(candidate.id);
+    } else {
+      candidate.accountStatus = 'ACTIVE';
+      candidate.securityMetadata.lockedUntil = null;
+      candidate.moderationReason = null;
+    }
+
+    candidate.moderatedAt = nowIso;
+    candidate.moderatedByUserId = actor.id;
+    candidate.moderatedByName = actor.name;
+    candidate.updatedAt = nowIso;
+    affectedNames.push(candidate.name);
+
+    recordReferralAudit(store, {
+      type: action,
+      actorUserId: actor.id,
+      actorName: actor.name,
+      targetUserId: candidate.id,
+      targetName: candidate.name,
+      details: `${actor.name} applied ${action} on ${candidate.name}${reason ? ` (${reason})` : ''}${
+        action === 'FREEZE' && frozenUntilIso ? ` until ${new Date(frozenUntilIso).toLocaleString()}` : ''
+      }.`,
+    });
+
+    recordSecurityEvent({
+      eventType: action === 'BLOCK' || action === 'FREEZE' ? 'USER_SUSPENDED' : 'USER_REACTIVATED',
+      userId: actor.id,
+      userEmailOrPhone: actor.email || actor.normalizedPhone,
+      userRole: actor.role,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'] as string,
+      details: `${action} applied to ${candidate.name} (${candidate.id})${reason ? `: ${reason}` : ''}`,
+      status: 'SUCCESS',
+      severity: action === 'BLOCK' ? 'CRITICAL' : 'WARN',
+    });
+  }
+
+  saveUsers(users);
+  saveReferralStore(store);
+  if (revokedSessionUserIds.size > 0) {
+    revokeUserSessionsByIds(revokedSessionUserIds);
+  }
+
+  return res.json({
+    success: true,
+    action,
+    affectedCount: affectedNames.length,
+    affectedNames,
+    skippedNames,
+    message:
+      affectedNames.length === 1
+        ? `${action} applied to ${affectedNames[0]}.`
+        : `${action} applied to ${affectedNames.length} accounts.`,
   });
 });
 

@@ -20,6 +20,7 @@ import { cricketEngine } from '../../services/cricketEngine';
 import { boardService } from '../../services/boardService';
 import { db } from '../../services/db';
 import { canAccessBroadcast, canAccessAiCommand, canManageThemes } from '../../utils/rbac';
+import { useBroadcastAccess } from '../../hooks/useBroadcastAccess';
 
 interface GlobalCommandBarProps {
   user: UserAccount | null;
@@ -149,7 +150,8 @@ export const GlobalCommandBar: React.FC<GlobalCommandBarProps> = ({
     filteredBoards.length > 0 ||
     filteredPlayers.length > 0;
 
-  const hasBroadcastAccess = canAccessBroadcast(user);
+  const broadcastAccess = useBroadcastAccess(user);
+  const hasBroadcastAccess = canAccessBroadcast(user) || broadcastAccess.hasActiveAccess;
   const hasAiAccess = canAccessAiCommand(user);
   const hasThemeAccess = canManageThemes(user);
 

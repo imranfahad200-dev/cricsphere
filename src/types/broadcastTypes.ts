@@ -387,7 +387,8 @@ export type BroadcastGraphicType =
   | 'SPONSORED_PARTNERSHIP'
   | 'TARGET_SET'
   | 'NO_RESULT'
-  | 'LIVE_AD_TAKEOVER';
+  | 'LIVE_AD_TAKEOVER'
+  | 'SPONSOR_BRAND_TAKEOVER';
 
 export type BroadcastOutputType =
   | 'LOWER_THIRD'

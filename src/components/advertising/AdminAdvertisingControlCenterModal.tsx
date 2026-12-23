@@ -307,36 +307,28 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
     { id: 'OVERVIEW', label: '1. Overview', icon: TrendingUp },
     { id: 'TEMPLATES', label: '2. Creative Templates', icon: Palette, count: templates.length },
     { id: 'THEMES', label: '3. Themes', icon: Sparkles, count: CREATIVE_THEMES.length },
-    { id: 'OFFERS', label: '4. Offers Engine', icon: Tag, count: offers.length },
-    { id: 'CAMPAIGNS', label: '5. All Campaigns', icon: Tv, count: campaigns.length },
+    { id: 'CAMPAIGNS', label: '4. All Campaigns', icon: Tv, count: campaigns.length },
     {
       id: 'LIVE_CAMPAIGNS',
-      label: '6. Live Campaigns',
+      label: '5. Live Campaigns',
       icon: Play,
       count: campaigns.filter((c) => c.status === 'ACTIVE' || c.status === 'QUEUED').length,
     },
     {
       id: 'PENDING_REVIEWS',
-      label: '7. Pending Reviews',
+      label: '6. Pending Reviews',
       icon: Clock,
       count: campaigns.filter((c) => c.status === 'PENDING_REVIEW').length,
     },
-    { id: 'REVENUE', label: '8. Coin Revenue', icon: DollarSign },
-    { id: 'DELIVERY', label: '9. Delivery Analytics', icon: Radio },
+    { id: 'DELIVERY', label: '7. Delivery Analytics', icon: Radio },
     {
       id: 'REJECTED',
-      label: '10. Rejected Ads',
+      label: '8. Rejected Ads',
       icon: AlertOctagon,
       count: campaigns.filter((c) => c.status === 'REJECTED').length,
     },
-    {
-      id: 'REFUNDS',
-      label: '11. Refund/Credits',
-      icon: RotateCcw,
-      count: campaigns.filter((c) => (c.compensatedCoins || 0) > 0 || c.status === 'REFUNDED').length,
-    },
-    { id: 'SETTINGS', label: '12. Settings', icon: Settings },
-    { id: 'AUDIT_LOGS', label: '13. Audit Logs', icon: ShieldCheck, count: auditLogs.length },
+    { id: 'SETTINGS', label: '9. Settings', icon: Settings },
+    { id: 'AUDIT_LOGS', label: '10. Audit Logs', icon: ShieldCheck, count: auditLogs.length },
   ];
 
   return (
@@ -438,9 +430,9 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
             {activeSection === 'OVERVIEW' && (
               <div className="space-y-5">
                 <div>
-                  <h3 className="text-base font-extrabold text-white">Advertising Platform Health &amp; Revenue Overview</h3>
+                  <h3 className="text-base font-extrabold text-white">Broadcast Advertising Overview</h3>
                   <p className="text-xs text-slate-400">
-                    Real-time metrics, active broadcast engagements, coin revenues, and system safety flags.
+                    Real-time metrics, active broadcast ad graphics, and content safety status.
                   </p>
                 </div>
 
@@ -462,12 +454,12 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
                   </div>
 
                   <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">
-                    <div className="text-[11px] text-slate-400">Net Coin Revenue</div>
+                    <div className="text-[11px] text-slate-400">Ad Templates</div>
                     <div className="text-2xl font-black text-amber-400 font-mono">
-                      {(metrics?.netRevenueCoins ?? 0).toLocaleString()}
+                      {templates.filter((t) => t.enabled).length}
                     </div>
                     <div className="text-[10px] text-slate-400 font-mono">
-                      Gross: {(metrics?.totalRevenueCoins ?? 0).toLocaleString()} Coins
+                      Ready for Broadcast
                     </div>
                   </div>
 
@@ -504,47 +496,47 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
                     </button>
                   </div>
 
-                  {/* Feature Offers Manager Box */}
+                  {/* Broadcast Themes Box */}
                   <div className="p-4 rounded-2xl bg-gradient-to-br from-cyan-950/30 to-slate-950 border border-cyan-500/30 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="font-extrabold text-xs text-cyan-300 flex items-center gap-1.5">
-                        <Tag className="w-4 h-4 text-cyan-400" />
-                        Scheduled Offers Engine
+                        <Sparkles className="w-4 h-4 text-cyan-400" />
+                        Broadcast Ad Themes
                       </span>
                       <span className="px-2 py-0.5 rounded-full text-xs font-black bg-cyan-500/20 text-cyan-300">
-                        {metrics?.activeOffersCount ?? offers.length} Active
+                        {CREATIVE_THEMES.slice(0, 7).length} Core
                       </span>
                     </div>
                     <p className="text-xs text-slate-300">
-                      Schedule multi-template free periods and flash coin discounts.
+                      Transparent glass themes ready for instant live overlay playback.
                     </p>
                     <button
-                      onClick={() => setActiveSection('OFFERS')}
+                      onClick={() => setActiveSection('THEMES')}
                       className="px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-black text-xs transition"
                     >
-                      Manage Feature Offers &rarr;
+                      View Themes &rarr;
                     </button>
                   </div>
 
-                  {/* Automatic Compensation Status Box */}
+                  {/* Direct Broadcast Integration Status */}
                   <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-950/30 to-slate-950 border border-emerald-500/30 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="font-extrabold text-xs text-emerald-300 flex items-center gap-1.5">
-                        <RotateCcw className="w-4 h-4 text-emerald-400" />
-                        Auto-Refund &amp; Ledger
+                        <Radio className="w-4 h-4 text-emerald-400" />
+                        Direct Broadcast Link
                       </span>
                       <span className="px-2 py-0.5 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-300">
-                        {metrics?.refundedCount ?? 0} Refunds
+                        Connected
                       </span>
                     </div>
                     <p className="text-xs text-slate-300">
-                      {(metrics?.totalCompensatedCoins ?? 0).toLocaleString()} coins credited back for unused airtime.
+                      Ads created in the studio play live directly as broadcast graphics.
                     </p>
                     <button
-                      onClick={() => setActiveSection('REFUNDS')}
+                      onClick={() => setActiveSection('LIVE_CAMPAIGNS')}
                       className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-black text-xs transition"
                     >
-                      View Compensation Ledger &rarr;
+                      View Live Ads &rarr;
                     </button>
                   </div>
                 </div>
@@ -698,8 +690,8 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
                                 )}
                               </div>
                             </td>
-                            <td className="p-3 font-mono font-bold text-amber-300">
-                              {tmpl.coinPrice === 0 ? 'FREE' : `${tmpl.coinPrice} Coins`}
+                            <td className="p-3 font-mono font-bold text-emerald-300">
+                              Direct Broadcast
                             </td>
                             <td className="p-3">
                               {activeOff ? (
@@ -1068,9 +1060,9 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
                         <th className="p-3">Match</th>
                         <th className="p-3">Status</th>
                         <th className="p-3">Airtime</th>
-                        <th className="p-3">Coins Spent</th>
+                        <th className="p-3">Placement</th>
                         <th className="p-3">Plays</th>
-                        <th className="p-3 text-right">Actions</th>
+                        <th className="p-3 text-right">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800">
@@ -1112,17 +1104,10 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
                             <td className="p-3 font-mono">
                               {c.actualPlayDurationSeconds || 0}s / {c.purchasedDurationSeconds || 0}s
                             </td>
-                            <td className="p-3 font-mono font-bold text-amber-300">{c.totalCoinsSpent}</td>
+                            <td className="p-3 font-mono font-bold text-cyan-300">{c.requestedPlacement || 'LOWER_STRAP'}</td>
                             <td className="p-3 font-mono">{c.numberOfPlays || 0}</td>
-                            <td className="p-3 text-right">
-                              <div className="flex items-center justify-end gap-1.5">
-                                <button
-                                  onClick={() => setRefundModal({ isOpen: true, campaign: c, amount: c.totalCoinsSpent || 100, reason: 'Admin compensation' })}
-                                  className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] font-bold"
-                                >
-                                  Refund
-                                </button>
-                              </div>
+                            <td className="p-3 text-right text-[10px] text-emerald-400 font-bold">
+                              Broadcast Ready
                             </td>
                           </tr>
                         ))}
@@ -1457,20 +1442,10 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
               <form onSubmit={handleSaveSettings} className="space-y-4 max-w-2xl">
                 <div>
                   <h3 className="text-base font-extrabold text-white">Advertising System Configuration</h3>
-                  <p className="text-xs text-slate-400">Platform rates, duration limits, and safety threshold parameters.</p>
+                  <p className="text-xs text-slate-400">Duration limits and safety verification settings.</p>
                 </div>
 
                 <div className="p-5 rounded-3xl bg-slate-950 border border-slate-800 space-y-4 text-xs">
-                  <div>
-                    <label className="font-bold text-slate-300">Default Rate (Coins per minute)</label>
-                    <input
-                      type="number"
-                      value={settings.defaultRateCoinsPerMin}
-                      onChange={(e) => setSettings({ ...settings, defaultRateCoinsPerMin: Number(e.target.value) })}
-                      className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white"
-                    />
-                  </div>
-
                   <div>
                     <label className="font-bold text-slate-300">Max Allowed Airtime Duration (Seconds)</label>
                     <input
@@ -1490,19 +1465,6 @@ export const AdminAdvertisingControlCenterModal: React.FC<AdminAdvertisingContro
                       type="checkbox"
                       checked={settings.autoApproveVerifiedUsers}
                       onChange={(e) => setSettings({ ...settings, autoApproveVerifiedUsers: e.target.checked })}
-                      className="rounded text-amber-500"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-900/80">
-                    <div>
-                      <div className="font-bold text-white">Auto-Refund Unused Seconds on Match End</div>
-                      <div className="text-[11px] text-slate-400">Requirement 13: automatic return of unplayed coins</div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={settings.autoRefundOnMatchEnd}
-                      onChange={(e) => setSettings({ ...settings, autoRefundOnMatchEnd: e.target.checked })}
                       className="rounded text-amber-500"
                     />
                   </div>

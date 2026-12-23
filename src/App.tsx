@@ -21,6 +21,7 @@ import { MatchesCenterView } from './components/matches/MatchesCenterView';
 import { MyCricketView } from './components/mycricket/MyCricketView';
 import { MoreDrawerModal } from './components/more/MoreDrawerModal';
 import { ShareAppModal } from './components/ShareAppModal';
+import { referralService } from './services/referralService';
 import { PublicScoreboardView } from './components/PublicScoreboardView';
 import { PlayerListView } from './components/PlayerListView';
 import { PlayerDetailView } from './components/PlayerDetailView';
@@ -84,10 +85,11 @@ import { NotificationsModal } from './components/NotificationsModal';
 import { AdminThemeManagerModal } from './components/common/AdminThemeManagerModal';
 import { BrandIdentityShowcaseModal } from './components/common/BrandIdentityShowcaseModal';
 import { SecurityCenterModal } from './components/security/SecurityCenterModal';
-import { CheckoutModal } from './components/payment/CheckoutModal';
-import { UserPurchasesModal } from './components/payment/UserPurchasesModal';
-import { AdminPaymentDashboardModal } from './components/payment/AdminPaymentDashboardModal';
+import { BroadcastAccessModal } from './components/broadcast/BroadcastAccessModal';
+import { AdminBroadcastAccessModal } from './components/admin/AdminBroadcastAccessModal';
 import { AdminAdvertisingControlCenterModal } from './components/advertising/AdminAdvertisingControlCenterModal';
+import { broadcastAccessService } from './services/broadcastAccessService';
+import type { BroadcastFeatureKey } from './types/broadcastAccess';
 
 export default function App() {
   const { theme, settings } = useAppTheme();
@@ -279,32 +281,41 @@ export default function App() {
     return 'overview';
   });
 
-  // Payment & Checkout States
-  const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(() => {
+  // Broadcast Access & Wallet Payment States
+  const [isBroadcastAccessOpen, setIsBroadcastAccessOpen] = useState(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      return params.get('view') === 'checkout' || params.get('checkout') === 'true';
+      const view = params.get('view');
+      return (
+        view === 'broadcast_access' ||
+        view === 'wallet' ||
+        view === 'checkout' ||
+        view === 'purchases' ||
+        view === 'billing' ||
+        params.get('checkout') === 'true'
+      );
     }
     return false;
   });
-  const [checkoutProductId, setCheckoutProductId] = useState<string | undefined>(() => {
+  const [broadcastAccessTab, setBroadcastAccessTab] = useState<'buy' | 'status' | 'referral'>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      return params.get('product') || params.get('plan') || undefined;
+      const view = params.get('view');
+      if (view === 'purchases' || view === 'billing') return 'status';
+      if (params.get('tab') === 'referral') return 'referral';
+      if (params.get('tab') === 'status') return 'status';
     }
-    return undefined;
+    return 'buy';
   });
-  const [isUserPurchasesModalOpen, setIsUserPurchasesModalOpen] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      return params.get('view') === 'purchases' || params.get('view') === 'billing';
-    }
-    return false;
-  });
+  const [broadcastInitialFeature, setBroadcastInitialFeature] = useState<BroadcastFeatureKey | undefined>(undefined);
+  const openBroadcastAccess = (tab: 'buy' | 'status' | 'referral' = 'buy') => {
+    setBroadcastAccessTab(tab);
+    setIsBroadcastAccessOpen(true);
+  };
   const [isAdminPaymentModalOpen, setIsAdminPaymentModalOpen] = useState(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      return params.get('view') === 'admin_payments' || params.get('view') === 'revenue';
+      return params.get('view') === 'admin_payments' || params.get('view') === 'revenue' || params.get('view') === 'admin_broadcast_access';
     }
     return false;
   });
@@ -362,8 +373,18 @@ export default function App() {
 
   // Persistent Auth Initialization
   useEffect(() => {
+    referralService.captureIncomingRefFromUrl();
+
     const unsubAuth = authService.subscribe((u) => {
       setCurrentUser(u);
+      if (u?.id) {
+        referralService.claimPendingReferralForUser(u.id).catch(() => {});
+        if (!u.offlineSession || Boolean(authService.getToken())) {
+          broadcastAccessService.ensureLoaded(u.id, 0).catch(() => {});
+        }
+      } else {
+        broadcastAccessService.clearCache();
+      }
     });
 
     const splashTimer = setTimeout(() => {
@@ -492,6 +513,7 @@ export default function App() {
 
   const handleLogout = async () => {
     await authService.logout();
+    broadcastAccessService.clearCache();
     cricketEngine.resetWorkspaceOnLogout();
     setCurrentUser(null);
     // Keep persisted Function Control & Global Theme active & freshly synced
@@ -838,11 +860,8 @@ export default function App() {
             setSecurityCenterTab(tab || 'overview');
             setIsSecurityCenterOpen(true);
           }}
-          onOpenCheckout={(productId) => {
-            setCheckoutProductId(productId);
-            setIsCheckoutModalOpen(true);
-          }}
-          onOpenPurchases={() => setIsUserPurchasesModalOpen(true)}
+          onOpenCheckout={() => openBroadcastAccess('buy')}
+          onOpenPurchases={() => openBroadcastAccess('status')}
           onOpenAdminPayments={() => setIsAdminPaymentModalOpen(true)}
           onOpenAdminAdvertising={() => setIsAdminAdvertisingModalOpen(true)}
           onOpenThemeManager={() => setIsThemeModalOpen(true)}
@@ -1036,7 +1055,7 @@ export default function App() {
               setIsSecurityCenterOpen(true);
             }}
             onOpenThemeManager={() => setIsThemeModalOpen(true)}
-            onOpenPayments={() => setIsUserPurchasesModalOpen(true)}
+            onOpenPayments={() => openBroadcastAccess('buy')}
             onOpenAdminAccess={
               isAppAdmin(currentUser)
                 ? () => setIsAdminAccessModalOpen(true)
@@ -1068,7 +1087,7 @@ export default function App() {
               if (target === 'modal:register_team') {
                 setIsRegisterTeamModalOpen(true);
               } else if (target === 'modal:payments') {
-                setIsUserPurchasesModalOpen(true);
+                openBroadcastAccess('buy');
               } else if (target === 'modal:notifications') {
                 setIsNotificationsModalOpen(true);
               } else if (target === 'modal:themes') {
@@ -1106,7 +1125,7 @@ export default function App() {
               if (target === 'modal:register_team') {
                 setIsRegisterTeamModalOpen(true);
               } else if (target === 'modal:payments') {
-                setIsUserPurchasesModalOpen(true);
+                openBroadcastAccess('buy');
               } else if (target === 'modal:notifications') {
                 setIsNotificationsModalOpen(true);
               } else if (target === 'modal:themes') {
@@ -1134,7 +1153,7 @@ export default function App() {
               if (target === 'modal:register_team') {
                 setIsRegisterTeamModalOpen(true);
               } else if (target === 'modal:payments') {
-                setIsUserPurchasesModalOpen(true);
+                openBroadcastAccess('buy');
               } else if (target === 'modal:notifications') {
                 setIsNotificationsModalOpen(true);
               } else if (target === 'modal:themes') {
@@ -1174,7 +1193,16 @@ export default function App() {
             onViewPublicScoreboard={(mId) => navigateTo('public_scoreboard', { matchId: mId })}
             onSelectTournament={(_tournId) => navigateTo('competitions')}
             onSelectPlayer={handleSelectPlayer}
+            onOpenAuth={(mode) => {
+              setAuthModalMode(mode || 'login');
+              setIsAuthModalOpen(true);
+            }}
             onOpenAiCoach={() => navigateTo('ai_coach')}
+            onOpenShareApp={() => setIsShareAppModalOpen(true)}
+            onOpenBroadcastCenter={() => {
+              setBroadcastInitialFeature('obs_link_only');
+              navigateTo('broadcast_center');
+            }}
           />
         )}
 
@@ -1296,15 +1324,19 @@ export default function App() {
           </div>
         )}
 
-        {/* VIEW: BROADCAST CENTER (Role Restricted) */}
+        {/* VIEW: BROADCAST CENTER (Paid / Admin Grant / Referral Pass) */}
         {appFunctionsService.isTargetEnabled('broadcast_center').allowed &&
-          canAccessFunctionTarget(currentUser, 'broadcast_center').allowed &&
           currentView === 'broadcast_center' && (
           <BroadcastCenterView
             user={currentUser}
             initialMatchId={selectedMatchId || undefined}
+            initialFeature={broadcastInitialFeature}
             onSelectMatch={(mId) => setSelectedMatchId(mId)}
             onBack={goBack}
+            onOpenBroadcastAccess={(tab) => openBroadcastAccess(tab || 'buy')}
+            onOpenAdminBroadcastAccess={
+              isAppAdmin(currentUser) ? () => setIsAdminPaymentModalOpen(true) : undefined
+            }
           />
         )}
 
@@ -1314,10 +1346,7 @@ export default function App() {
             initialMatchId={selectedMatchId || undefined}
             onBack={goBack}
             currentUser={currentUser}
-            onOpenCheckout={(productId) => {
-              setCheckoutProductId(productId);
-              setIsCheckoutModalOpen(true);
-            }}
+            onOpenCheckout={() => openBroadcastAccess('buy')}
           />
         )}
 
@@ -1662,11 +1691,8 @@ export default function App() {
           setSecurityCenterTab(tab || 'overview');
           setIsSecurityCenterOpen(true);
         }}
-        onOpenCheckout={(productId) => {
-          setCheckoutProductId(productId);
-          setIsCheckoutModalOpen(true);
-        }}
-        onOpenPurchases={() => setIsUserPurchasesModalOpen(true)}
+        onOpenCheckout={() => openBroadcastAccess('buy')}
+        onOpenPurchases={() => openBroadcastAccess('status')}
         onOpenAdminPayments={() => setIsAdminPaymentModalOpen(true)}
         onOpenThemeManager={() => setIsThemeModalOpen(true)}
         onOpenBrandIdentity={() => setIsBrandIdentityModalOpen(true)}
@@ -1704,41 +1730,37 @@ export default function App() {
         initialTab={securityCenterTab}
       />
 
-      {/* CricSphere Direct Checkout Modal (Part 3) */}
-      <CheckoutModal
-        isOpen={isCheckoutModalOpen && appFunctionsService.isTargetEnabled('modal:payments').allowed}
-        onClose={() => setIsCheckoutModalOpen(false)}
+      {/* Broadcast Access, Wallet Payment & Referral Rewards Modal */}
+      <BroadcastAccessModal
+        isOpen={isBroadcastAccessOpen}
+        onClose={() => setIsBroadcastAccessOpen(false)}
         currentUser={currentUser}
-        preSelectedProductId={checkoutProductId}
+        initialTab={broadcastAccessTab}
         onOpenAuth={(mode) => {
-          setIsCheckoutModalOpen(false);
+          setIsBroadcastAccessOpen(false);
           setAuthModalMode(mode);
           setIsAuthModalOpen(true);
         }}
-        onSuccess={() => {
-          // Re-fetch user session and state
+        onOpenShareApp={() => {
+          setIsBroadcastAccessOpen(false);
+          setIsShareAppModalOpen(true);
+        }}
+        onOpenBroadcastCenter={(featureKey) => {
+          setIsBroadcastAccessOpen(false);
+          setBroadcastInitialFeature(featureKey);
+          navigateTo('broadcast_center');
+        }}
+        onAccessUpdated={() => {
           authService.validateSession().catch(() => {});
+          if (currentUser?.id) {
+            broadcastAccessService.fetchMyAccess().catch(() => {});
+          }
         }}
       />
 
-      {/* User Purchases, Subscriptions & Invoices Modal */}
-      <UserPurchasesModal
-        isOpen={isUserPurchasesModalOpen && appFunctionsService.isTargetEnabled('modal:payments').allowed}
-        onClose={() => setIsUserPurchasesModalOpen(false)}
-        currentUser={currentUser}
-        onOpenCheckout={() => {
-          setIsUserPurchasesModalOpen(false);
-          setIsCheckoutModalOpen(true);
-        }}
-      />
-
-      {/* App Admin Payment Operations & Revenue Dashboard */}
-      <AdminPaymentDashboardModal
-        isOpen={
-          isAdminPaymentModalOpen &&
-          isAppAdmin(currentUser) &&
-          appFunctionsService.isTargetEnabled('modal:payments').allowed
-        }
+      {/* App Admin Broadcast Access, Wallet Confirmation & Pricing Control */}
+      <AdminBroadcastAccessModal
+        isOpen={isAdminPaymentModalOpen && isAppAdmin(currentUser)}
         onClose={() => setIsAdminPaymentModalOpen(false)}
         currentUser={currentUser}
       />

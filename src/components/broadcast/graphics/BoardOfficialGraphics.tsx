@@ -6,10 +6,12 @@ import {
   BroadcastSponsor,
   BroadcastGraphicType,
   BoardOfficial,
+  CricketBoard,
 } from '../../../types';
 import { BoardOfficialImageResolver } from '../../../services/boardOfficialImageResolver';
 import { boardService } from '../../../services/boardService';
-import { Shield, Award, Calendar, Briefcase, CheckCircle2, UserCheck, Star, Sparkles } from 'lucide-react';
+import { useSmartCutoutPhoto } from '../../../utils/playerCutout';
+import { Shield, MapPin, Calendar, Hash, Award } from 'lucide-react';
 
 interface BoardOfficialGraphicProps {
   type: BroadcastGraphicType;
@@ -19,6 +21,121 @@ interface BoardOfficialGraphicProps {
   sponsor?: BroadcastSponsor | null;
 }
 
+function getInitials(name?: string): string {
+  if (!name) return 'CS';
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function getRolePalette(gType: BroadcastGraphicType, fallbackRole?: string, fallbackColor?: string) {
+  switch (gType) {
+    case 'OFFICIAL_PRESIDENT':
+      return { title: 'PRESIDENT & EXECUTIVE PATRON', primary: '#FACC15', secondary: '#F97316' };
+    case 'OFFICIAL_CHAIRMAN':
+      return { title: 'CHAIRMAN OF THE BOARD', primary: '#FACC15', secondary: '#EAB308' };
+    case 'OFFICIAL_VICE_PRESIDENT':
+      return { title: 'VICE PRESIDENT', primary: '#22D3EE', secondary: '#3B82F6' };
+    case 'OFFICIAL_GENERAL_SECRETARY':
+      return { title: 'GENERAL SECRETARY', primary: '#34D399', secondary: '#0EA5E9' };
+    case 'OFFICIAL_TREASURER':
+      return { title: 'HONORARY TREASURER', primary: '#10B981', secondary: '#FACC15' };
+    case 'OFFICIAL_CHIEF_EXECUTIVE':
+      return { title: 'CHIEF EXECUTIVE OFFICER', primary: '#818CF8', secondary: '#22D3EE' };
+    case 'OFFICIAL_SELECTION_PANEL':
+      return { title: 'SELECTION COMMITTEE', primary: '#FB923C', secondary: '#FACC15' };
+    case 'OFFICIAL_SCHEDULING_PANEL':
+      return { title: 'SCHEDULING COMMITTEE', primary: '#22D3EE', secondary: '#14B8A6' };
+    case 'OFFICIAL_UMPIRES_PANEL':
+      return { title: 'UMPIRES & MATCH REFEREES', primary: '#F472B6', secondary: '#A855F7' };
+    case 'OFFICIAL_DISCIPLINARY_PANEL':
+      return { title: 'DISCIPLINARY COMMITTEE', primary: '#FB7185', secondary: '#F97316' };
+    case 'OFFICIAL_TOURNAMENT_COMMITTEE':
+      return { title: 'TOURNAMENT DIRECTOR', primary: '#A78BFA', secondary: '#22D3EE' };
+    case 'OFFICIAL_CRICKET_COMMITTEE':
+      return { title: 'CRICKET COMMITTEE', primary: '#2DD4BF', secondary: '#38BDF8' };
+    case 'OFFICIAL_MEDIA_MANAGER':
+      return { title: 'MEDIA & COMMUNICATIONS', primary: '#FB7185', secondary: '#EC4899' };
+    case 'OFFICIAL_CRICKET_OPERATIONS':
+      return { title: 'CRICKET OPERATIONS', primary: '#38BDF8', secondary: '#10B981' };
+    case 'OFFICIAL_EXECUTIVE_MEMBER':
+      return { title: 'EXECUTIVE MEMBER', primary: '#C084FC', secondary: '#38BDF8' };
+    case 'OFFICIAL_DIGNITARY':
+      return { title: 'HONORED GUEST & DIGNITARY', primary: '#FDE047', secondary: '#FB7185' };
+    case 'OFFICIAL_COMMITTEE_LINEUP':
+      return { title: 'BOARD OFFICIALS LINEUP', primary: '#FACC15', secondary: '#22D3EE' };
+    case 'OFFICIAL_COMPETITION_DIRECTOR':
+      return { title: 'COMPETITION DIRECTOR', primary: '#FACC15', secondary: '#38BDF8' };
+    case 'OFFICIAL_HEAD_OF_OFFICIALS':
+      return { title: 'CHIEF SCORER & REFEREE HEAD', primary: '#60A5FA', secondary: '#22D3EE' };
+    case 'OFFICIAL_AWARD_PRESENTER':
+      return { title: 'AWARD PRESENTER', primary: '#FDE047', secondary: '#F97316' };
+    case 'OFFICIAL_CEREMONY':
+      return { title: 'OFFICIAL CEREMONY', primary: '#FACC15', secondary: '#34D399' };
+    case 'OFFICIAL_APPOINTMENT':
+      return { title: 'OFFICIAL APPOINTMENT', primary: '#38BDF8', secondary: '#A78BFA' };
+    case 'OFFICIAL_EXECUTIVE_COMMITTEE':
+    case 'OFFICIAL_FULL_LEADERSHIP':
+      return { title: 'EXECUTIVE COMMITTEE & LEADERSHIP', primary: '#FACC15', secondary: '#22D3EE' };
+    default:
+      return {
+        title: fallbackRole?.toUpperCase() || 'BOARD EXECUTIVE',
+        primary: fallbackColor || '#22D3EE',
+        secondary: '#FACC15',
+      };
+  }
+}
+
+/**
+ * Transparent Cutout Mini Portrait for Group Committee cards
+ */
+const CommitteeMemberAvatar: React.FC<{
+  official: BoardOfficial;
+  board?: CricketBoard;
+  accent: string;
+}> = ({ official, board, accent }) => {
+  const rawPhoto = BoardOfficialImageResolver.resolve(official, board);
+  const cutout = useSmartCutoutPhoto(rawPhoto || null, 240);
+  const src = cutout?.url || rawPhoto;
+  const isAlpha = Boolean(cutout?.isCutout);
+
+  return (
+    <div className="relative w-14 h-16 shrink-0 flex items-end justify-center overflow-visible">
+      {src ? (
+        <img
+          src={src}
+          alt={official.fullName}
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-contain object-bottom bg-transparent select-none"
+          style={{
+            filter: `drop-shadow(0 0 8px ${accent}66) drop-shadow(0 4px 8px rgba(0,0,0,0.6))`,
+            WebkitMaskImage: isAlpha
+              ? undefined
+              : 'radial-gradient(ellipse 46% 52% at 50% 42%, #000 58%, transparent 98%)',
+            maskImage: isAlpha
+              ? undefined
+              : 'radial-gradient(ellipse 46% 52% at 50% 42%, #000 58%, transparent 98%)',
+          }}
+        />
+      ) : (
+        <div
+          className="w-12 h-12 rounded-full flex items-center justify-center font-black text-sm text-white backdrop-blur-sm"
+          style={{
+            background: `${accent}33`,
+            border: `1.5px solid ${accent}`,
+          }}
+        >
+          {getInitials(official.fullName)}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/**
+ * Brand-new Transparent, Colorful, High-Contrast Board Officials Broadcast Suite
+ * Includes full Board identity details (logo, name, city/country, reg ID, description).
+ */
 export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
   type,
   matchState,
@@ -27,8 +144,9 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
   sponsor,
 }) => {
   const gData = activeGraphic?.data || {};
+  const textShadow = '0 2px 10px rgba(0,0,0,0.88)';
 
-  // Resolve official data either from graphic payload or boardService
+  // Resolve official details from payload or boardService
   let official: Partial<BoardOfficial> = {
     fullName: gData.fullName || activeGraphic?.title || 'Board Official',
     designation: gData.designation || activeGraphic?.subtitle || 'Executive Officer',
@@ -49,15 +167,18 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
   const currentBoardId = (matchState as any)?.boardId || gData.boardId;
   const board = currentBoardId ? boardService.getBoardById(currentBoardId) : undefined;
 
-  // Enforce Board Isolation: official graphic from one board must never appear on another board's match
+  // Enforce strict board isolation
   if (gData.boardId && matchState?.boardId && gData.boardId !== matchState.boardId) {
     return null;
   }
 
   const boardName = gData.boardName || board?.name || 'Cricket Board Administration';
   const boardLogo = gData.boardLogo || board?.logo;
+  const boardLocation = [board?.city, board?.region, board?.country].filter(Boolean).join(', ');
+  const boardDescription = board?.description?.trim() || '';
+  const boardRegNo = board?.registrationNumber?.trim() || '';
 
-  const photoUrl = BoardOfficialImageResolver.resolve(
+  const rawPhotoUrl = BoardOfficialImageResolver.resolve(
     {
       officialId: official.officialId || 'tmp',
       boardId: board?.id || 'tmp',
@@ -74,243 +195,394 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
     board
   );
 
-  const getHeaderRoleBadge = (gType: BroadcastGraphicType): { title: string; color: string } => {
-    switch (gType) {
-      case 'OFFICIAL_PRESIDENT':
-        return { title: 'PRESIDENT & EXECUTIVE PATRON', color: '#F59E0B' };
-      case 'OFFICIAL_CHAIRMAN':
-        return { title: 'CHAIRMAN OF THE BOARD', color: '#F59E0B' };
-      case 'OFFICIAL_VICE_PRESIDENT':
-        return { title: 'VICE PRESIDENT', color: '#38BDF8' };
-      case 'OFFICIAL_GENERAL_SECRETARY':
-        return { title: 'GENERAL SECRETARY', color: '#10B981' };
-      case 'OFFICIAL_TREASURER':
-        return { title: 'HONORARY TREASURER & FINANCE HEAD', color: '#34D399' };
-      case 'OFFICIAL_CHIEF_EXECUTIVE':
-        return { title: 'CHIEF EXECUTIVE OFFICER', color: '#6366F1' };
-      case 'OFFICIAL_SELECTION_PANEL':
-        return { title: 'SELECTION COMMITTEE CHAIRMAN / MEMBER', color: '#F97316' };
-      case 'OFFICIAL_SCHEDULING_PANEL':
-        return { title: 'TOURNAMENT SCHEDULING COMMITTEE', color: '#06B6D4' };
-      case 'OFFICIAL_UMPIRES_PANEL':
-        return { title: 'HEAD OF UMPIRES & MATCH REFEREES', color: '#EC4899' };
-      case 'OFFICIAL_DISCIPLINARY_PANEL':
-        return { title: 'DISCIPLINARY COMMITTEE HEAD', color: '#EF4444' };
-      case 'OFFICIAL_TOURNAMENT_COMMITTEE':
-        return { title: 'TOURNAMENT DIRECTOR & COMMITTEE', color: '#8B5CF6' };
-      case 'OFFICIAL_CRICKET_COMMITTEE':
-        return { title: 'CRICKET COMMITTEE CHAIRMAN / MEMBER', color: '#14B8A6' };
-      case 'OFFICIAL_MEDIA_MANAGER':
-        return { title: 'MEDIA & COMMUNICATIONS MANAGER', color: '#E11D48' };
-      case 'OFFICIAL_CRICKET_OPERATIONS':
-        return { title: 'CRICKET OPERATIONS MANAGER', color: '#0284C7' };
-      case 'OFFICIAL_EXECUTIVE_MEMBER':
-        return { title: 'EXECUTIVE COMMITTEE MEMBER', color: '#A855F7' };
-      case 'OFFICIAL_DIGNITARY':
-        return { title: 'SPECIAL DIGNITARY & HONORED GUEST', color: '#FBBF24' };
-      case 'OFFICIAL_COMMITTEE_LINEUP':
-        return { title: 'BOARD OFFICIALS & COMMITTEE LINEUP', color: '#F59E0B' };
-      case 'OFFICIAL_COMPETITION_DIRECTOR':
-        return { title: 'TOURNAMENT & COMPETITION DIRECTOR', color: '#F59E0B' };
-      case 'OFFICIAL_HEAD_OF_OFFICIALS':
-        return { title: 'CHIEF SCORER & MATCH REFEREE HEAD', color: '#3B82F6' };
-      case 'OFFICIAL_AWARD_PRESENTER':
-        return { title: 'HONORED GUEST & AWARD PRESENTER', color: '#FBBF24' };
-      case 'OFFICIAL_CEREMONY':
-        return { title: 'OFFICIAL CEREMONY & DIGNITARY', color: '#EAB308' };
-      case 'OFFICIAL_APPOINTMENT':
-        return { title: 'OFFICIAL GOVERNANCE APPOINTMENT', color: '#38BDF8' };
-      default:
-        return { title: official.officialRole?.toUpperCase() || 'BOARD EXECUTIVE', color: template.primaryColor };
-    }
-  };
+  // Smart transparent cutout so ONLY the official's subject floats cleanly!
+  const cutout = useSmartCutoutPhoto(rawPhotoUrl || null, 420);
+  const resolvedPhotoUrl = cutout?.url || rawPhotoUrl;
+  const isAlphaCutout = Boolean(cutout?.isCutout);
 
-  const badgeInfo = getHeaderRoleBadge(type);
+  const role = getRolePalette(type, official.officialRole, template.primaryColor);
 
-  // Group views for Executive Committee & Leadership
+  // =========================================================================
+  // GROUP VIEW: EXECUTIVE COMMITTEE & FULL LEADERSHIP (Transparent Glass Grid)
+  // =========================================================================
   if (type === 'OFFICIAL_EXECUTIVE_COMMITTEE' || type === 'OFFICIAL_FULL_LEADERSHIP') {
     const allBoardOfficials = board ? boardService.getOfficialsByBoardId(board.id) : [];
     const displayList = allBoardOfficials.slice(0, 6);
 
     return (
-      <div className="flex flex-col items-center justify-center p-6 animate-in fade-in zoom-in-95 duration-300 select-none">
+      <div
+        className="pointer-events-none select-none absolute bottom-5 left-1/2 -translate-x-1/2 z-40 w-[96vw] max-w-[980px] flex flex-col gap-2.5"
+        role="status"
+        aria-label={`${boardName} Executive Committee`}
+      >
+        {/* Transparent Board Header Banner with Full Board Details */}
         <div
-          className="w-full max-w-4xl rounded-3xl border-2 overflow-hidden shadow-2xl backdrop-blur-2xl text-white"
+          className="bc-chase-enter rounded-2xl overflow-hidden backdrop-blur-md px-4 sm:px-6 py-3 flex flex-col sm:flex-row items-center justify-between gap-3"
           style={{
-            background: template.backgroundStyle,
-            borderColor: badgeInfo.color,
+            background: `linear-gradient(115deg, ${role.primary}30 0%, rgba(8,16,34,0.38) 52%, ${role.secondary}2C 100%)`,
+            border: `1.5px solid ${role.primary}B8`,
+            boxShadow: `0 16px 40px rgba(0,0,0,0.34), 0 0 26px ${role.primary}44, inset 0 1px 0 rgba(255,255,255,0.4)`,
           }}
         >
-          {/* HEADER */}
-          <div
-            className="px-6 py-4 flex items-center justify-between border-b"
-            style={{
-              backgroundColor: `${badgeInfo.color}22`,
-              borderColor: `${badgeInfo.color}40`,
-            }}
-          >
-            <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            {boardLogo ? (
+              <img
+                src={boardLogo}
+                alt={boardName}
+                className="w-12 h-12 sm:w-14 sm:h-14 object-contain shrink-0 bg-transparent"
+                style={{ filter: `drop-shadow(0 0 12px ${role.primary}88)` }}
+              />
+            ) : (
               <div
-                className="w-10 h-10 rounded-2xl flex items-center justify-center text-slate-950 font-black"
-                style={{ backgroundColor: badgeInfo.color }}
+                className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 text-slate-950"
+                style={{ background: `linear-gradient(135deg, ${role.primary}, ${role.secondary})` }}
               >
-                <Shield className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-xs font-black tracking-widest uppercase" style={{ color: badgeInfo.color }}>
-                  {boardName}
-                </div>
-                <h2 className="text-lg font-black tracking-tight text-white">
-                  Executive Committee & Board Leadership
-                </h2>
-              </div>
-            </div>
-            {sponsor?.logoUrl && (
-              <div className="flex items-center gap-2 px-3 py-1 bg-black/40 rounded-xl border border-white/10">
-                <span className="text-[10px] uppercase font-bold text-slate-400">Presented By</span>
-                <img src={sponsor.logoUrl} alt={sponsor.name} className="h-6 max-w-[90px] object-contain" />
+                <Shield className="w-6 h-6" />
               </div>
             )}
+
+            <div className="min-w-0">
+              <div
+                className="text-[10px] font-black uppercase tracking-[0.26em] truncate"
+                style={{ color: role.primary, textShadow }}
+              >
+                {role.title}
+              </div>
+              <h2
+                className="text-lg sm:text-2xl font-black uppercase tracking-tight text-white leading-tight truncate"
+                style={{ textShadow }}
+              >
+                {boardName}
+              </h2>
+              <div
+                className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] sm:text-[11px] font-semibold text-white/90 mt-0.5"
+                style={{ textShadow }}
+              >
+                {boardLocation && (
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="w-3 h-3 shrink-0" style={{ color: role.primary }} />
+                    {boardLocation}
+                  </span>
+                )}
+                {boardRegNo && (
+                  <span className="inline-flex items-center gap-1 font-mono">
+                    <Hash className="w-3 h-3 shrink-0" style={{ color: role.secondary }} />
+                    {boardRegNo}
+                  </span>
+                )}
+                {boardDescription && (
+                  <span className="truncate max-w-[320px] text-white/80">
+                    {boardDescription}
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
 
-          {/* GRID OF OFFICIALS */}
-          <div className="p-6 grid grid-cols-2 sm:grid-cols-3 gap-4">
-            {displayList.map((off) => {
-              const offPhoto = BoardOfficialImageResolver.resolve(off, board);
-              return (
-                <div
-                  key={off.officialId}
-                  className="p-3 rounded-2xl bg-black/40 border border-white/10 flex items-center gap-3"
-                >
-                  <img
-                    src={offPhoto}
-                    alt={off.fullName}
-                    className="w-12 h-12 rounded-xl object-cover border border-white/20 bg-slate-950 flex-shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-xs font-black text-white truncate">{off.fullName}</div>
-                    <div className="text-[11px] font-semibold truncate" style={{ color: badgeInfo.color }}>
-                      {off.designation}
-                    </div>
-                    <div className="text-[10px] text-slate-400 truncate">{off.officialRole}</div>
+          {sponsor?.logoUrl && (
+            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-black/25 border border-white/25 shrink-0">
+              <span className="text-[9px] font-black uppercase tracking-widest text-white/80">
+                Partner
+              </span>
+              <img src={sponsor.logoUrl} alt={sponsor.name} className="h-5 max-w-[80px] object-contain" />
+            </div>
+          )}
+        </div>
+
+        {/* Separate Floating Transparent Official Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {displayList.length > 0 ? (
+            displayList.map((off, idx) => (
+              <div
+                key={off.officialId}
+                className="bc-player-row-in rounded-2xl px-3 py-2 flex items-center gap-3 backdrop-blur-md overflow-visible"
+                style={{
+                  animationDelay: `${0.08 + idx * 0.06}s`,
+                  background: `linear-gradient(145deg, rgba(255,255,255,0.14) 0%, rgba(10,18,36,0.34) 100%)`,
+                  border: `1px solid ${role.primary}80`,
+                  boxShadow: `0 12px 28px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.32)`,
+                }}
+              >
+                <CommitteeMemberAvatar official={off} board={board} accent={role.primary} />
+                <div className="min-w-0 flex-1">
+                  <div
+                    className="text-xs sm:text-sm font-black text-white uppercase tracking-tight truncate"
+                    style={{ textShadow }}
+                  >
+                    {off.fullName}
+                  </div>
+                  <div
+                    className="text-[10px] sm:text-[11px] font-bold truncate"
+                    style={{ color: role.primary, textShadow }}
+                  >
+                    {off.designation || off.officialRole}
+                  </div>
+                  <div
+                    className="text-[9px] uppercase tracking-wider text-white/75 truncate mt-0.5"
+                    style={{ textShadow }}
+                  >
+                    {off.officialRole}
                   </div>
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            ))
+          ) : (
+            <div
+              className="col-span-full rounded-2xl px-5 py-4 text-center text-xs font-bold text-white/90 backdrop-blur-md"
+              style={{
+                background: 'rgba(10,18,36,0.34)',
+                border: `1px solid ${role.primary}66`,
+                textShadow,
+              }}
+            >
+              Official leadership roster syncs automatically from {boardName}
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
-  // STANDARD LOWER THIRD / POPUP FOR INDIVIDUAL OFFICIAL
+  // =========================================================================
+  // INDIVIDUAL OFFICIAL SHOWCASE
+  // Two separate transparent floating zones:
+  //   1) LEFT: Large 3D-flipping transparent cutout portrait with orbiting aura
+  //   2) RIGHT: Translucent glass identity card with FULL Board Details
+  // =========================================================================
+  const corsFallbackMask: React.CSSProperties | undefined = isAlphaCutout
+    ? undefined
+    : {
+        WebkitMaskImage:
+          'radial-gradient(ellipse 46% 52% at 50% 42%, #000 58%, rgba(0,0,0,0.82) 76%, transparent 98%)',
+        maskImage:
+          'radial-gradient(ellipse 46% 52% at 50% 42%, #000 58%, rgba(0,0,0,0.82) 76%, transparent 98%)',
+      };
+
   return (
-    <div className="absolute bottom-14 left-1/2 -translate-x-1/2 w-full max-w-2xl px-4 z-40 animate-in slide-in-from-bottom-8 duration-300 select-none">
+    <div
+      className="pointer-events-none select-none absolute bottom-5 left-1/2 -translate-x-1/2 z-40 w-[96vw] max-w-[920px] flex flex-col sm:flex-row items-center sm:items-end justify-center gap-3 sm:gap-4 overflow-visible"
+      role="status"
+      aria-label={`${official.fullName} — ${role.title} at ${boardName}`}
+    >
+      {/* ZONE 1: SEPARATE LARGE TRANSPARENT OFFICIAL PORTRAIT STAGE */}
       <div
-        className="rounded-2xl border-2 overflow-hidden shadow-2xl backdrop-blur-2xl text-white relative"
-        style={{
-          background: template.backgroundStyle,
-          borderColor: badgeInfo.color,
-        }}
+        className="relative shrink-0 flex items-end justify-center overflow-visible"
+        style={{ perspective: '1000px' }}
       >
-        {/* TOP ACCENT STRIP */}
+        {/* Spinning Role-Colored Aura Arc */}
         <div
-          className="h-1.5 w-full"
+          aria-hidden="true"
+          className="milestone-aura-orbit pointer-events-none absolute left-1/2 top-[52%] w-[152px] h-[152px] sm:w-[192px] sm:h-[192px] rounded-full opacity-90"
           style={{
-            background: `linear-gradient(90deg, ${badgeInfo.color} 0%, #FFFFFF 50%, ${badgeInfo.color} 100%)`,
+            background: `conic-gradient(from 0deg, ${role.primary} 0deg 72deg, transparent 92deg 168deg, ${role.secondary} 188deg 264deg, transparent 284deg 360deg)`,
+            WebkitMaskImage:
+              'radial-gradient(circle, transparent 58%, #000 62%, #000 68%, transparent 72%)',
+            maskImage:
+              'radial-gradient(circle, transparent 58%, #000 62%, #000 68%, transparent 72%)',
+            filter: `drop-shadow(0 0 14px ${role.primary}AA)`,
           }}
         />
 
-        <div className="p-4 sm:p-5 flex items-center gap-4 sm:gap-5">
-          {/* OFFICIAL PHOTO PORTRAIT */}
-          <div className="relative flex-shrink-0">
+        {/* Expanding Pulse Ring */}
+        <div
+          aria-hidden="true"
+          className="milestone-ring-pulse pointer-events-none absolute left-1/2 top-[54%] -translate-x-1/2 -translate-y-1/2 w-[124px] h-[124px] sm:w-[158px] sm:h-[158px] rounded-full"
+          style={{ border: `2px solid ${role.primary}` }}
+        />
+
+        <div className="milestone-portrait-flip-in relative overflow-visible">
+          <div className="milestone-photo-float relative overflow-visible">
+            {resolvedPhotoUrl ? (
+              <div className="w-[138px] h-[168px] sm:w-[174px] sm:h-[212px] flex items-end justify-center overflow-visible">
+                <img
+                  src={resolvedPhotoUrl}
+                  alt={official.fullName || 'Board Official'}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain object-bottom bg-transparent select-none"
+                  style={{
+                    ...corsFallbackMask,
+                    filter: `drop-shadow(0 0 12px ${role.primary}99) drop-shadow(0 0 22px ${role.secondary}66) drop-shadow(0 12px 20px rgba(0,0,0,0.68))`,
+                  }}
+                />
+              </div>
+            ) : (
+              <div
+                className="w-[122px] h-[122px] sm:w-[148px] sm:h-[148px] rounded-full flex flex-col items-center justify-center backdrop-blur-md"
+                style={{
+                  background: `radial-gradient(circle at 35% 28%, ${role.primary}44, ${role.secondary}26 70%, transparent 100%)`,
+                  border: `2px solid ${role.primary}`,
+                  boxShadow: `0 0 28px ${role.primary}88`,
+                }}
+              >
+                <span className="text-4xl font-black text-white" style={{ textShadow }}>
+                  {getInitials(official.fullName)}
+                </span>
+              </div>
+            )}
+
+            {/* Ground Glow Disc */}
             <div
-              className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border-2 shadow-xl bg-slate-950 flex items-center justify-center"
-              style={{ borderColor: badgeInfo.color }}
-            >
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 w-[76%] h-[8px] rounded-full blur-md"
+              style={{
+                background: `linear-gradient(90deg, transparent, ${role.primary}, ${role.secondary}, transparent)`,
+                opacity: 0.9,
+              }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* ZONE 2: SEPARATE TRANSPARENT IDENTITY & FULL BOARD DETAILS DECK */}
+      <div
+        className="milestone-stats-slide-in relative flex-1 min-w-0 w-full rounded-2xl overflow-hidden backdrop-blur-md"
+        style={{
+          background: `linear-gradient(122deg, ${role.primary}26 0%, rgba(10,18,36,0.38) 46%, ${role.secondary}24 100%)`,
+          border: `1.5px solid ${role.primary}C0`,
+          boxShadow: `0 18px 46px rgba(0,0,0,0.36), 0 0 28px ${role.secondary}48, inset 0 1px 0 rgba(255,255,255,0.44)`,
+        }}
+      >
+        {/* Metallic Foil Light Sweep */}
+        <div
+          aria-hidden="true"
+          className="milestone-foil-sweep pointer-events-none absolute inset-y-0 left-0 w-1/3"
+          style={{
+            background:
+              'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
+          }}
+        />
+
+        {/* Top Board Identity Ribbon (Logo + Name + Location + Sponsor) */}
+        <div
+          className="relative z-10 flex items-center justify-between gap-3 px-4 sm:px-5 py-2 border-b"
+          style={{
+            borderColor: 'rgba(255,255,255,0.22)',
+            background: 'rgba(0,0,0,0.18)',
+          }}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            {boardLogo ? (
               <img
-                src={photoUrl}
-                alt={official.fullName}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
+                src={boardLogo}
+                alt={boardName}
+                className="w-7 h-7 sm:w-8 sm:h-8 object-contain shrink-0 bg-transparent"
+                style={{ filter: `drop-shadow(0 0 8px ${role.primary}77)` }}
               />
-            </div>
-            {/* OFFICIAL BADGE PIN */}
-            <div
-              className="absolute -bottom-2 -right-2 p-1.5 rounded-xl shadow-lg flex items-center justify-center text-slate-950"
-              style={{ backgroundColor: badgeInfo.color }}
-            >
-              <Award className="w-4 h-4" />
+            ) : (
+              <div
+                className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-slate-950"
+                style={{ background: role.primary }}
+              >
+                <Shield className="w-4 h-4" />
+              </div>
+            )}
+            <div className="min-w-0 leading-tight">
+              <div
+                className="text-xs sm:text-sm font-black uppercase tracking-wide text-white truncate"
+                style={{ textShadow }}
+              >
+                {boardName}
+              </div>
+              {boardLocation && (
+                <div
+                  className="text-[9px] sm:text-[10px] font-semibold text-white/85 flex items-center gap-1 truncate"
+                  style={{ textShadow }}
+                >
+                  <MapPin className="w-2.5 h-2.5 shrink-0" style={{ color: role.primary }} />
+                  <span className="truncate">{boardLocation}</span>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* OFFICIAL IDENTITY & DESIGNATION */}
-          <div className="flex-1 min-w-0">
-            {/* BADGE ROW */}
-            <div className="flex items-center gap-2 mb-1 flex-wrap">
-              <span
-                className="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider text-slate-950"
-                style={{ backgroundColor: badgeInfo.color }}
-              >
-                {badgeInfo.title}
+          {sponsor?.logoUrl && (
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/25 border border-white/25 shrink-0">
+              <span className="text-[8px] font-black uppercase tracking-widest text-white/80">
+                Partner
               </span>
-              {boardName && (
-                <span className="text-[11px] font-bold text-slate-300 truncate max-w-[200px]">
-                  {boardName}
-                </span>
-              )}
+              <img src={sponsor.logoUrl} alt={sponsor.name} className="h-4 max-w-[70px] object-contain" />
             </div>
+          )}
+        </div>
 
-            {/* FULL NAME */}
-            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight truncate drop-shadow">
-              {official.fullName?.trim() || 'DATA NOT AVAILABLE'}
-            </h1>
+        {/* Center Official Identity Content */}
+        <div className="relative z-10 px-4 sm:px-5 py-3 text-center sm:text-left">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1">
+            <span
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] text-slate-950 shadow-md"
+              style={{
+                background: `linear-gradient(90deg, ${role.primary}, ${role.secondary})`,
+              }}
+            >
+              <Award className="w-3 h-3 shrink-0" />
+              {role.title}
+            </span>
+            {boardRegNo && (
+              <span
+                className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold text-white/90 bg-white/10 border border-white/25"
+                style={{ textShadow }}
+              >
+                REG: {boardRegNo}
+              </span>
+            )}
+          </div>
 
-            {/* EXACT DESIGNATION */}
-            <div className="text-xs sm:text-sm font-bold truncate mt-0.5" style={{ color: badgeInfo.color }}>
-              {official.designation?.trim() || official.officialRole?.trim() || 'DATA NOT AVAILABLE'}
-            </div>
+          <h1
+            className="text-2xl sm:text-[32px] font-black uppercase tracking-tight leading-none text-white truncate"
+            style={{
+              textShadow: `0 4px 16px rgba(0,0,0,0.85), 0 0 18px ${role.primary}66`,
+            }}
+          >
+            {official.fullName?.trim() || 'Board Official'}
+          </h1>
 
-            {/* BIO EXCERPT / CREDENTIALS (IF AVAILABLE) */}
-            <p className="text-[11px] text-slate-300 line-clamp-1 mt-1 leading-snug">
-              {official.bio?.trim() || 'Official Board Governance Credentials'}
+          <div
+            className="text-xs sm:text-sm font-black uppercase tracking-wide mt-1 truncate"
+            style={{ color: role.primary, textShadow }}
+          >
+            {official.designation?.trim() || official.officialRole?.trim() || 'Executive Officer'}
+          </div>
+
+          {(official.bio?.trim() || boardDescription) && (
+            <p
+              className="text-[11px] font-medium text-white/90 line-clamp-2 mt-1.5 leading-snug"
+              style={{ textShadow }}
+            >
+              {official.bio?.trim() || boardDescription}
             </p>
+          )}
 
-            {/* TENURE OR ID ROW */}
-            <div className="flex items-center gap-3 text-[10px] text-slate-400 mt-1 font-mono">
+          {/* Meta Footer Row: Board Details + Tenure / ID */}
+          <div
+            className="mt-2.5 pt-2 border-t border-white/15 flex flex-wrap items-center justify-center sm:justify-between gap-x-4 gap-y-1 text-[10px] font-mono font-bold text-white/85"
+            style={{ textShadow }}
+          >
+            <div className="flex flex-wrap items-center gap-3">
               {official.startDate && (
-                <span className="flex items-center gap-1">
-                  <Calendar className="w-3 h-3 text-slate-500" />
+                <span className="inline-flex items-center gap-1">
+                  <Calendar className="w-3 h-3" style={{ color: role.primary }} />
                   Tenure: {official.startDate}
                 </span>
               )}
-              {official.employeeId && (
-                <span>ID: {official.employeeId}</span>
+              {official.employeeId && <span>ID: {official.employeeId}</span>}
+              {!official.startDate && !official.employeeId && boardDescription && (
+                <span className="truncate max-w-[340px]">{boardDescription}</span>
               )}
             </div>
-          </div>
-
-          {/* RIGHT SIDE: BOARD LOGO & SPONSOR */}
-          <div className="hidden sm:flex flex-col items-end justify-between self-stretch flex-shrink-0 pl-2 border-l border-white/10">
-            {boardLogo ? (
-              <img src={boardLogo} alt={boardName} className="h-10 max-w-[60px] object-contain rounded-lg" />
-            ) : (
-              <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-xs text-slate-950"
-                style={{ backgroundColor: badgeInfo.color }}
-              >
-                CS
-              </div>
-            )}
-
-            {sponsor?.logoUrl && (
-              <div className="flex flex-col items-end mt-2">
-                <span className="text-[9px] uppercase font-bold text-slate-400">Broadcast Partner</span>
-                <img src={sponsor.logoUrl} alt={sponsor.name} className="h-5 max-w-[70px] object-contain" />
-              </div>
-            )}
+            <span className="uppercase tracking-[0.18em]" style={{ color: role.secondary }}>
+              {matchState.homeShortName || matchState.battingTeamShort} VS{' '}
+              {matchState.awayShortName || matchState.bowlingTeamShort}
+            </span>
           </div>
         </div>
+
+        {/* Vibrant Bottom Accent Beam */}
+        <div
+          className="h-[3px] w-full"
+          style={{
+            background: `linear-gradient(90deg, ${role.primary} 0%, #FFFFFF 35%, ${role.secondary} 70%, ${role.primary} 100%)`,
+          }}
+        />
       </div>
     </div>
   );

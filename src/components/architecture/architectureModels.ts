@@ -4,6 +4,11 @@ import type {
   ArchitectureNodeTelemetry,
   NodeHealthStatus,
 } from '../../types/architecture';
+import {
+  LAYER_BOUNDARY_SPECS,
+  STATUS_VISUAL_META,
+  getNodeTrafficPerMin,
+} from './architectureMeta';
 
 export interface Node3DVisualHandle {
   nodeId: string;
@@ -13,94 +18,435 @@ export interface Node3DVisualHandle {
   crystal: THREE.Mesh;
   orbitalRing: THREE.Mesh;
   baseGlowRing: THREE.Mesh;
+  alertRing: THREE.Mesh;
   weakBeacon: THREE.Mesh;
-  meterBars: THREE.Mesh[];
+  loadColumn: THREE.Mesh;
+  chassisMaterial: THREE.MeshStandardMaterial;
+  trimMaterial: THREE.MeshStandardMaterial;
   accentMaterial: THREE.MeshStandardMaterial;
   crystalMaterial: THREE.MeshStandardMaterial;
   ringMaterial: THREE.MeshBasicMaterial;
+  alertRingMaterial: THREE.MeshBasicMaterial;
   beaconMaterial: THREE.MeshStandardMaterial;
-  barMaterials: THREE.MeshStandardMaterial[];
+  loadColumnMaterial: THREE.MeshStandardMaterial;
   badgeSprite: THREE.Sprite;
+  badgeMaterial: THREE.SpriteMaterial;
   badgeTexture: THREE.CanvasTexture;
   badgeCanvas: HTMLCanvasElement;
   lastBadgeSignature: string;
   lastStatus: NodeHealthStatus;
   lastLoadScore: number;
   lastIsWeak: boolean;
+  lastIsOverloaded: boolean;
   lastIsSelected: boolean;
   baseY: number;
+  dimFactor: number;
+  pulseBoost: number;
 }
 
-const STATUS_COLORS: Record<NodeHealthStatus, { main: number; emissive: number; css: string; tag: string }> = {
-  healthy: { main: 0x10b981, emissive: 0x059669, css: '#34d399', tag: 'HEALTHY' },
-  busy: { main: 0x38bdf8, emissive: 0x0284c7, css: '#38bdf8', tag: 'HIGH TRAFFIC' },
-  overloaded: { main: 0xef4444, emissive: 0xdc2626, css: '#f87171', tag: 'OVERLOADED' },
-  weak: { main: 0xf59e0b, emissive: 0xd97706, css: '#fbbf24', tag: 'WEAK' },
-  disabled: { main: 0x475569, emissive: 0x1e293b, css: '#94a3b8', tag: 'LOCKED' },
-};
+export interface BoundaryZoneHandle {
+  id: string;
+  layer: ArchitectureLayer;
+  group: THREE.Group;
+  borderMaterial: THREE.MeshBasicMaterial;
+  fillMaterial: THREE.MeshBasicMaterial;
+  labelTexture: THREE.CanvasTexture;
+  baseColorHex: number;
+}
 
-const LAYER_BASE_COLORS: Record<ArchitectureLayer, number> = {
-  client_ui: 0x22d3ee,
-  app_modules: 0x10b981,
-  api_gateway: 0x6366f1,
-  realtime_engine: 0x38bdf8,
-  data_persistence: 0xa855f7,
-};
+export interface TierLayoutResult {
+  positions: Map<string, THREE.Vector3>;
+  zoneBounds: Array<{
+    id: string;
+    layer: ArchitectureLayer;
+    title: string;
+    subtitle: string;
+    centerX: number;
+    centerZ: number;
+    width: number;
+    depth: number;
+    y: number;
+    colorHex: number;
+    colorCss: string;
+    nodeIds: string[];
+  }>;
+}
 
 /**
- * Computes deterministic, non-overlapping 3D spatial coordinates grouped by tier.
+ * Clean, easy-to-understand 5-tier stratified architecture layout.
+ * Flows strictly North -> South:
+ *   Row 1: Client UI
+ *   Row 2: App Modules (balanced rows so zero crossing spaghetti)
+ *   Row 3: API & Auth Core (left)  |  Real-Time Engine (right)
+ *   Row 4: Data Stores
  */
-export function computeArchitectureLayoutPositions(
+export function computeArchitectureLayout(
   nodes: ArchitectureNodeTelemetry[]
-): Map<string, THREE.Vector3> {
+): TierLayoutResult {
   const positions = new Map<string, THREE.Vector3>();
+  const zoneBounds: TierLayoutResult['zoneBounds'] = [];
 
-  // 1. Core API Gateway & Real-Time Layer (Center Elevated Core)
-  const coreCoords: Record<string, THREE.Vector3> = {
-    core_api_gateway: new THREE.Vector3(0, 1.1, 0),
-    core_auth_gateway: new THREE.Vector3(-4.6, 0.7, -1.6),
-    core_realtime_ws: new THREE.Vector3(4.6, 0.7, -1.6),
+  const clientNodes = nodes.filter((n) => n.layer === 'client_ui');
+  const moduleNodes = nodes.filter((n) => n.layer === 'app_modules');
+  const apiNodes = nodes.filter((n) => n.layer === 'api_gateway');
+  const rtNodes = nodes.filter((n) => n.layer === 'realtime_engine');
+  const storeNodes = nodes.filter((n) => n.layer === 'data_persistence');
+
+  // Helper to lay out a horizontal row centered at xOffset
+  const layoutRow = (
+    list: ArchitectureNodeTelemetry[],
+    z: number,
+    y: number,
+    spacing: number,
+    xOffset = 0
+  ) => {
+    const startX = xOffset - ((list.length - 1) * spacing) / 2;
+    list.forEach((n, idx) => {
+      positions.set(n.id, new THREE.Vector3(Number((startX + idx * spacing).toFixed(2)), y, z));
+    });
   };
-  for (const n of nodes) {
-    if (coreCoords[n.id]) {
-      positions.set(n.id, coreCoords[n.id].clone());
+
+  // Tier 1: Client UI (North)
+  if (clientNodes.length > 0) {
+    const spacing = 6.0;
+    layoutRow(clientNodes, -15.5, 0.2, spacing);
+    const width = Math.max(11.5, (clientNodes.length - 1) * spacing + 7.2);
+    const spec = LAYER_BOUNDARY_SPECS.client_ui;
+    zoneBounds.push({
+      id: 'zone_client_ui',
+      layer: 'client_ui',
+      title: '01 · CLIENT UI',
+      subtitle: 'User screens & input boundary',
+      centerX: 0,
+      centerZ: -15.5,
+      width,
+      depth: 5.4,
+      y: 0.02,
+      colorHex: spec.colorHex,
+      colorCss: spec.colorCss,
+      nodeIds: clientNodes.map((n) => n.id),
+    });
+  }
+
+  // Tier 2: App Modules (Split into 2 clean horizontal sub-rows when > 5 so spacing stays airy)
+  if (moduleNodes.length > 0) {
+    const spacing = 5.9;
+    if (moduleNodes.length <= 5) {
+      layoutRow(moduleNodes, -6.2, 0.2, spacing);
+      const width = Math.max(14, (moduleNodes.length - 1) * spacing + 7.2);
+      const spec = LAYER_BOUNDARY_SPECS.app_modules;
+      zoneBounds.push({
+        id: 'zone_app_modules',
+        layer: 'app_modules',
+        title: '02 · APP MODULES',
+        subtitle: 'Feature boundaries & RBAC controls',
+        centerX: 0,
+        centerZ: -6.2,
+        width,
+        depth: 5.6,
+        y: 0.02,
+        colorHex: spec.colorHex,
+        colorCss: spec.colorCss,
+        nodeIds: moduleNodes.map((n) => n.id),
+      });
+    } else {
+      const splitIdx = Math.ceil(moduleNodes.length / 2);
+      const topRow = moduleNodes.slice(0, splitIdx);
+      const bottomRow = moduleNodes.slice(splitIdx);
+      layoutRow(topRow, -8.4, 0.2, spacing);
+      layoutRow(bottomRow, -3.2, 0.2, spacing);
+      const maxCols = Math.max(topRow.length, bottomRow.length);
+      const width = Math.max(16, (maxCols - 1) * spacing + 7.4);
+      const spec = LAYER_BOUNDARY_SPECS.app_modules;
+      zoneBounds.push({
+        id: 'zone_app_modules',
+        layer: 'app_modules',
+        title: '02 · APP MODULES',
+        subtitle: 'Feature boundaries & RBAC controls',
+        centerX: 0,
+        centerZ: -5.8,
+        width,
+        depth: 10.6,
+        y: 0.02,
+        colorHex: spec.colorHex,
+        colorCss: spec.colorCss,
+        nodeIds: moduleNodes.map((n) => n.id),
+      });
     }
   }
 
-  // 2. Client UI Layer (North Arc)
-  const clientNodes = nodes.filter((n) => n.layer === 'client_ui');
-  const clientSpacing = 6.2;
-  const clientStartX = -((clientNodes.length - 1) * clientSpacing) / 2;
-  clientNodes.forEach((n, idx) => {
-    const x = clientStartX + idx * clientSpacing;
-    const zCurve = -16.8 + Math.abs(x) * 0.14;
-    positions.set(n.id, new THREE.Vector3(x, 0.25, zCurve));
-  });
+  // Tier 3 & 4: Core Row — API & Auth (Left) | Real-Time Engine (Right)
+  const coreZ = 5.4;
+  if (apiNodes.length > 0 && rtNodes.length > 0) {
+    const apiSpacing = 6.2;
+    const rtSpacing = 6.2;
+    const apiWidth = Math.max(7.6, (apiNodes.length - 1) * apiSpacing + 6.4);
+    const rtWidth = Math.max(7.6, (rtNodes.length - 1) * rtSpacing + 6.4);
+    const gap = 3.2;
+    const totalW = apiWidth + gap + rtWidth;
+    const apiCenterX = -totalW / 2 + apiWidth / 2;
+    const rtCenterX = totalW / 2 - rtWidth / 2;
 
-  // 3. Data Persistence Layer (South Vault Row)
-  const storeNodes = nodes.filter((n) => n.layer === 'data_persistence');
-  const storeSpacing = 7.4;
-  const storeStartX = -((storeNodes.length - 1) * storeSpacing) / 2;
-  storeNodes.forEach((n, idx) => {
-    const x = storeStartX + idx * storeSpacing;
-    positions.set(n.id, new THREE.Vector3(x, 0.0, 16.2));
-  });
+    layoutRow(apiNodes, coreZ, 0.35, apiSpacing, apiCenterX);
+    layoutRow(rtNodes, coreZ, 0.35, rtSpacing, rtCenterX);
 
-  // 4. App Modules (Middle Stadium Ring - evenly spaced elliptical circuit)
-  const moduleNodes = nodes.filter((n) => n.layer === 'app_modules');
-  const count = Math.max(1, moduleNodes.length);
-  const rx = 14.2;
-  const rz = 10.6;
-  // Offset start angle slightly so nodes sit cleanly between north/south corridors
-  const startAngle = -Math.PI * 0.78;
-  moduleNodes.forEach((n, idx) => {
-    const angle = startAngle + (idx / count) * Math.PI * 2;
-    const x = Math.cos(angle) * rx;
-    const z = Math.sin(angle) * rz;
-    positions.set(n.id, new THREE.Vector3(Number(x.toFixed(2)), 0.15, Number(z.toFixed(2))));
-  });
+    const apiSpec = LAYER_BOUNDARY_SPECS.api_gateway;
+    zoneBounds.push({
+      id: 'zone_api_gateway',
+      layer: 'api_gateway',
+      title: '03 · API & AUTH CORE',
+      subtitle: 'Gateway, sessions & security',
+      centerX: apiCenterX,
+      centerZ: coreZ,
+      width: apiWidth,
+      depth: 5.8,
+      y: 0.06,
+      colorHex: apiSpec.colorHex,
+      colorCss: apiSpec.colorCss,
+      nodeIds: apiNodes.map((n) => n.id),
+    });
 
-  return positions;
+    const rtSpec = LAYER_BOUNDARY_SPECS.realtime_engine;
+    zoneBounds.push({
+      id: 'zone_realtime_engine',
+      layer: 'realtime_engine',
+      title: '04 · REAL-TIME ENGINE',
+      subtitle: 'Live WebSocket push channels',
+      centerX: rtCenterX,
+      centerZ: coreZ,
+      width: rtWidth,
+      depth: 5.8,
+      y: 0.06,
+      colorHex: rtSpec.colorHex,
+      colorCss: rtSpec.colorCss,
+      nodeIds: rtNodes.map((n) => n.id),
+    });
+  } else {
+    if (apiNodes.length > 0) {
+      layoutRow(apiNodes, coreZ, 0.35, 6.2);
+      const spec = LAYER_BOUNDARY_SPECS.api_gateway;
+      zoneBounds.push({
+        id: 'zone_api_gateway',
+        layer: 'api_gateway',
+        title: '03 · API & AUTH CORE',
+        subtitle: 'Gateway, sessions & security',
+        centerX: 0,
+        centerZ: coreZ,
+        width: Math.max(10.5, (apiNodes.length - 1) * 6.2 + 6.8),
+        depth: 5.8,
+        y: 0.06,
+        colorHex: spec.colorHex,
+        colorCss: spec.colorCss,
+        nodeIds: apiNodes.map((n) => n.id),
+      });
+    }
+    if (rtNodes.length > 0) {
+      layoutRow(rtNodes, coreZ, 0.35, 6.2);
+      const spec = LAYER_BOUNDARY_SPECS.realtime_engine;
+      zoneBounds.push({
+        id: 'zone_realtime_engine',
+        layer: 'realtime_engine',
+        title: '04 · REAL-TIME ENGINE',
+        subtitle: 'Live WebSocket push channels',
+        centerX: 0,
+        centerZ: coreZ,
+        width: Math.max(10.5, (rtNodes.length - 1) * 6.2 + 6.8),
+        depth: 5.8,
+        y: 0.06,
+        colorHex: spec.colorHex,
+        colorCss: spec.colorCss,
+        nodeIds: rtNodes.map((n) => n.id),
+      });
+    }
+  }
+
+  // Tier 5: Data Persistence (South)
+  if (storeNodes.length > 0) {
+    const spacing = 6.6;
+    layoutRow(storeNodes, 14.4, 0.2, spacing);
+    const width = Math.max(12, (storeNodes.length - 1) * spacing + 7.4);
+    const spec = LAYER_BOUNDARY_SPECS.data_persistence;
+    zoneBounds.push({
+      id: 'zone_data_persistence',
+      layer: 'data_persistence',
+      title: '05 · DATA STORES',
+      subtitle: 'Persistent storage & audit vault',
+      centerX: 0,
+      centerZ: 14.4,
+      width,
+      depth: 5.5,
+      y: 0.02,
+      colorHex: spec.colorHex,
+      colorCss: spec.colorCss,
+      nodeIds: storeNodes.map((n) => n.id),
+    });
+  }
+
+  return { positions, zoneBounds };
+}
+
+function drawZoneLabelCanvas(title: string, subtitle: string, colorCss: string): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = 640;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Subtle dark slate backing strip for effortless contrast
+  ctx.fillStyle = 'rgba(7, 13, 26, 0.86)';
+  ctx.beginPath();
+  ctx.roundRect(8, 8, canvas.width - 16, canvas.height - 16, 12);
+  ctx.fill();
+
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = colorCss;
+  ctx.stroke();
+
+  ctx.fillStyle = colorCss;
+  ctx.font = '800 30px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, 30, 38);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '600 18px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
+  ctx.fillText(subtitle, 30, 68);
+
+  return canvas;
+}
+
+export function createBoundaryZoneMesh(
+  zone: TierLayoutResult['zoneBounds'][number],
+  maxAnisotropy: number
+): BoundaryZoneHandle {
+  const group = new THREE.Group();
+  group.position.set(zone.centerX, zone.y, zone.centerZ);
+
+  // Soft translucent floor deck defining the working boundary
+  const fillMaterial = new THREE.MeshBasicMaterial({
+    color: zone.colorHex,
+    transparent: true,
+    opacity: 0.085,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const padGeo = new THREE.PlaneGeometry(zone.width, zone.depth);
+  const pad = new THREE.Mesh(padGeo, fillMaterial);
+  pad.rotation.x = -Math.PI / 2;
+  group.add(pad);
+
+  // Crisp glowing perimeter rails (4 slim bars forming a distinct boundary rectangle)
+  const borderMaterial = new THREE.MeshBasicMaterial({
+    color: zone.colorHex,
+    transparent: true,
+    opacity: 0.68,
+  });
+  const railThickness = 0.09;
+  const railHeight = 0.05;
+
+  const frontRail = new THREE.Mesh(
+    new THREE.BoxGeometry(zone.width, railHeight, railThickness),
+    borderMaterial
+  );
+  frontRail.position.set(0, 0.025, zone.depth / 2);
+  group.add(frontRail);
+
+  const backRail = new THREE.Mesh(
+    new THREE.BoxGeometry(zone.width, railHeight, railThickness),
+    borderMaterial
+  );
+  backRail.position.set(0, 0.025, -zone.depth / 2);
+  group.add(backRail);
+
+  const leftRail = new THREE.Mesh(
+    new THREE.BoxGeometry(railThickness, railHeight, zone.depth),
+    borderMaterial
+  );
+  leftRail.position.set(-zone.width / 2, 0.025, 0);
+  group.add(leftRail);
+
+  const rightRail = new THREE.Mesh(
+    new THREE.BoxGeometry(railThickness, railHeight, zone.depth),
+    borderMaterial
+  );
+  rightRail.position.set(zone.width / 2, 0.025, 0);
+  group.add(rightRail);
+
+  // Subtle corner posts so the boundary reads cleanly from 3/4 view
+  const cornerGeo = new THREE.BoxGeometry(0.18, 0.28, 0.18);
+  const corners: Array<[number, number]> = [
+    [-zone.width / 2, -zone.depth / 2],
+    [zone.width / 2, -zone.depth / 2],
+    [-zone.width / 2, zone.depth / 2],
+    [zone.width / 2, zone.depth / 2],
+  ];
+  for (const [cx, cz] of corners) {
+    const post = new THREE.Mesh(cornerGeo, borderMaterial);
+    post.position.set(cx, 0.14, cz);
+    group.add(post);
+  }
+
+  // Flat readable floor label mounted at the front-left edge of the zone
+  const labelCanvas = drawZoneLabelCanvas(zone.title, zone.subtitle, zone.colorCss);
+  const labelTexture = new THREE.CanvasTexture(labelCanvas);
+  labelTexture.colorSpace = THREE.SRGBColorSpace;
+  labelTexture.anisotropy = Math.min(8, maxAnisotropy);
+  labelTexture.needsUpdate = true;
+
+  const labelMat = new THREE.MeshBasicMaterial({
+    map: labelTexture,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const labelWidth = Math.min(7.2, zone.width * 0.62);
+  const labelHeight = labelWidth * (96 / 640);
+  const labelPlane = new THREE.Mesh(new THREE.PlaneGeometry(labelWidth, labelHeight), labelMat);
+  labelPlane.rotation.x = -Math.PI / 2;
+  labelPlane.position.set(-zone.width / 2 + labelWidth / 2 + 0.35, 0.045, zone.depth / 2 - labelHeight / 2 - 0.18);
+  group.add(labelPlane);
+
+  return {
+    id: zone.id,
+    layer: zone.layer,
+    group,
+    borderMaterial,
+    fillMaterial,
+    labelTexture,
+    baseColorHex: zone.colorHex,
+  };
+}
+
+export function disposeBoundaryZone(zone: BoundaryZoneHandle) {
+  zone.labelTexture.dispose();
+  const seenGeo = new Set<THREE.BufferGeometry>();
+  const seenMat = new Set<THREE.Material>();
+  zone.group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      if (obj.geometry && !seenGeo.has(obj.geometry)) {
+        seenGeo.add(obj.geometry);
+        obj.geometry.dispose();
+      }
+      const m = obj.material;
+      if (Array.isArray(m)) {
+        m.forEach((mat) => {
+          if (!seenMat.has(mat)) {
+            seenMat.add(mat);
+            mat.dispose();
+          }
+        });
+      } else if (m && !seenMat.has(m)) {
+        seenMat.add(m);
+        m.dispose();
+      }
+    }
+  });
 }
 
 function drawBadgeCanvas(
@@ -115,50 +461,88 @@ function drawBadgeCanvas(
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  const palette = STATUS_COLORS[node.status] || STATUS_COLORS.healthy;
+  const statusMeta = STATUS_VISUAL_META[node.status] || STATUS_VISUAL_META.healthy;
+  const accentCss = selected ? '#38bdf8' : statusMeta.textCss;
 
-  // Crisp slate-dark architectural plaque
-  ctx.fillStyle = selected ? 'rgba(15, 23, 42, 0.96)' : 'rgba(9, 14, 26, 0.9)';
+  // High-contrast crisp plaque
+  ctx.fillStyle = selected
+    ? 'rgba(15, 23, 42, 0.98)'
+    : node.isOverloaded
+    ? 'rgba(42, 10, 18, 0.96)'
+    : node.isWeak
+    ? 'rgba(38, 24, 6, 0.96)'
+    : 'rgba(11, 19, 36, 0.94)';
   ctx.beginPath();
   ctx.roundRect(6, 6, w - 12, h - 12, 16);
   ctx.fill();
 
-  ctx.lineWidth = selected ? 4 : 2.5;
-  ctx.strokeStyle = selected ? '#38bdf8' : palette.css;
+  ctx.lineWidth = selected ? 4.5 : node.isOverloaded || node.isWeak ? 3.5 : 2.5;
+  ctx.strokeStyle = accentCss;
   ctx.stroke();
 
-  // Status indicator bar on left edge
-  ctx.fillStyle = palette.css;
-  ctx.beginPath();
-  ctx.roundRect(14, 16, 8, h - 32, 4);
-  ctx.fill();
-
-  // Node Short Name
+  // Top row: Node Short Name + Right Status Tag
   ctx.fillStyle = '#f8fafc';
-  ctx.font = '700 26px Inter, system-ui, -apple-system, sans-serif';
+  ctx.font = '800 25px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(node.shortLabel, 34, 38, w - 52);
+  ctx.fillText(node.shortLabel, 24, 38, w - 148);
 
-  // Live telemetry line: RPM / Views / Load%
-  const rpm = node.hitsLastMinute + node.clientViewsLastMinute;
-  const metricText =
+  // Status tag pill on plaque right
+  const tagText = statusMeta.shortLabel;
+  ctx.font = '800 16px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
+  const tagW = Math.max(66, ctx.measureText(tagText).width + 20);
+  const tagX = w - 22 - tagW;
+  ctx.fillStyle =
+    node.status === 'overloaded'
+      ? '#dc2626'
+      : node.status === 'weak'
+      ? '#d97706'
+      : node.status === 'busy'
+      ? '#0284c7'
+      : node.status === 'disabled'
+      ? '#475569'
+      : '#059669';
+  ctx.beginPath();
+  ctx.roundRect(tagX, 20, tagW, 32, 8);
+  ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.fillText(tagText, tagX + tagW / 2, 37);
+
+  // Middle row: Load progress bar
+  const barX = 24;
+  const barY = 66;
+  const barW = w - 48;
+  const barH = 12;
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 6);
+  ctx.fill();
+
+  const loadPct = node.status === 'disabled' ? 0 : Math.max(4, Math.min(100, node.loadScore));
+  if (loadPct > 0) {
+    ctx.fillStyle = statusMeta.textCss;
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, (barW * loadPct) / 100, barH, 6);
+    ctx.fill();
+  }
+
+  // Bottom row: Crisp live metrics
+  const rpm = getNodeTrafficPerMin(node);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = node.isOverloaded ? '#fecaca' : node.isWeak ? '#fde68a' : '#cbd5e1';
+  ctx.font = '600 18px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
+  const metricLine =
     node.status === 'disabled'
-      ? 'LOCKED BY ADMIN'
-      : `${rpm}/m  •  LOAD ${node.loadScore}%`;
-
-  ctx.fillStyle = node.isOverloaded
-    ? '#fca5a5'
-    : node.isWeak
-    ? '#fde68a'
-    : '#94a3b8';
-  ctx.font = '600 18px Inter, system-ui, -apple-system, sans-serif';
-  ctx.fillText(metricText, 34, 74, w - 52);
+      ? 'LOCKED · Admin Control'
+      : `${rpm}/m  ·  LOAD ${node.loadScore}%  ·  ${node.avgLatencyMs}ms`;
+  ctx.fillText(metricLine, 24, 100, w - 48);
 }
 
 /**
- * Creates a multi-part procedural 3D architectural node tailored to its layer.
- * Follows clean PBR material conventions and zero allocations on frame tick.
+ * Creates a clean, bright, high-contrast procedural 3D architectural node tailored to its layer.
+ * Distinct silhouettes make layer boundaries immediately recognizable at a glance.
  */
 export function createArchitectureNodeMesh(
   node: ArchitectureNodeTelemetry,
@@ -169,240 +553,257 @@ export function createArchitectureNodeMesh(
   group.position.copy(position);
   group.userData = { nodeId: node.id };
 
-  const statusPalette = STATUS_COLORS[node.status] || STATUS_COLORS.healthy;
-  const baseLayerColor = LAYER_BASE_COLORS[node.layer] || 0x10b981;
+  const statusMeta = STATUS_VISUAL_META[node.status] || STATUS_VISUAL_META.healthy;
+  const layerSpec = LAYER_BOUNDARY_SPECS[node.layer] || LAYER_BOUNDARY_SPECS.app_modules;
 
-  // Shared materials owned by this node group (disposed cleanly on teardown)
-  const chassisMat = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
-    roughness: 0.42,
-    metalness: 0.72,
+  // Higher-contrast brushed graphite/slate chassis so nodes stand out clearly from the floor
+  const chassisMaterial = new THREE.MeshStandardMaterial({
+    color: 0x243247,
+    roughness: 0.45,
+    metalness: 0.55,
+    transparent: true,
+    opacity: 1,
   });
-  const trimMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
+  const trimMaterial = new THREE.MeshStandardMaterial({
+    color: 0x475569,
     roughness: 0.3,
-    metalness: 0.85,
+    metalness: 0.78,
+    transparent: true,
+    opacity: 1,
   });
   const accentMaterial = new THREE.MeshStandardMaterial({
-    color: baseLayerColor,
-    emissive: statusPalette.emissive,
-    emissiveIntensity: 0.55,
-    roughness: 0.28,
-    metalness: 0.65,
+    color: layerSpec.colorHex,
+    emissive: statusMeta.emissiveHex,
+    emissiveIntensity: 0.75,
+    roughness: 0.25,
+    metalness: 0.45,
+    transparent: true,
+    opacity: 1,
   });
   const crystalMaterial = new THREE.MeshStandardMaterial({
-    color: statusPalette.main,
-    emissive: statusPalette.emissive,
-    emissiveIntensity: 1.0,
+    color: statusMeta.colorHex,
+    emissive: statusMeta.emissiveHex,
+    emissiveIntensity: 1.15,
     roughness: 0.16,
-    metalness: 0.35,
+    metalness: 0.25,
+    transparent: true,
+    opacity: 1,
   });
   const ringMaterial = new THREE.MeshBasicMaterial({
-    color: statusPalette.main,
+    color: statusMeta.colorHex,
     transparent: true,
-    opacity: 0.75,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+  });
+  const alertRingMaterial = new THREE.MeshBasicMaterial({
+    color: node.isOverloaded ? 0xef4444 : 0xf59e0b,
+    transparent: true,
+    opacity: 0.9,
     side: THREE.DoubleSide,
   });
   const beaconMaterial = new THREE.MeshStandardMaterial({
     color: 0xf59e0b,
     emissive: 0xd97706,
-    emissiveIntensity: 1.35,
+    emissiveIntensity: 1.45,
     roughness: 0.2,
-    metalness: 0.4,
+    metalness: 0.3,
+    transparent: true,
+    opacity: 1,
+  });
+  const loadColumnMaterial = new THREE.MeshStandardMaterial({
+    color: statusMeta.colorHex,
+    emissive: statusMeta.emissiveHex,
+    emissiveIntensity: 0.9,
+    roughness: 0.2,
+    metalness: 0.3,
+    transparent: true,
+    opacity: 1,
   });
 
-  // Invisible raycast hit proxy cylinder covering the full footprint for reliable clicking
+  // Invisible raycast hit proxy for effortless clicking
   const hitProxy = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.55, 1.55, 3.6, 12),
+    new THREE.CylinderGeometry(1.75, 1.75, 4.2, 10),
     new THREE.MeshBasicMaterial({ visible: false })
   );
-  hitProxy.position.y = 1.6;
+  hitProxy.position.y = 1.9;
   hitProxy.userData = { nodeId: node.id };
   group.add(hitProxy);
 
-  // Layer-specific multi-part geometric architecture
-  let towerTopY = 2.05;
-  if (node.layer === 'api_gateway' || node.layer === 'realtime_engine') {
-    const scale = node.id === 'core_api_gateway' ? 1.3 : 1.0;
+  let towerTopY = 2.1;
 
-    // 1. Octagonal pedestal plinth
-    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.15 * scale, 1.35 * scale, 0.34, 8), chassisMat);
-    plinth.position.y = 0.17;
-    plinth.castShadow = true;
-    plinth.receiveShadow = true;
-    group.add(plinth);
+  if (node.layer === 'api_gateway') {
+    const scale = node.id === 'core_api_gateway' ? 1.24 : 1.02;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.22 * scale, 1.4 * scale, 0.28, 8), chassisMaterial);
+    base.position.y = 0.14;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    group.add(base);
 
-    // 2. Stepped reactor collar
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.88 * scale, 1.05 * scale, 0.28, 8), trimMat);
-    collar.position.y = 0.48;
-    collar.castShadow = true;
-    group.add(collar);
-
-    // 3. Central energy core column
-    const coreColumn = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.44 * scale, 0.52 * scale, 1.25 * scale, 16),
+    const core = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.5 * scale, 0.58 * scale, 1.25 * scale, 16),
       accentMaterial
     );
-    coreColumn.position.y = 1.12 * scale;
-    coreColumn.castShadow = true;
-    group.add(coreColumn);
+    core.position.y = 0.88 * scale;
+    core.castShadow = true;
+    group.add(core);
 
-    // 4. 4 vertical structural ribs around the reactor
-    for (let i = 0; i < 4; i++) {
-      const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.14 * scale, 1.15 * scale, 0.28 * scale), trimMat);
-      rib.position.set(Math.cos(ang) * 0.68 * scale, 1.1 * scale, Math.sin(ang) * 0.68 * scale);
-      rib.rotation.y = -ang;
-      rib.castShadow = true;
-      group.add(rib);
-    }
+    const arch = new THREE.Mesh(
+      new THREE.TorusGeometry(0.86 * scale, 0.11 * scale, 10, 24, Math.PI),
+      trimMaterial
+    );
+    arch.position.y = 0.38 * scale;
+    arch.castShadow = true;
+    group.add(arch);
 
-    // 5. Crown platform
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.75 * scale, 0.62 * scale, 0.22, 8), chassisMat);
-    crown.position.y = 1.82 * scale;
-    crown.castShadow = true;
-    group.add(crown);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.76 * scale, 0.64 * scale, 0.2, 8), chassisMaterial);
+    cap.position.y = 1.56 * scale;
+    group.add(cap);
 
-    towerTopY = 2.45 * scale;
+    towerTopY = 2.18 * scale;
+  } else if (node.layer === 'realtime_engine') {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.32, 0.26, 12), chassisMaterial);
+    base.position.y = 0.13;
+    base.castShadow = true;
+    group.add(base);
+
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 1.35, 12), trimMaterial);
+    mast.position.y = 0.9;
+    mast.castShadow = true;
+    group.add(mast);
+
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.78, 0.16, 18), accentMaterial);
+    collar.position.y = 0.95;
+    group.add(collar);
+
+    const dish = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.68, 0.28, 0.26, 18),
+      chassisMaterial
+    );
+    dish.position.y = 1.48;
+    group.add(dish);
+
+    towerTopY = 2.15;
   } else if (node.layer === 'client_ui') {
-    // Client UI Portal Terminal (angled console + sleek screen frame + glowing display)
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.22, 1.35), chassisMat);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.22, 1.35), chassisMaterial);
     base.position.y = 0.11;
     base.castShadow = true;
     base.receiveShadow = true;
     group.add(base);
 
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.72, 0.35), trimMat);
-    neck.position.set(0, 0.56, -0.2);
-    neck.castShadow = true;
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.52, 0.28), trimMaterial);
+    neck.position.set(0, 0.44, -0.18);
     group.add(neck);
 
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.95, 1.18, 0.14), trimMat);
-    frame.position.set(0, 1.18, -0.05);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.16, 0.16), trimMaterial);
+    frame.position.set(0, 1.06, -0.04);
     frame.rotation.x = -0.18;
     frame.castShadow = true;
     group.add(frame);
 
-    const screen = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.96, 0.06), accentMaterial);
-    screen.position.set(0, 1.18, 0.02);
+    const screen = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.92, 0.06), accentMaterial);
+    screen.position.set(0, 1.06, 0.03);
     screen.rotation.x = -0.18;
     group.add(screen);
 
-    towerTopY = 2.25;
+    towerTopY = 2.08;
   } else if (node.layer === 'data_persistence') {
-    // Data Persistence Vault Silo (dual stacked canisters + armored dome + bridge cap)
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.22, 1.6), chassisMat);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.22, 1.55), chassisMaterial);
     pad.position.y = 0.11;
     pad.castShadow = true;
-    pad.receiveShadow = true;
     group.add(pad);
 
-    [-0.5, 0.5].forEach((offsetX) => {
-      const silo = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 1.28, 16), trimMat);
-      silo.position.set(offsetX, 0.85, 0);
+    [-0.52, 0.52].forEach((offsetX) => {
+      const silo = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 1.18, 16), trimMaterial);
+      silo.position.set(offsetX, 0.78, 0);
       silo.castShadow = true;
       group.add(silo);
 
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.14, 16), accentMaterial);
-      band.position.set(offsetX, 1.05, 0);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.18, 16), accentMaterial);
+      band.position.set(offsetX, 0.96, 0);
       group.add(band);
 
       const cap = new THREE.Mesh(
         new THREE.SphereGeometry(0.38, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
-        chassisMat
+        chassisMaterial
       );
-      cap.position.set(offsetX, 1.49, 0);
+      cap.position.set(offsetX, 1.37, 0);
       group.add(cap);
     });
 
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.16, 0.38), chassisMat);
-    bridge.position.set(0, 1.56, 0);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.14, 0.36), chassisMaterial);
+    bridge.position.set(0, 1.44, 0);
     group.add(bridge);
 
-    towerTopY = 2.15;
+    towerTopY = 2.02;
   } else {
-    // App Module Processor Tower (Hex pedestal + chamfered core + side heat-sink fins + top cap)
-    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 1.0, 0.24, 6), chassisMat);
-    pedestal.position.y = 0.12;
-    pedestal.castShadow = true;
-    pedestal.receiveShadow = true;
-    group.add(pedestal);
+    // App Module Hex Hub
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.12, 0.24, 6), chassisMaterial);
+    pad.position.y = 0.12;
+    pad.castShadow = true;
+    pad.receiveShadow = true;
+    group.add(pad);
 
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.18, 0.94), trimMat);
-    chassis.position.y = 0.82;
-    chassis.castShadow = true;
-    group.add(chassis);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.26, 1.04, 1.0), trimMaterial);
+    body.position.y = 0.72;
+    body.castShadow = true;
+    group.add(body);
 
-    // Side cooling fins
-    [-0.6, 0.6].forEach((fx) => {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.96, 0.72), chassisMat);
-      fin.position.set(fx, 0.8, 0);
-      fin.castShadow = true;
-      group.add(fin);
-    });
+    const frontFace = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.72, 0.08), accentMaterial);
+    frontFace.position.set(0, 0.72, 0.51);
+    group.add(frontFace);
 
-    // Illuminated front telemetry blade
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.86, 0.08), accentMaterial);
-    blade.position.set(0, 0.82, 0.48);
-    group.add(blade);
-
-    const topDeck = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.72, 0.16, 6), chassisMat);
-    topDeck.position.y = 1.49;
-    topDeck.castShadow = true;
+    const topDeck = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.78, 0.16, 6), chassisMaterial);
+    topDeck.position.y = 1.32;
     group.add(topDeck);
 
-    towerTopY = 2.02;
+    towerTopY = 1.88;
   }
 
-  // Real-time 3 vertical telemetry meter bars mounted alongside the base (Load / Latency / Errors)
-  const meterBars: THREE.Mesh[] = [];
-  const barMaterials: THREE.MeshStandardMaterial[] = [];
-  const barGeo = new THREE.BoxGeometry(0.14, 1.0, 0.14);
-  for (let b = 0; b < 3; b++) {
-    const bMat = new THREE.MeshStandardMaterial({
-      color: b === 0 ? 0x10b981 : b === 1 ? 0x38bdf8 : 0xf43f5e,
-      emissive: b === 0 ? 0x059669 : b === 1 ? 0x0284c7 : 0xe11d48,
-      emissiveIntensity: 0.75,
-      roughness: 0.25,
-      metalness: 0.5,
-    });
-    const bar = new THREE.Mesh(barGeo, bMat);
-    bar.position.set(-0.98 + b * 0.2, 0.22, 0.92);
-    bar.scale.y = 0.12;
-    bar.position.y = 0.14 + 0.06;
-    group.add(bar);
-    meterBars.push(bar);
-    barMaterials.push(bMat);
-  }
+  // Physical side Load Column (instant visual height gauge of node load 0..100%)
+  const loadBack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.26, 0.22), chassisMaterial);
+  loadBack.position.set(1.18, 0.65, 0.42);
+  group.add(loadBack);
 
-  // Floating rotating status crystal above structure
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), crystalMaterial);
+  const loadColumn = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.0, 0.16), loadColumnMaterial);
+  const initRatio = Math.max(0.1, Math.min(1, node.loadScore / 100));
+  loadColumn.scale.y = initRatio * 1.16;
+  loadColumn.position.set(1.18, 0.09 + (initRatio * 1.16) / 2, 0.5);
+  group.add(loadColumn);
+
+  // Floating status crystal + orbital ring
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), crystalMaterial);
   crystal.position.y = towerTopY;
   group.add(crystal);
 
-  // Orbital ring around crystal
-  const orbitalRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.035, 10, 32), ringMaterial);
+  const orbitalRing = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.036, 10, 28), ringMaterial);
   orbitalRing.position.y = towerTopY;
   orbitalRing.rotation.x = Math.PI * 0.36;
   group.add(orbitalRing);
 
-  // Ground telemetry halo ring (highlights overloads & selection)
-  const baseGlowRing = new THREE.Mesh(new THREE.RingGeometry(1.12, 1.28, 36), ringMaterial);
+  // Base footprint halo ring
+  const baseGlowRing = new THREE.Mesh(new THREE.RingGeometry(1.22, 1.4, 36), ringMaterial);
   baseGlowRing.rotation.x = -Math.PI / 2;
-  baseGlowRing.position.y = 0.025;
+  baseGlowRing.position.y = 0.03;
   group.add(baseGlowRing);
 
-  // Weak-Node Pinpoint Diamond Beacon hovering cleanly higher above crystal (hidden unless weak/disabled)
-  const weakBeacon = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.44, 4), beaconMaterial);
-  weakBeacon.position.y = towerTopY + 0.78;
-  weakBeacon.rotation.x = Math.PI; // pointing downward cleanly toward weak module!
-  weakBeacon.visible = node.isWeak;
+  // Dedicated outer alert ring for Weak / Overloaded visibility
+  const alertRing = new THREE.Mesh(new THREE.RingGeometry(1.52, 1.72, 36), alertRingMaterial);
+  alertRing.rotation.x = -Math.PI / 2;
+  alertRing.position.y = 0.035;
+  alertRing.visible = node.isOverloaded || node.isWeak;
+  group.add(alertRing);
+
+  // Downward alert diamond beacon hovering over weak / overloaded nodes
+  const weakBeacon = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.48, 4), beaconMaterial);
+  weakBeacon.position.y = towerTopY + 0.72;
+  weakBeacon.rotation.x = Math.PI;
+  weakBeacon.visible = node.isWeak || node.isOverloaded;
   group.add(weakBeacon);
 
-  // Crisp 3D Plaque Sprite directly above node
+  // High-contrast 2D Plaque Sprite
   const badgeCanvas = document.createElement('canvas');
-  badgeCanvas.width = 360;
-  badgeCanvas.height = 104;
+  badgeCanvas.width = 400;
+  badgeCanvas.height = 126;
   drawBadgeCanvas(badgeCanvas, node, false);
 
   const badgeTexture = new THREE.CanvasTexture(badgeCanvas);
@@ -415,16 +816,17 @@ export function createArchitectureNodeMesh(
     transparent: true,
     depthTest: false,
     depthWrite: false,
+    opacity: 1,
   });
   const badgeSprite = new THREE.Sprite(badgeMaterial);
-  badgeSprite.scale.set(3.2, 0.92, 1);
-  badgeSprite.position.set(0, towerTopY + 1.22, 0);
-  badgeSprite.renderOrder = 20;
+  badgeSprite.scale.set(3.65, 1.15, 1);
+  badgeSprite.position.set(0, towerTopY + 1.24, 0);
+  badgeSprite.renderOrder = 25;
   badgeSprite.userData = { nodeId: node.id };
   group.add(badgeSprite);
 
-  const rpm = node.hitsLastMinute + node.clientViewsLastMinute;
-  const sig = `${node.status}|${node.shortLabel}|${rpm}|${node.loadScore}|0`;
+  const rpm = getNodeTrafficPerMin(node);
+  const sig = `${node.status}|${node.shortLabel}|${rpm}|${node.loadScore}|${node.avgLatencyMs}|0`;
 
   return {
     nodeId: node.id,
@@ -434,95 +836,123 @@ export function createArchitectureNodeMesh(
     crystal,
     orbitalRing,
     baseGlowRing,
+    alertRing,
     weakBeacon,
-    meterBars,
+    loadColumn,
+    chassisMaterial,
+    trimMaterial,
     accentMaterial,
     crystalMaterial,
     ringMaterial,
+    alertRingMaterial,
     beaconMaterial,
-    barMaterials,
+    loadColumnMaterial,
     badgeSprite,
+    badgeMaterial,
     badgeTexture,
     badgeCanvas,
     lastBadgeSignature: sig,
     lastStatus: node.status,
     lastLoadScore: node.loadScore,
     lastIsWeak: node.isWeak,
+    lastIsOverloaded: node.isOverloaded,
     lastIsSelected: false,
     baseY: towerTopY,
+    dimFactor: 1,
+    pulseBoost: 0,
   };
 }
 
-/**
- * Updates existing node visual handle in place without recreating geometry/materials.
- */
 export function updateArchitectureNodeVisual(
   handle: Node3DVisualHandle,
   node: ArchitectureNodeTelemetry,
   selected: boolean
 ) {
-  const palette = STATUS_COLORS[node.status] || STATUS_COLORS.healthy;
+  const statusMeta = STATUS_VISUAL_META[node.status] || STATUS_VISUAL_META.healthy;
 
-  handle.crystalMaterial.color.setHex(palette.main);
-  handle.crystalMaterial.emissive.setHex(palette.emissive);
+  handle.crystalMaterial.color.setHex(statusMeta.colorHex);
+  handle.crystalMaterial.emissive.setHex(statusMeta.emissiveHex);
   handle.crystalMaterial.emissiveIntensity =
-    node.status === 'overloaded' ? 1.75 : node.status === 'disabled' ? 0.25 : 1.05;
+    node.status === 'overloaded' ? 1.85 : node.status === 'disabled' ? 0.2 : 1.15;
 
-  handle.accentMaterial.emissive.setHex(palette.emissive);
+  handle.accentMaterial.emissive.setHex(statusMeta.emissiveHex);
   handle.accentMaterial.emissiveIntensity =
-    node.status === 'disabled' ? 0.12 : node.isOverloaded ? 1.25 : 0.6;
+    node.status === 'disabled' ? 0.15 : node.isOverloaded ? 1.35 : 0.72;
 
-  handle.ringMaterial.color.setHex(selected ? 0x38bdf8 : palette.main);
-  handle.ringMaterial.opacity = selected ? 0.95 : node.isOverloaded ? 0.9 : node.status === 'disabled' ? 0.28 : 0.72;
+  handle.ringMaterial.color.setHex(selected ? 0x38bdf8 : statusMeta.colorHex);
 
-  handle.weakBeacon.visible = node.isWeak;
-  if (node.isWeak) {
-    const beaconHex =
-      node.weakSeverity === 'high' ? 0xef4444 : node.weakSeverity === 'medium' ? 0xf59e0b : 0xfbbf24;
-    handle.beaconMaterial.color.setHex(beaconHex);
-    handle.beaconMaterial.emissive.setHex(beaconHex);
+  const showAlert = node.isOverloaded || node.isWeak;
+  handle.alertRing.visible = showAlert;
+  handle.weakBeacon.visible = showAlert;
+  if (showAlert) {
+    const alertHex = node.isOverloaded
+      ? 0xef4444
+      : node.weakSeverity === 'high'
+      ? 0xf43f5e
+      : 0xf59e0b;
+    handle.alertRingMaterial.color.setHex(alertHex);
+    handle.beaconMaterial.color.setHex(alertHex);
+    handle.beaconMaterial.emissive.setHex(alertHex);
   }
 
-  // Update 3 real-time meter bars: [0]=Load Score, [1]=Latency ratio, [2]=Error rate
-  const loadRatio = Math.max(0.08, Math.min(1.0, node.loadScore / 100));
-  const latencyRatio = Math.max(0.08, Math.min(1.0, node.p95LatencyMs / 850));
-  const errRatio = Math.max(0.06, Math.min(1.0, node.errorRatePct / 25));
-  const ratios = [loadRatio, latencyRatio, errRatio];
+  // Update vertical side Load Gauge column
+  const ratio = node.status === 'disabled' ? 0.06 : Math.max(0.08, Math.min(1, node.loadScore / 100));
+  const colH = ratio * 1.16;
+  handle.loadColumn.scale.y = colH;
+  handle.loadColumn.position.y = 0.09 + colH * 0.5;
+  handle.loadColumnMaterial.color.setHex(statusMeta.colorHex);
+  handle.loadColumnMaterial.emissive.setHex(statusMeta.emissiveHex);
 
-  for (let i = 0; i < handle.meterBars.length; i++) {
-    const bar = handle.meterBars[i];
-    const h = ratios[i] * 1.1;
-    bar.scale.y = h;
-    bar.position.y = 0.14 + h * 0.5;
-  }
-
-  // Redraw canvas sprite only when rendered values or selection change
-  const rpm = node.hitsLastMinute + node.clientViewsLastMinute;
-  const sig = `${node.status}|${node.shortLabel}|${rpm}|${node.loadScore}|${selected ? 1 : 0}`;
+  // Redraw sprite plaque only when state changes
+  const rpm = getNodeTrafficPerMin(node);
+  const sig = `${node.status}|${node.shortLabel}|${rpm}|${node.loadScore}|${node.avgLatencyMs}|${selected ? 1 : 0}`;
   if (sig !== handle.lastBadgeSignature) {
     drawBadgeCanvas(handle.badgeCanvas, node, selected);
     handle.badgeTexture.needsUpdate = true;
     handle.lastBadgeSignature = sig;
   }
 
-  handle.badgeSprite.scale.set(selected ? 3.55 : 3.2, selected ? 1.02 : 0.92, 1);
+  handle.badgeSprite.scale.set(selected ? 4.05 : 3.65, selected ? 1.28 : 1.15, 1);
   handle.lastStatus = node.status;
   handle.lastLoadScore = node.loadScore;
   handle.lastIsWeak = node.isWeak;
+  handle.lastIsOverloaded = node.isOverloaded;
   handle.lastIsSelected = selected;
+}
+
+export function applyNodeDimOpacity(handle: Node3DVisualHandle, opacity: number) {
+  handle.dimFactor = opacity;
+  handle.chassisMaterial.opacity = opacity;
+  handle.trimMaterial.opacity = opacity;
+  handle.accentMaterial.opacity = opacity;
+  handle.crystalMaterial.opacity = opacity;
+  handle.loadColumnMaterial.opacity = opacity;
+  handle.badgeMaterial.opacity = Math.max(0.22, opacity);
+  handle.ringMaterial.opacity = (handle.lastIsSelected ? 0.96 : 0.8) * opacity;
+  handle.alertRingMaterial.opacity = 0.9 * opacity;
+  handle.beaconMaterial.opacity = opacity;
 }
 
 export function disposeArchitectureNodeVisual(handle: Node3DVisualHandle) {
   handle.badgeTexture.dispose();
+  const seenGeo = new Set<THREE.BufferGeometry>();
+  const seenMat = new Set<THREE.Material>();
   handle.group.traverse((obj) => {
     if (obj instanceof THREE.Mesh || obj instanceof THREE.Sprite) {
-      if ('geometry' in obj && obj.geometry) {
+      if ('geometry' in obj && obj.geometry && !seenGeo.has(obj.geometry)) {
+        seenGeo.add(obj.geometry);
         obj.geometry.dispose();
       }
       const mat = obj.material;
       if (Array.isArray(mat)) {
-        mat.forEach((m) => m.dispose());
-      } else if (mat) {
+        mat.forEach((m) => {
+          if (!seenMat.has(m)) {
+            seenMat.add(m);
+            m.dispose();
+          }
+        });
+      } else if (mat && !seenMat.has(mat)) {
+        seenMat.add(mat);
         mat.dispose();
       }
     }

@@ -46,6 +46,8 @@ import {
 } from '../../utils/rbac';
 import { appFunctionsService } from '../../services/appFunctionsService';
 import { authService } from '../../services/authService';
+import { useBroadcastAccess } from '../../hooks/useBroadcastAccess';
+import { ReferralRewardTargetsCard } from '../broadcast/ReferralRewardTargetsCard';
 
 interface MoreDrawerModalProps {
   isOpen: boolean;
@@ -112,10 +114,14 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
     return appFunctionsService.subscribe(() => setFnRevision((v) => v + 1));
   }, []);
 
+  const broadcastAccess = useBroadcastAccess(user);
+
   if (!isOpen) return null;
 
   const isTargetActive = (target: string) => appFunctionsService.isTargetEnabled(target).allowed;
-  const hasBroadcastAccess = canAccessBroadcast(user) && isTargetActive('broadcast_center');
+  const hasBroadcastAccess =
+    (canAccessBroadcast(user) || broadcastAccess.hasActiveAccess) &&
+    isTargetActive('broadcast_center');
   const hasAiAccess = canAccessAiCommand(user) && isTargetActive('ai_command_center');
   const hasAppAdminAccess = isAppAdmin(user);
 
@@ -347,6 +353,32 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
             )}
           </div>
 
+          {/* Referral Reward Targets & Glowing Box (visible on every user profile) */}
+          <ReferralRewardTargetsCard
+            user={user}
+            compact
+            onOpenAuth={(mode) => {
+              onClose();
+              onOpenAuth?.(mode || 'login');
+            }}
+            onOpenShareApp={
+              onOpenShareApp
+                ? () => {
+                    onClose();
+                    onOpenShareApp();
+                  }
+                : undefined
+            }
+            onOpenBroadcastCenter={
+              onNavigateToBroadcast
+                ? () => {
+                    onClose();
+                    onNavigateToBroadcast();
+                  }
+                : undefined
+            }
+          />
+
           {/* Quick Platform Services */}
           <div className="space-y-1">
             <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2 mb-2">
@@ -447,6 +479,31 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               </button>
             )}
 
+            {hasBroadcastAccess && onNavigateToBroadcast && !hasAppAdminAccess && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onNavigateToBroadcast();
+                }}
+                className="w-full p-2.5 rounded-xl bg-rose-950/45 hover:bg-rose-900/50 border border-rose-500/40 flex items-center justify-between text-xs text-rose-200 transition my-1"
+              >
+                <div className="flex items-center gap-2.5 text-left">
+                  <Tv className="w-4 h-4 text-rose-400 shrink-0" />
+                  <div>
+                    <span className="font-bold block">
+                      {broadcastAccess.isObsLinkOnly ? 'Match OBS Live Link' : 'Open Broadcast Center'}
+                    </span>
+                    <span className="text-[10px] text-rose-300/80 block">
+                      {broadcastAccess.isObsLinkOnly
+                        ? 'Live OBS/vMix link only (no graphics)'
+                        : `${broadcastAccess.allowedFeatures.length} approved feature${broadcastAccess.allowedFeatures.length === 1 ? '' : 's'} active`}
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+              </button>
+            )}
+
             {onOpenPurchases && isTargetActive('modal:payments') && (
               <button
                 onClick={() => {
@@ -457,7 +514,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               >
                 <div className="flex items-center gap-2.5">
                   <CreditCard className="w-4 h-4 text-emerald-400" />
-                  <span>Payments &amp; Subscriptions</span>
+                  <span>My Broadcast Access</span>
                 </div>
                 <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
               </button>
@@ -473,7 +530,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               >
                 <div className="flex items-center gap-2.5">
                   <Zap className="w-4 h-4 text-amber-400" />
-                  <span className="font-bold">Upgrade to CricSphere Pro</span>
+                  <span className="font-bold">Unlock Broadcast (Wallet / Referrals)</span>
                 </div>
                 <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
               </button>
@@ -623,7 +680,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
                 >
                   <div className="flex items-center gap-2.5">
                     <CreditCard className="w-4 h-4 text-yellow-400" />
-                    <span className="font-bold">Admin Payment &amp; Revenue Center</span>
+                    <span className="font-bold">Broadcast Access &amp; Wallet Control</span>
                   </div>
                   <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
                 </button>
@@ -655,7 +712,9 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
                 >
                   <div className="flex items-center gap-2.5">
                     <Tv className="w-4 h-4 text-rose-400 animate-pulse" />
-                    <span className="font-semibold">Broadcast Center &amp; OBS Overlays</span>
+                    <span className="font-semibold">
+                      {broadcastAccess.isObsLinkOnly ? 'Match OBS Live Link' : 'Broadcast Center & OBS Overlays'}
+                    </span>
                   </div>
                   <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
                 </button>

@@ -24,6 +24,7 @@ import {
   Edit3,
 } from 'lucide-react';
 import { Back3DButton } from '../common/Back3DButton';
+import { ReferralRewardTargetsCard } from '../broadcast/ReferralRewardTargetsCard';
 
 interface MyCricketViewProps {
   user: UserAccount | null;
@@ -37,6 +38,8 @@ interface MyCricketViewProps {
   onSelectPlayer: (playerId: string) => void;
   onOpenAuth?: (mode?: 'login' | 'signup') => void;
   onOpenAiCoach?: () => void;
+  onOpenShareApp?: () => void;
+  onOpenBroadcastCenter?: () => void;
   onBack?: () => void;
 }
 
@@ -61,6 +64,8 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
   onSelectPlayer,
   onOpenAuth,
   onOpenAiCoach,
+  onOpenShareApp,
+  onOpenBroadcastCenter,
   onBack,
 }) => {
   const [activeTab, setActiveTab] = useState<MyCricketTab>('matches');
@@ -440,46 +445,55 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
         </div>
       )}
 
-      {/* TAB: PLAYER PROFILE & STATS (Section 11) */}
-      {activeTab === 'profile' && matchedPlayer && (
+      {/* TAB: PLAYER PROFILE, REWARDS & STATS (Section 11) */}
+      {activeTab === 'profile' && (
         <div className="space-y-6">
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h3 className="text-lg font-black text-white">{matchedPlayer.name}</h3>
-                <p className="text-xs text-slate-400">
-                  {matchedPlayer.primaryRole || (matchedPlayer as any).role || 'All-Rounder'} • {matchedPlayer.battingStyle || 'Right-hand bat'} • {matchedPlayer.bowlingStyle || 'Right-arm medium'}
-                </p>
-              </div>
-              <button
-                onClick={() => onSelectPlayer(matchedPlayer.id)}
-                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold text-xs transition flex items-center gap-1 self-start sm:self-auto"
-              >
-                <span>Full Career View</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
+          <ReferralRewardTargetsCard
+            user={user}
+            onOpenAuth={onOpenAuth}
+            onOpenShareApp={onOpenShareApp}
+            onOpenBroadcastCenter={onOpenBroadcastCenter}
+          />
 
-            {/* Career Numbers */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
-                <div className="text-xl font-black text-white">{matchedPlayer.careerStats?.batting?.runs || (matchedPlayer as any).stats?.runs || 0}</div>
-                <div className="text-[10px] uppercase font-bold text-slate-400">Total Runs</div>
+          {matchedPlayer && (
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-lg font-black text-white">{matchedPlayer.name}</h3>
+                  <p className="text-xs text-slate-400">
+                    {matchedPlayer.primaryRole || (matchedPlayer as any).role || 'All-Rounder'} • {matchedPlayer.battingStyle || 'Right-hand bat'} • {matchedPlayer.bowlingStyle || 'Right-arm medium'}
+                  </p>
+                </div>
+                <button
+                  onClick={() => onSelectPlayer(matchedPlayer.id)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold text-xs transition flex items-center gap-1 self-start sm:self-auto"
+                >
+                  <span>Full Career View</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
-                <div className="text-xl font-black text-cyan-400">{matchedPlayer.careerStats?.bowling?.wickets || (matchedPlayer as any).stats?.wickets || 0}</div>
-                <div className="text-[10px] uppercase font-bold text-slate-400">Wickets</div>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
-                <div className="text-xl font-black text-emerald-400">{matchedPlayer.careerStats?.batting?.highestScore || (matchedPlayer as any).stats?.highestScore || 0}</div>
-                <div className="text-[10px] uppercase font-bold text-slate-400">Highest Score</div>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
-                <div className="text-xl font-black text-amber-400">{matchedPlayer.careerStats?.batting?.matches || (matchedPlayer as any).stats?.matches || 0}</div>
-                <div className="text-[10px] uppercase font-bold text-slate-400">Matches Played</div>
+
+              {/* Career Numbers */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-xl font-black text-white">{matchedPlayer.careerStats?.batting?.runs || (matchedPlayer as any).stats?.runs || 0}</div>
+                  <div className="text-[10px] uppercase font-bold text-slate-400">Total Runs</div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-xl font-black text-cyan-400">{matchedPlayer.careerStats?.bowling?.wickets || (matchedPlayer as any).stats?.wickets || 0}</div>
+                  <div className="text-[10px] uppercase font-bold text-slate-400">Wickets</div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-xl font-black text-emerald-400">{matchedPlayer.careerStats?.batting?.highestScore || (matchedPlayer as any).stats?.highestScore || 0}</div>
+                  <div className="text-[10px] uppercase font-bold text-slate-400">Highest Score</div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-center">
+                  <div className="text-xl font-black text-amber-400">{matchedPlayer.careerStats?.batting?.matches || (matchedPlayer as any).stats?.matches || 0}</div>
+                  <div className="text-[10px] uppercase font-bold text-slate-400">Matches Played</div>
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 

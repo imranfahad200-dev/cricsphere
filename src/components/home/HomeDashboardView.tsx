@@ -53,6 +53,7 @@ import { db } from '../../services/db';
 import { appFunctionsService } from '../../services/appFunctionsService';
 import type { LinkedClubMirror } from '../../types/linkedClubTypes';
 import { canAccessFunctionTarget, isAppAdmin } from '../../utils/rbac';
+import { useBroadcastAccess } from '../../hooks/useBroadcastAccess';
 import {
   buildBoardShowcaseSlides,
   buildLinkedClubBoardSlides,
@@ -189,6 +190,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
 
   const isTargetActive = (target: string) => appFunctionsService.isTargetEnabled(target).allowed;
   const userIsAdmin = isAppAdmin(user);
+  const broadcastAccess = useBroadcastAccess(user);
 
   const refreshData = () => {
     setMatches(cricketEngine.getMatches());
@@ -611,13 +613,17 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
             {
               id: 'broadcast_center',
               target: 'broadcast_center',
-              category: 'admin' as const,
-              title: 'Broadcast Studio',
-              subtitle: 'OBS / vMix live graphics overlay',
+              category: 'matches' as const,
+              title: broadcastAccess.isObsLinkOnly ? 'Match OBS Live Link' : 'Broadcast Studio',
+              subtitle: broadcastAccess.hasActiveAccess && !userIsAdmin
+                ? broadcastAccess.isObsLinkOnly
+                  ? 'Generate live OBS/vMix link only'
+                  : `${broadcastAccess.allowedFeatures.length} approved feature${broadcastAccess.allowedFeatures.length === 1 ? '' : 's'} active`
+                : 'OBS / vMix live graphics overlay',
               accentClass: 'hover:border-rose-400/50',
               iconBgClass: 'bg-rose-500/15 text-rose-400 border-rose-400/30',
               icon: <Tv className="w-5 h-5" />,
-              adminOnly: true,
+              adminOnly: false,
               onClick: onNavigateToBroadcast || onNavigateToMatches,
             },
             {
@@ -716,6 +722,9 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   }, [
     user,
     userIsAdmin,
+    broadcastAccess.hasActiveAccess,
+    broadcastAccess.isObsLinkOnly,
+    broadcastAccess.allowedFeatures.length,
     functionCategory,
     fnRevision,
     onOpenCreateMatch,

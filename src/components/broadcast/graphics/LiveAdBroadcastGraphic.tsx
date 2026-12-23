@@ -8,169 +8,209 @@ import {
   Sparkles,
   Phone,
   MapPin,
-  CheckCircle2,
   Tag,
+  Megaphone,
   Radio,
-  ExternalLink,
 } from 'lucide-react';
 import { CREATIVE_THEMES } from '../../../services/liveAdMarketplaceService';
 
 interface LiveAdBroadcastGraphicProps {
   activeGraphic: BroadcastActiveGraphic;
-  template: BroadcastTemplateConfig;
+  template?: BroadcastTemplateConfig;
   matchState?: BroadcastMatchState;
 }
 
 /**
  * LiveAdBroadcastGraphic
- * Renders verified advertiser campaigns across:
- * - 1. OVER_BREAK_SPOTLIGHT (Centered broadcast takeover)
- * - 2. SCOREBUG_LOWER_STRAP (Lower-third ticker under or beside the live scorebug)
- * - 3. SCOREBOARD_SIDE_BANNER / MILESTONE_CONGRATS
- *
- * Designed to international broadcast standards (Sky Sports, Star Sports, Willow TV, CricViz, Crex)
+ * Transparent, high-contrast, modernly animated broadcast commercial graphics.
+ * Supports:
+ * - OVER_BREAK_SPOTLIGHT (floating dual-zone transparent glass spotlight)
+ * - SCOREBOARD_SIDE_BANNER (compact floating glass side badge)
+ * - SCOREBUG_LOWER_STRAP / MILESTONE_CONGRATS (sleek translucent lower-third strap)
  */
 export const LiveAdBroadcastGraphic: React.FC<LiveAdBroadcastGraphicProps> = ({
   activeGraphic,
-  template,
-  matchState,
 }) => {
   const data = activeGraphic.data || {};
 
-  const businessName = data.businessName || activeGraphic.title || 'Official Match Partner';
-  const headline = data.headline || activeGraphic.subtitle || 'Match Presentation Sponsor';
-  const offerText = data.offerText;
-  const contactNumber = data.contactNumber;
-  const location = data.location;
+  const businessName = data.businessName || activeGraphic.title || 'Match Partner';
+  const headline = data.headline || activeGraphic.subtitle || 'Live Broadcast Feature';
+  const offerText = data.offerText?.trim();
+  const contactNumber = data.contactNumber?.trim();
+  const location = data.location?.trim();
   const imageUrl = data.imageUrl || data.bannerUrl || data.logoUrl;
   const placement = data.placement || 'SCOREBUG_LOWER_STRAP';
   const themeId = data.themeId || 'PREMIUM';
+  const purposeLabel =
+    data.purpose === 'PERSONAL'
+      ? 'WISH & GREETING'
+      : data.purpose === 'SPECIAL_OFFER'
+      ? 'SPECIAL OFFER'
+      : data.purpose === 'CRICKET'
+      ? 'TEAM PARTNER'
+      : 'PARTNER AD';
 
-  // Find theme styling
   const matchedTheme =
     CREATIVE_THEMES.find((th) => th.id === themeId) ||
     CREATIVE_THEMES.find((th) => th.id === 'PREMIUM') ||
     CREATIVE_THEMES[0];
 
-  const primaryColor = data.themeColor || matchedTheme.primaryColor || '#D97706';
-  const gradientClass = data.themeGradient || matchedTheme.gradientClass || 'from-amber-950 via-slate-900 to-yellow-950';
+  const primaryColor = data.themeColor || matchedTheme.primaryColor || '#F59E0B';
+  const accentColor = data.accentColor || matchedTheme.accentColor || '#FDE68A';
+
+  // Helper to build translucent RGBA from hex
+  const hexToRgba = (hex: string, alpha: number) => {
+    const clean = hex.replace('#', '');
+    if (clean.length !== 6) return `rgba(245, 158, 11, ${alpha})`;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  };
 
   // =========================================================================
-  // 1. OVER BREAK SPOTLIGHT / FULLSCREEN COMMERCIAL TAKEOVER
+  // 1. OVER BREAK SPOTLIGHT (Transparent Floating Broadcast Showcase)
   // =========================================================================
   if (placement === 'OVER_BREAK_SPOTLIGHT' || activeGraphic.type === 'SPONSOR_SPOTLIGHT') {
     return (
-      <div className="flex flex-col items-center justify-center p-4 animate-in fade-in zoom-in-95 duration-200 select-none font-sans">
+      <div className="w-full flex items-center justify-center px-3 py-2 select-none font-sans pointer-events-none">
         <div
-          className="w-full max-w-2xl rounded-3xl border-2 overflow-hidden shadow-2xl backdrop-blur-2xl text-white"
-          style={{
-            background: `linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(2, 6, 23, 0.98) 100%)`,
-            borderColor: primaryColor,
-          }}
+          className="relative w-full max-w-2xl flex flex-col sm:flex-row items-center gap-4 sm:gap-6 live-ad-spotlight-enter"
         >
-          {/* Header strip */}
+          {/* Floating Transparent Ambient Aura */}
           <div
-            className="px-6 py-2.5 flex items-center justify-between border-b"
+            className="absolute -inset-6 rounded-full blur-3xl opacity-30 pointer-events-none live-ad-glow"
             style={{
-              backgroundColor: `${primaryColor}25`,
-              borderColor: `${primaryColor}40`,
+              background: `radial-gradient(circle, ${hexToRgba(primaryColor, 0.75)} 0%, transparent 70%)`,
             }}
-          >
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-              <span className="font-black text-xs uppercase tracking-widest text-amber-300 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>OFFICIAL MATCH PRESENTATION PARTNER</span>
-              </span>
-            </div>
-            <div className="flex items-center gap-2 text-[10px] font-mono text-slate-400">
-              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
-                VERIFIED AD
-              </span>
-              <span>CRICSPHERE LIVE</span>
-            </div>
+          />
+
+          {/* SEPARATE VISUAL / LOGO STAGE */}
+          <div className="relative shrink-0 live-ad-logo-pop">
+            <div
+              className="absolute -inset-2 rounded-3xl opacity-55 blur-lg pointer-events-none"
+              style={{
+                background: `linear-gradient(135deg, ${hexToRgba(primaryColor, 0.8)}, ${hexToRgba(accentColor, 0.45)})`,
+              }}
+            />
+            {imageUrl ? (
+              <div
+                className="relative w-24 h-24 sm:w-32 sm:h-32 rounded-3xl overflow-hidden backdrop-blur-md shadow-2xl p-1"
+                style={{
+                  background: `linear-gradient(135deg, ${hexToRgba(primaryColor, 0.42)}, rgba(2,6,23,0.45))`,
+                  border: `2px solid ${hexToRgba(accentColor, 0.82)}`,
+                }}
+              >
+                <img
+                  src={imageUrl}
+                  alt={businessName}
+                  className="w-full h-full object-cover rounded-[20px]"
+                />
+              </div>
+            ) : (
+              <div
+                className="relative w-24 h-24 sm:w-32 sm:h-32 rounded-3xl backdrop-blur-md flex flex-col items-center justify-center gap-1.5 shadow-2xl"
+                style={{
+                  background: `linear-gradient(135deg, ${hexToRgba(primaryColor, 0.35)}, rgba(15,23,42,0.42))`,
+                  border: `2px solid ${hexToRgba(accentColor, 0.72)}`,
+                }}
+              >
+                <Megaphone className="w-9 h-9 drop-shadow" style={{ color: accentColor }} />
+                <span className="text-[10px] font-black tracking-widest uppercase text-white/90">
+                  LIVE AD
+                </span>
+              </div>
+            )}
           </div>
 
-          {/* Main spotlight content */}
-          <div className="p-6 sm:p-8 flex flex-col sm:flex-row items-center gap-6">
-            {/* Logo / Photo */}
-            <div className="shrink-0">
-              {imageUrl ? (
-                <div
-                  className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl overflow-hidden border-2 shadow-2xl bg-slate-950 flex items-center justify-center p-1"
-                  style={{ borderColor: primaryColor }}
-                >
-                  <img
-                    src={imageUrl}
-                    alt={businessName}
-                    className="w-full h-full object-cover rounded-xl"
-                  />
-                </div>
-              ) : (
-                <div
-                  className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl border-2 border-dashed flex flex-col items-center justify-center p-3 text-center bg-white/5 shadow-xl"
-                  style={{ borderColor: `${primaryColor}60` }}
-                >
-                  <Sparkles className="w-8 h-8 mb-1" style={{ color: primaryColor }} />
-                  <span className="text-[10px] font-bold text-white/80">COMMERCIAL PARTNER</span>
-                </div>
-              )}
-            </div>
+          {/* TRANSPARENT GLASS CONTENT PANEL */}
+          <div
+            className="relative flex-1 min-w-0 w-full rounded-3xl overflow-hidden backdrop-blur-md px-5 py-4 sm:px-6 sm:py-5 text-white shadow-2xl"
+            style={{
+              background: `linear-gradient(135deg, rgba(2, 6, 23, 0.56) 0%, ${hexToRgba(primaryColor, 0.28)} 52%, rgba(2, 6, 23, 0.5) 100%)`,
+              border: `1.5px solid ${hexToRgba(accentColor, 0.6)}`,
+              boxShadow: `0 18px 46px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.22)`,
+            }}
+          >
+            {/* Accent Top Laser Bar */}
+            <div
+              className="absolute top-0 inset-x-0 h-[3px]"
+              style={{
+                background: `linear-gradient(90deg, transparent, ${accentColor}, ${primaryColor}, transparent)`,
+              }}
+            />
+            {/* Diagonal Light Sweep */}
+            <div
+              className="absolute inset-y-0 w-24 pointer-events-none live-ad-sheen"
+              style={{
+                background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent)',
+              }}
+            />
 
-            {/* Business info */}
-            <div className="flex-1 min-w-0 text-center sm:text-left space-y-2">
+            <div className="relative z-10 text-center sm:text-left space-y-2">
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                 <span
-                  className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-sm"
-                  style={{ backgroundColor: `${primaryColor}30`, color: primaryColor, border: `1px solid ${primaryColor}60` }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest shadow"
+                  style={{
+                    backgroundColor: hexToRgba(primaryColor, 0.36),
+                    color: '#FFFFFF',
+                    border: `1px solid ${hexToRgba(accentColor, 0.72)}`,
+                  }}
                 >
-                  Featured Brand
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />
+                  <span>{purposeLabel}</span>
                 </span>
                 {location && (
-                  <span className="text-xs text-slate-300 flex items-center gap-1">
-                    <MapPin className="w-3 h-3 text-rose-400" />
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-white/90 drop-shadow">
+                    <MapPin className="w-3 h-3" style={{ color: accentColor }} />
                     <span>{location}</span>
                   </span>
                 )}
               </div>
 
-              <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight drop-shadow leading-tight">
+              <h2
+                className="text-xl sm:text-3xl font-black tracking-tight text-white leading-tight"
+                style={{ textShadow: '0 3px 16px rgba(0,0,0,0.75)' }}
+              >
                 {businessName}
               </h2>
 
-              <p className="text-sm sm:text-base font-bold text-amber-200 leading-snug">
+              <p
+                className="text-sm sm:text-base font-extrabold leading-snug"
+                style={{ color: accentColor, textShadow: '0 2px 10px rgba(0,0,0,0.7)' }}
+              >
                 {headline}
               </p>
 
-              {offerText && (
-                <div
-                  className="p-2 sm:p-2.5 rounded-xl border flex items-center gap-2 text-xs sm:text-sm font-semibold"
-                  style={{
-                    backgroundColor: `${primaryColor}15`,
-                    borderColor: `${primaryColor}40`,
-                    color: '#FDE68A',
-                  }}
-                >
-                  <Tag className="w-4 h-4 shrink-0 text-amber-400" />
-                  <span className="truncate">{offerText}</span>
-                </div>
-              )}
-
-              {contactNumber && (
-                <div className="pt-1 flex items-center justify-center sm:justify-start gap-2 text-xs font-mono font-bold text-emerald-300">
-                  <Phone className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>{contactNumber}</span>
+              {(offerText || contactNumber) && (
+                <div className="pt-1 flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                  {offerText && (
+                    <span
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-extrabold text-white backdrop-blur-sm"
+                      style={{
+                        backgroundColor: hexToRgba(primaryColor, 0.34),
+                        border: `1px solid ${hexToRgba(accentColor, 0.52)}`,
+                      }}
+                    >
+                      <Tag className="w-3.5 h-3.5 shrink-0" style={{ color: accentColor }} />
+                      <span className="truncate max-w-[260px]">{offerText}</span>
+                    </span>
+                  )}
+                  {contactNumber && (
+                    <span
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-mono font-black text-emerald-200 backdrop-blur-sm"
+                      style={{
+                        backgroundColor: 'rgba(6, 78, 59, 0.5)',
+                        border: '1px solid rgba(52, 211, 153, 0.6)',
+                      }}
+                    >
+                      <Phone className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                      <span>{contactNumber}</span>
+                    </span>
+                  )}
                 </div>
               )}
             </div>
-          </div>
-
-          {/* Footer note */}
-          <div className="px-6 py-2 bg-slate-950/80 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
-            <span>Live stream commercial presentation</span>
-            <span className="font-mono text-emerald-400 font-semibold">
-              Broadcast Airtime Active
-            </span>
           </div>
         </div>
       </div>
@@ -178,74 +218,189 @@ export const LiveAdBroadcastGraphic: React.FC<LiveAdBroadcastGraphicProps> = ({
   }
 
   // =========================================================================
-  // 2. LOWER THIRD TICKER STRAP (Directly integrated on Live Broadcast Overlay)
-  // Used by default for SCOREBUG_LOWER_STRAP, MILESTONE_CONGRATS, and SIDE_BANNER
+  // 2. SIDE CORNER BANNER (Compact Transparent Floating Badge)
+  // =========================================================================
+  if (placement === 'SCOREBOARD_SIDE_BANNER') {
+    return (
+      <div className="w-full flex justify-end px-3 py-2 select-none font-sans pointer-events-none">
+        <div
+          className="relative w-full max-w-sm rounded-2xl overflow-hidden backdrop-blur-md p-3.5 text-white shadow-2xl live-ad-strap-enter"
+          style={{
+            background: `linear-gradient(135deg, rgba(2,6,23,0.58) 0%, ${hexToRgba(primaryColor, 0.34)} 100%)`,
+            border: `1.5px solid ${hexToRgba(accentColor, 0.68)}`,
+            boxShadow: '0 14px 36px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.2)',
+          }}
+        >
+          <div
+            className="absolute inset-y-0 w-16 pointer-events-none live-ad-sheen"
+            style={{
+              background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent)',
+            }}
+          />
+          <div className="relative z-10 flex items-center gap-3">
+            <div className="shrink-0 live-ad-logo-pop">
+              {imageUrl ? (
+                <img
+                  src={imageUrl}
+                  alt={businessName}
+                  className="w-12 h-12 rounded-xl object-cover shadow-lg"
+                  style={{ border: `1.5px solid ${hexToRgba(accentColor, 0.8)}` }}
+                />
+              ) : (
+                <div
+                  className="w-12 h-12 rounded-xl flex items-center justify-center shadow-lg"
+                  style={{
+                    backgroundColor: hexToRgba(primaryColor, 0.35),
+                    border: `1.5px solid ${hexToRgba(accentColor, 0.72)}`,
+                  }}
+                >
+                  <Sparkles className="w-5 h-5" style={{ color: accentColor }} />
+                </div>
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md text-white"
+                  style={{ backgroundColor: hexToRgba(primaryColor, 0.5) }}
+                >
+                  {purposeLabel}
+                </span>
+                {location && (
+                  <span className="text-[10px] text-white/80 truncate">{location}</span>
+                )}
+              </div>
+              <div
+                className="text-sm font-black text-white truncate"
+                style={{ textShadow: '0 2px 8px rgba(0,0,0,0.75)' }}
+              >
+                {businessName}
+              </div>
+              <div
+                className="text-[11px] font-bold truncate"
+                style={{ color: accentColor }}
+              >
+                {headline}
+              </div>
+              {contactNumber && (
+                <div className="text-[10px] font-mono font-bold text-emerald-300 flex items-center gap-1 pt-0.5">
+                  <Phone className="w-2.5 h-2.5" />
+                  <span className="truncate">{contactNumber}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // 3. LOWER-THIRD TICKER STRAP (Default — Ultra-Sleek Transparent Strip)
   // =========================================================================
   return (
-    <div className="w-full max-w-4xl mx-auto p-2 animate-in slide-in-from-bottom-3 duration-200 select-none font-sans">
+    <div className="w-full max-w-4xl mx-auto px-2 py-1.5 select-none font-sans pointer-events-none">
       <div
-        className={`w-full rounded-2xl border-2 p-3 shadow-2xl backdrop-blur-xl text-white bg-gradient-to-r ${gradientClass}`}
-        style={{ borderColor: primaryColor }}
+        className="relative w-full rounded-2xl overflow-hidden backdrop-blur-md px-3.5 py-2.5 sm:px-5 sm:py-3 text-white shadow-2xl live-ad-strap-enter"
+        style={{
+          background: `linear-gradient(90deg, ${hexToRgba(primaryColor, 0.42)} 0%, rgba(2, 6, 23, 0.56) 40%, rgba(2, 6, 23, 0.52) 72%, ${hexToRgba(primaryColor, 0.34)} 100%)`,
+          border: `1.5px solid ${hexToRgba(accentColor, 0.65)}`,
+          boxShadow: '0 14px 36px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.22)',
+        }}
       >
-        <div className="flex items-center gap-3.5">
-          {/* Logo / Thumbnail */}
-          <div className="shrink-0">
+        {/* Top Accent Edge */}
+        <div
+          className="absolute top-0 inset-x-0 h-[2.5px]"
+          style={{
+            background: `linear-gradient(90deg, ${accentColor}, ${primaryColor}, transparent 85%)`,
+          }}
+        />
+        {/* Foil Sheen Sweep */}
+        <div
+          className="absolute inset-y-0 w-24 pointer-events-none live-ad-sheen"
+          style={{
+            background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.26), transparent)',
+          }}
+        />
+
+        <div className="relative z-10 flex items-center gap-3 sm:gap-4">
+          {/* Logo / Avatar */}
+          <div className="shrink-0 live-ad-logo-pop">
             {imageUrl ? (
               <img
                 src={imageUrl}
                 alt={businessName}
-                className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover border border-white/40 shadow-md bg-slate-950"
+                className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover shadow-xl"
+                style={{ border: `1.5px solid ${hexToRgba(accentColor, 0.85)}` }}
               />
             ) : (
               <div
-                className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl border border-dashed flex items-center justify-center text-amber-300 bg-white/10"
-                style={{ borderColor: `${primaryColor}80` }}
+                className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl flex items-center justify-center shadow-xl"
+                style={{
+                  background: `linear-gradient(135deg, ${hexToRgba(primaryColor, 0.5)}, rgba(2,6,23,0.45))`,
+                  border: `1.5px solid ${hexToRgba(accentColor, 0.78)}`,
+                }}
               >
-                <Sparkles className="w-6 h-6" />
+                <Radio className="w-5 h-5" style={{ color: accentColor }} />
               </div>
             )}
           </div>
 
-          {/* Ad details */}
-          <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-4">
+          {/* Primary Text */}
+          <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-4">
             <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-2">
-                <span className="font-black text-sm sm:text-base text-white truncate drop-shadow">
+                <span
+                  className="font-black text-sm sm:text-base text-white truncate"
+                  style={{ textShadow: '0 2px 10px rgba(0,0,0,0.8)' }}
+                >
                   {businessName}
                 </span>
                 <span
-                  className="text-[9px] px-2 py-0.5 rounded-full font-black uppercase tracking-wider shrink-0"
+                  className="inline-flex items-center gap-1 text-[9px] px-2 py-0.5 rounded-full font-black uppercase tracking-wider shrink-0 text-white"
                   style={{
-                    backgroundColor: `${primaryColor}30`,
-                    color: primaryColor,
-                    border: `1px solid ${primaryColor}60`,
+                    backgroundColor: hexToRgba(primaryColor, 0.45),
+                    border: `1px solid ${hexToRgba(accentColor, 0.7)}`,
                   }}
                 >
-                  LIVE AD
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />
+                  <span>{purposeLabel}</span>
                 </span>
               </div>
-              <p className="text-xs sm:text-sm font-semibold text-amber-200 truncate">
+
+              <p
+                className="text-xs sm:text-sm font-bold truncate"
+                style={{ color: accentColor, textShadow: '0 1px 8px rgba(0,0,0,0.7)' }}
+              >
                 {headline}
               </p>
+
               {offerText && (
-                <p className="text-[11px] text-white/90 truncate flex items-center gap-1 font-medium">
-                  <span className="text-amber-400 font-bold">Special:</span> {offerText}
+                <p className="text-[11px] font-semibold text-white/95 truncate flex items-center gap-1">
+                  <Tag className="w-3 h-3 shrink-0" style={{ color: accentColor }} />
+                  <span className="truncate">{offerText}</span>
                 </p>
               )}
             </div>
 
-            {/* Contact / Location callout */}
-            <div className="shrink-0 flex items-center gap-3 text-xs">
+            {/* Right Callout Pills */}
+            <div className="shrink-0 flex items-center gap-2">
               {contactNumber && (
-                <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-950/70 border border-white/20 font-mono font-bold text-emerald-300">
-                  <Phone className="w-3 h-3 text-emerald-400" />
+                <div
+                  className="flex items-center gap-1.5 px-3 py-1 rounded-xl font-mono text-xs font-black text-emerald-200 backdrop-blur-sm"
+                  style={{
+                    backgroundColor: 'rgba(6, 78, 59, 0.5)',
+                    border: '1px solid rgba(52, 211, 153, 0.65)',
+                  }}
+                >
+                  <Phone className="w-3 h-3 text-emerald-300 shrink-0" />
                   <span>{contactNumber}</span>
                 </div>
               )}
               {location && (
-                <div className="hidden md:flex items-center gap-1 text-[11px] text-slate-300">
-                  <MapPin className="w-3 h-3 text-rose-400" />
-                  <span>{location}</span>
+                <div className="hidden md:flex items-center gap-1 px-2.5 py-1 rounded-xl bg-black/30 border border-white/20 text-[11px] font-bold text-white/90">
+                  <MapPin className="w-3 h-3 shrink-0" style={{ color: accentColor }} />
+                  <span className="truncate max-w-[140px]">{location}</span>
                 </div>
               )}
             </div>

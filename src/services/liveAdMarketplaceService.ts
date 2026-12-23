@@ -995,8 +995,8 @@ class LiveAdMarketplaceService {
         socialHandle: data.socialHandle || '',
         imageUrl: data.imageUrl || '',
         imageAspectRatio: data.imageAspectRatio || 1,
-        status: 'DRAFT',
-        coinCost: data.coinCost || 0,
+        status: data.status || 'DRAFT',
+        coinCost: 0,
         durationSeconds: data.durationSeconds || 12,
         impressions: 0,
         clicks: 0,
@@ -1005,7 +1005,6 @@ class LiveAdMarketplaceService {
         updatedAt: now,
       };
       this.userCreatives.unshift(savedItem);
-      this.wallet.totalAdsCreated += 1;
     }
 
     this.notify();
@@ -1162,7 +1161,143 @@ class LiveAdMarketplaceService {
     return [];
   }
 
-  // 6. Campaign Order Execution (Atomic Double-Spend Protected & Live Queue Connected)
+  // 6. Direct Live Broadcast Graphics Link (Zero Coins — Instant On-Air Playback)
+  public buildBroadcastGraphicPayload(
+    creative: Partial<UserAdCreative>,
+    options?: {
+      placement?: CreativeTemplate['placement'];
+      durationSeconds?: number;
+      themeId?: CreativeTheme;
+      purpose?: CreativePurpose;
+    }
+  ) {
+    const template = creative.templateId ? this.getTemplateById(creative.templateId) : undefined;
+    const themeId = options?.themeId || creative.theme || 'PREMIUM';
+    const themeObj = this.getThemeById(themeId);
+    const placement = options?.placement || template?.placement || 'SCOREBUG_LOWER_STRAP';
+    const purpose = options?.purpose || creative.purpose || 'BUSINESS';
+    const durationSeconds = Math.max(4, Math.min(120, options?.durationSeconds || creative.durationSeconds || 12));
+
+    return {
+      type: 'SPONSOR_BRAND_TAKEOVER' as const,
+      title: creative.businessOrPersonName?.trim() || 'Match Partner',
+      subtitle: creative.headline?.trim() || 'Live Broadcast Feature',
+      category: 'SPONSOR' as const,
+      durationSeconds,
+      data: {
+        placement,
+        purpose,
+        creativeId: creative.id,
+        businessName: creative.businessOrPersonName?.trim() || 'Match Partner',
+        headline: creative.headline?.trim() || 'Live Broadcast Feature',
+        offerText: creative.offerText?.trim() || '',
+        contactNumber: creative.contactNumber?.trim() || '',
+        location: creative.location?.trim() || '',
+        imageUrl: creative.imageUrl || '',
+        themeId,
+        themeColor: themeObj.primaryColor,
+        accentColor: themeObj.accentColor,
+        themeGradient: themeObj.gradientClass,
+        isVerifiedAd: true,
+      },
+    };
+  }
+
+  public async playCreativeOnBroadcast(
+    matchId: string,
+    creative: Partial<UserAdCreative>,
+    options?: {
+      placement?: CreativeTemplate['placement'];
+      durationSeconds?: number;
+      themeId?: CreativeTheme;
+      purpose?: CreativePurpose;
+    }
+  ): Promise<{ success: boolean; error?: string }> {
+    if (!matchId) {
+      return { success: false, error: 'Please select a match first.' };
+    }
+    const safety = this.validateContentSafety(creative);
+    if (!safety.isValid) {
+      return { success: false, error: safety.error || 'Ad content failed safety check.' };
+    }
+
+    try {
+      const { broadcastService } = await import('./broadcastService');
+      const payload = this.buildBroadcastGraphicPayload(creative, options);
+      broadcastService.triggerGraphic(matchId, payload.type, payload.durationSeconds, {
+        source: 'MANUAL_OPERATOR',
+        title: payload.title,
+        description: payload.subtitle,
+        data: payload.data,
+      });
+
+      // Mark creative as LIVE/ACTIVE in local library if it exists
+      if (creative.id) {
+        const idx = this.userCreatives.findIndex((c) => c.id === creative.id);
+        if (idx >= 0) {
+          this.userCreatives[idx] = {
+            ...this.userCreatives[idx],
+            matchId,
+            status: 'APPROVED',
+            impressions: (this.userCreatives[idx].impressions || 0) + 1,
+            updatedAt: new Date().toISOString(),
+          };
+          this.notify();
+        }
+      }
+
+      return { success: true };
+    } catch (e: any) {
+      return { success: false, error: e?.message || 'Failed to play ad graphic on broadcast.' };
+    }
+  }
+
+  public async queueCreativeOnBroadcast(
+    matchId: string,
+    creative: Partial<UserAdCreative>,
+    options?: {
+      placement?: CreativeTemplate['placement'];
+      durationSeconds?: number;
+      themeId?: CreativeTheme;
+      purpose?: CreativePurpose;
+    }
+  ): Promise<{ success: boolean; error?: string }> {
+    if (!matchId) {
+      return { success: false, error: 'Please select a match first.' };
+    }
+    const safety = this.validateContentSafety(creative);
+    if (!safety.isValid) {
+      return { success: false, error: safety.error || 'Ad content failed safety check.' };
+    }
+
+    try {
+      const { broadcastService } = await import('./broadcastService');
+      const payload = this.buildBroadcastGraphicPayload(creative, options);
+      broadcastService.addToQueue(matchId, {
+        type: payload.type,
+        title: payload.title,
+        subtitle: payload.subtitle,
+        category: payload.category,
+        durationSeconds: payload.durationSeconds,
+        data: payload.data,
+      });
+      return { success: true };
+    } catch (e: any) {
+      return { success: false, error: e?.message || 'Failed to add ad graphic to broadcast queue.' };
+    }
+  }
+
+  public async stopAdOnBroadcast(matchId: string): Promise<void> {
+    if (!matchId) return;
+    try {
+      const { broadcastService } = await import('./broadcastService');
+      broadcastService.clearActiveGraphic(matchId, true);
+    } catch (e) {
+      console.warn('Failed to stop ad graphic on broadcast', e);
+    }
+  }
+
+  // Legacy wrapper kept for compatibility (now coin-free and wired directly to broadcast)
   public async createCampaignOrder(params: {
     matchId: string;
     templateId: string;
@@ -1174,76 +1309,13 @@ class LiveAdMarketplaceService {
     creativeSnapshot: any;
     offerId?: string;
   }): Promise<{ success: boolean; campaign?: AdvertisingCampaign; order?: AdvertisingOrder; error?: string }> {
-    try {
-      const res = await fetch('/api/ads/campaigns/create-order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(params),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        return { success: false, error: data.error || 'Failed to create campaign order.' };
-      }
-
-      // Update local wallet state from authoritative ledger response
-      if (data.wallet) {
-        this.wallet = {
-          userId: data.wallet.userId,
-          coinBalance: data.wallet.coinBalance,
-          totalCoinsSpent: data.wallet.totalCoinsSpent,
-          totalAdsCreated: data.wallet.totalAdsCreated,
-          lastRechargedAt: data.wallet.lastRechargedAt,
-        };
-        this.notify();
-      }
-
-      // Reusable Live Broadcast Connection (Requirement 11)
-      // Connects directly to existing broadcastService and LiveGraphicsQueue
-      try {
-        const { broadcastService } = await import('./broadcastService');
-        const themeObj = this.getThemeById(params.themeId);
-        const graphicPayload = {
-          type: 'SPONSOR_BRAND_TAKEOVER' as any,
-          title: params.creativeSnapshot.businessOrPersonName || 'Live Sponsor',
-          subtitle: params.creativeSnapshot.headline || 'Match Presentation Partner',
-          category: 'SPONSOR' as any,
-          durationSeconds: Math.min(20, params.purchasedDurationSeconds),
-          data: {
-            placement: params.requestedPlacement,
-            campaignId: data.campaign?.id,
-            businessName: params.creativeSnapshot.businessOrPersonName,
-            headline: params.creativeSnapshot.headline,
-            offerText: params.creativeSnapshot.offerText,
-            contactNumber: params.creativeSnapshot.contactNumber,
-            location: params.creativeSnapshot.location,
-            imageUrl: params.creativeSnapshot.imageUrl,
-            themeId: params.themeId,
-            themeColor: themeObj.primaryColor,
-            themeGradient: themeObj.gradientClass,
-            isVerifiedAd: true,
-          },
-        };
-
-        // 1. Add to broadcast staging queue
-        broadcastService.addToQueue(params.matchId, graphicPayload);
-
-        // 2. Immediately trigger on air if no other higher priority operator override is running
-        const activeNow = broadcastService.getActiveGraphic(params.matchId);
-        if (!activeNow || activeNow.type.startsWith('SCOREBUG')) {
-          broadcastService.setActiveGraphic(params.matchId, {
-            ...graphicPayload,
-            priority: 850,
-          });
-        }
-      } catch (broadcastErr) {
-        console.warn('Queue broadcast injection fallback', broadcastErr);
-      }
-
-      return { success: true, campaign: data.campaign, order: data.order };
-    } catch (e: any) {
-      return { success: false, error: e.message || 'Network error while placing order.' };
-    }
+    const res = await this.playCreativeOnBroadcast(params.matchId, params.creativeSnapshot, {
+      placement: params.requestedPlacement,
+      durationSeconds: Math.min(60, params.purchasedDurationSeconds || 12),
+      themeId: params.themeId,
+    });
+    if (!res.success) return { success: false, error: res.error };
+    return { success: true };
   }
 
   // 7. Admin Template Customization (Requirement 3: Full Lifecycle)

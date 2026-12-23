@@ -13,7 +13,7 @@ import { authService } from './authService';
 import { autoGraphicsService } from './autoGraphicsService';
 import { tournamentTopPerformerResolver } from './tournamentTopPerformerResolver';
 import { PlayerImageResolver } from './broadcastPlayerResolver';
-import { paymentService } from './paymentService';
+import { broadcastAccessService } from './broadcastAccessService';
 import { CricketMatch, BoardOfficial, BroadcastActiveGraphic } from '../types';
 
 export class UniversalToolRegistry {
@@ -1609,38 +1609,39 @@ export class UniversalToolRegistry {
         }
 
         case 'GET_PAYMENT_ANALYTICS': {
-          const overview = await paymentService.getAdminOverview();
+          const overview = await broadcastAccessService.fetchAdminOverview();
           executionData = {
-            totalVolumePKR: overview.metrics.totalVolumePKR,
-            paidOrders: overview.metrics.paidCount,
-            pendingOrders: overview.metrics.pendingCount,
-            activeSubscriptions: overview.metrics.activeSubscriptionsCount,
-            gatewayMode: overview.metrics.gatewayMode,
+            totalConfirmedPKR: overview.metrics.totalConfirmedPKR,
+            confirmedRequests: overview.metrics.confirmedRequestsCount,
+            pendingRequests: overview.metrics.pendingRequestsCount,
+            activeBroadcasters: overview.metrics.activeBroadcastersCount,
+            referralGrants: overview.metrics.referralGrantsCount,
           };
-          message = `Payment analytics retrieved: Rs. ${overview.metrics.totalVolumePKR.toLocaleString()} PKR volume, ${overview.metrics.paidCount} paid orders, ${overview.metrics.activeSubscriptionsCount} active subscriptions (${overview.metrics.gatewayMode} mode).`;
+          message = `Broadcast Access analytics retrieved: Rs. ${overview.metrics.totalConfirmedPKR.toLocaleString()} PKR confirmed, ${overview.metrics.pendingRequestsCount} pending wallet confirmations, ${overview.metrics.activeBroadcastersCount} active broadcasters.`;
           messageUrdu = message;
           break;
         }
 
         case 'EXPLAIN_PAYMENT_FAILURE': {
           const orderId = step.resolvedArgs.orderId;
-          const order = orderId ? await paymentService.getOrder(orderId).catch(() => null) : null;
-          let guidance = 'Standard troubleshooting: verify account balance and check mobile prompt.';
-          if (order?.provider === 'JazzCash') {
-            guidance = 'JazzCash: Ensure phone is unlocked and MPIN is entered within 60 seconds of prompt. Check if daily wallet limit is reached.';
-          } else if (order?.provider === 'Easypaisa') {
-            guidance = 'Easypaisa: Approve in-app debit request or ensure sufficient balance is available in Easypaisa mobile account.';
-          } else if (order?.provider === 'Card' || order?.provider === 'InternationalCard') {
-            guidance = 'Bank Card: Ensure 3D Secure / E-Commerce transactions are activated for online usage with your issuing bank.';
+          const overview = await broadcastAccessService.fetchAdminOverview().catch(() => null);
+          const reqItem = overview?.paymentRequests?.find((r) => r.id === orderId || r.transactionId === orderId) || null;
+          let guidance = 'Ask the user to verify the Transaction ID (TID) and sender mobile number from JazzCash, SadaPay, or Easypaisa.';
+          if (reqItem?.walletProvider === 'JazzCash') {
+            guidance = 'JazzCash: Verify the 11-12 digit TID from the confirmation SMS and confirm the exact PKR amount arrived in the configured JazzCash account.';
+          } else if (reqItem?.walletProvider === 'Easypaisa') {
+            guidance = 'Easypaisa: Verify the transaction ID from Easypaisa receipt/SMS and confirm the funds before clicking Confirm.';
+          } else if (reqItem?.walletProvider === 'SadaPay') {
+            guidance = 'SadaPay: Check the in-app SadaPay transfer receipt and reference ID before approving access.';
           }
           executionData = {
-            orderId: order?.id || orderId,
-            provider: order?.provider || 'Unknown',
-            status: order?.status || 'NOT_FOUND',
-            failureReason: order?.failureReason || 'Transaction expired or declined by gateway.',
+            requestId: reqItem?.id || orderId,
+            provider: reqItem?.walletProvider || 'JazzCash/SadaPay/Easypaisa',
+            status: reqItem?.status || 'NOT_FOUND',
+            reviewNote: reqItem?.reviewNote || 'Manual wallet confirmation pending or rejected by Admin.',
             guidance,
           };
-          message = `Analysis for order ${orderId}: Status is ${order?.status || 'UNKNOWN'}. Guidance: ${guidance}`;
+          message = `Wallet request ${orderId || 'lookup'}: Status is ${reqItem?.status || 'NOT_FOUND'}. Guidance: ${guidance}`;
           messageUrdu = message;
           break;
         }
