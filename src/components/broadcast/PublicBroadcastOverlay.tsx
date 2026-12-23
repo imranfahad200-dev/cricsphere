@@ -385,6 +385,7 @@ export const PublicBroadcastOverlay: React.FC<PublicBroadcastOverlayProps> = ({
 
   return (
     <div
+      data-theme-lock="dark"
       id={isStandalone ? 'cricsphere-live-overlay-container' : 'cricsphere-live-overlay-preview'}
       className={`${
         isStandalone ? 'w-screen h-screen' : 'w-full h-full'

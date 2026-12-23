@@ -188,7 +188,7 @@ export const BroadcastOverlayView: React.FC<BroadcastOverlayViewProps> = ({
   };
 
   return (
-    <div className={`relative min-h-screen w-full overflow-hidden select-none font-sans ${bgStyle}`}>
+    <div data-theme-lock="dark" className={`relative min-h-screen w-full overflow-hidden select-none font-sans ${bgStyle}`}>
       {/* Unified CricSphere Professional Broadcast Graphics Engine */}
       <BroadcastGraphicRenderer
         matchState={effectiveBroadcastState}

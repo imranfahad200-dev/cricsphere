@@ -1063,7 +1063,10 @@ export const ScoringStage3D: React.FC<ScoringStage3DProps> = ({ event }) => {
       aria-hidden="true"
     >
       {webglFailed ? (
-        <div className="w-full h-full bg-gradient-to-b from-emerald-950/60 via-[#0d1c3d]/70 to-emerald-950/80 flex items-end justify-center pb-4">
+        <div
+          data-theme-lock="dark"
+          className="w-full h-full bg-gradient-to-b from-emerald-950/60 via-[#0d1c3d]/70 to-emerald-950/80 flex items-end justify-center pb-4"
+        >
           <div className="w-3/4 h-6 rounded-full bg-amber-200/20 border border-white/25" />
         </div>
       ) : (

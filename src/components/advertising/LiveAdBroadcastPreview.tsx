@@ -90,7 +90,7 @@ export const LiveAdBroadcastPreview: React.FC<LiveAdBroadcastPreviewProps> = ({
         </div>
       </div>
 
-      <div className="relative rounded-3xl overflow-hidden border border-slate-700/80 shadow-2xl">
+      <div data-theme-lock="dark" className="relative rounded-3xl overflow-hidden border border-slate-700/80 shadow-2xl">
         <div
           className={`relative w-full aspect-video flex flex-col justify-between p-3 sm:p-4 overflow-hidden select-none ${
             backdropMode === 'STADIUM'

@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { AppThemeId } from '../../types/aiAgentTypes';
-import { DEFAULT_THEME_ID } from '../../services/themeService';
+import { DEFAULT_THEME_ID, themeService } from '../../services/themeService';
 import { UserAccount } from '../../types';
 import { ThemePreviewCard } from './ThemePreviewCard';
 
@@ -42,8 +42,15 @@ export const AdminThemeManagerModal: React.FC<AdminThemeManagerModalProps> = ({
     const adminName = user?.name ? `${user.name} (${user.role})` : 'CricSphere Administrator';
     const success = await changeTheme(selectedThemeId, adminName);
     if (success) {
-      setFeedbackMessage(`"${selectedTheme.name}" is now active across the entire app.`);
-      setTimeout(() => setFeedbackMessage(null), 4000);
+      const sync = themeService.getLastSyncStatus();
+      const scopeNote =
+        sync.savedOnServer && sync.savedInCloud
+          ? 'Saved globally & in cloud — stays default after updates and logout.'
+          : sync.savedOnServer
+          ? 'Saved on server & this device — stays default after updates and logout.'
+          : 'Saved on this device — stays active after updates and logout.';
+      setFeedbackMessage(`"${selectedTheme.name}" is now the default theme. ${scopeNote}`);
+      setTimeout(() => setFeedbackMessage(null), 5000);
     }
   };
 
@@ -52,7 +59,7 @@ export const AdminThemeManagerModal: React.FC<AdminThemeManagerModalProps> = ({
     const success = await changeTheme(DEFAULT_THEME_ID, adminName);
     if (success) {
       setSelectedThemeId(DEFAULT_THEME_ID);
-      setFeedbackMessage('Reset to Obsidian Arena default theme.');
+      setFeedbackMessage('Default theme set back to Obsidian Arena.');
       setTimeout(() => setFeedbackMessage(null), 4000);
     }
   };
@@ -89,7 +96,14 @@ export const AdminThemeManagerModal: React.FC<AdminThemeManagerModalProps> = ({
 
         {/* Feedback Banner */}
         {feedbackMessage && (
-          <div className="px-4 py-2.5 border-b border-[var(--cs-border)] bg-emerald-950 text-emerald-300 text-xs flex items-center justify-between">
+          <div
+            className="px-4 py-2.5 border-b text-xs flex items-center justify-between"
+            style={{
+              backgroundColor: currentTheme.category === 'light' ? '#ecfdf5' : '#022c22',
+              borderColor: currentTheme.category === 'light' ? '#6ee7b7' : '#065f46',
+              color: currentTheme.category === 'light' ? '#065f46' : '#a7f3d0',
+            }}
+          >
             <span className="flex items-center gap-2 font-semibold">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               {feedbackMessage}
@@ -129,25 +143,109 @@ export const AdminThemeManagerModal: React.FC<AdminThemeManagerModalProps> = ({
             ))}
           </div>
 
-          {/* Selected Theme Summary */}
-          <div className="p-4 rounded-xl bg-[var(--cs-surface)] border border-[var(--cs-border)] space-y-1.5">
+          {/* Selected Theme Live Readability Preview */}
+          <div
+            className="p-4 rounded-xl border space-y-3"
+            style={{
+              backgroundColor: selectedTheme.backgroundColor,
+              borderColor: selectedTheme.borderColor,
+            }}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-sm font-bold text-[var(--cs-text)]">
-                {selectedTheme.name}
-                <span className="ml-2 text-xs font-normal text-[var(--cs-text-muted)]">
-                  · {selectedTheme.designStyle} · {selectedTheme.category === 'light' ? 'Light Mode' : 'Dark Mode'}
-                </span>
-              </h4>
-              <span className="text-xs font-mono font-bold text-[var(--cs-accent)]">
+              <div>
+                <h4 className="text-sm font-bold" style={{ color: selectedTheme.textColor }}>
+                  {selectedTheme.name}
+                  <span className="ml-2 text-xs font-normal" style={{ color: selectedTheme.textSubtleColor || selectedTheme.secondaryTextColor }}>
+                    · {selectedTheme.designStyle} · {selectedTheme.category === 'light' ? 'Light Mode' : 'Dark Mode'}
+                  </span>
+                </h4>
+                {selectedTheme.nameUrdu && (
+                  <p dir="rtl" className="text-xs font-semibold mt-0.5 text-right sm:text-left" style={{ color: selectedTheme.primaryColor }}>
+                    {selectedTheme.nameUrdu}
+                  </p>
+                )}
+              </div>
+              <span
+                className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border"
+                style={{
+                  backgroundColor: selectedTheme.surfaceColor,
+                  borderColor: selectedTheme.borderColor,
+                  color: selectedTheme.primaryColor,
+                }}
+              >
                 Contrast {selectedTheme.contrastRatio}
               </span>
             </div>
-            <p className="text-xs text-[var(--cs-text-secondary)] leading-relaxed">
-              {selectedTheme.description}
-            </p>
-            <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
-              {selectedTheme.researchBasis}
-            </p>
+
+            <div
+              className="p-3.5 rounded-xl border space-y-2.5"
+              style={{
+                backgroundColor: selectedTheme.surfaceColor,
+                borderColor: selectedTheme.borderColor,
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-bold" style={{ color: selectedTheme.textColor }}>
+                    Live Contrast Preview · User &amp; Admin Readability
+                  </div>
+                  <div className="text-[11px]" style={{ color: selectedTheme.secondaryTextColor }}>
+                    {selectedTheme.description}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className="px-2.5 py-1 text-[11px] font-bold border"
+                    style={{
+                      backgroundColor: selectedTheme.category === 'light' ? '#fffbeb' : '#451a03',
+                      borderColor: selectedTheme.category === 'light' ? '#fcd34d' : '#b45309',
+                      color: selectedTheme.category === 'light' ? '#92400e' : '#fde68a',
+                      borderRadius: selectedTheme.radiusControl,
+                    }}
+                  >
+                    Pending Verification
+                  </span>
+                  <span
+                    className="px-3 py-1 text-[11px] font-bold"
+                    style={{
+                      backgroundColor: selectedTheme.primaryColor,
+                      color: selectedTheme.primaryTextColor || '#ffffff',
+                      borderRadius: selectedTheme.radiusControl,
+                    }}
+                  >
+                    Primary Action
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <div
+                  className="px-3 py-2 text-[11px] border"
+                  style={{
+                    backgroundColor: selectedTheme.surfaceElevatedColor || selectedTheme.surfaceColor,
+                    borderColor: selectedTheme.borderColor,
+                    color: selectedTheme.textColor,
+                    borderRadius: selectedTheme.radiusControl,
+                  }}
+                >
+                  Sample Input: Match Link Ready
+                </div>
+                <div
+                  className="px-3 py-2 text-[11px] border flex items-center justify-between"
+                  style={{
+                    backgroundColor: selectedTheme.surfaceElevatedColor || selectedTheme.surfaceColor,
+                    borderColor: selectedTheme.borderColor,
+                    color: selectedTheme.textSubtleColor || selectedTheme.secondaryTextColor,
+                    borderRadius: selectedTheme.radiusControl,
+                  }}
+                >
+                  <span>Muted label &amp; secondary text</span>
+                  <strong style={{ color: selectedTheme.accentColor }}>Clear</strong>
+                </div>
+              </div>
+              <p className="text-[11px] leading-relaxed" style={{ color: selectedTheme.textSubtleColor || selectedTheme.secondaryTextColor }}>
+                {selectedTheme.researchBasis}
+              </p>
+            </div>
           </div>
         </div>
 

@@ -14,6 +14,7 @@ export const CrickslabStartupSplash: React.FC<CrickslabStartupSplashProps> = ({ 
 
   return (
     <div
+      data-theme-lock="dark"
       className="relative min-h-screen min-h-[100dvh] w-full overflow-hidden bg-[#04091A] text-white flex flex-col justify-between select-none"
       onClick={onSkip}
       role="region"

@@ -260,11 +260,10 @@ export const HomeLinkedClubTickerPanel: React.FC<HomeLinkedClubTickerPanelProps>
 
   return (
     <section
-      data-theme-lock="dark"
       aria-label="Linked club top performers"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      className={`relative w-full rounded-2xl border ${theme.panelBorder} ${theme.panelSurface} p-3.5 sm:p-4 shadow-[0_14px_38px_rgba(2,6,23,0.48)] transition-colors duration-300 space-y-3 overflow-hidden`}
+      className={`cs-linked-ticker-panel relative w-full rounded-2xl border ${theme.panelBorder} ${theme.panelSurface} p-3.5 sm:p-4 shadow-[0_14px_38px_rgba(2,6,23,0.48)] transition-colors duration-300 space-y-3 overflow-hidden`}
     >
       {/* Compact Header Control Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">

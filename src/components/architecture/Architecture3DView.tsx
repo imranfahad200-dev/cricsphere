@@ -170,7 +170,10 @@ export const Architecture3DView: React.FC<Architecture3DViewProps> = ({
 
   if (!isAuthorized) {
     return (
-      <div className="min-h-[82vh] bg-[#09111f] text-slate-100 flex flex-col items-center justify-center p-6">
+      <div
+        data-theme-lock="dark"
+        className="min-h-[82vh] bg-[#09111f] text-slate-100 flex flex-col items-center justify-center p-6"
+      >
         <div className="max-w-md w-full rounded-2xl border border-rose-500/35 bg-slate-900 p-6 text-center shadow-2xl">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-rose-500/15 text-rose-400">
             <ShieldAlert className="h-6 w-6" />
@@ -201,7 +204,10 @@ export const Architecture3DView: React.FC<Architecture3DViewProps> = ({
   const totalIssues = overloadCount + weakCount;
 
   return (
-    <div className="relative flex flex-col h-[calc(100vh-58px)] min-h-[620px] w-full overflow-hidden bg-[#09111f] text-slate-100">
+    <div
+      data-theme-lock="dark"
+      className="relative flex flex-col h-[calc(100vh-58px)] min-h-[620px] w-full overflow-hidden bg-[#09111f] text-slate-100"
+    >
       {/* Clean Single-Row Top Command Bar */}
       <header className="z-20 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#0b1324] px-3 py-2 sm:px-4">
         <div className="flex items-center gap-2.5 min-w-0">

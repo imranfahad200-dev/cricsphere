@@ -388,13 +388,12 @@ export const HeroBoardsSlider: React.FC<HeroBoardsSliderProps> = ({
 
   return (
     <div
-      data-theme-lock="dark"
+      data-skin={safeIndex % 3}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      style={{ background: skin.surfaceStyle }}
-      className={`relative overflow-hidden rounded-2xl border ${skin.borderClass} backdrop-blur-md p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-[0_18px_46px_rgba(2,6,23,0.65)] transition-colors duration-300`}
+      className={`cs-home-board-slider relative overflow-hidden rounded-2xl border ${skin.borderClass} backdrop-blur-md p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors duration-300`}
     >
       <StadiumContourBackdrop tone={skin.ringColor} />
 
@@ -588,7 +587,7 @@ export const HeroBoardsSlider: React.FC<HeroBoardsSliderProps> = ({
             <button
               type="button"
               onClick={openAction}
-              className="min-h-[38px] px-4 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs transition-all active:scale-95 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="cs-accent-cta min-h-[38px] px-4 py-1.5 rounded-xl font-extrabold text-xs transition-all active:scale-95 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>{currentBoard.isLinkedClub ? 'Open Club' : 'Open Board'}</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -894,7 +893,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
         {/* ==================== SLIDER A: REAL TOP PERFORMERS ==================== */}
         {currentPerformer && heroMetric && (
           <article
-            data-theme-lock="dark"
+            data-discipline={currentPerformer.discipline || 'batting'}
             onMouseEnter={() => setPerfHovered(true)}
             onMouseLeave={() => setPerfHovered(false)}
             onTouchStart={(e) => {
@@ -909,8 +908,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                 stepPerf(delta > 0 ? 'next' : 'prev');
               }
             }}
-            style={{ background: perfTheme.surfaceStyle }}
-            className={`relative rounded-3xl border ${perfTheme.borderClass} overflow-hidden shadow-[0_24px_60px_rgba(2,6,23,0.7)] flex flex-col justify-between transition-all duration-500`}
+            className={`cs-home-perf-card relative rounded-3xl border ${perfTheme.borderClass} overflow-hidden flex flex-col justify-between transition-all duration-500`}
           >
             <StadiumContourBackdrop tone={perfTheme.contourTone} />
 
@@ -1015,7 +1013,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                         </div>
                         {currentPerformer.boardRank === 1 && (
                           <div
-                            className="w-6 h-6 rounded-full bg-amber-400 text-slate-950 border-2 border-[#050a18] flex items-center justify-center absolute -top-2 -right-2 shadow-md"
+                            className="w-6 h-6 rounded-full bg-amber-400 text-slate-950 border-2 border-[var(--cs-surface)] flex items-center justify-center absolute -top-2 -right-2 shadow-md"
                             aria-label="Rank 1 Leader"
                           >
                             <Crown className="w-3.5 h-3.5" />
@@ -1264,7 +1262,6 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
         {/* ==================== SLIDER B: REAL BOARD OFFICIALS ==================== */}
         {currentOfficial && (
           <article
-            data-theme-lock="dark"
             onMouseEnter={() => setOffHovered(true)}
             onMouseLeave={() => setOffHovered(false)}
             onTouchStart={(e) => {
@@ -1279,11 +1276,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                 stepOff(delta > 0 ? 'next' : 'prev');
               }
             }}
-            style={{
-              background:
-                'radial-gradient(circle at 86% 12%, rgba(34, 211, 238, 0.24), transparent 46%), radial-gradient(circle at 12% 90%, rgba(16, 185, 129, 0.16), transparent 48%), linear-gradient(145deg, #06182c 0%, #050d20 55%, #04091a 100%)',
-            }}
-            className="relative rounded-3xl border border-cyan-400/40 overflow-hidden shadow-[0_24px_60px_rgba(2,6,23,0.7)] flex flex-col justify-between transition-colors duration-300"
+            className="cs-home-official-card relative rounded-3xl border border-cyan-400/40 overflow-hidden flex flex-col justify-between transition-colors duration-300"
           >
             <StadiumContourBackdrop tone="#22d3ee" />
 
@@ -1456,7 +1449,7 @@ export const HomeShowcaseCarousels: React.FC<HomeShowcaseCarouselsProps> = ({
                   <button
                     type="button"
                     onClick={() => onSelectBoard(currentOfficial.boardId)}
-                    className="min-h-[40px] px-4 py-1.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold text-xs transition-all active:scale-95 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="cs-accent-cta min-h-[40px] px-4 py-1.5 rounded-xl font-extrabold text-xs transition-all active:scale-95 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <span>Open Board</span>
                     <ChevronRight className="w-3.5 h-3.5" />

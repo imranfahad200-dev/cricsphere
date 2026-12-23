@@ -1764,6 +1764,8 @@ export interface AppFeatureFlags {
 
 export interface AppGlobalSettings {
   activeThemeId: AppThemeId;
+  isExplicitTheme?: boolean;
+  themeUpdatedAt?: string;
   themeVersion?: number;
   lastKnownGoodThemeId?: AppThemeId;
   themeHistory?: ThemeHistoryEntry[];

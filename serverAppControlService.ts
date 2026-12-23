@@ -304,12 +304,17 @@ export function updateAppTheme(themeId: AppThemeId, adminUser: string = 'Super A
     throw new Error(`Invalid theme ID: ${themeId}`);
   }
 
+  const nowIso = new Date().toISOString();
   current.activeThemeId = themeId;
+  current.lastKnownGoodThemeId = themeId;
+  current.isExplicitTheme = true;
+  current.themeUpdatedAt = nowIso;
   current.lastAppliedMutation = {
     type: 'THEME_CHANGE',
     description: `Applied theme "${SERVER_AVAILABLE_THEMES[themeId].name}" across entire CricSphere application.`,
     appliedBy: adminUser,
-    appliedAt: new Date().toISOString(),
+    appliedAt: nowIso,
+    appliedAtTimestamp: Date.now(),
     approvedBy: adminUser,
   };
 
@@ -356,12 +361,17 @@ export function applyStagedMutation(adminUser: string): { success: boolean; conf
   const staged = current.stagedMutation;
   if (staged.type === 'THEME_CHANGE' && staged.targetThemeId) {
     const safeId = normalizeServerThemeId(staged.targetThemeId);
+    const nowIso = new Date().toISOString();
     current.activeThemeId = safeId;
+    current.lastKnownGoodThemeId = safeId;
+    current.isExplicitTheme = true;
+    current.themeUpdatedAt = nowIso;
     current.lastAppliedMutation = {
       type: 'THEME_CHANGE',
       description: `Applied theme "${SERVER_AVAILABLE_THEMES[safeId].name}" across entire CricSphere application.`,
       appliedBy: adminUser,
-      appliedAt: new Date().toISOString(),
+      appliedAt: nowIso,
+      appliedAtTimestamp: Date.now(),
       approvedBy: adminUser,
     };
     staged.status = 'APPROVED';

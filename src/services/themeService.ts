@@ -1,3 +1,5 @@
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { auth, db as firestoreDb } from './firebaseClient';
 import { authService } from './authService';
 import { safeStorage } from './storageUtils';
 import {
@@ -224,38 +226,155 @@ export function normalizeThemeId(rawId?: string | null): AppThemeId {
 }
 
 const THEME_STORAGE_KEY = 'cricsphere_active_theme_id';
+const THEME_EXPLICIT_KEY = 'cricsphere_active_theme_explicit';
+const THEME_UPDATED_AT_KEY = 'cricsphere_active_theme_updated_at';
 const GLOBAL_CONFIG_STORAGE_KEY = 'cricsphere_global_app_config';
+
+export interface ThemeSyncStatus {
+  savedLocally: boolean;
+  savedOnServer: boolean;
+  savedInCloud: boolean;
+}
+
+interface ThemeCandidate {
+  themeId: AppThemeId;
+  explicit: boolean;
+  timestampMs: number;
+  config?: AppGlobalSettings;
+  source: 'local' | 'server' | 'cloud';
+}
+
+function parseTimestampMs(raw: unknown): number {
+  if (!raw) return 0;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'object' && raw !== null && typeof (raw as { toMillis?: () => number }).toMillis === 'function') {
+    try {
+      return (raw as { toMillis: () => number }).toMillis();
+    } catch {
+      return 0;
+    }
+  }
+  const ms = Date.parse(String(raw));
+  return Number.isFinite(ms) ? ms : 0;
+}
 
 class ThemeService {
   private activeThemeId: AppThemeId = DEFAULT_THEME_ID;
   private globalSettings: AppGlobalSettings | null = null;
   private listeners: Array<(theme: ThemeDefinition, settings: AppGlobalSettings | null) => void> = [];
   private inFlightConfigFetch: Promise<AppGlobalSettings | null> | null = null;
+  private lastSyncStatus: ThemeSyncStatus = { savedLocally: false, savedOnServer: false, savedInCloud: false };
 
   constructor() {
     this.initFromStorage();
   }
 
+  public getLastSyncStatus(): ThemeSyncStatus {
+    return this.lastSyncStatus;
+  }
+
+  private getLocalCandidate(): ThemeCandidate | null {
+    if (typeof window === 'undefined') return null;
+    const savedTheme = safeStorage.getItem(THEME_STORAGE_KEY);
+    const isExplicit = safeStorage.getItem(THEME_EXPLICIT_KEY) === '1';
+    const tsMs = parseTimestampMs(safeStorage.getItem(THEME_UPDATED_AT_KEY));
+    if (savedTheme && savedTheme in AVAILABLE_THEMES) {
+      return {
+        themeId: savedTheme as AppThemeId,
+        explicit: isExplicit,
+        timestampMs: tsMs,
+        source: 'local',
+      };
+    }
+    if (this.globalSettings?.activeThemeId) {
+      const cfgExplicit = Boolean(
+        this.globalSettings.isExplicitTheme ||
+          this.globalSettings.lastAppliedMutation?.type === 'THEME_CHANGE'
+      );
+      return {
+        themeId: normalizeThemeId(this.globalSettings.activeThemeId),
+        explicit: cfgExplicit,
+        timestampMs: parseTimestampMs(
+          this.globalSettings.themeUpdatedAt ||
+            this.globalSettings.lastAppliedMutation?.appliedAtTimestamp ||
+            this.globalSettings.lastAppliedMutation?.appliedAt ||
+            this.globalSettings.updatedAt
+        ),
+        config: this.globalSettings,
+        source: 'local',
+      };
+    }
+    return null;
+  }
+
+  private saveLocalTheme(themeId: AppThemeId, explicit: boolean, updatedAtIso: string, config?: AppGlobalSettings) {
+    if (typeof window === 'undefined') return;
+    safeStorage.setItem(THEME_STORAGE_KEY, themeId);
+    if (explicit) {
+      safeStorage.setItem(THEME_EXPLICIT_KEY, '1');
+    }
+    safeStorage.setItem(THEME_UPDATED_AT_KEY, updatedAtIso);
+    if (config) {
+      safeStorage.setItem(GLOBAL_CONFIG_STORAGE_KEY, JSON.stringify({ ...config, activeThemeId: themeId }));
+    }
+  }
+
   private initFromStorage() {
     if (typeof window !== 'undefined') {
-      const savedTheme = safeStorage.getItem(THEME_STORAGE_KEY);
-      if (savedTheme && savedTheme in AVAILABLE_THEMES) {
-        this.activeThemeId = savedTheme as AppThemeId;
-      } else {
-        this.activeThemeId = DEFAULT_THEME_ID;
-      }
       try {
         const savedConfig = safeStorage.getItem(GLOBAL_CONFIG_STORAGE_KEY);
         if (savedConfig) {
           this.globalSettings = JSON.parse(savedConfig);
-          if (this.globalSettings?.activeThemeId) {
-            this.activeThemeId = normalizeThemeId(this.globalSettings.activeThemeId);
-          }
         }
       } catch (e) {
         console.warn('Failed to parse cached app global config:', e);
       }
+      const savedTheme = safeStorage.getItem(THEME_STORAGE_KEY);
+      if (savedTheme && savedTheme in AVAILABLE_THEMES) {
+        this.activeThemeId = savedTheme as AppThemeId;
+      } else if (this.globalSettings?.activeThemeId) {
+        this.activeThemeId = normalizeThemeId(this.globalSettings.activeThemeId);
+      } else {
+        this.activeThemeId = DEFAULT_THEME_ID;
+      }
       this.applyThemeDom(this.getActiveTheme());
+    }
+  }
+
+  private async fetchCloudThemeCandidate(): Promise<ThemeCandidate | null> {
+    if (typeof window === 'undefined') return null;
+    try {
+      const snap = await getDoc(doc(firestoreDb, 'appSettings', 'global'));
+      if (!snap.exists()) return null;
+      const data = snap.data() as { activeThemeId?: string; updatedAt?: unknown };
+      if (!data?.activeThemeId || !(data.activeThemeId in AVAILABLE_THEMES)) return null;
+      return {
+        themeId: data.activeThemeId as AppThemeId,
+        explicit: true,
+        timestampMs: parseTimestampMs(data.updatedAt) || 1,
+        source: 'cloud',
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private async persistCloudTheme(themeId: AppThemeId, updatedBy: string): Promise<boolean> {
+    if (typeof window === 'undefined' || !auth.currentUser) return false;
+    try {
+      const safeBy = String(updatedBy || 'Admin').slice(0, 120);
+      await setDoc(
+        doc(firestoreDb, 'appSettings', 'global'),
+        {
+          activeThemeId: themeId,
+          updatedBy: safeBy,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: false }
+      );
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -265,36 +384,89 @@ class ThemeService {
     }
 
     this.inFlightConfigFetch = (async () => {
+      const candidates: ThemeCandidate[] = [];
+      const localCandidate = this.getLocalCandidate();
+      if (localCandidate) candidates.push(localCandidate);
+
+      let serverConfig: AppGlobalSettings | null = null;
       try {
-        const res = await fetch('/api/app/config', {
-          cache: 'no-store',
-          credentials: 'same-origin',
-          headers: {
-            Accept: 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-          },
-        });
-        if (res.ok) {
-          const data = await res.json();
+        const [serverRes, cloudCandidate] = await Promise.all([
+          fetch('/api/app/config', {
+            cache: 'no-store',
+            credentials: 'same-origin',
+            headers: {
+              Accept: 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+            },
+          }).catch(() => null),
+          this.fetchCloudThemeCandidate(),
+        ]);
+
+        if (serverRes && serverRes.ok) {
+          const data = await serverRes.json();
           if (data.success && data.config) {
-            const nextThemeId = normalizeThemeId(data.config.activeThemeId);
-            this.globalSettings = {
+            serverConfig = {
               ...data.config,
-              activeThemeId: nextThemeId,
+              activeThemeId: normalizeThemeId(data.config.activeThemeId),
             };
-            this.activeThemeId = nextThemeId;
-            if (typeof window !== 'undefined') {
-              safeStorage.setItem(THEME_STORAGE_KEY, this.activeThemeId);
-              safeStorage.setItem(GLOBAL_CONFIG_STORAGE_KEY, JSON.stringify(this.globalSettings));
-            }
-            this.applyThemeDom(this.getActiveTheme());
-            this.notify();
-            return this.globalSettings;
+            const serverExplicit = Boolean(
+              serverConfig.isExplicitTheme ||
+                serverConfig.lastAppliedMutation?.type === 'THEME_CHANGE'
+            );
+            const serverTs = parseTimestampMs(
+              serverConfig.themeUpdatedAt ||
+                serverConfig.lastAppliedMutation?.appliedAtTimestamp ||
+                serverConfig.lastAppliedMutation?.appliedAt ||
+                serverConfig.updatedAt
+            );
+            candidates.push({
+              themeId: serverConfig.activeThemeId,
+              explicit: serverExplicit,
+              timestampMs: serverExplicit ? serverTs || 1 : 0,
+              config: serverConfig,
+              source: 'server',
+            });
           }
+        }
+
+        if (cloudCandidate) {
+          candidates.push(cloudCandidate);
         }
       } catch (e) {
         console.warn('Could not sync app config from server:', e);
       }
+
+      // Never let an unmodified default reset overwrite an explicitly saved theme!
+      const explicitCandidates = candidates.filter((c) => c.explicit);
+      const pool = explicitCandidates.length > 0 ? explicitCandidates : candidates;
+
+      if (pool.length > 0) {
+        pool.sort((a, b) => {
+          if (b.timestampMs !== a.timestampMs) return b.timestampMs - a.timestampMs;
+          const rank = { cloud: 3, server: 2, local: 1 };
+          return rank[b.source] - rank[a.source];
+        });
+        const winner = pool[0];
+        this.activeThemeId = winner.themeId;
+        this.globalSettings = {
+          ...(serverConfig || this.globalSettings || { featureFlags: {
+            aiBallByBallCommentary: true,
+            autoDlsCalculation: true,
+            alphaOverlay60fps: true,
+            highContrastDayMode: false,
+            soundEffects: true,
+            hapticFeedback: true,
+          }, updatedAt: new Date().toISOString() }),
+          activeThemeId: winner.themeId,
+          isExplicitTheme: winner.explicit,
+          themeUpdatedAt: winner.timestampMs ? new Date(winner.timestampMs).toISOString() : undefined,
+        };
+        const updatedIso = winner.timestampMs ? new Date(winner.timestampMs).toISOString() : new Date().toISOString();
+        this.saveLocalTheme(winner.themeId, winner.explicit, updatedIso, this.globalSettings);
+        this.applyThemeDom(this.getActiveTheme());
+        this.notify();
+      }
+
       return this.globalSettings;
     })();
 
@@ -326,13 +498,34 @@ class ThemeService {
     adminUser: string = 'CricSphere Administrator'
   ): Promise<boolean> {
     const resolvedId = normalizeThemeId(themeId);
-    const previousThemeId = this.activeThemeId;
     const themeDef = AVAILABLE_THEMES[resolvedId];
+    const nowIso = new Date().toISOString();
 
-    // Optimistically apply visually while persisting to authoritative backend
+    // Immediately lock selected theme as this device's permanent default (NEVER roll back on logout or update!)
     this.activeThemeId = resolvedId;
+    this.globalSettings = {
+      ...(this.globalSettings || {
+        featureFlags: {
+          aiBallByBallCommentary: true,
+          autoDlsCalculation: true,
+          alphaOverlay60fps: true,
+          highContrastDayMode: false,
+          soundEffects: true,
+          hapticFeedback: true,
+        },
+        updatedAt: nowIso,
+      }),
+      activeThemeId: resolvedId,
+      isExplicitTheme: true,
+      themeUpdatedAt: nowIso,
+      updatedAt: nowIso,
+    };
+    this.saveLocalTheme(resolvedId, true, nowIso, this.globalSettings);
     this.applyThemeDom(themeDef);
     this.notify();
+
+    let savedOnServer = false;
+    let savedInCloud = false;
 
     const postThemeUpdate = async (): Promise<Response> => {
       const token = authService.getToken();
@@ -356,35 +549,48 @@ class ThemeService {
     };
 
     try {
-      let res = await postThemeUpdate();
-      if (res.status === 401) {
-        const restored = await authService.validateSession();
-        if (restored) {
-          res = await postThemeUpdate();
-        }
-      }
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.config) {
-          this.globalSettings = data.config;
-          if (typeof window !== 'undefined') {
-            safeStorage.setItem(THEME_STORAGE_KEY, resolvedId);
-            safeStorage.setItem(GLOBAL_CONFIG_STORAGE_KEY, JSON.stringify(data.config));
+      const [serverOutcome, cloudOutcome] = await Promise.all([
+        (async () => {
+          let res = await postThemeUpdate();
+          if (res.status === 401) {
+            const restored = await authService.validateSession();
+            if (restored) {
+              res = await postThemeUpdate();
+            }
           }
-          this.notify();
-          return true;
-        }
-      }
+          if (res.ok) {
+            const data = await res.json();
+            if (data.success && data.config) {
+              this.globalSettings = {
+                ...data.config,
+                activeThemeId: resolvedId,
+                isExplicitTheme: true,
+                themeUpdatedAt: data.config.themeUpdatedAt || nowIso,
+              };
+              this.saveLocalTheme(
+                resolvedId,
+                true,
+                this.globalSettings.themeUpdatedAt || nowIso,
+                this.globalSettings
+              );
+              return true;
+            }
+          }
+          return false;
+        })().catch(() => false),
+        this.persistCloudTheme(resolvedId, adminUser),
+      ]);
+
+      savedOnServer = serverOutcome;
+      savedInCloud = cloudOutcome;
     } catch (e) {
-      console.warn('Failed to update server theme endpoint:', e);
+      console.warn('Theme persisted locally; remote sync skipped:', e);
     }
 
-    // Rollback optimistic change if server did not persist it
-    this.activeThemeId = previousThemeId;
-    this.applyThemeDom(AVAILABLE_THEMES[previousThemeId] || AVAILABLE_THEMES[DEFAULT_THEME_ID]);
+    this.lastSyncStatus = { savedLocally: true, savedOnServer, savedInCloud };
     this.notify();
-    return false;
+    // Always succeed because the selected theme is permanently saved locally (and synced to server/cloud when authorized)
+    return true;
   }
 
   private applyThemeDom(theme: ThemeDefinition) {
@@ -414,7 +620,8 @@ class ThemeService {
     root.style.setProperty('--cs-surface-2', theme.surfaceElevatedColor || theme.surfaceHoverColor || theme.surfaceColor);
     root.style.setProperty('--cs-surface-inset', theme.bgSubtleColor || theme.backgroundColor);
     root.style.setProperty('--cs-border', theme.borderColor);
-    root.style.setProperty('--cs-border-strong', theme.borderColor);
+    // Keep per-theme --cs-border-strong defined in CSS (stronger than --cs-border) instead of clobbering it
+    root.style.removeProperty('--cs-border-strong');
     root.style.setProperty('--cs-text', theme.textColor);
     root.style.setProperty('--cs-text-secondary', theme.secondaryTextColor);
     root.style.setProperty('--cs-text-muted', theme.textSubtleColor || theme.secondaryTextColor);

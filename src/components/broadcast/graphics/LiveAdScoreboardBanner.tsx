@@ -110,6 +110,7 @@ export const LiveAdScoreboardBanner: React.FC<LiveAdScoreboardBannerProps> = ({
 
     return (
       <div
+        data-theme-lock="dark"
         className={`rounded-2xl border overflow-hidden shadow-xl transition-all duration-300 ${className}`}
         style={{ borderColor: primaryColor }}
       >

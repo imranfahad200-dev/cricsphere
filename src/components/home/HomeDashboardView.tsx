@@ -762,16 +762,16 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-7">
       {/* ==================== 1. STADIUM HERO + KPI STRIP ==================== */}
-      <section data-theme-lock="dark" className="relative overflow-hidden rounded-3xl border border-cyan-500/25 bg-[#04091A] shadow-2xl">
+      <section className="cs-hero-section relative overflow-hidden rounded-3xl shadow-2xl transition-colors duration-300">
         {/* Animated Cricket Statues Backdrop */}
         {!heroImgError ? (
-          <div className="absolute inset-0 overflow-hidden bg-[#04091A]" aria-hidden="true">
+          <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
             <img
               src={heroStadiumImg}
               alt=""
               referrerPolicy="no-referrer"
               onError={() => setHeroImgError(true)}
-              className="absolute inset-0 w-full h-full object-cover object-center opacity-20"
+              className="cs-hero-stadium-img absolute inset-0 w-full h-full object-cover object-center"
             />
             {HERO_CRICKET_STATUES.map((statue, index) => {
               const isActive = index === activeStatueIndex;
@@ -781,9 +781,9 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                   src={statue.src}
                   alt={isActive ? statue.alt : ''}
                   referrerPolicy="no-referrer"
-                  className={`absolute inset-0 w-full h-full object-cover object-center sm:object-[68%_center] transition-all duration-[1400ms] ease-out ${
+                  className={`cs-hero-statue-img absolute inset-0 w-full h-full object-cover object-center sm:object-[68%_center] transition-all duration-[1400ms] ease-out ${
                     isActive
-                      ? 'opacity-80 scale-[1.03]'
+                      ? 'cs-hero-statue-active scale-[1.03]'
                       : 'opacity-0 scale-100'
                   }`}
                 />
@@ -792,20 +792,14 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
           </div>
         ) : null}
 
-        {/* Measured Transparent Contrast Scrim (keeps left controls clear & statues vivid) */}
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background:
-              'linear-gradient(90deg, rgba(4, 9, 26, 0.78) 0%, rgba(4, 9, 26, 0.36) 46%, rgba(4, 9, 26, 0.56) 100%)',
-          }}
-        />
+        {/* Theme-Adaptive Scrim (deep stadium contrast in dark themes, airy daylight tint in light themes) */}
+        <div className="cs-hero-scrim absolute inset-0 pointer-events-none" />
 
         {/* Compact High-Contrast Live Score Heading Ticker — strictly hidden when no real user match is live */}
         {headingLiveBoxes.length > 0 && (
           <div
             aria-label="Live matches ticker"
-            className="relative z-20 border-b border-white/15 bg-[#040B1E]/88 backdrop-blur-md px-2.5 sm:px-4 py-2 flex items-center gap-2 sm:gap-3"
+            className="cs-hero-ticker relative z-20 border-b backdrop-blur-md px-2.5 sm:px-4 py-2 flex items-center gap-2 sm:gap-3"
           >
             {/* Compact LIVE Indicator */}
             <div className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-400/45 text-[10px] font-black uppercase tracking-wider text-rose-200 shrink-0">
@@ -920,7 +914,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={onOpenCreateMatch}
-                  className="min-h-[38px] px-4 py-2 rounded-xl bg-emerald-500/90 hover:bg-emerald-400 backdrop-blur-md text-slate-950 font-bold text-xs transition flex items-center gap-1.5 shadow-md whitespace-nowrap shrink-0 cursor-pointer"
+                  className="cs-accent-cta min-h-[38px] px-4 py-2 rounded-xl backdrop-blur-md font-bold text-xs transition flex items-center gap-1.5 shadow-md whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
                   <span>Start Live Match</span>
@@ -931,7 +925,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={onNavigateToBoards}
-                  className="min-h-[38px] px-4 py-2 rounded-xl bg-slate-950/40 hover:bg-slate-950/65 backdrop-blur-md border border-white/25 text-white font-semibold text-xs transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="cs-hero-secondary-btn min-h-[38px] px-4 py-2 rounded-xl backdrop-blur-md font-semibold text-xs transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>Explore Boards</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -955,7 +949,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         </div>
 
         {/* Unified 4-Column Stadium KPI Strip */}
-        <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 border-t border-white/10 bg-[#071128]/90">
+        <div className="cs-hero-kpi-strip relative z-10 grid grid-cols-2 sm:grid-cols-4 border-t">
           <button
             type="button"
             onClick={onNavigateToMatches}

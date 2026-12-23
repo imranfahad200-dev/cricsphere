@@ -211,7 +211,7 @@ export const BrandIdentityShowcaseModal: React.FC<BrandIdentityShowcaseModalProp
           {activeTab === 'winner' && (
             <div className="space-y-6">
               {/* Hero Banner Showcase */}
-              <div className="relative rounded-2xl overflow-hidden border border-cyan-500/40 bg-gradient-to-br from-[#111A4D] via-[#0A1033] to-[#040614] p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl">
+              <div data-theme-lock="dark" className="relative rounded-2xl overflow-hidden border border-cyan-500/40 bg-gradient-to-br from-[#111A4D] via-[#0A1033] to-[#040614] p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl">
                 <div className="space-y-3 max-w-xl text-center md:text-left">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-cyan-400/10 text-cyan-300 border border-cyan-400/30">
                     <Sparkles className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
@@ -380,7 +380,7 @@ export const BrandIdentityShowcaseModal: React.FC<BrandIdentityShowcaseModalProp
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* 1. Primary Horizontal Logo (Dark) */}
-                <div className="rounded-2xl border border-slate-800 bg-[#0B1133] p-6 flex flex-col justify-between h-44">
+                <div data-theme-lock="dark" className="rounded-2xl border border-slate-800 bg-[#0B1133] p-6 flex flex-col justify-between h-44">
                   <div className="flex items-center justify-between text-xs text-slate-400">
                     <span className="font-bold text-slate-200">1. Primary Horizontal (Dark Background)</span>
                     <span className="font-mono text-[10px] text-cyan-400">RGB / Digital</span>

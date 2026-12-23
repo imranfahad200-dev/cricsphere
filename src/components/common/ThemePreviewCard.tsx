@@ -114,32 +114,20 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = ({
           >
             Clear wording &amp; crisp labels on every tab
           </div>
-          <div className="flex items-center justify-between pt-1">
-            <div className="flex items-center gap-1">
-              <span
-                className="w-3 h-3 rounded-full border"
-                style={{
-                  backgroundColor: theme.primaryColor,
-                  borderColor: theme.borderColor,
-                }}
-              />
-              <span
-                className="w-3 h-3 rounded-full border"
-                style={{
-                  backgroundColor: theme.accentColor,
-                  borderColor: theme.borderColor,
-                }}
-              />
-              <span
-                className="w-3 h-3 rounded-full border"
-                style={{
-                  backgroundColor: theme.surfaceElevatedColor || theme.surfaceColor,
-                  borderColor: theme.borderColor,
-                }}
-              />
-            </div>
+          <div className="flex items-center justify-between pt-1 gap-1.5">
             <span
-              className="px-2 py-0.5 text-[8px] font-bold"
+              className="px-1.5 py-0.5 text-[7.5px] font-semibold border truncate"
+              style={{
+                backgroundColor: theme.surfaceElevatedColor || theme.surfaceColor,
+                borderColor: theme.borderColor,
+                color: theme.textColor,
+                borderRadius: theme.radiusControl,
+              }}
+            >
+              Admin · User OK
+            </span>
+            <span
+              className="px-2 py-0.5 text-[8px] font-bold shrink-0"
               style={{
                 backgroundColor: theme.primaryColor,
                 color: theme.primaryTextColor || '#ffffff',
@@ -168,6 +156,14 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = ({
               <span>{theme.category === 'light' ? 'Light' : 'Dark'}</span>
             </span>
           </div>
+          {theme.nameUrdu && (
+            <p
+              dir="rtl"
+              className="text-[11px] font-semibold text-[var(--cs-accent)] mt-0.5 truncate text-right"
+            >
+              {theme.nameUrdu}
+            </p>
+          )}
           <p className="text-[11px] text-[var(--cs-text-secondary)] mt-0.5 line-clamp-2">
             {theme.tagline}
           </p>

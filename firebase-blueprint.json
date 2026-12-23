@@ -192,6 +192,29 @@
         }
       },
       "required": ["ownerId", "matchId", "visibility", "title", "status", "summary", "createdAt", "updatedAt"]
+    },
+    "AppGlobalSettings": {
+      "title": "AppGlobalSettings",
+      "description": "Global application appearance settings storing the admin-selected default theme so it persists across updates, redeploys, and logouts.",
+      "type": "object",
+      "properties": {
+        "activeThemeId": {
+          "type": "string",
+          "description": "Selected default theme identifier.",
+          "enum": ["obsidian_arena", "crisp_daylight", "lords_pavilion", "glacier_sport", "royal_championship", "turf_horizon"]
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Display label of administrator who selected the default theme.",
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the default theme was last saved."
+        }
+      },
+      "required": ["activeThemeId", "updatedAt"]
     }
   },
   "firestore": {
@@ -210,6 +233,10 @@
     "/publicMatches/{matchId}": {
       "schema": { "$ref": "PublicLiveMatch" },
       "description": "Public read-only live match score summaries for shared scoreboards."
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "AppGlobalSettings" },
+      "description": "Global non-PII theme configuration readable by all users (including logged-out visitors) and writable strictly by verified admins."
     }
   }
 }

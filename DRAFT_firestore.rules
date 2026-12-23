@@ -99,6 +99,20 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAppSettings(data) {
+      return data.activeThemeId is string
+        && data.activeThemeId in [
+          'obsidian_arena',
+          'crisp_daylight',
+          'lords_pavilion',
+          'glacier_sport',
+          'royal_championship',
+          'turf_horizon'
+        ]
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 120))
+        && data.updatedAt is timestamp;
+    }
+
     // Connection probe document (signed-in read only)
     match /test/connection {
       allow get: if isSignedIn();
@@ -107,6 +121,24 @@ service cloud.firestore {
     // Admin registry (read self only; server/console managed)
     match /admins/{adminUid} {
       allow get: if isVerified() && request.auth.uid == adminUid;
+    }
+
+    // Global non-PII theme config (single doc 'global': public get, verified-admin write)
+    match /appSettings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'global';
+      allow create: if isValidId(settingId)
+        && settingId == 'global'
+        && isAdmin()
+        && incoming().keys().hasAll(['activeThemeId', 'updatedAt'])
+        && incoming().keys().hasOnly(['activeThemeId', 'updatedBy', 'updatedAt'])
+        && isValidAppSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && settingId == 'global'
+        && isValidAppSettings(incoming())
+        && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['activeThemeId', 'updatedBy', 'updatedAt']);
     }
 
     // Private User Profile (PII isolated to owner/admin)

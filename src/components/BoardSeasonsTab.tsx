@@ -120,7 +120,7 @@ const RankBadge: React.FC<{ rank: number; isRanked: boolean }> = ({ rank, isRank
   }
   if (rank === 3) {
     return (
-      <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-br from-orange-300 via-amber-600 to-amber-800 text-white font-mono tabular-nums text-xs font-black">
+      <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-br from-amber-500 via-amber-600 to-amber-800 text-white font-mono tabular-nums text-xs font-black">
         3
       </span>
     );
@@ -313,7 +313,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* 1. MODERN INTERNATIONAL BROADCAST HEADER & SEASON CONTROL */}
-      <section className="relative overflow-hidden rounded-3xl border border-sky-400/25 bg-gradient-to-br from-[#061124] via-[#0B1F40] to-[#0E2E58] p-5 sm:p-6 shadow-2xl space-y-5">
+      <section data-theme-lock="dark" className="relative overflow-hidden rounded-3xl border border-sky-400/25 bg-gradient-to-br from-[#061124] via-[#0B1F40] to-[#0E2E58] p-5 sm:p-6 shadow-2xl space-y-5">
         <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-4">
             <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-300 via-amber-500 to-orange-500 text-slate-950 flex items-center justify-center shrink-0 shadow-lg shadow-amber-500/25">
@@ -536,7 +536,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
       </section>
 
       {/* 2. INTERNATIONAL #1 CHAMPIONS SPOTLIGHT PODIUM (WITH CRICKET POSTURES & SIGNS) */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+      <section data-theme-lock="dark" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         {/* #1 Team */}
         <button
           type="button"
@@ -893,7 +893,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
       {/* 4. OFFICIAL TEAM RANKINGS TABLE */}
       {(categoryTab === 'ALL' || categoryTab === 'TEAMS') && (
         <section className="rounded-3xl border border-cyan-500/30 bg-[#081326] overflow-hidden shadow-xl">
-          <div className="px-5 py-4 bg-gradient-to-r from-[#0F3460] via-[#134E90] to-[#0891B2] flex flex-wrap items-center justify-between gap-3">
+          <div data-theme-lock="dark" className="px-5 py-4 bg-gradient-to-r from-[#0F3460] via-[#134E90] to-[#0891B2] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3.5">
               <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center text-amber-300 shadow-inner shrink-0">
                 <TeamRankingSign className="w-6 h-6" />
@@ -1025,7 +1025,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
       {/* 5. OFFICIAL BATSMAN RANKINGS TABLE */}
       {(categoryTab === 'ALL' || categoryTab === 'BATSMEN') && (
         <section className="rounded-3xl border border-emerald-500/30 bg-[#081326] overflow-hidden shadow-xl">
-          <div className="px-5 py-4 bg-gradient-to-r from-[#064E3B] via-[#047857] to-[#B45309] flex flex-wrap items-center justify-between gap-3">
+          <div data-theme-lock="dark" className="px-5 py-4 bg-gradient-to-r from-[#064E3B] via-[#047857] to-[#B45309] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3.5">
               <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center text-amber-300 shadow-inner shrink-0">
                 <BatsmanPostureSign className="w-6 h-6" />
@@ -1153,7 +1153,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
       {/* 6. OFFICIAL BOWLER RANKINGS TABLE */}
       {(categoryTab === 'ALL' || categoryTab === 'BOWLERS') && (
         <section className="rounded-3xl border border-rose-500/30 bg-[#081326] overflow-hidden shadow-xl">
-          <div className="px-5 py-4 bg-gradient-to-r from-[#6D1029] via-[#9F1239] to-[#C2410C] flex flex-wrap items-center justify-between gap-3">
+          <div data-theme-lock="dark" className="px-5 py-4 bg-gradient-to-r from-[#6D1029] via-[#9F1239] to-[#C2410C] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3.5">
               <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center text-amber-300 shadow-inner shrink-0">
                 <BowlerPostureSign className="w-6 h-6" />
@@ -1281,7 +1281,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
       {/* 7. OFFICIAL ALL-ROUNDER RANKINGS TABLE */}
       {(categoryTab === 'ALL' || categoryTab === 'ALL_ROUNDERS') && (
         <section className="rounded-3xl border border-violet-500/30 bg-[#081326] overflow-hidden shadow-xl">
-          <div className="px-5 py-4 bg-gradient-to-r from-[#31105E] via-[#4C1D95] to-[#B45309] flex flex-wrap items-center justify-between gap-3">
+          <div data-theme-lock="dark" className="px-5 py-4 bg-gradient-to-r from-[#31105E] via-[#4C1D95] to-[#B45309] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3.5">
               <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center text-amber-300 shadow-inner shrink-0">
                 <AllRounderPostureSign className="w-6 h-6" />
@@ -1405,7 +1405,7 @@ export const BoardSeasonsTab: React.FC<BoardSeasonsTabProps> = ({
       {/* 8. OFFICIAL WICKETKEEPER RANKINGS TABLE */}
       {(categoryTab === 'ALL' || categoryTab === 'KEEPERS') && (
         <section className="rounded-3xl border border-teal-500/30 bg-[#081326] overflow-hidden shadow-xl">
-          <div className="px-5 py-4 bg-gradient-to-r from-[#0F3D4C] via-[#0F766E] to-[#0284C7] flex flex-wrap items-center justify-between gap-3">
+          <div data-theme-lock="dark" className="px-5 py-4 bg-gradient-to-r from-[#0F3D4C] via-[#0F766E] to-[#0284C7] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3.5">
               <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center text-amber-300 shadow-inner shrink-0">
                 <KeeperPostureSign className="w-6 h-6" />
