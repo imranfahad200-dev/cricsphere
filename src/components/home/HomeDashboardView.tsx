@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
-  ArrowRight,
   Award,
   Building,
   Calendar,
   CalendarDays,
   CheckCircle2,
   ChevronRight,
+  UserCheck,
   CreditCard,
   Layers,
   Palette,
@@ -68,6 +68,7 @@ import {
   SlideDesignPreset,
 } from './HomeShowcaseCarousels';
 import { HomeLinkedClubTickerPanel } from '../linked/HomeLinkedClubTickerPanel';
+import { BoardOfficialBadges } from '../common/BoardOfficialBadges';
 import heroStadiumImg from '../../assets/images/crickslab_hero_stadium_1796539309678.jpg';
 import cricketStatueBatsman from '../../assets/images/cricket_statue_batsman_1797769918486.jpg';
 import cricketStatueBowler from '../../assets/images/cricket_statue_bowler_1797769919644.jpg';
@@ -584,20 +585,21 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         icon: <Activity className="w-5 h-5" />,
         onClick: onNavigateToAiCoach || onNavigateToMyCricket,
       },
-      {
-        id: 'live_ads',
-        target: 'advertising',
-        category: 'academy',
-        title: 'Sponsor & Ad Hub',
-        subtitle: 'Sponsorships & live broadcast ads',
-        accentClass: 'hover:border-amber-400/50',
-        iconBgClass: 'bg-amber-500/15 text-amber-300 border-amber-400/30',
-        icon: <Sparkles className="w-5 h-5" />,
-        onClick: onNavigateToAdvertising || onNavigateToMatches,
-      },
       // 4. App Admin Controls (Strictly Visible Only to App Admin)
       ...(userIsAdmin
         ? [
+            {
+              id: 'live_ads',
+              target: 'advertising',
+              category: 'admin' as const,
+              title: 'Sponsor & Ad Hub',
+              subtitle: 'Sponsorships & live broadcast ads',
+              accentClass: 'hover:border-amber-400/50',
+              iconBgClass: 'bg-amber-500/15 text-amber-300 border-amber-400/30',
+              icon: <Sparkles className="w-5 h-5" />,
+              adminOnly: true,
+              onClick: onNavigateToAdvertising || (() => {}),
+            },
             {
               id: 'admin_hub',
               target: 'admin_hub',
@@ -759,9 +761,88 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
 
   const firstName = user?.name ? user.name.split(' ')[0] : 'Player';
 
+  // Primary everyday tabs surfaced immediately above the fold for regular cricket users
+  const essentialQuickTabs = useMemo(() => {
+    const items = [
+      {
+        id: 'essential_matches',
+        target: 'matches',
+        label: 'Matches',
+        subtitle: 'Scores & schedule',
+        icon: <Radio className="w-4 h-4 sm:w-5 sm:h-5" />,
+        iconClass: 'bg-cyan-500/15 text-cyan-400 border-cyan-400/30',
+        onClick: onNavigateToMatches,
+      },
+      {
+        id: 'essential_competitions',
+        target: 'tournaments',
+        label: 'Leagues & Cups',
+        subtitle: 'Points & standings',
+        icon: <Trophy className="w-4 h-4 sm:w-5 sm:h-5" />,
+        iconClass: 'bg-amber-500/15 text-amber-400 border-amber-400/30',
+        onClick: onNavigateToCompetitions,
+      },
+      {
+        id: 'essential_teams',
+        target: 'modal:register_team',
+        label: 'Teams & Squads',
+        subtitle: 'Register & manage',
+        icon: <Users className="w-4 h-4 sm:w-5 sm:h-5" />,
+        iconClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-400/30',
+        onClick: onOpenRegisterTeam,
+      },
+      {
+        id: 'essential_my_cricket',
+        target: 'my_cricket',
+        label: 'My Cricket',
+        subtitle: 'Stats & profile',
+        icon: <Award className="w-4 h-4 sm:w-5 sm:h-5" />,
+        iconClass: 'bg-sky-500/15 text-sky-400 border-sky-400/30',
+        onClick: onNavigateToMyCricket,
+      },
+      {
+        id: 'essential_players',
+        target: 'players',
+        label: 'Players',
+        subtitle: 'Cards & records',
+        icon: <UserCheck className="w-4 h-4 sm:w-5 sm:h-5" />,
+        iconClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-400/30',
+        onClick: onNavigateToPlayers || onNavigateToMyCricket,
+      },
+      {
+        id: 'essential_boards',
+        target: 'boards',
+        label: 'Clubs & Boards',
+        subtitle: 'Registered boards',
+        icon: <Building className="w-4 h-4 sm:w-5 sm:h-5" />,
+        iconClass: 'bg-teal-500/15 text-teal-300 border-teal-400/30',
+        onClick: onNavigateToBoards,
+      },
+    ];
+
+    return items.filter(
+      (item) => isTargetActive(item.target) && canAccessFunctionTarget(user, item.target).allowed,
+    );
+  }, [
+    user,
+    fnRevision,
+    onNavigateToMatches,
+    onNavigateToCompetitions,
+    onOpenRegisterTeam,
+    onNavigateToMyCricket,
+    onNavigateToPlayers,
+    onNavigateToBoards,
+  ]);
+
+  const hasShowcaseSection =
+    boardSlides.length > 0 ||
+    (isTargetActive('linked_clubs') && Boolean(onNavigateToLinkedClubs)) ||
+    topPerformerSlides.length > 0 ||
+    officialSlides.length > 0;
+
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-7">
-      {/* ==================== 1. STADIUM HERO + KPI STRIP ==================== */}
+      {/* ==================== 1. ESSENTIAL CRICKET HUB (CLEAN, SIMPLE FIRST SCREEN) ==================== */}
       <section className="cs-hero-section relative overflow-hidden rounded-3xl shadow-2xl transition-colors duration-300">
         {/* Animated Cricket Statues Backdrop */}
         {!heroImgError ? (
@@ -906,45 +987,67 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
           </div>
         )}
 
-        <div className="relative z-10 p-4 sm:p-6 lg:p-7 min-h-[210px] sm:min-h-[245px] grid grid-cols-1 lg:grid-cols-12 items-end lg:items-center gap-5 lg:gap-6">
-          <div className={`${boardSlides.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-3 min-w-0`}>
-
-            <div className="pt-1 flex flex-wrap items-center gap-2">
-              {isTargetActive('live_match') && (
-                <button
-                  type="button"
-                  onClick={onOpenCreateMatch}
-                  className="cs-accent-cta min-h-[38px] px-4 py-2 rounded-xl backdrop-blur-md font-bold text-xs transition flex items-center gap-1.5 shadow-md whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Start Live Match</span>
-                </button>
-              )}
-
-              {isTargetActive('boards') && (
-                <button
-                  type="button"
-                  onClick={onNavigateToBoards}
-                  className="cs-hero-secondary-btn min-h-[38px] px-4 py-2 rounded-xl backdrop-blur-md font-semibold text-xs transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <span>Explore Boards</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              )}
+        <div className="relative z-10 p-4 sm:p-6 lg:p-7 space-y-5">
+          {/* Calm Greeting Row + Single Primary Action */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+            <div className="min-w-0 space-y-1.5">
+              <h1 className="font-display text-xl sm:text-2xl lg:text-3xl font-extrabold text-white tracking-tight leading-tight">
+                {getGreeting()}, {firstName}
+              </h1>
+              <BoardOfficialBadges
+                user={user}
+                variant="hero"
+                onSelectBoard={onSelectBoard}
+              />
+              <p className="text-xs sm:text-sm text-slate-200 max-w-2xl leading-relaxed">
+                Everything you need for cricket — start scoring, check live matches, manage leagues, or view player stats.
+              </p>
             </div>
+
+            {isTargetActive('live_match') && (
+              <button
+                type="button"
+                onClick={onOpenCreateMatch}
+                className="cs-accent-cta min-h-[42px] px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-md whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-center"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>Start Live Match</span>
+              </button>
+            )}
           </div>
 
-          {/* Right Real Boards & Linked Clubs Slideshow */}
-          {boardSlides.length > 0 && (
-            <div className="lg:col-span-5 w-full min-w-0">
-              <HeroBoardsSlider
-                boardSlides={boardSlides}
-                onSelectBoard={onSelectBoard}
-                onNavigateToLinkedClubs={onNavigateToLinkedClubs}
-                canOpenBoards={isTargetActive('boards')}
-                slidePreset={slidePreset}
-              />
-            </div>
+          {/* Essential Everyday Cricket Tabs — Immediately Visible Above the Fold */}
+          {essentialQuickTabs.length > 0 && (
+            <nav
+              aria-label="Essential cricket sections"
+              className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3"
+            >
+              {essentialQuickTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={tab.onClick}
+                  className="group cs-panel-elevated rounded-2xl border border-white/15 hover:border-cyan-400/60 p-3 sm:p-3.5 text-left transition-all duration-150 hover:-translate-y-0.5 flex flex-col gap-2.5 min-w-0 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2 w-full">
+                    <span
+                      className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${tab.iconClass}`}
+                    >
+                      {tab.icon}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-cyan-300 transition-colors shrink-0" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-extrabold text-white truncate">
+                      {tab.label}
+                    </div>
+                    <div className="text-[11px] text-slate-300 truncate mt-0.5">
+                      {tab.subtitle}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </nav>
           )}
         </div>
 
@@ -1020,11 +1123,8 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
                 <Radio className="w-4 h-4 text-rose-400 animate-pulse" />
               </span>
               <div className="min-w-0">
-                <h2 className="font-display text-base sm:text-lg font-extrabold text-white tracking-tight flex items-center gap-2">
-                  <span>Live Matches</span>
-                  <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-mono font-black tabular-nums">
-                    {liveMatches.length}
-                  </span>
+                <h2 className="font-display text-base sm:text-lg font-extrabold text-white tracking-tight tabular-nums">
+                  Live Matches ({liveMatches.length})
                 </h2>
                 <p className="text-[11px] sm:text-xs text-slate-300">
                   Real-time user &amp; board matches with live ball-by-ball scoring
@@ -1205,77 +1305,7 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         </section>
       )}
 
-      {/* ==================== 1B. LINKED CLUB TOP 5 SMART SLIDER (IN-FLOW, ZERO OVERLAP) ==================== */}
-      {isTargetActive('linked_clubs') && onNavigateToLinkedClubs && (
-        <HomeLinkedClubTickerPanel onOpenLinkedClubs={onNavigateToLinkedClubs} />
-      )}
-
-      {/* ==================== 2. ORGANIZED CRICKET FUNCTIONS & HUB GRID ==================== */}
-      <section className="rounded-3xl border border-white/12 cs-panel p-4 sm:p-6 space-y-4 sm:space-y-5 shadow-[0_20px_54px_rgba(2,6,23,0.6)]">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 sm:pb-4 border-b border-white/10">
-          <div className="min-w-0">
-            <h2 className="font-display text-base sm:text-xl font-extrabold text-white tracking-tight">
-              Cricket Modules &amp; Functions
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
-              Quick access to scoring, leagues, teams, player stats &amp; boards
-            </p>
-          </div>
-
-          {/* Smart Translucent Category Tabs — subtle at rest, crisp on hover/focus/tap */}
-          <div className="cs-smart-tab-rail flex items-center gap-1 p-1 overflow-x-auto scrollbar-none max-w-full">
-            {categoryTabs.map((tab) => {
-              const active = functionCategory === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setFunctionCategory(tab.id)}
-                  className={`min-h-[36px] px-3.5 py-1.5 text-xs font-bold transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
-                    active ? 'cs-smart-tab-active' : 'cs-nav-tab'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {organizedFunctions.length === 0 ? (
-          <div className="py-10 text-center text-sm text-slate-300 border border-dashed border-white/15 rounded-2xl">
-            No active modules available in this category right now.
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-            {organizedFunctions.map((fn) => (
-              <button
-                key={fn.id}
-                type="button"
-                onClick={fn.onClick}
-                className={`group min-h-[70px] sm:min-h-[80px] p-3 sm:p-4 rounded-2xl cs-panel-elevated border border-white/10 ${fn.accentClass} hover:brightness-105 hover:-translate-y-0.5 transition-all text-left flex items-center justify-between gap-2 sm:gap-3 min-w-0`}
-              >
-                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                  <div
-                    className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${fn.iconBgClass}`}
-                  >
-                    {fn.icon}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs sm:text-sm font-extrabold text-white truncate">{fn.title}</div>
-                    <div className="text-[10px] sm:text-[11px] text-slate-300 truncate mt-0.5">
-                      {fn.subtitle}
-                    </div>
-                  </div>
-                </div>
-                <ChevronRight className="hidden sm:block w-4 h-4 text-slate-400 group-hover:text-cyan-300 shrink-0 transition-colors" />
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* ==================== 3. FIXTURES, RESULTS & COMPETITIONS / BOARDS ==================== */}
+      {/* ==================== 2. FIXTURES, RESULTS & COMPETITIONS / BOARDS ==================== */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
         {/* Left 7 Cols: Upcoming Fixtures & Recent Results with Segmented Tabs */}
         <div className="lg:col-span-7 rounded-3xl border border-white/12 cs-panel p-4 sm:p-6 space-y-4 shadow-[0_20px_54px_rgba(2,6,23,0.55)] min-w-0">
@@ -1539,21 +1569,124 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
         </div>
       </section>
 
-      {/* ==================== 5. REAL TOP PERFORMERS & OFFICIALS SLIDERS ==================== */}
-      <HomeShowcaseCarousels
-        boards={showcaseFilterSources}
-        selectedBoardFilter={selectedBoardFilter}
-        onChangeBoardFilter={setSelectedBoardFilter}
-        topPerformerSlides={topPerformerSlides}
-        officialSlides={officialSlides}
-        onSelectBoard={onSelectBoard}
-        onSelectPlayer={onSelectPlayer}
-        onNavigateToLinkedClubs={onNavigateToLinkedClubs}
-        canOpenBoards={isTargetActive('boards')}
-        canOpenPlayers={isTargetActive('players') || isTargetActive('my_cricket')}
-        slidePreset={slidePreset}
-        onChangeSlidePreset={setSlidePreset}
-      />
+      {/* ==================== 3. ALL CRICKET FEATURES & TOOLS (ORGANIZED BELOW ESSENTIALS) ==================== */}
+      <section className="rounded-3xl border border-white/12 cs-panel p-4 sm:p-6 space-y-4 sm:space-y-5 shadow-[0_20px_54px_rgba(2,6,23,0.6)]">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 sm:pb-4 border-b border-white/10">
+          <div className="min-w-0">
+            <h2 className="font-display text-base sm:text-xl font-extrabold text-white tracking-tight">
+              More Cricket Features &amp; Tools
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+              Browse scoring tools, league setup, training, academy &amp; advanced modules by category
+            </p>
+          </div>
+
+          <div className="cs-smart-tab-rail flex items-center gap-1 p-1 overflow-x-auto scrollbar-none max-w-full">
+            {categoryTabs.map((tab) => {
+              const active = functionCategory === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFunctionCategory(tab.id)}
+                  className={`min-h-[36px] px-3.5 py-1.5 text-xs font-bold transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
+                    active ? 'cs-smart-tab-active' : 'cs-nav-tab'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {organizedFunctions.length === 0 ? (
+          <div className="py-10 text-center text-sm text-slate-300 border border-dashed border-white/15 rounded-2xl">
+            No active modules available in this category right now.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+            {organizedFunctions.map((fn) => (
+              <button
+                key={fn.id}
+                type="button"
+                onClick={fn.onClick}
+                className={`group min-h-[70px] sm:min-h-[80px] p-3 sm:p-4 rounded-2xl cs-panel-elevated border border-white/10 ${fn.accentClass} hover:brightness-105 hover:-translate-y-0.5 transition-all text-left flex items-center justify-between gap-2 sm:gap-3 min-w-0 cursor-pointer`}
+              >
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                  <div
+                    className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${fn.iconBgClass}`}
+                  >
+                    {fn.icon}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs sm:text-sm font-extrabold text-white truncate">{fn.title}</div>
+                    <div className="text-[10px] sm:text-[11px] text-slate-300 truncate mt-0.5">
+                      {fn.subtitle}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="hidden sm:block w-4 h-4 text-slate-400 group-hover:text-cyan-300 shrink-0 transition-colors" />
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* ==================== 4. SHOWCASE SLIDERS & COMMUNITY HIGHLIGHTS (CLEANLY BELOW) ==================== */}
+      {hasShowcaseSection && (
+        <section aria-label="Featured boards, clubs, and performers" className="space-y-5 sm:space-y-6 pt-1">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 px-1">
+            <div>
+              <h2 className="font-display text-base sm:text-xl font-extrabold text-white tracking-tight">
+                Featured Boards, Clubs &amp; Highlights
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+                Explore registered boards, linked club leaders, top performers &amp; officials
+              </p>
+            </div>
+            {isTargetActive('boards') && (
+              <button
+                type="button"
+                onClick={onNavigateToBoards}
+                className="text-xs font-bold text-cyan-300 hover:text-cyan-200 flex items-center gap-1 transition whitespace-nowrap self-start sm:self-auto cursor-pointer"
+              >
+                <span>Explore All Boards</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {boardSlides.length > 0 && (
+            <HeroBoardsSlider
+              boardSlides={boardSlides}
+              onSelectBoard={onSelectBoard}
+              onNavigateToLinkedClubs={onNavigateToLinkedClubs}
+              canOpenBoards={isTargetActive('boards')}
+              slidePreset={slidePreset}
+            />
+          )}
+
+          {isTargetActive('linked_clubs') && onNavigateToLinkedClubs && (
+            <HomeLinkedClubTickerPanel onOpenLinkedClubs={onNavigateToLinkedClubs} />
+          )}
+
+          <HomeShowcaseCarousels
+            boards={showcaseFilterSources}
+            selectedBoardFilter={selectedBoardFilter}
+            onChangeBoardFilter={setSelectedBoardFilter}
+            topPerformerSlides={topPerformerSlides}
+            officialSlides={officialSlides}
+            onSelectBoard={onSelectBoard}
+            onSelectPlayer={onSelectPlayer}
+            onNavigateToLinkedClubs={onNavigateToLinkedClubs}
+            canOpenBoards={isTargetActive('boards')}
+            canOpenPlayers={isTargetActive('players') || isTargetActive('my_cricket')}
+            slidePreset={slidePreset}
+            onChangeSlidePreset={setSlidePreset}
+          />
+        </section>
+      )}
       <EditMatchModal
         match={editingMatch}
         user={user}

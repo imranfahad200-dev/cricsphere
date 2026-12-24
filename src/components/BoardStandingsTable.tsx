@@ -18,9 +18,9 @@ export const BoardStandingsTable: React.FC<BoardStandingsTableProps> = ({
     return (
       <div className="p-8 text-center bg-slate-900 border border-slate-800 rounded-3xl space-y-3">
         <Trophy className="w-10 h-10 text-slate-500 mx-auto" />
-        <h4 className="text-base font-bold text-white">No Competition Selected</h4>
+        <h4 className="text-base font-bold text-white">No Tournament Selected</h4>
         <p className="text-xs text-slate-400">
-          Select or create an official sanctioned competition to view the points table and net run rate standings.
+          Select or create a board tournament to view the points table and net run rate standings.
         </p>
       </div>
     );

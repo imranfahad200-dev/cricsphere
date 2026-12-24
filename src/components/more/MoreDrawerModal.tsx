@@ -568,7 +568,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               </button>
             )}
 
-            {onNavigateToAdvertising && isTargetActive('advertising') && (
+            {hasAppAdminAccess && onNavigateToAdvertising && isTargetActive('advertising') && (
               <button
                 onClick={() => {
                   onClose();

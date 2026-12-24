@@ -3,11 +3,14 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  Cloud,
+  CloudOff,
   Crown,
   Gift,
   Loader2,
   Plus,
   Radio,
+  RefreshCw,
   Save,
   Search,
   Settings,
@@ -28,8 +31,12 @@ import {
   type ReferralRewardTier,
   type WalletProviderId,
 } from '../../types/broadcastAccess';
-import { broadcastAccessService } from '../../services/broadcastAccessService';
+import {
+  broadcastAccessService,
+  type BroadcastCloudSyncStatus,
+} from '../../services/broadcastAccessService';
 import { securityService } from '../../services/securityService';
+import { AdminSecurityVaultModal } from './AdminSecurityVaultModal';
 
 interface AdminBroadcastAccessModalProps {
   isOpen: boolean;
@@ -50,9 +57,14 @@ export const AdminBroadcastAccessModal: React.FC<AdminBroadcastAccessModalProps>
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [syncStatus, setSyncStatus] = useState<BroadcastCloudSyncStatus>(() =>
+    broadcastAccessService.getCloudSyncStatus()
+  );
+  const [showVaultModal, setShowVaultModal] = useState(false);
 
   // Payment review filter
   const [reqFilter, setReqFilter] = useState<'PENDING' | 'ALL' | 'CONFIRMED' | 'REJECTED'>('PENDING');
+  const [grantFilter, setGrantFilter] = useState<'ACTIVE' | 'ALL' | 'EXPIRED' | 'REVOKED'>('ACTIVE');
   const [reviewNoteMap, setReviewNoteMap] = useState<Record<string, string>>({});
 
   // Grant form state
@@ -67,6 +79,10 @@ export const AdminBroadcastAccessModal: React.FC<AdminBroadcastAccessModalProps>
   const [grantMaxMatches, setGrantMaxMatches] = useState<string>('');
   const [grantNote, setGrantNote] = useState('');
 
+  useEffect(() => {
+    return broadcastAccessService.subscribeSyncStatus(setSyncStatus);
+  }, []);
+
   const loadAll = async () => {
     setLoading(true);
     setNotice(null);
@@ -78,10 +94,36 @@ export const AdminBroadcastAccessModal: React.FC<AdminBroadcastAccessModalProps>
       setOverview(ov);
       setConfigDraft(JSON.parse(JSON.stringify(ov.config)));
       setUsersList(users);
+      const latestSync = broadcastAccessService.getCloudSyncStatus();
+      if (latestSync.restoredCount > 0) {
+        setNotice({
+          type: 'ok',
+          text: `Auto-restored ${latestSync.restoredCount} saved Broadcast record(s) from permanent backup.`,
+        });
+      }
     } catch (err: any) {
       setNotice({ type: 'err', text: err?.message || 'Could not load Broadcast Access admin panel.' });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleConnectGoogleBackup = async () => {
+    setSaving(true);
+    setNotice(null);
+    try {
+      const ok = await broadcastAccessService.connectGoogleBackupForAdmin();
+      if (ok) {
+        await loadAll();
+        setNotice({
+          type: 'ok',
+          text: 'Cloud backup connected. All Pending, Confirmed, Rejected payments & Active packages are permanently synced.',
+        });
+      }
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'Could not connect Google Cloud backup.' });
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -96,6 +138,50 @@ export const AdminBroadcastAccessModal: React.FC<AdminBroadcastAccessModalProps>
     if (reqFilter === 'ALL') return overview.paymentRequests;
     return overview.paymentRequests.filter((r) => r.status === reqFilter);
   }, [overview, reqFilter]);
+
+  const packageBreakdown = useMemo(() => {
+    const grants = overview?.grants || [];
+    const active = grants.filter((g) => g.status === 'ACTIVE');
+    const expired = grants.filter((g) => g.status === 'EXPIRED');
+    const revoked = grants.filter((g) => g.status === 'REVOKED');
+    const fullUsers = new Set<string>();
+    const obsOnlyUsers = new Set<string>();
+    const customUsers = new Set<string>();
+    const walletUsers = new Set<string>();
+    const referralUsers = new Set<string>();
+    const adminUsers = new Set<string>();
+
+    for (const g of active) {
+      if (g.grantType === 'FULL') {
+        fullUsers.add(g.userId);
+      } else if (g.allowedFeatures.length === 1 && g.allowedFeatures[0] === 'obs_link_only') {
+        obsOnlyUsers.add(g.userId);
+      } else {
+        customUsers.add(g.userId);
+      }
+      if (g.source === 'WALLET_PAYMENT') walletUsers.add(g.userId);
+      else if (g.source === 'REFERRAL_REWARD') referralUsers.add(g.userId);
+      else adminUsers.add(g.userId);
+    }
+
+    return {
+      activeCount: active.length,
+      expiredCount: expired.length,
+      revokedCount: revoked.length,
+      fullUsersCount: fullUsers.size,
+      obsOnlyUsersCount: obsOnlyUsers.size,
+      customUsersCount: customUsers.size,
+      walletUsersCount: walletUsers.size,
+      referralUsersCount: referralUsers.size,
+      adminUsersCount: adminUsers.size,
+    };
+  }, [overview]);
+
+  const filteredGrants = useMemo(() => {
+    if (!overview) return [];
+    if (grantFilter === 'ALL') return overview.grants;
+    return overview.grants.filter((g) => g.status === grantFilter);
+  }, [overview, grantFilter]);
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -272,6 +358,59 @@ export const AdminBroadcastAccessModal: React.FC<AdminBroadcastAccessModalProps>
           </button>
         </div>
 
+        {/* Durable Backup Status Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-950/60 px-5 py-2 text-[11px]">
+          <div className="flex items-center gap-2 min-w-0">
+            {syncStatus.isAuthorizedAdmin ? (
+              <Cloud className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+            ) : (
+              <CloudOff className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+            )}
+            <span className="text-slate-300 truncate">
+              {syncStatus.isAuthorizedAdmin ? (
+                <>
+                  Permanent Cloud Backup active ({syncStatus.syncedRequestsCount} payments,{' '}
+                  {syncStatus.syncedGrantsCount} packages synced)
+                </>
+              ) : (
+                <>
+                  Local browser vault only ({syncStatus.vaultRequestsCount} payments,{' '}
+                  {syncStatus.vaultGrantsCount} packages cached) — connect Google Backup to survive every update
+                </>
+              )}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {!syncStatus.isAuthorizedAdmin && (
+              <button
+                type="button"
+                disabled={saving || loading}
+                onClick={handleConnectGoogleBackup}
+                className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 font-bold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
+              >
+                <Cloud className="h-3 w-3" /> Connect Google Backup
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={loading || saving || syncStatus.syncing}
+              onClick={() => void loadAll()}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 font-bold text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3 w-3 ${syncStatus.syncing || loading ? 'animate-spin' : ''}`} />
+              Sync &amp; Restore
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowVaultModal(true)}
+              className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 font-bold text-emerald-200 hover:bg-emerald-500/25"
+            >
+              <ShieldCheck className="h-3 w-3" />
+              Full Vault &amp; Security
+            </button>
+          </div>
+        </div>
+
         {/* Summary KPIs */}
         {overview && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 border-b border-slate-800 bg-slate-950/40 px-5 py-3 text-xs tabular-nums">
@@ -280,11 +419,17 @@ export const AdminBroadcastAccessModal: React.FC<AdminBroadcastAccessModalProps>
               <div className="text-sm font-black text-emerald-300">
                 PKR {overview.metrics.totalConfirmedPKR.toLocaleString()}
               </div>
+              <div className="text-[10px] text-slate-500">
+                {overview.metrics.confirmedRequestsCount} confirmed · {overview.metrics.rejectedRequestsCount} rejected
+              </div>
             </div>
             <div className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2">
               <div className="text-[10px] text-slate-400">Pending Confirmations</div>
               <div className="text-sm font-black text-amber-300">
                 {overview.metrics.pendingRequestsCount}
+              </div>
+              <div className="text-[10px] text-slate-500">
+                Total requests: {overview.paymentRequests.length}
               </div>
             </div>
             <div className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2">
@@ -292,11 +437,17 @@ export const AdminBroadcastAccessModal: React.FC<AdminBroadcastAccessModalProps>
               <div className="text-sm font-black text-sky-300">
                 {overview.metrics.activeBroadcastersCount}
               </div>
+              <div className="text-[10px] text-slate-500">
+                Full: {packageBreakdown.fullUsersCount} · OBS: {packageBreakdown.obsOnlyUsersCount} · Custom: {packageBreakdown.customUsersCount}
+              </div>
             </div>
             <div className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2">
-              <div className="text-[10px] text-slate-400">Admin / Referral Grants</div>
+              <div className="text-[10px] text-slate-400">Active by Source</div>
               <div className="text-sm font-black text-white">
-                {overview.metrics.adminGrantsCount} / {overview.metrics.referralGrantsCount}
+                W:{packageBreakdown.walletUsersCount} · A:{overview.metrics.adminGrantsCount} · R:{overview.metrics.referralGrantsCount}
+              </div>
+              <div className="text-[10px] text-slate-500">
+                Expired: {overview.metrics.expiredGrantsCount} · Revoked: {packageBreakdown.revokedCount}
               </div>
             </div>
           </div>
@@ -375,21 +526,29 @@ export const AdminBroadcastAccessModal: React.FC<AdminBroadcastAccessModalProps>
               {/* TAB 1: PAYMENT CONFIRMATIONS */}
               {tab === 'confirmations' && (
                 <div className="space-y-3">
-                  <div className="flex flex-wrap gap-1.5">
-                    {(['PENDING', 'CONFIRMED', 'REJECTED', 'ALL'] as const).map((st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => setReqFilter(st)}
-                        className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${
-                          reqFilter === st
-                            ? 'bg-sky-600 text-white'
-                            : 'bg-slate-900 border border-slate-700 text-slate-300'
-                        }`}
-                      >
-                        {st}
-                      </button>
-                    ))}
+                  <div className="flex flex-wrap gap-1.5 tabular-nums">
+                    {(['PENDING', 'CONFIRMED', 'REJECTED', 'ALL'] as const).map((st) => {
+                      const count =
+                        !overview
+                          ? 0
+                          : st === 'ALL'
+                          ? overview.paymentRequests.length
+                          : overview.paymentRequests.filter((r) => r.status === st).length;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setReqFilter(st)}
+                          className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${
+                            reqFilter === st
+                              ? 'bg-sky-600 text-white'
+                              : 'bg-slate-900 border border-slate-700 text-slate-300'
+                          }`}
+                        >
+                          {st} ({count})
+                        </button>
+                      );
+                    })}
                   </div>
 
                   {filteredRequests.length === 0 ? (
@@ -599,62 +758,122 @@ export const AdminBroadcastAccessModal: React.FC<AdminBroadcastAccessModalProps>
                     </div>
                   </form>
 
-                  {/* Active & Historical Grants Table */}
-                  <div className="space-y-2">
-                    <h3 className="text-xs font-bold text-slate-200">
-                      Broadcaster Grants ({overview?.grants.length || 0})
-                    </h3>
-                    {(!overview || overview.grants.length === 0) ? (
+                  {/* Active & Historical Grants Breakdown + Filter */}
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs tabular-nums">
+                      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2">
+                        <div className="text-[10px] text-emerald-300 font-semibold">Full Studio Pass (Active)</div>
+                        <div className="text-base font-black text-white">{packageBreakdown.fullUsersCount} users</div>
+                      </div>
+                      <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2">
+                        <div className="text-[10px] text-sky-300 font-semibold">OBS Link Only (Active)</div>
+                        <div className="text-base font-black text-white">{packageBreakdown.obsOnlyUsersCount} users</div>
+                      </div>
+                      <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2">
+                        <div className="text-[10px] text-indigo-300 font-semibold">Custom Features (Active)</div>
+                        <div className="text-base font-black text-white">{packageBreakdown.customUsersCount} users</div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold text-slate-200">
+                        Broadcaster Grants ({filteredGrants.length} shown / {overview?.grants.length || 0} total)
+                      </h3>
+                      <div className="flex flex-wrap gap-1.5 tabular-nums">
+                        {(['ACTIVE', 'EXPIRED', 'REVOKED', 'ALL'] as const).map((st) => {
+                          const count =
+                            st === 'ALL'
+                              ? overview?.grants.length || 0
+                              : st === 'ACTIVE'
+                              ? packageBreakdown.activeCount
+                              : st === 'EXPIRED'
+                              ? packageBreakdown.expiredCount
+                              : packageBreakdown.revokedCount;
+                          return (
+                            <button
+                              key={st}
+                              type="button"
+                              onClick={() => setGrantFilter(st)}
+                              className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${
+                                grantFilter === st
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-slate-900 border border-slate-700 text-slate-300'
+                              }`}
+                            >
+                              {st} ({count})
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {filteredGrants.length === 0 ? (
                       <p className="rounded-lg border border-slate-800 bg-slate-900/50 p-4 text-xs text-slate-400">
-                        No broadcaster grants issued yet.
+                        No {grantFilter.toLowerCase()} broadcaster grants found.
                       </p>
                     ) : (
                       <div className="space-y-2">
-                        {overview.grants.map((g) => (
-                          <div
-                            key={g.id}
-                            className="rounded-xl border border-slate-800 bg-slate-900/75 p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
-                          >
-                            <div className="min-w-0">
-                              <div className="font-bold text-white">
-                                {g.userName}{' '}
-                                <span className="font-normal text-slate-400">
-                                  · {g.source.replace('_', ' ')} · {g.grantType}
-                                </span>
+                        {filteredGrants.map((g) => {
+                          const pkgLabel =
+                            g.grantType === 'FULL'
+                              ? 'Full Studio Pass'
+                              : g.allowedFeatures.length === 1 && g.allowedFeatures[0] === 'obs_link_only'
+                              ? 'OBS Link Only'
+                              : 'Custom Features';
+                          return (
+                            <div
+                              key={g.id}
+                              className="rounded-xl border border-slate-800 bg-slate-900/75 p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5 font-bold text-white">
+                                  <span>{g.userName}</span>
+                                  {(g.userPhone || g.userEmail) && (
+                                    <span className="font-normal text-[11px] text-slate-400">
+                                      ({g.userPhone || g.userEmail})
+                                    </span>
+                                  )}
+                                  <span className="rounded border border-sky-500/35 bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-200">
+                                    {pkgLabel}
+                                  </span>
+                                  <span className="font-normal text-[11px] text-slate-400">
+                                    · {g.source.replace('_', ' ')}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-300">
+                                  {g.allowedFeatures.map((k) => BROADCAST_FEATURE_LABELS[k]?.shortLabel || k).join(', ')}
+                                </div>
+                                <div className="text-[11px] text-slate-500 tabular-nums">
+                                  Expires: {g.expiresAt ? new Date(g.expiresAt).toLocaleString() : 'Never'} · Matches:{' '}
+                                  {g.maxMatches === null ? 'Unlimited' : `${g.usedMatchIds.length}/${g.maxMatches}`}
+                                </div>
                               </div>
-                              <div className="text-[11px] text-slate-400">
-                                {g.allowedFeatures.map((k) => BROADCAST_FEATURE_LABELS[k]?.shortLabel || k).join(', ')}
-                              </div>
-                              <div className="text-[11px] text-slate-500 tabular-nums">
-                                Expires: {g.expiresAt ? new Date(g.expiresAt).toLocaleString() : 'Never'} · Matches:{' '}
-                                {g.maxMatches === null ? 'Unlimited' : `${g.usedMatchIds.length}/${g.maxMatches}`}
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                                  g.status === 'ACTIVE'
-                                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                                    : g.status === 'EXPIRED'
-                                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                                    : 'border-rose-500/40 bg-rose-500/15 text-rose-300'
-                                }`}
-                              >
-                                {g.status}
-                              </span>
-                              {g.status === 'ACTIVE' && (
-                                <button
-                                  type="button"
-                                  disabled={saving}
-                                  onClick={() => handleRevokeGrant(g.id)}
-                                  className="rounded-md border border-rose-500/40 px-2 py-1 text-[11px] font-bold text-rose-300 hover:bg-rose-500/15"
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                    g.status === 'ACTIVE'
+                                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                                      : g.status === 'EXPIRED'
+                                      ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                                      : 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                                  }`}
                                 >
-                                  Revoke
-                                </button>
-                              )}
+                                  {g.status}
+                                </span>
+                                {g.status === 'ACTIVE' && (
+                                  <button
+                                    type="button"
+                                    disabled={saving}
+                                    onClick={() => handleRevokeGrant(g.id)}
+                                    className="rounded-md border border-rose-500/40 px-2 py-1 text-[11px] font-bold text-rose-300 hover:bg-rose-500/15"
+                                  >
+                                    Revoke
+                                  </button>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -1376,6 +1595,13 @@ export const AdminBroadcastAccessModal: React.FC<AdminBroadcastAccessModalProps>
           )}
         </div>
       </div>
+      <AdminSecurityVaultModal
+        isOpen={showVaultModal}
+        onClose={() => {
+          setShowVaultModal(false);
+          void loadAll();
+        }}
+      />
     </div>
   );
 };

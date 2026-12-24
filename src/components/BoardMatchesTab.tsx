@@ -31,6 +31,7 @@ interface BoardMatchesTabProps {
   competitions: BoardCompetition[];
   isAuthorizedAdmin?: boolean;
   canManageMatches?: boolean;
+  canScoreMatches?: boolean;
   onOpenScoring?: (matchId: string) => void;
   onOpenScorecard?: (match: CricketMatch) => void;
   onScheduleMatch: () => void;
@@ -42,6 +43,7 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
   competitions,
   isAuthorizedAdmin = false,
   canManageMatches = false,
+  canScoreMatches,
   onOpenScoring,
   onOpenScorecard,
   onScheduleMatch,
@@ -56,6 +58,7 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
   const [feedback, setFeedback] = useState<string | null>(null);
   const currentUser = authService.getUser();
   const canScheduleOrScore = isAuthorizedAdmin || canManageMatches;
+  const allowScoring = isAuthorizedAdmin || (canScoreMatches ?? canManageMatches);
   const canRemoveMatch = isAuthorizedAdmin && canDeleteMatch(currentUser);
 
   const handleDelete = (match: CricketMatch) => {
@@ -212,7 +215,7 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
           <h3 className="text-base font-bold text-white">No Matches Found</h3>
           <p className="text-xs text-slate-400 max-w-sm mx-auto">
             {matches.length === 0
-              ? 'No matches have been scheduled under this Board yet. Click below to create your first sanctioned match fixture.'
+              ? 'No matches have been scheduled under this Board yet. Click below to create your first match fixture.'
               : 'No matches match your active filter criteria.'}
           </p>
           {canScheduleOrScore && (
@@ -402,7 +405,7 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
 
                   <p className="text-[11px] text-slate-400 flex items-center gap-1.5 truncate">
                     <MapPin className="w-3 h-3 text-emerald-400 shrink-0" />
-                    <span>{m.venue || 'Sanctioned Board Ground'}</span>
+                    <span>{m.venue || 'Board Ground'}</span>
                     {m.city && <span>• {m.city}</span>}
                   </p>
                 </div>
@@ -412,7 +415,7 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
                   const lockedForCaller = isMatchCompleted(m) && !isAuthorizedAdmin;
                   const canScoreOrEdit =
                     !lockedForCaller &&
-                    (canScheduleOrScore || canManageMatch(m, currentUser, canManageMatches));
+                    (allowScoring || canManageMatch(m, currentUser, allowScoring));
                   return (
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/60">
                       {/* Start Scoring / Live Console (App Admin or Board Official / Owner — locked after completion for non-admins) */}

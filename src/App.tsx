@@ -758,7 +758,7 @@ export default function App() {
                   : undefined
               }
               onOpenAdvertising={
-                currentUser
+                isAppAdmin(currentUser)
                   ? (mId) => {
                       setIsSharedMatchMode(false);
                       if (mId) setSelectedMatchId(mId);
@@ -1048,7 +1048,9 @@ export default function App() {
             onNavigateToSessions={() => navigateTo('sessions')}
             onNavigateToPlans={() => navigateTo('plans')}
             onNavigateToAiCoach={() => navigateTo('ai_coach')}
-            onNavigateToAdvertising={() => navigateTo('advertising')}
+            onNavigateToAdvertising={
+              isAppAdmin(currentUser) ? () => navigateTo('advertising') : undefined
+            }
             onNavigateToBroadcast={() => navigateTo('broadcast_center')}
             onOpenSecurityCenter={() => {
               setSecurityCenterTab('overview');
@@ -1193,6 +1195,7 @@ export default function App() {
             onViewPublicScoreboard={(mId) => navigateTo('public_scoreboard', { matchId: mId })}
             onSelectTournament={(_tournId) => navigateTo('competitions')}
             onSelectPlayer={handleSelectPlayer}
+            onSelectBoard={(bId) => navigateTo('board_dashboard', { boardId: bId })}
             onOpenAuth={(mode) => {
               setAuthModalMode(mode || 'login');
               setIsAuthModalOpen(true);
@@ -1213,7 +1216,11 @@ export default function App() {
               matchId={selectedMatchId}
               onBack={goBack}
               onOpenScoring={() => navigateTo('live_match')}
-              onOpenAdvertising={(mId) => navigateTo('advertising', { matchId: mId || selectedMatchId })}
+              onOpenAdvertising={
+                isAppAdmin(currentUser)
+                  ? (mId) => navigateTo('advertising', { matchId: mId || selectedMatchId })
+                  : undefined
+              }
               canScore={true}
             />
           </div>
@@ -1227,7 +1234,11 @@ export default function App() {
             isPublicView={false}
             currentRole={currentUser?.role || 'user'}
             onScoringModeChange={setIsLiveScoringActive}
-            onOpenAdvertising={(mId) => navigateTo('advertising', { matchId: mId || selectedMatchId })}
+            onOpenAdvertising={
+              isAppAdmin(currentUser)
+                ? (mId) => navigateTo('advertising', { matchId: mId || selectedMatchId })
+                : undefined
+            }
             onBackToDashboard={goBack}
             onBackToBoard={(bId) => {
               setIsLiveScoringActive(false);
@@ -1340,8 +1351,11 @@ export default function App() {
           />
         )}
 
-        {/* VIEW: LIVE ADVERTISING CREATIVE MARKETPLACE */}
-        {appFunctionsService.isTargetEnabled('advertising').allowed && currentView === 'advertising' && (
+        {/* VIEW: LIVE ADVERTISING CREATIVE MARKETPLACE (App Admin Only) */}
+        {appFunctionsService.isTargetEnabled('advertising').allowed &&
+          canAccessFunctionTarget(currentUser, 'advertising').allowed &&
+          isAppAdmin(currentUser) &&
+          currentView === 'advertising' && (
           <LiveAdMarketplaceView
             initialMatchId={selectedMatchId || undefined}
             onBack={goBack}
@@ -1700,8 +1714,12 @@ export default function App() {
         onNavigateToBroadcast={() => navigateTo('broadcast_center')}
         onNavigateToBoards={() => navigateTo('boards')}
         onNavigateToLinkedClubs={() => navigateTo('linked_clubs')}
-        onNavigateToAdvertising={() => navigateTo('advertising')}
-        onNavigateToAdminAdvertising={() => setIsAdminAdvertisingModalOpen(true)}
+        onNavigateToAdvertising={
+          isAppAdmin(currentUser) ? () => navigateTo('advertising') : undefined
+        }
+        onNavigateToAdminAdvertising={
+          isAppAdmin(currentUser) ? () => setIsAdminAdvertisingModalOpen(true) : undefined
+        }
         onNavigateToAppFunctions={() => navigateTo('app_functions')}
         onNavigateToAdminHub={
           canAccessAdminHub(currentUser)

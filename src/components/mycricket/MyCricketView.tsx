@@ -25,6 +25,10 @@ import {
 } from 'lucide-react';
 import { Back3DButton } from '../common/Back3DButton';
 import { ReferralRewardTargetsCard } from '../broadcast/ReferralRewardTargetsCard';
+import {
+  BoardOfficialBadges,
+  useUserBoardOfficialAppointments,
+} from '../common/BoardOfficialBadges';
 
 interface MyCricketViewProps {
   user: UserAccount | null;
@@ -40,6 +44,7 @@ interface MyCricketViewProps {
   onOpenAiCoach?: () => void;
   onOpenShareApp?: () => void;
   onOpenBroadcastCenter?: () => void;
+  onSelectBoard?: (boardId: string) => void;
   onBack?: () => void;
 }
 
@@ -66,6 +71,7 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
   onOpenAiCoach,
   onOpenShareApp,
   onOpenBroadcastCenter,
+  onSelectBoard,
   onBack,
 }) => {
   const [activeTab, setActiveTab] = useState<MyCricketTab>('matches');
@@ -74,6 +80,8 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
   const [leagues, setLeagues] = useState<League[]>([]);
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
   const [players, setPlayers] = useState<Player[]>([]);
+  const officialAppointments = useUserBoardOfficialAppointments(user);
+  const isBoardOfficial = officialAppointments.length > 0;
 
   const refreshData = () => {
     setMatches(cricketEngine.getMatches());
@@ -134,10 +142,18 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
       <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-[#09142B] via-[#101F44] to-[#1A1648] border border-cyan-400/35 p-4 sm:p-7 shadow-[0_20px_54px_rgba(2,6,23,0.65)]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5">
           <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
-            <div className="flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-cyan-400 via-sky-400 to-indigo-500 text-slate-950 font-black text-xl sm:text-2xl border-2 border-cyan-200/80 shadow-xl shrink-0">
+            <div className="relative flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-cyan-400 via-sky-400 to-indigo-500 text-slate-950 font-black text-xl sm:text-2xl border-2 border-cyan-200/80 shadow-xl shrink-0">
               {user?.name
                 ? user.name.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase()
                 : 'CC'}
+              {isBoardOfficial && (
+                <div
+                  className="absolute -bottom-1.5 -right-1.5 w-6 h-6 bg-amber-400 rounded-full border-2 border-slate-950 flex items-center justify-center shadow"
+                  title={`${officialAppointments[0].roleLabel} • ${officialAppointments[0].boardName}`}
+                >
+                  <Shield className="w-3.5 h-3.5 text-slate-950 fill-amber-200" />
+                </div>
+              )}
             </div>
 
             <div className="space-y-1 min-w-0 flex-1">
@@ -149,6 +165,11 @@ export const MyCricketView: React.FC<MyCricketViewProps> = ({
                   · {user?.role ? user.role.toUpperCase() : 'GUEST'}
                 </span>
               </div>
+              <BoardOfficialBadges
+                user={user}
+                variant="profile"
+                onSelectBoard={onSelectBoard}
+              />
               <p className="text-xs text-slate-200 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="truncate">{user?.organization || 'CricSphere Independent Cricket Member'}</span>
                 {user?.phone && <span className="font-mono text-emerald-300">· {user.phone}</span>}

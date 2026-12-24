@@ -124,8 +124,8 @@ export const RegisterBoardPlayerModal: React.FC<RegisterBoardPlayerModalProps> =
       return;
     }
 
-    if (!isAppAdmin(user)) {
-      setError('Strict App Admin authorization required to register or modify board players.');
+    if (!boardService.getUserBoardPermissions(board.id, user).canManagePlayers) {
+      setError('Your board role does not have permission to register or modify board players.');
       return;
     }
 
@@ -196,16 +196,16 @@ export const RegisterBoardPlayerModal: React.FC<RegisterBoardPlayerModalProps> =
           </button>
         </div>
 
-        {/* Form (App Admin Only) */}
-        {!isAppAdmin(user) ? (
+        {/* Form (App Admin & Authorized Officials) */}
+        {!boardService.getUserBoardPermissions(board.id, user).canManagePlayers ? (
           <div className="p-6 text-center space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
               <Shield className="w-6 h-6" />
             </div>
             <div className="space-y-1">
-              <h4 className="text-base font-bold text-white">App Admin Access Required</h4>
+              <h4 className="text-base font-bold text-white">Authorized Role Required</h4>
               <p className="text-xs text-slate-400">
-                Only App Administrators can register or edit official board players.
+                Only App Administrators or authorized officials (e.g. General Secretary, Selection Panel) can register or edit board players.
               </p>
             </div>
             <button

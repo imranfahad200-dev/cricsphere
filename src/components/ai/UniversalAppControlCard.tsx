@@ -619,7 +619,11 @@ ${broadcastOverlayUrl}
           </button>
 
           <button
-            onClick={() => window.open(broadcastOverlayUrl, '_blank')}
+            onClick={() => {
+              if (/^(https?:\/\/|\/)/i.test(broadcastOverlayUrl)) {
+                window.open(broadcastOverlayUrl, '_blank', 'noopener,noreferrer');
+              }
+            }}
             className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs flex items-center gap-1.5 border border-slate-700 transition"
           >
             <Eye className="w-3.5 h-3.5 text-slate-400" />

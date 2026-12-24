@@ -87,8 +87,15 @@ export const CreateBoardModal: React.FC<CreateBoardModalProps> = ({
       return;
     }
 
-    if (!isAppAdmin(user)) {
-      setError('Strict App Admin authorization is required to create or update a Cricket Board.');
+    const allowedToSave = initialData
+      ? boardService.getUserBoardPermissions(initialData.id, user).canEditBoardProfile
+      : isAppAdmin(user);
+    if (!allowedToSave) {
+      setError(
+        initialData
+          ? 'Your board role does not have permission to edit this board profile.'
+          : 'Strict App Admin authorization is required to create a new Cricket Board.'
+      );
       return;
     }
 
@@ -170,16 +177,20 @@ export const CreateBoardModal: React.FC<CreateBoardModalProps> = ({
           </button>
         </div>
 
-        {/* Form (App Admin Only) */}
-        {!isAppAdmin(user) ? (
+        {/* Form (App Admin, or Executive Officials when editing existing board) */}
+        {!(initialData
+          ? boardService.getUserBoardPermissions(initialData.id, user).canEditBoardProfile
+          : isAppAdmin(user)) ? (
           <div className="p-6 text-center space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
               <Shield className="w-6 h-6" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-base font-bold text-white">App Admin Access Required</h3>
+              <h3 className="text-base font-bold text-white">Authorized Role Required</h3>
               <p className="text-xs text-slate-400">
-                Cricket board management is restricted to App Administrators only.
+                {initialData
+                  ? 'Only App Administrators, General Secretary, or President can edit this board profile.'
+                  : 'Creating a new Cricket Board is restricted to App Administrators only.'}
               </p>
             </div>
             <button

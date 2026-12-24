@@ -50,6 +50,10 @@ import {
 import { appFunctionsService } from '../services/appFunctionsService';
 import { useSmartTabsVisibility } from '../hooks/useSmartTabsVisibility';
 import { useBroadcastAccess } from '../hooks/useBroadcastAccess';
+import {
+  BoardOfficialBadges,
+  useUserBoardOfficialAppointments,
+} from './common/BoardOfficialBadges';
 
 interface NavbarProps {
   user: UserAccount | null;
@@ -136,6 +140,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     isTargetActive('broadcast_center');
   const hasAiAccess = canAccessAiCommand(user) && isTargetActive('ai_command_center');
   const hasThemeAccess = canManageThemes(user) && isTargetActive('modal:themes');
+  const officialAppointments = useUserBoardOfficialAppointments(user);
+  const isBoardOfficial = officialAppointments.length > 0;
 
   const getRoleBadge = () => {
     const role = user?.role || 'user';
@@ -371,7 +377,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </button>
                   )}
 
-                  {isTargetActive('advertising') && (
+                  {isAppAdmin(user) && isTargetActive('advertising') && (
                     <button
                       type="button"
                       onClick={() => {
@@ -644,8 +650,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => setShowUserMenu(!showUserMenu)}
                 className={`min-h-[38px] flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition whitespace-nowrap ${badge.color}`}
               >
-                <div className="w-5 h-5 rounded-full bg-emerald-700 text-amber-300 flex items-center justify-center font-bold text-[10px] shrink-0">
+                <div className="relative w-5 h-5 rounded-full bg-emerald-700 text-amber-300 flex items-center justify-center font-bold text-[10px] shrink-0">
                   {user.name.split(' ').map((w) => w[0]).join('').substring(0, 2).toUpperCase()}
+                  {isBoardOfficial && (
+                    <span
+                      className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 border border-slate-950"
+                      title={`${officialAppointments[0].roleLabel} • ${officialAppointments[0].boardName}`}
+                    />
+                  )}
                 </div>
                 <span className="hidden sm:inline max-w-[84px] truncate">{user.name}</span>
                 <ChevronDown className="w-3 h-3 opacity-70 shrink-0" />
@@ -676,6 +688,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                           </span>
                         )}
                       </div>
+                      <BoardOfficialBadges
+                        user={user}
+                        variant="compact"
+                        className="mt-2"
+                        onSelectBoard={(bId) => {
+                          setShowUserMenu(false);
+                          onSelectBoard(bId);
+                        }}
+                      />
                     </div>
 
                     <button

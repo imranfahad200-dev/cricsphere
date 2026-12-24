@@ -215,6 +215,152 @@
         }
       },
       "required": ["activeThemeId", "updatedAt"]
+    },
+    "BroadcastSettings": {
+      "title": "BroadcastSettings",
+      "description": "Durable admin-only backup of Broadcast Access pricing, wallet accounts, referral reward tiers (doc 'config'), and recent audit trail (doc 'audit').",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number",
+          "description": "Non-breaking schema version."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Sanitized BroadcastAccessConfig map (for 'config') or audit wrapper map (for 'audit')."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Display name of the administrator who last saved this document.",
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": ["schemaVersion", "payload", "updatedAt"]
+    },
+    "BroadcastPaymentRequest": {
+      "title": "BroadcastPaymentRequest",
+      "description": "Durable admin-only backup of wallet payment requests (Pending, Confirmed, Rejected) containing private sender and transaction PII.",
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "CONFIRMED", "REJECTED"]
+        },
+        "walletProvider": {
+          "type": "string",
+          "enum": ["JazzCash", "SadaPay", "Easypaisa"]
+        },
+        "amountPKR": {
+          "type": "number",
+          "description": "Payment amount in PKR."
+        },
+        "createdAtIso": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "payload": {
+          "type": "object",
+          "description": "Full sanitized WalletPaymentRequest map."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["requestId", "userId", "status", "walletProvider", "amountPKR", "createdAtIso", "payload", "updatedAt"]
+    },
+    "BroadcastUserGrant": {
+      "title": "BroadcastUserGrant",
+      "description": "Durable admin-only backup of broadcaster user package grants (Active, Expired, Revoked) surviving app updates and redeploys.",
+      "type": "object",
+      "properties": {
+        "grantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "source": {
+          "type": "string",
+          "enum": ["ADMIN_GRANT", "WALLET_PAYMENT", "REFERRAL_REWARD"]
+        },
+        "grantType": {
+          "type": "string",
+          "enum": ["FULL", "LIMITED"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "EXPIRED", "REVOKED"]
+        },
+        "payload": {
+          "type": "object",
+          "description": "Full sanitized BroadcastUserGrant map."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["grantId", "userId", "source", "grantType", "status", "payload", "updatedAt"]
+    },
+    "AdminVaultSnapshot": {
+      "title": "AdminVaultSnapshot",
+      "description": "Admin-only durable full-platform backup chunks storing sanitized users, payments/entitlements, ad wallets/campaigns, linked clubs, app functions, global theme, and matches index (no passwords, salts, OTPs, or session tokens).",
+      "type": "object",
+      "properties": {
+        "snapshotId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "module": {
+          "type": "string",
+          "enum": ["core_users", "payments_entitlements", "ads_wallets", "app_config", "clubs_academy", "matches_index"]
+        },
+        "schemaVersion": {
+          "type": "number",
+          "description": "Non-breaking vault schema version."
+        },
+        "recordCount": {
+          "type": "number",
+          "description": "Number of records stored inside this chunk."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Sanitized module backup map with no secrets or base64 blobs."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["snapshotId", "module", "schemaVersion", "recordCount", "payload", "updatedAt"]
     }
   },
   "firestore": {
@@ -237,6 +383,22 @@
     "/appSettings/{settingId}": {
       "schema": { "$ref": "AppGlobalSettings" },
       "description": "Global non-PII theme configuration readable by all users (including logged-out visitors) and writable strictly by verified admins."
+    },
+    "/broadcastSettings/{settingId}": {
+      "schema": { "$ref": "BroadcastSettings" },
+      "description": "Admin-only durable Broadcast Access pricing, wallet numbers, referral rules, and audit trail."
+    },
+    "/broadcastPaymentRequests/{requestId}": {
+      "schema": { "$ref": "BroadcastPaymentRequest" },
+      "description": "Admin-only durable wallet payment confirmations (Pending, Confirmed, Rejected)."
+    },
+    "/broadcastUserGrants/{grantId}": {
+      "schema": { "$ref": "BroadcastUserGrant" },
+      "description": "Admin-only durable broadcaster package grants (Active, Expired, Revoked)."
+    },
+    "/adminVaultSnapshots/{snapshotId}": {
+      "schema": { "$ref": "AdminVaultSnapshot" },
+      "description": "Admin-only durable full-platform backup snapshots keeping all users, activations, wallets, and configurations safe across updates."
     }
   }
 }

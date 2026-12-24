@@ -114,7 +114,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   const [loadingPublicBundle, setLoadingPublicBundle] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<
-    'matches' | 'competitions' | 'pools' | 'teams' | 'players' | 'map' | 'officials' | 'stats' | 'seasons' | 'guide'
+    'matches' | 'tournaments' | 'teams' | 'players' | 'map' | 'officials' | 'stats' | 'seasons' | 'guide'
   >('matches');
   const [selectedCompetitionIdForPools, setSelectedCompetitionIdForPools] = useState<string | undefined>(undefined);
   const [teamFilter, setTeamFilter] = useState<'ALL' | 'ACTIVE' | 'DEACTIVE'>('ALL');
@@ -271,33 +271,43 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
     );
   }
 
-  // STRICT GOVERNANCE: Only authoritative App Admins in non-shared mode can view/edit sensitive PII or manage board data
+  // STRICT ROLE-BASED BOARD GOVERNANCE: Derive every action flag from the user's actual role inside THIS board
   const isAuthorizedAdmin = isAppAdmin(user);
-  const canManageGovernance = isAuthorizedAdmin && !isSharedView;
-  const canViewSensitivePii = isAuthorizedAdmin && !isSharedView;
+  const boardPerms = boardService.getUserBoardPermissions(boardId, user);
+  const canManageGovernance = isAuthorizedAdmin && !isSharedView; // Strictly App Admin (officials, transfers, delete tournaments, global controls)
+  const canViewSensitivePii = !isSharedView && boardPerms.canViewSensitivePii; // Strictly App Admin
 
-  // Boundary editing is allowed for App Admin OR active appointed Board Official of this board (non-shared mode)
+  const canEditBoardProfile = !isSharedView && boardPerms.canEditBoardProfile;
+  const canManageTeams = !isSharedView && boardPerms.canManageTeams;
+  const canTransferTeams = !isSharedView && boardPerms.canTransferTeams; // App Admin only
+  const canManagePlayers = !isSharedView && boardPerms.canManagePlayers;
+  const canCreateTournaments = !isSharedView && boardPerms.canCreateTournaments;
+  const canDeleteTournaments = !isSharedView && boardPerms.canDeleteTournaments; // App Admin only
+  const canManageTournamentPools = !isSharedView && boardPerms.canManagePools;
+  const canScheduleBoardMatches = !isSharedView && boardPerms.canScheduleMatches;
+  const canScoreBoardMatches = !isSharedView && boardPerms.canScoreMatches;
+  const canManageSeasons = !isSharedView && boardPerms.canManageSeasons;
+
+  // Boundary editing respects the user's role matrix AND the official's explicit boundary toggle
   const canEditBoundary =
     !isSharedView &&
     (isAuthorizedAdmin ||
-      boundaryPermission.canEditBoundary ||
-      boardService.isUserDesignatedOfficial(boardId, user));
+      (boardPerms.canEditBoundary && boundaryPermission.canEditBoundary) ||
+      boardPerms.canEditBoundary);
   const effectiveBoundaryRole: 'APP_ADMIN' | 'BOARD_OFFICIAL' | null = isAuthorizedAdmin
     ? 'APP_ADMIN'
-    : boundaryPermission.editRole ||
-      (boardService.isUserDesignatedOfficial(boardId, user) ? 'BOARD_OFFICIAL' : null);
+    : canEditBoundary
+    ? 'BOARD_OFFICIAL'
+    : null;
 
-  // Board match scheduling & scoring allowed for App Admin OR active appointed Board Official of this board
-  const canManageBoardMatches =
-    !isSharedView &&
-    (isAuthorizedAdmin ||
-      boundaryPermission.canManageMatches ||
-      boardService.isUserAnyActiveOfficial(boardId, user));
+  // Backwards-compatible flag for scoring/scheduling checks
+  const canManageBoardMatches = canScheduleBoardMatches || canScoreBoardMatches;
 
   if (typeof window !== 'undefined') {
     (window as any).__csBoardOfficialCheck = (bId: string, u: UserAccount | null) => {
       if (bId === boardId && canManageBoardMatches) return true;
-      return boardService.isUserAnyActiveOfficial(bId, u);
+      const p = boardService.getUserBoardPermissions(bId, u);
+      return p.canScheduleMatches || p.canScoreMatches;
     };
   }
 
@@ -330,12 +340,12 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   });
 
   const handleToggleTeamStatus = (teamId: string) => {
-    if (!canManageGovernance || !user) return;
+    if (!canManageTeams || !user) return;
     boardService.toggleTeamStatus(teamId, user);
   };
 
   const handleUpdatePlayerStatus = (playerId: string, newStatus: PlayerRegistrationStatus) => {
-    if (!canManageGovernance || !user) return;
+    if (!canManagePlayers || !user) return;
     boardService.updatePlayerStatus(playerId, newStatus, user);
   };
 
@@ -382,7 +392,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
             <Share2 className="w-3.5 h-3.5 text-emerald-300" />
             <span>Share Board</span>
           </button>
-          {canManageGovernance ? (
+          {canEditBoardProfile ? (
             <button
               onClick={() => setIsEditBoardOpen(true)}
               className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
@@ -390,7 +400,17 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
               <Edit2 className="w-3.5 h-3.5 text-emerald-300" />
               <span>Edit Profile</span>
             </button>
-          ) : (
+          ) : null}
+          {!isSharedView && boardPerms.isActiveOfficial && !isAuthorizedAdmin && (
+            <span
+              className="px-3 py-1.5 rounded-xl bg-amber-400/15 border border-amber-400/45 text-amber-200 text-xs font-bold flex items-center gap-1.5"
+              title={boardPerms.summary}
+            >
+              <Shield className="w-3.5 h-3.5 text-amber-300" />
+              <span>{boardPerms.roleLabel}</span>
+            </span>
+          )}
+          {!canEditBoardProfile && !boardPerms.isActiveOfficial && (
             <span className="px-3 py-1.5 rounded-xl bg-[#050A17] border border-white/12 text-slate-200 text-xs font-semibold flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 text-emerald-300" />
               <span>{isSharedView ? 'Single Board Public View' : 'Read-Only View'}</span>
@@ -530,11 +550,13 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           </div>
           <div className="bg-[#050A17]/90 p-3.5 rounded-2xl border border-white/12">
             <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
-              Competitions
+              Tournaments
             </span>
             <div className="flex items-baseline gap-2 tabular-nums">
               <span className="text-2xl font-black text-amber-300">{competitions.length}</span>
-              <span className="text-[11px] text-slate-300">Sanctioned</span>
+              <span className="text-[11px] text-slate-300">
+                {pools.length} {pools.length === 1 ? 'Pool' : 'Pools'}
+              </span>
             </div>
           </div>
           <div className="bg-[#050A17]/90 p-3.5 rounded-2xl border border-white/12">
@@ -607,27 +629,19 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         </button>
 
         <button
-          onClick={() => setActiveTab('competitions')}
+          onClick={() => {
+            setSelectedCompetitionIdForPools(undefined);
+            setSelectedCompetitionForStandings(null);
+            setActiveTab('tournaments');
+          }}
           className={`px-4 py-2.5 rounded-xl text-xs font-extrabold tracking-wider transition-all whitespace-nowrap flex items-center gap-2 shrink-0 ${
-            activeTab === 'competitions'
+            activeTab === 'tournaments'
               ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow-lg shadow-amber-400/25'
               : 'text-slate-100/90 hover:text-white hover:bg-white/10'
           }`}
         >
           <Trophy className="w-4 h-4" />
-          <span>Competitions ({competitions.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('pools')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold tracking-wider transition-all whitespace-nowrap flex items-center gap-2 shrink-0 ${
-            activeTab === 'pools'
-              ? 'bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 shadow-lg shadow-cyan-500/25'
-              : 'text-slate-100/90 hover:text-white hover:bg-white/10'
-          }`}
-        >
-          <Layers className="w-4 h-4" />
-          <span>Pools / Groups ({pools.length})</span>
+          <span>Tournaments ({competitions.length})</span>
         </button>
 
         <button
@@ -726,6 +740,12 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
               setIsBoundaryModalOpen(true);
               return;
             }
+            if (target === 'competitions' || target === 'pools') {
+              setSelectedCompetitionIdForPools(undefined);
+              setSelectedCompetitionForStandings(null);
+              setActiveTab('tournaments');
+              return;
+            }
             setActiveTab(target);
           }}
         />
@@ -741,7 +761,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           onSelectTeamFilter={setSelectedTeamId}
           onSelectPlayer={isSharedView ? undefined : onSelectPlayer}
           isSharedView={isSharedView}
-          canEditBoundaries={!isSharedView && (canEditBoundary || canManageBoardMatches)}
+          canEditBoundaries={canEditBoundary}
           onEditClubBoundary={(targetTeam) => setEditingBoundaryTeam(targetTeam)}
         />
       )}
@@ -769,25 +789,29 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
               </div>
             </div>
 
-            {canManageGovernance && (
+            {(canTransferTeams || canManageTeams) && (
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={() => setIsTransferTeamsOpen(true)}
-                  className="px-3.5 py-2 bg-slate-800 hover:bg-slate-750 border border-emerald-500/30 text-emerald-300 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all"
-                >
-                  <Scissors className="w-3.5 h-3.5" />
-                  <span>Cut & Move Clubs</span>
-                </button>
-                <button
-                  onClick={() => {
-                    setEditingTeam(undefined);
-                    setIsRegisterTeamOpen(true);
-                  }}
-                  className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-md hover:from-emerald-400 hover:to-teal-400 transition-all"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Register Team</span>
-                </button>
+                {canTransferTeams && (
+                  <button
+                    onClick={() => setIsTransferTeamsOpen(true)}
+                    className="px-3.5 py-2 bg-slate-800 hover:bg-slate-750 border border-emerald-500/30 text-emerald-300 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all"
+                  >
+                    <Scissors className="w-3.5 h-3.5" />
+                    <span>Cut & Move Clubs</span>
+                  </button>
+                )}
+                {canManageTeams && (
+                  <button
+                    onClick={() => {
+                      setEditingTeam(undefined);
+                      setIsRegisterTeamOpen(true);
+                    }}
+                    className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-md hover:from-emerald-400 hover:to-teal-400 transition-all"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Register Team</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -814,24 +838,28 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
               <p className="text-xs text-slate-400 mb-4">
                 No teams registered under this filter. Register clubs or move existing clubs from another Cricket Board.
               </p>
-              {canManageGovernance && (
+              {(canTransferTeams || canManageTeams) && (
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  <button
-                    onClick={() => setIsTransferTeamsOpen(true)}
-                    className="px-4 py-2 bg-slate-800 hover:bg-slate-750 border border-emerald-500/30 text-emerald-300 text-xs font-bold rounded-xl inline-flex items-center gap-1.5"
-                  >
-                    <Scissors className="w-3.5 h-3.5" />
-                    <span>Cut & Move Clubs Here</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      setEditingTeam(undefined);
-                      setIsRegisterTeamOpen(true);
-                    }}
-                    className="px-4 py-2 bg-emerald-500 text-slate-950 text-xs font-bold rounded-xl"
-                  >
-                    + Register First Team
-                  </button>
+                  {canTransferTeams && (
+                    <button
+                      onClick={() => setIsTransferTeamsOpen(true)}
+                      className="px-4 py-2 bg-slate-800 hover:bg-slate-750 border border-emerald-500/30 text-emerald-300 text-xs font-bold rounded-xl inline-flex items-center gap-1.5"
+                    >
+                      <Scissors className="w-3.5 h-3.5" />
+                      <span>Cut & Move Clubs Here</span>
+                    </button>
+                  )}
+                  {canManageTeams && (
+                    <button
+                      onClick={() => {
+                        setEditingTeam(undefined);
+                        setIsRegisterTeamOpen(true);
+                      }}
+                      className="px-4 py-2 bg-emerald-500 text-slate-950 text-xs font-bold rounded-xl"
+                    >
+                      + Register First Team
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -995,7 +1023,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                         {isTeamActive ? (
                           <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-medium">
                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                            <span>Eligible for all sanctioned matches</span>
+                            <span>Eligible for all board matches</span>
                           </div>
                         ) : (
                           <div className="flex items-center gap-1.5 text-[11px] text-rose-400 font-medium">
@@ -1030,7 +1058,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                           <MapPin className="w-3.5 h-3.5" />
                           <span>Map</span>
                         </button>
-                        {!isSharedView && (canEditBoundary || canManageBoardMatches) && (
+                        {canEditBoundary && (
                           <button
                             type="button"
                             onClick={() => setEditingBoundaryTeam(team)}
@@ -1041,7 +1069,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                             <span>{team.boundary ? 'Range' : 'Set Range'}</span>
                           </button>
                         )}
-                        {canManageGovernance && (
+                        {canManageTeams && (
                           <button
                             onClick={() => {
                               setEditingTeam(team);
@@ -1055,7 +1083,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                         )}
                       </div>
 
-                      {canManageGovernance && (
+                      {canManageTeams && (
                         <button
                           onClick={() => handleToggleTeamStatus(team.id)}
                           className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
@@ -1198,7 +1226,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                   </button>
                 )}
 
-                {canManageGovernance && (
+                {canManagePlayers && (
                   <button
                     onClick={() => {
                       setEditingPlayer(undefined);
@@ -1234,7 +1262,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
               <p className="text-xs text-slate-400 mb-4">
                 No registered players match the active filters.
               </p>
-              {canManageGovernance && (
+              {canManagePlayers && (
                 <button
                   onClick={() => {
                     setEditingPlayer(undefined);
@@ -1260,7 +1288,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                       <th className="py-3 px-4">Home Location</th>
                       <th className="py-3 px-4">Contact</th>
                       <th className="py-3 px-4">Status &amp; Eligibility</th>
-                      {canManageGovernance && <th className="py-3 px-4 text-right">Actions</th>}
+                      {canManagePlayers && <th className="py-3 px-4 text-right">Actions</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-850 text-xs">
@@ -1393,7 +1421,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                           {/* Status */}
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-2">
-                              {canManageGovernance ? (
+                              {canManagePlayers ? (
                                 <select
                                   value={player.status || 'ACTIVE'}
                                   onChange={(e) =>
@@ -1436,7 +1464,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                           </td>
 
                           {/* Actions */}
-                          {canManageGovernance && (
+                          {canManagePlayers && (
                             <td className="py-3 px-4 text-right">
                               <button
                                 onClick={() => {
@@ -1468,28 +1496,52 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           board={displayBoard}
           competitions={competitions}
           isAuthorizedAdmin={canManageGovernance}
-          canManageMatches={canManageBoardMatches}
-          onOpenScoring={canManageBoardMatches ? onOpenScoring : undefined}
+          canManageMatches={canScheduleBoardMatches}
+          canScoreMatches={canScoreBoardMatches}
+          onOpenScoring={canScoreBoardMatches ? onOpenScoring : undefined}
           onOpenScorecard={(m) => setViewingScorecardMatch(m)}
           onScheduleMatch={() => {
-            if (!canManageBoardMatches) return;
+            if (!canScheduleBoardMatches) return;
             setTargetCompetitionIdForMatch(undefined);
             setIsCreateMatchOpen(true);
           }}
         />
       )}
 
-      {/* TAB: SANCTIONED COMPETITIONS */}
-      {activeTab === 'competitions' && (
+      {/* TAB: TOURNAMENTS (WITH INTEGRATED POOLS & TEAM MANAGEMENT) */}
+      {activeTab === 'tournaments' && (
         selectedCompetitionForStandings ? (
           <div className="space-y-4">
             <Back3DButton
               onClick={() => setSelectedCompetitionForStandings(null)}
-              label="Back to Competitions"
+              label="Back to Tournaments"
             />
             <BoardStandingsTable
               competitionId={selectedCompetitionForStandings}
               onSelectTeam={onSelectTeam}
+            />
+          </div>
+        ) : selectedCompetitionIdForPools ? (
+          <div className="space-y-4">
+            <Back3DButton
+              onClick={() => setSelectedCompetitionIdForPools(undefined)}
+              label="Back to Tournaments"
+            />
+            <BoardPoolsManager
+              boardId={displayBoard.id}
+              board={displayBoard}
+              competitions={competitions}
+              teams={displayTeams}
+              user={user}
+              isAuthorizedAdmin={canManageTournamentPools}
+              embeddedInTournament={true}
+              initialCompetitionId={selectedCompetitionIdForPools}
+              onSelectTeam={onSelectTeam}
+              onScheduleMatch={(compId) => {
+                if (!canScheduleBoardMatches) return;
+                setTargetCompetitionIdForMatch(compId);
+                setIsCreateMatchOpen(true);
+              }}
             />
           </div>
         ) : (
@@ -1497,41 +1549,35 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
             competitions={competitions}
             board={displayBoard}
             isAuthorizedAdmin={canManageGovernance}
+            canCreateTournament={canCreateTournaments}
+            canScheduleMatch={canScheduleBoardMatches}
+            canDeleteTournament={canDeleteTournaments}
             onScheduleMatchForCompetition={(compId) => {
-              if (!canManageGovernance) return;
+              if (!canScheduleBoardMatches) return;
               setTargetCompetitionIdForMatch(compId);
               setIsCreateMatchOpen(true);
             }}
             onCreateCompetition={() => {
-              if (!canManageGovernance) return;
+              if (!canCreateTournaments) return;
               setIsCreateCompetitionOpen(true);
             }}
             onViewStandings={(compId) => setSelectedCompetitionForStandings(compId)}
-            onManagePools={(compId) => {
-              setSelectedCompetitionIdForPools(compId);
-              setActiveTab('pools');
-            }}
+            onManagePools={(compId) => setSelectedCompetitionIdForPools(compId)}
+            onDeleteCompetition={
+              canDeleteTournaments && user
+                ? (comp) => {
+                    boardService.deleteCompetition(comp.id, user);
+                    if (selectedCompetitionForStandings === comp.id) {
+                      setSelectedCompetitionForStandings(null);
+                    }
+                    if (selectedCompetitionIdForPools === comp.id) {
+                      setSelectedCompetitionIdForPools(undefined);
+                    }
+                  }
+                : undefined
+            }
           />
         )
-      )}
-
-      {/* TAB: COMPETITION POOLS / GROUPS */}
-      {activeTab === 'pools' && (
-        <BoardPoolsManager
-          boardId={displayBoard.id}
-          board={displayBoard}
-          competitions={competitions}
-          teams={displayTeams}
-          user={user}
-          isAuthorizedAdmin={canManageGovernance}
-          initialCompetitionId={selectedCompetitionIdForPools}
-          onSelectTeam={onSelectTeam}
-          onScheduleMatch={(compId) => {
-            if (!canManageGovernance) return;
-            setTargetCompetitionIdForMatch(compId);
-            setIsCreateMatchOpen(true);
-          }}
-        />
       )}
 
       {/* TAB 3: TEAM STATISTICS & POINTS TABLE */}
@@ -1550,7 +1596,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
 
             {competitions.length > 0 && (
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Competition:</span>
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Tournament:</span>
                 <select
                   value={selectedCompetitionForStandings || competitions[0]?.id || ''}
                   onChange={(e) => setSelectedCompetitionForStandings(e.target.value)}
@@ -1583,7 +1629,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           players={displayPlayers}
           matches={matches}
           user={user}
-          isAuthorizedAdmin={canManageGovernance}
+          isAuthorizedAdmin={canManageSeasons}
           onSelectTeam={(tid) => {
             if (onSelectTeam) {
               onSelectTeam(tid);
@@ -1738,8 +1784,8 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
       )}
 
       {/* MODALS (App Admin Only) */}
-      {/* SCHEDULE BOARD MATCH MODAL (App Admin & Appointed Board Officials) */}
-      {canManageBoardMatches && isCreateMatchOpen && (
+      {/* SCHEDULE BOARD MATCH MODAL (App Admin & Roles with Schedule Permission) */}
+      {canScheduleBoardMatches && isCreateMatchOpen && (
         <CreateBoardMatchModal
           isOpen={isCreateMatchOpen}
           onClose={() => setIsCreateMatchOpen(false)}
@@ -1748,15 +1794,15 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           defaultCompetitionId={targetCompetitionIdForMatch}
           onMatchCreated={(newMatchId) => {
             setMatches(cricketEngine.getMatchesByBoardId(board.id));
-            if (onOpenScoring) {
+            if (canScoreBoardMatches && onOpenScoring) {
               onOpenScoring(newMatchId);
             }
           }}
         />
       )}
 
-      {/* CREATE COMPETITION MODAL */}
-      {canManageGovernance && isCreateCompetitionOpen && user && (
+      {/* CREATE TOURNAMENT MODAL (App Admin & Authorized Executive / Tournament Roles) */}
+      {canCreateTournaments && isCreateCompetitionOpen && user && (
         <CreateBoardCompetitionModal
           isOpen={isCreateCompetitionOpen}
           onClose={() => setIsCreateCompetitionOpen(false)}
@@ -1780,7 +1826,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                {canManageBoardMatches && onOpenScoring && (
+                {canScoreBoardMatches && onOpenScoring && (
                   canManageGovernance || String(viewingScorecardMatch.status || '').toLowerCase() !== 'completed'
                 ) && (
                   <button
@@ -1808,7 +1854,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         </div>
       )}
 
-      {canManageGovernance && isRegisterTeamOpen && (
+      {canManageTeams && isRegisterTeamOpen && (
         <RegisterBoardTeamModal
           isOpen={isRegisterTeamOpen}
           onClose={() => setIsRegisterTeamOpen(false)}
@@ -1821,7 +1867,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         />
       )}
 
-      {canManageGovernance && isRegisterPlayerOpen && (
+      {canManagePlayers && isRegisterPlayerOpen && (
         <RegisterBoardPlayerModal
           isOpen={isRegisterPlayerOpen}
           onClose={() => setIsRegisterPlayerOpen(false)}
@@ -1857,7 +1903,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         />
       )}
 
-      {canManageGovernance && isTransferTeamsOpen && (
+      {canTransferTeams && isTransferTeamsOpen && (
         <TransferBoardTeamsModal
           isOpen={isTransferTeamsOpen}
           onClose={() => setIsTransferTeamsOpen(false)}
@@ -1874,7 +1920,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         />
       )}
 
-      {canManageGovernance && isEditBoardOpen && (
+      {canEditBoardProfile && isEditBoardOpen && (
         <CreateBoardModal
           isOpen={isEditBoardOpen}
           onClose={() => setIsEditBoardOpen(false)}
@@ -1912,11 +1958,13 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           board={displayBoard}
           team={teams.find((t) => t.id === editingBoundaryTeam.id) || editingBoundaryTeam}
           allTeams={displayTeams}
-          canEdit={!isSharedView && (canEditBoundary || canManageBoardMatches)}
+          canEdit={!isSharedView && canEditBoundary}
           editRole={
             isAuthorizedAdmin
               ? 'APP_ADMIN'
-              : boundaryPermission.editRole || (canManageBoardMatches ? 'BOARD_OFFICIAL' : null)
+              : canEditBoundary
+              ? boundaryPermission.editRole || 'BOARD_OFFICIAL'
+              : null
           }
           officialRole={boundaryPermission.officialRole}
           onSaved={(teamId, nextBoundary) => {

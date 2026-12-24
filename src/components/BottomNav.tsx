@@ -409,8 +409,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 </button>
               )}
 
-              {/* Live Advertising Marketplace */}
-              {isTargetActive('advertising') && (
+              {/* Live Advertising Marketplace (App Admin Only) */}
+              {canAccessAdminHub(user) && isTargetActive('advertising') && (
                 <button
                   onClick={() => {
                     setIsMoreOpen(false);

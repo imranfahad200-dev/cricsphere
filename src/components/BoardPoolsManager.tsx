@@ -36,6 +36,7 @@ interface BoardPoolsManagerProps {
   user: UserAccount | null;
   isAuthorizedAdmin: boolean;
   initialCompetitionId?: string;
+  embeddedInTournament?: boolean;
   onSelectTeam?: (teamId: string) => void;
   onScheduleMatch?: (competitionId: string) => void;
 }
@@ -48,6 +49,7 @@ export const BoardPoolsManager: React.FC<BoardPoolsManagerProps> = ({
   user,
   isAuthorizedAdmin,
   initialCompetitionId,
+  embeddedInTournament = false,
   onSelectTeam,
   onScheduleMatch,
 }) => {
@@ -59,12 +61,16 @@ export const BoardPoolsManager: React.FC<BoardPoolsManagerProps> = ({
     return competitions[0]?.id || '';
   });
 
-  // If competitions list changes and current selection is invalid, sync it
+  // If parent selects a different tournament or current selection is invalid, sync it
   useEffect(() => {
+    if (initialCompetitionId && competitions.some((c) => c.id === initialCompetitionId)) {
+      setSelectedCompId(initialCompetitionId);
+      return;
+    }
     if (!competitions.some((c) => c.id === selectedCompId) && competitions.length > 0) {
       setSelectedCompId(competitions[0].id);
     }
-  }, [competitions, selectedCompId]);
+  }, [competitions, selectedCompId, initialCompetitionId]);
 
   const currentCompetition = useMemo(() => {
     return competitions.find((c) => c.id === selectedCompId);
@@ -145,7 +151,7 @@ export const BoardPoolsManager: React.FC<BoardPoolsManagerProps> = ({
     if (!isAuthorizedAdmin) {
       setNotification({
         type: 'error',
-        text: 'Access Denied: Only authorized Board administrators can create pools.',
+        text: 'Access Denied: Only App Admins or Board Officials can create pools.',
       });
       return;
     }
@@ -303,26 +309,28 @@ export const BoardPoolsManager: React.FC<BoardPoolsManagerProps> = ({
         </div>
       )}
 
-      {/* Header Panel & Competition Selector */}
+      {/* Header Panel & Tournament Pool Controls */}
       <div className="bg-slate-900 border border-slate-800 p-5 rounded-3xl space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1.5 flex-wrap">
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5" />
-                Board Pool Management System
+                {embeddedInTournament ? 'Tournament Pools' : 'Board Pools'}
               </span>
               <span className="text-xs text-slate-400">
                 • Board: <span className="text-white font-bold">{board.name}</span>
               </span>
             </div>
-            <h2 className="text-2xl font-black text-white tracking-tight">
-              Competition Pools & Groups
+            <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+              {embeddedInTournament && currentCompetition
+                ? `${currentCompetition.name} — Pools & Teams`
+                : 'Tournament Pools & Teams'}
             </h2>
             <p className="text-xs text-slate-400 mt-1 max-w-2xl">
-              Configure and organize tournament/league group stages. Teams are strictly bound to{' '}
-              <span className="text-emerald-400 font-semibold">{board.name}</span>, and each team
-              can only belong to one Pool per competition.
+              Create or delete pools and add registered teams from{' '}
+              <span className="text-emerald-400 font-semibold">{board.name}</span>. Each team
+              can only be added to one pool per tournament.
             </p>
           </div>
 
@@ -344,58 +352,63 @@ export const BoardPoolsManager: React.FC<BoardPoolsManagerProps> = ({
               <button
                 onClick={handleOpenAddPool}
                 disabled={!selectedCompId}
-                className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-50 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-emerald-500/20 flex items-center gap-2 transition"
+                className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-50 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-emerald-500/20 flex items-center gap-2 transition cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>+ Add Pool</span>
+                <span>Add Pool</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Competition Dropdown / Tabs */}
-        {competitions.length === 0 ? (
+        {/* Tournament Selector (Hidden when already inside a selected tournament) */}
+        {!embeddedInTournament && competitions.length === 0 ? (
           <div className="p-4 bg-slate-950/60 rounded-2xl border border-slate-800 text-xs text-slate-400">
-            No competitions created for this board yet. Please create a Tournament or League first in the
-            "Competitions" tab.
+            No tournaments created for this board yet. Create a tournament first to add pools and teams.
           </div>
         ) : (
           <div className="pt-3 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                Select Competition:
-              </span>
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
-                {competitions.map((comp) => {
-                  const isSelected = comp.id === selectedCompId;
-                  const poolCount = boardService.getPoolsByCompetitionId(comp.id, false).length;
-                  return (
-                    <button
-                      key={comp.id}
-                      onClick={() => setSelectedCompId(comp.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 ${
-                        isSelected
-                          ? 'bg-emerald-500 text-slate-950 font-black shadow-md shadow-emerald-500/20'
-                          : 'bg-slate-800/90 text-slate-400 hover:text-white hover:bg-slate-800'
-                      }`}
-                    >
-                      <Trophy className="w-3.5 h-3.5" />
-                      <span>{comp.name}</span>
-                      <span
-                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-black ${
-                          isSelected ? 'bg-slate-950/30 text-slate-950' : 'bg-slate-700 text-slate-300'
+            {!embeddedInTournament ? (
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                  Select Tournament:
+                </span>
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
+                  {competitions.map((comp) => {
+                    const isSelected = comp.id === selectedCompId;
+                    const poolCount = boardService.getPoolsByCompetitionId(comp.id, false).length;
+                    return (
+                      <button
+                        key={comp.id}
+                        onClick={() => setSelectedCompId(comp.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 ${
+                          isSelected
+                            ? 'bg-emerald-500 text-slate-950 font-black shadow-md shadow-emerald-500/20'
+                            : 'bg-slate-800/90 text-slate-400 hover:text-white hover:bg-slate-800'
                         }`}
                       >
-                        {poolCount} {poolCount === 1 ? 'Pool' : 'Pools'}
-                      </span>
-                    </button>
-                  );
-                })}
+                        <Trophy className="w-3.5 h-3.5" />
+                        <span>{comp.name}</span>
+                        <span
+                          className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-black ${
+                            isSelected ? 'bg-slate-950/30 text-slate-950' : 'bg-slate-700 text-slate-300'
+                          }`}
+                        >
+                          {poolCount} {poolCount === 1 ? 'Pool' : 'Pools'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="text-xs font-bold text-slate-400">
+                Manage pools and registered teams for this tournament
+              </div>
+            )}
 
             {/* Active vs Trash Tab Toggle */}
-            <div className="flex items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-slate-800 self-start sm:self-auto">
+            <div className="flex items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-slate-800 self-start sm:self-auto shrink-0">
               <button
                 onClick={() => setViewTab('active')}
                 className={`px-3 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
@@ -465,8 +478,8 @@ export const BoardPoolsManager: React.FC<BoardPoolsManagerProps> = ({
               <Layers className="w-12 h-12 text-slate-600 mx-auto" />
               <h3 className="text-base font-bold text-white">No Active Pools Configured</h3>
               <p className="text-xs text-slate-400 max-w-md mx-auto">
-                No pools or groups have been created for this competition yet. Click "+ Add Pool" to
-                create Pool A, Pool B, etc., and allocate registered teams from {board.name}.
+                No pools have been created for this tournament yet. Click "Add Pool" to
+                create Pool A, Pool B, etc., and add registered teams from {board.name}.
               </p>
               {isAuthorizedAdmin && (
                 <button
@@ -474,7 +487,7 @@ export const BoardPoolsManager: React.FC<BoardPoolsManagerProps> = ({
                   className="mt-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-xs inline-flex items-center gap-1.5 shadow"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>+ Create First Pool</span>
+                  <span>Create First Pool</span>
                 </button>
               )}
             </div>
@@ -761,7 +774,7 @@ export const BoardPoolsManager: React.FC<BoardPoolsManagerProps> = ({
               <Trash2 className="w-10 h-10 text-slate-600 mx-auto" />
               <h4 className="text-sm font-bold text-white">Trash is Empty</h4>
               <p className="text-xs text-slate-400">
-                There are currently no deleted pools for this competition.
+                There are currently no deleted pools for this tournament.
               </p>
             </div>
           ) : (
@@ -856,7 +869,7 @@ export const BoardPoolsManager: React.FC<BoardPoolsManagerProps> = ({
                   <span className="text-white font-semibold">{board.name}</span>.
                 </li>
                 <li>
-                  Teams already assigned to any other pool in this competition are{' '}
+                  Teams already assigned to any other pool in this tournament are{' '}
                   <strong>strictly excluded</strong>.
                 </li>
               </ul>
@@ -1002,9 +1015,9 @@ export const BoardPoolsManager: React.FC<BoardPoolsManagerProps> = ({
               </div>
 
               <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] text-slate-400 space-y-1">
-                <span className="text-white font-semibold block">Competition Target:</span>
+                <span className="text-white font-semibold block">Tournament Target:</span>
                 <span className="text-emerald-400 font-bold">
-                  {currentCompetition?.name || 'Selected Competition'}
+                  {currentCompetition?.name || 'Selected Tournament'}
                 </span>
               </div>
             </div>

@@ -1,6 +1,19 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore';
 import { authService } from './authService';
+import { auth, db } from './firebaseClient';
+import { cloudPersistenceService } from './cloudPersistenceService';
 import type {
   AdminBroadcastAccessOverview,
+  BroadcastAccessAuditEntry,
   BroadcastAccessConfig,
   BroadcastFeatureKey,
   BroadcastUserGrant,
@@ -10,9 +23,119 @@ import type {
 } from '../types/broadcastAccess';
 
 type AccessListener = () => void;
+type SyncListener = (status: BroadcastCloudSyncStatus) => void;
+
+export interface BroadcastCloudSyncStatus {
+  cloudSignedIn: boolean;
+  cloudEmail: string | null;
+  isAuthorizedAdmin: boolean;
+  syncing: boolean;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+  syncedRequestsCount: number;
+  syncedGrantsCount: number;
+  restoredCount: number;
+  vaultRequestsCount: number;
+  vaultGrantsCount: number;
+}
+
+interface BroadcastVaultSnapshot {
+  savedAt: string;
+  config?: BroadcastAccessConfig;
+  paymentRequests: WalletPaymentRequest[];
+  grants: BroadcastUserGrant[];
+  auditLog: BroadcastAccessAuditEntry[];
+}
+
+const ADMIN_VAULT_STORAGE_KEY = 'cricsphere_broadcast_access_admin_vault_v1';
+const ADMIN_EMAIL_ALLOWLIST = new Set(['imranfahad200@gmail.com']);
+const VALID_DOC_ID_RE = /^[a-zA-Z0-9_\-]+$/;
+const VALID_WALLETS: WalletProviderId[] = ['JazzCash', 'SadaPay', 'Easypaisa'];
+
+function isValidDocId(id: unknown): id is string {
+  return typeof id === 'string' && id.length >= 1 && id.length <= 128 && VALID_DOC_ID_RE.test(id);
+}
+
+function sanitizeForFirestore(value: unknown, depth = 0): unknown {
+  if (depth > 12) return null;
+  if (value === undefined) return null;
+  if (value === null || typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => sanitizeForFirestore(item, depth + 1));
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v === undefined || typeof v === 'function') continue;
+      out[k] = sanitizeForFirestore(v, depth + 1);
+    }
+    return out;
+  }
+  return null;
+}
+
+function parseIsoMs(iso?: string | null): number {
+  if (!iso) return 0;
+  const ms = new Date(iso).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function requestSig(r: WalletPaymentRequest): string {
+  return `${r.status}|${r.reviewedAt || ''}|${r.activatedGrantId || ''}|${r.reviewNote || ''}|${r.amountPKR}`;
+}
+
+function grantSig(g: BroadcastUserGrant): string {
+  const used = Array.isArray(g.usedMatchIds) ? g.usedMatchIds.length : 0;
+  return `${g.status}|${used}|${g.expiresAt || ''}|${g.note || ''}|${g.grantType}`;
+}
+
+function readLocalVault(): BroadcastVaultSnapshot | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(ADMIN_VAULT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<BroadcastVaultSnapshot>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return {
+      savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : '',
+      config: parsed.config,
+      paymentRequests: Array.isArray(parsed.paymentRequests) ? parsed.paymentRequests : [],
+      grants: Array.isArray(parsed.grants) ? parsed.grants : [],
+      auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalVault(overview: AdminBroadcastAccessOverview): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const hasData =
+      overview.paymentRequests.length > 0 ||
+      overview.grants.length > 0 ||
+      Boolean(overview.config?.updatedByName);
+    if (!hasData) return;
+    const snapshot: BroadcastVaultSnapshot = {
+      savedAt: new Date().toISOString(),
+      config: overview.config,
+      paymentRequests: overview.paymentRequests.slice(0, 600),
+      grants: overview.grants.slice(0, 600),
+      auditLog: overview.auditLog.slice(0, 120),
+    };
+    window.localStorage.setItem(ADMIN_VAULT_STORAGE_KEY, JSON.stringify(snapshot));
+  } catch {
+    // ignore storage quota warnings
+  }
+}
 
 class BroadcastAccessService {
   private listeners: Set<AccessListener> = new Set();
+  private syncListeners: Set<SyncListener> = new Set();
   private cachedAccess: UserBroadcastAccessSummary | null = null;
   private cachedUserId: string | null = null;
   private inFlightPromise: Promise<UserBroadcastAccessSummary | null> | null = null;
@@ -20,11 +143,79 @@ class BroadcastAccessService {
   private lastFetchAt = 0;
   private authRejectedUserId: string | null = null;
 
+  // Signature cache to avoid redundant Firestore writes on unchanged records
+  private mirroredReqSigs: Map<string, string> = new Map();
+  private mirroredGrantSigs: Map<string, string> = new Map();
+  private mirroredConfigSig: string | null = null;
+  private mirroredAuditSig: string | null = null;
+
+  private syncStatus: BroadcastCloudSyncStatus = {
+    cloudSignedIn: false,
+    cloudEmail: null,
+    isAuthorizedAdmin: false,
+    syncing: false,
+    lastSyncedAt: null,
+    lastError: null,
+    syncedRequestsCount: 0,
+    syncedGrantsCount: 0,
+    restoredCount: 0,
+    vaultRequestsCount: 0,
+    vaultGrantsCount: 0,
+  };
+
   public subscribe(listener: AccessListener): () => void {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
     };
+  }
+
+  public subscribeSyncStatus(listener: SyncListener): () => void {
+    this.syncListeners.add(listener);
+    listener(this.getCloudSyncStatus());
+    return () => {
+      this.syncListeners.delete(listener);
+    };
+  }
+
+  public getCloudSyncStatus(): BroadcastCloudSyncStatus {
+    const fb = auth.currentUser;
+    const email = fb?.email || null;
+    const verified = Boolean(fb && fb.emailVerified);
+    const isAuthAdmin = verified && Boolean(email && ADMIN_EMAIL_ALLOWLIST.has(email.toLowerCase()));
+    const vault = readLocalVault();
+    return {
+      ...this.syncStatus,
+      cloudSignedIn: verified,
+      cloudEmail: email,
+      isAuthorizedAdmin: isAuthAdmin,
+      vaultRequestsCount: vault?.paymentRequests.length || 0,
+      vaultGrantsCount: vault?.grants.length || 0,
+    };
+  }
+
+  private updateSyncStatus(partial: Partial<BroadcastCloudSyncStatus>): void {
+    this.syncStatus = { ...this.syncStatus, ...partial };
+    const snap = this.getCloudSyncStatus();
+    this.syncListeners.forEach((fn) => {
+      try {
+        fn(snap);
+      } catch {
+        // ignore listener failure
+      }
+    });
+  }
+
+  private isFirebaseAuthorizedAdmin(): boolean {
+    const fb = auth.currentUser;
+    if (!fb || !fb.emailVerified || !fb.email) return false;
+    return ADMIN_EMAIL_ALLOWLIST.has(fb.email.toLowerCase());
+  }
+
+  public async connectGoogleBackupForAdmin(): Promise<boolean> {
+    const ok = await cloudPersistenceService.connectGoogleBackup(authService.getUser());
+    this.updateSyncStatus({ lastError: null });
+    return ok;
   }
 
   private hasLiveServerSession(userId?: string | null): boolean {
@@ -346,17 +537,335 @@ class BroadcastAccessService {
     };
   }
 
-  public async fetchAdminOverview(): Promise<AdminBroadcastAccessOverview> {
-    const res = await fetch('/api/admin/broadcast-access/overview', {
-      headers: authService.getAuthHeaders(false),
+  private async readFirestoreBackup(): Promise<BroadcastVaultSnapshot | null> {
+    if (!this.isFirebaseAuthorizedAdmin()) return null;
+    try {
+      const [cfgSnap, auditSnap, reqSnap, grantSnap] = await Promise.all([
+        getDoc(doc(db, 'broadcastSettings', 'config')),
+        getDoc(doc(db, 'broadcastSettings', 'audit')),
+        getDocs(query(collection(db, 'broadcastPaymentRequests'), limit(500))),
+        getDocs(query(collection(db, 'broadcastUserGrants'), limit(500))),
+      ]);
+
+      const paymentRequests: WalletPaymentRequest[] = [];
+      reqSnap.forEach((d) => {
+        const payload = d.data()?.payload as WalletPaymentRequest | undefined;
+        if (payload && payload.id && payload.userId) {
+          paymentRequests.push(payload);
+          this.mirroredReqSigs.set(payload.id, requestSig(payload));
+        }
+      });
+
+      const grants: BroadcastUserGrant[] = [];
+      grantSnap.forEach((d) => {
+        const payload = d.data()?.payload as BroadcastUserGrant | undefined;
+        if (payload && payload.id && payload.userId) {
+          grants.push(payload);
+          this.mirroredGrantSigs.set(payload.id, grantSig(payload));
+        }
+      });
+
+      const configPayload = cfgSnap.exists() ? (cfgSnap.data()?.payload as BroadcastAccessConfig | undefined) : undefined;
+      if (configPayload?.updatedAt) {
+        this.mirroredConfigSig = `${configPayload.updatedAt}|${configPayload.updatedByName || ''}`;
+      }
+      const auditEntries = auditSnap.exists() && Array.isArray(auditSnap.data()?.payload?.entries)
+        ? (auditSnap.data()?.payload?.entries as BroadcastAccessAuditEntry[])
+        : [];
+      if (auditEntries.length > 0) {
+        this.mirroredAuditSig = `${auditEntries[0]?.id || ''}|${auditEntries.length}`;
+      }
+
+      return {
+        savedAt: new Date().toISOString(),
+        config: configPayload,
+        paymentRequests,
+        grants,
+        auditLog: auditEntries,
+      };
+    } catch (err) {
+      this.updateSyncStatus({
+        lastError: err instanceof Error ? err.message : 'Could not read cloud backup.',
+      });
+      return null;
+    }
+  }
+
+  private async mirrorPaymentRequestToFirestore(r: WalletPaymentRequest): Promise<void> {
+    if (!this.isFirebaseAuthorizedAdmin() || !isValidDocId(r.id)) return;
+    const sig = requestSig(r);
+    if (this.mirroredReqSigs.get(r.id) === sig) return;
+    const provider: WalletProviderId = VALID_WALLETS.includes(r.walletProvider) ? r.walletProvider : 'JazzCash';
+    const docData = {
+      requestId: r.id,
+      userId: String(r.userId || 'unknown').slice(0, 128),
+      status: r.status === 'CONFIRMED' || r.status === 'REJECTED' ? r.status : 'PENDING',
+      walletProvider: provider,
+      amountPKR: Math.max(0, Math.round(Number(r.amountPKR) || 0)),
+      createdAtIso: String(r.createdAt || new Date().toISOString()).slice(0, 64),
+      payload: sanitizeForFirestore(r) as Record<string, unknown>,
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'broadcastPaymentRequests', r.id), docData);
+    this.mirroredReqSigs.set(r.id, sig);
+  }
+
+  private async mirrorGrantToFirestore(g: BroadcastUserGrant): Promise<void> {
+    if (!this.isFirebaseAuthorizedAdmin() || !isValidDocId(g.id)) return;
+    const sig = grantSig(g);
+    if (this.mirroredGrantSigs.get(g.id) === sig) return;
+    const docData = {
+      grantId: g.id,
+      userId: String(g.userId || 'unknown').slice(0, 128),
+      source: g.source === 'WALLET_PAYMENT' || g.source === 'REFERRAL_REWARD' ? g.source : 'ADMIN_GRANT',
+      grantType: g.grantType === 'FULL' ? 'FULL' : 'LIMITED',
+      status: g.status === 'EXPIRED' || g.status === 'REVOKED' ? g.status : 'ACTIVE',
+      payload: sanitizeForFirestore(g) as Record<string, unknown>,
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'broadcastUserGrants', g.id), docData);
+    this.mirroredGrantSigs.set(g.id, sig);
+  }
+
+  private async mirrorConfigToFirestore(config: BroadcastAccessConfig): Promise<void> {
+    if (!this.isFirebaseAuthorizedAdmin()) return;
+    const sig = `${config.updatedAt || ''}|${config.updatedByName || ''}`;
+    if (this.mirroredConfigSig === sig) return;
+    const docData: Record<string, unknown> = {
+      schemaVersion: Math.max(1, Number(config.schemaVersion) || 4),
+      payload: sanitizeForFirestore(config) as Record<string, unknown>,
+      updatedAt: serverTimestamp(),
+    };
+    if (config.updatedByName) {
+      docData.updatedBy = String(config.updatedByName).slice(0, 120);
+    }
+    await setDoc(doc(db, 'broadcastSettings', 'config'), docData);
+    this.mirroredConfigSig = sig;
+  }
+
+  private async mirrorAuditToFirestore(auditLog: BroadcastAccessAuditEntry[]): Promise<void> {
+    if (!this.isFirebaseAuthorizedAdmin() || !Array.isArray(auditLog) || auditLog.length === 0) return;
+    const trimmed = auditLog.slice(0, 100);
+    const sig = `${trimmed[0]?.id || ''}|${trimmed.length}`;
+    if (this.mirroredAuditSig === sig) return;
+    await setDoc(doc(db, 'broadcastSettings', 'audit'), {
+      schemaVersion: 1,
+      payload: {
+        entries: sanitizeForFirestore(trimmed),
+      },
+      updatedAt: serverTimestamp(),
+    });
+    this.mirroredAuditSig = sig;
+  }
+
+  private async mirrorOverviewToFirestore(overview: AdminBroadcastAccessOverview): Promise<void> {
+    if (!this.isFirebaseAuthorizedAdmin()) return;
+    try {
+      await Promise.all([
+        this.mirrorConfigToFirestore(overview.config),
+        this.mirrorAuditToFirestore(overview.auditLog),
+      ]);
+      for (const r of overview.paymentRequests.slice(0, 300)) {
+        await this.mirrorPaymentRequestToFirestore(r);
+      }
+      for (const g of overview.grants.slice(0, 300)) {
+        await this.mirrorGrantToFirestore(g);
+      }
+      this.updateSyncStatus({
+        lastSyncedAt: new Date().toISOString(),
+        lastError: null,
+        syncedRequestsCount: overview.paymentRequests.length,
+        syncedGrantsCount: overview.grants.length,
+      });
+    } catch (err) {
+      this.updateSyncStatus({
+        lastError: err instanceof Error ? err.message : 'Cloud backup sync failed.',
+      });
+    }
+  }
+
+  private hasMissingOrNewerRecords(
+    serverOverview: AdminBroadcastAccessOverview,
+    backup: BroadcastVaultSnapshot
+  ): boolean {
+    const serverReqMap = new Map(serverOverview.paymentRequests.map((r) => [r.id, r]));
+    for (const r of backup.paymentRequests) {
+      const existing = serverReqMap.get(r.id);
+      if (!existing) return true;
+      const existingTerm = existing.status === 'CONFIRMED' || existing.status === 'REJECTED';
+      const backupTerm = r.status === 'CONFIRMED' || r.status === 'REJECTED';
+      if (backupTerm && !existingTerm) return true;
+      if (
+        backupTerm === existingTerm &&
+        Math.max(parseIsoMs(r.reviewedAt), parseIsoMs(r.createdAt)) >
+          Math.max(parseIsoMs(existing.reviewedAt), parseIsoMs(existing.createdAt))
+      ) {
+        return true;
+      }
+    }
+
+    const grantRank: Record<string, number> = { ACTIVE: 1, EXPIRED: 2, REVOKED: 3 };
+    const serverGrantMap = new Map(serverOverview.grants.map((g) => [g.id, g]));
+    for (const g of backup.grants) {
+      const existing = serverGrantMap.get(g.id);
+      if (!existing) return true;
+      if ((grantRank[g.status] || 1) > (grantRank[existing.status] || 1)) return true;
+      const existingUsed = new Set(existing.usedMatchIds || []);
+      if ((g.usedMatchIds || []).some((m) => !existingUsed.has(m))) return true;
+    }
+
+    if (backup.config?.updatedByName) {
+      if (!serverOverview.config.updatedByName) return true;
+      if (parseIsoMs(backup.config.updatedAt) > parseIsoMs(serverOverview.config.updatedAt)) return true;
+    }
+
+    return false;
+  }
+
+  private combineBackups(a: BroadcastVaultSnapshot | null, b: BroadcastVaultSnapshot | null): BroadcastVaultSnapshot | null {
+    if (!a && !b) return null;
+    if (a && !b) return a;
+    if (b && !a) return b;
+    const reqMap = new Map<string, WalletPaymentRequest>();
+    for (const r of [...(a?.paymentRequests || []), ...(b?.paymentRequests || [])]) {
+      const prev = reqMap.get(r.id);
+      if (!prev) {
+        reqMap.set(r.id, r);
+        continue;
+      }
+      const prevTerm = prev.status === 'CONFIRMED' || prev.status === 'REJECTED';
+      const nextTerm = r.status === 'CONFIRMED' || r.status === 'REJECTED';
+      const prevTs = Math.max(parseIsoMs(prev.reviewedAt), parseIsoMs(prev.createdAt));
+      const nextTs = Math.max(parseIsoMs(r.reviewedAt), parseIsoMs(r.createdAt));
+      if ((nextTerm && !prevTerm) || (nextTerm === prevTerm && nextTs >= prevTs)) {
+        reqMap.set(r.id, r);
+      }
+    }
+
+    const grantRank: Record<string, number> = { ACTIVE: 1, EXPIRED: 2, REVOKED: 3 };
+    const grantMap = new Map<string, BroadcastUserGrant>();
+    for (const g of [...(a?.grants || []), ...(b?.grants || [])]) {
+      const prev = grantMap.get(g.id);
+      if (!prev) {
+        grantMap.set(g.id, g);
+        continue;
+      }
+      const mergedUsed = Array.from(new Set([...(prev.usedMatchIds || []), ...(g.usedMatchIds || [])]));
+      const winner = (grantRank[g.status] || 1) >= (grantRank[prev.status] || 1) ? g : prev;
+      grantMap.set(g.id, { ...winner, usedMatchIds: mergedUsed });
+    }
+
+    const cfgA = a?.config;
+    const cfgB = b?.config;
+    let config = cfgA;
+    if (!cfgA) config = cfgB;
+    else if (cfgB?.updatedByName && (!cfgA.updatedByName || parseIsoMs(cfgB.updatedAt) >= parseIsoMs(cfgA.updatedAt))) {
+      config = cfgB;
+    }
+
+    const auditMap = new Map<string, BroadcastAccessAuditEntry>();
+    for (const entry of [...(a?.auditLog || []), ...(b?.auditLog || [])]) {
+      if (entry?.id && !auditMap.has(entry.id)) auditMap.set(entry.id, entry);
+    }
+
+    return {
+      savedAt: new Date().toISOString(),
+      config,
+      paymentRequests: Array.from(reqMap.values()),
+      grants: Array.from(grantMap.values()),
+      auditLog: Array.from(auditMap.values())
+        .sort((x, y) => parseIsoMs(y.createdAt) - parseIsoMs(x.createdAt))
+        .slice(0, 150),
+    };
+  }
+
+  private async postSyncRestore(backup: BroadcastVaultSnapshot): Promise<{
+    overview: AdminBroadcastAccessOverview;
+    restoredCount: number;
+  }> {
+    const res = await fetch('/api/admin/broadcast-access/sync-restore', {
+      method: 'POST',
+      headers: authService.getAuthHeaders(true),
       credentials: 'same-origin',
-      cache: 'no-store',
+      body: JSON.stringify({
+        config: backup.config,
+        paymentRequests: backup.paymentRequests,
+        grants: backup.grants,
+        auditLog: backup.auditLog,
+      }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.success) {
-      throw new Error(data?.error || 'Could not load Broadcast Access admin overview.');
+    if (!res.ok || !data?.success || !data?.overview) {
+      throw new Error(data?.error || 'Could not restore Broadcast Access backup to server.');
     }
-    return data.overview as AdminBroadcastAccessOverview;
+    const stats = data.restoredStats || {};
+    const restoredCount =
+      (Number(stats.addedRequests) || 0) +
+      (Number(stats.addedGrants) || 0) +
+      (stats.restoredConfig ? 1 : 0);
+    return {
+      overview: data.overview as AdminBroadcastAccessOverview,
+      restoredCount,
+    };
+  }
+
+  public async fetchAdminOverview(): Promise<AdminBroadcastAccessOverview> {
+    this.updateSyncStatus({ syncing: true, lastError: null });
+    try {
+      const res = await fetch('/api/admin/broadcast-access/overview', {
+        headers: authService.getAuthHeaders(false),
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Could not load Broadcast Access admin overview.');
+      }
+
+      let overview = data.overview as AdminBroadcastAccessOverview;
+
+      // Combine durable Firestore backup (if signed in as verified admin) + local browser vault fallback
+      const localVault = readLocalVault();
+      const cloudBackup = await this.readFirestoreBackup();
+      const combinedBackup = this.combineBackups(cloudBackup, localVault);
+
+      let restoredCount = 0;
+      if (combinedBackup && this.hasMissingOrNewerRecords(overview, combinedBackup)) {
+        try {
+          const restored = await this.postSyncRestore(combinedBackup);
+          overview = restored.overview;
+          restoredCount = restored.restoredCount;
+        } catch (err) {
+          this.updateSyncStatus({
+            lastError: err instanceof Error ? err.message : 'Auto-restore warning.',
+          });
+        }
+      }
+
+      writeLocalVault(overview);
+      if (this.isFirebaseAuthorizedAdmin()) {
+        await this.mirrorOverviewToFirestore(overview);
+      } else {
+        this.updateSyncStatus({
+          lastSyncedAt: overview.paymentRequests.length > 0 || overview.grants.length > 0 ? new Date().toISOString() : this.syncStatus.lastSyncedAt,
+          syncedRequestsCount: cloudBackup?.paymentRequests.length || 0,
+          syncedGrantsCount: cloudBackup?.grants.length || 0,
+        });
+      }
+
+      this.updateSyncStatus({
+        restoredCount,
+        syncing: false,
+      });
+
+      return overview;
+    } catch (err) {
+      this.updateSyncStatus({
+        syncing: false,
+        lastError: err instanceof Error ? err.message : 'Failed to sync Broadcast Access data.',
+      });
+      throw err;
+    }
   }
 
   public async updateConfig(config: Partial<BroadcastAccessConfig>): Promise<BroadcastAccessConfig> {
@@ -370,8 +879,29 @@ class BroadcastAccessService {
     if (!res.ok || !data?.success) {
       throw new Error(data?.error || 'Could not save Broadcast pricing and wallet settings.');
     }
+    const savedConfig = data.config as BroadcastAccessConfig;
+    await this.mirrorConfigToFirestore(savedConfig).catch(() => {});
+    const vault = readLocalVault();
+    if (vault) {
+      writeLocalVault({
+        metrics: {
+          totalConfirmedPKR: 0,
+          pendingRequestsCount: 0,
+          confirmedRequestsCount: 0,
+          rejectedRequestsCount: 0,
+          activeBroadcastersCount: 0,
+          adminGrantsCount: 0,
+          referralGrantsCount: 0,
+          expiredGrantsCount: 0,
+        },
+        config: savedConfig,
+        paymentRequests: vault.paymentRequests,
+        grants: vault.grants,
+        auditLog: vault.auditLog,
+      });
+    }
     this.notifyChanged();
-    return data.config as BroadcastAccessConfig;
+    return savedConfig;
   }
 
   public async reviewPaymentRequest(
@@ -389,8 +919,14 @@ class BroadcastAccessService {
     if (!res.ok || !data?.success) {
       throw new Error(data?.error || 'Could not process payment confirmation.');
     }
+    const updatedReq = data.request as WalletPaymentRequest;
+    const activatedGrant = data.grant as BroadcastUserGrant | undefined;
+    await Promise.all([
+      this.mirrorPaymentRequestToFirestore(updatedReq).catch(() => {}),
+      activatedGrant ? this.mirrorGrantToFirestore(activatedGrant).catch(() => {}) : Promise.resolve(),
+    ]);
     this.notifyChanged();
-    return { request: data.request, grant: data.grant };
+    return { request: updatedReq, grant: activatedGrant };
   }
 
   public async grantBroadcasterAccess(params: {
@@ -411,8 +947,10 @@ class BroadcastAccessService {
     if (!res.ok || !data?.success) {
       throw new Error(data?.error || 'Could not grant broadcaster access.');
     }
+    const createdGrant = data.grant as BroadcastUserGrant;
+    await this.mirrorGrantToFirestore(createdGrant).catch(() => {});
     this.notifyChanged();
-    return data.grant as BroadcastUserGrant;
+    return createdGrant;
   }
 
   public async revokeGrant(grantId: string, reason?: string): Promise<void> {
@@ -425,6 +963,9 @@ class BroadcastAccessService {
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.success) {
       throw new Error(data?.error || 'Could not revoke grant.');
+    }
+    if (data.grant) {
+      await this.mirrorGrantToFirestore(data.grant as BroadcastUserGrant).catch(() => {});
     }
     this.notifyChanged();
   }

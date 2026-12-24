@@ -6,6 +6,10 @@ import { syncService } from '../services/syncService';
 import { boardService } from '../services/boardService';
 import { cloudPersistenceService, CloudBackupStatus } from '../services/cloudPersistenceService';
 import {
+  BoardOfficialBadges,
+  useUserBoardOfficialAppointments,
+} from './common/BoardOfficialBadges';
+import {
   ShieldCheck,
   Trophy,
   Play,
@@ -68,6 +72,8 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
   const [boards, setBoards] = useState<CricketBoard[]>(() => boardService.getUserBoards(user));
   const [copiedMatchId, setCopiedMatchId] = useState<string | null>(null);
   const [cloudStatus, setCloudStatus] = useState<CloudBackupStatus>(() => cloudPersistenceService.getStatus());
+  const officialAppointments = useUserBoardOfficialAppointments(user);
+  const isBoardOfficial = officialAppointments.length > 0;
 
   const refreshData = () => {
     setMatches(cricketEngine.getMatches());
@@ -162,9 +168,18 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
           <div className="flex items-start md:items-center gap-4">
             <div className="relative flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-600 via-emerald-700 to-slate-900 border border-emerald-400/40 shadow-lg text-amber-400 font-bold text-xl font-serif shrink-0">
               {user ? user.name.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase() : 'CC'}
-              <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-500 rounded-full border-2 border-slate-900 flex items-center justify-center">
-                <span className="w-1.5 h-1.5 bg-white rounded-full"></span>
-              </div>
+              {isBoardOfficial ? (
+                <div
+                  className="absolute -bottom-1.5 -right-1.5 w-6 h-6 bg-amber-400 rounded-full border-2 border-slate-900 flex items-center justify-center shadow"
+                  title={`${officialAppointments[0].roleLabel} • ${officialAppointments[0].boardName}`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-slate-950" />
+                </div>
+              ) : (
+                <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-500 rounded-full border-2 border-slate-900 flex items-center justify-center">
+                  <span className="w-1.5 h-1.5 bg-white rounded-full"></span>
+                </div>
+              )}
             </div>
 
             <div>
@@ -181,7 +196,12 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-300 flex items-center gap-2">
+              <BoardOfficialBadges
+                user={user}
+                variant="profile"
+                onSelectBoard={onSelectBoard}
+              />
+              <p className="text-xs text-slate-300 flex items-center gap-2 mt-1">
                 <span>{user?.organization || 'CRICSPHERE High-Performance Cricket Platform'}</span>
                 {user?.email && <span className="text-slate-500">• {user.email}</span>}
               </p>

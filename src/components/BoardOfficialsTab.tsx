@@ -8,6 +8,10 @@ import { CreateBoardOfficialModal } from './CreateBoardOfficialModal';
 import { BoardOfficialGraphic } from './broadcast/graphics/BoardOfficialGraphics';
 import { BUILTIN_BROADCAST_TEMPLATES } from '../services/broadcastTemplates';
 import {
+  BOARD_OFFICIAL_ROLE_OPTIONS,
+  getPermissionsForSingleRole,
+} from '../utils/boardRolePermissions';
+import {
   Shield,
   Plus,
   Search,
@@ -78,7 +82,7 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
   >([]);
   const [candidateSearch, setCandidateSearch] = useState('');
   const [selectedCandidateId, setSelectedCandidateId] = useState<string>('');
-  const [appointRole, setAppointRole] = useState('Board Official');
+  const [appointRole, setAppointRole] = useState('General Secretary');
   const [appointDesignation, setAppointDesignation] = useState('');
   const [appointCanBoundary, setAppointCanBoundary] = useState(true);
   const [appointing, setAppointing] = useState(false);
@@ -148,7 +152,7 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
     setCandidatesError(null);
     setCandidateSearch('');
     setSelectedCandidateId('');
-    setAppointRole('Board Official');
+    setAppointRole('General Secretary');
     setAppointDesignation('');
     setAppointCanBoundary(true);
     setCandidatesLoading(true);
@@ -618,17 +622,47 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
                         official.linkedUserEmail ||
                         (official as any).isAppointedAccount
                     ) && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-300">
-                          <UserCheck className="w-3 h-3" />
-                          Appointed App User
-                        </span>
-                        {official.canManageBoundary !== false && official.status === 'ACTIVE' && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-[10px] font-bold text-cyan-200">
-                            <MapPin className="w-3 h-3" />
-                            Boundary Edit Access
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-300">
+                            <UserCheck className="w-3 h-3" />
+                            Appointed App User
                           </span>
-                        )}
+                          {official.canManageBoundary !== false &&
+                            official.status === 'ACTIVE' &&
+                            getPermissionsForSingleRole(
+                              official.officialRole || official.designation,
+                              official.canManageBoundary
+                            ).canEditBoundary && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-[10px] font-bold text-cyan-200">
+                                <MapPin className="w-3 h-3" />
+                                Boundary Edit
+                              </span>
+                            )}
+                        </div>
+                        {official.status === 'ACTIVE' && (() => {
+                          const rp = getPermissionsForSingleRole(
+                            official.officialRole || official.designation,
+                            official.canManageBoundary
+                          );
+                          return (
+                            <div className="p-2 rounded-xl bg-slate-950/70 border border-slate-800/80 space-y-1">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                                Access: {rp.tierLabel}
+                              </div>
+                              <div className="flex flex-wrap gap-1">
+                                {rp.allowedBadges.map((b) => (
+                                  <span
+                                    key={b}
+                                    className="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-semibold text-slate-200 border border-slate-700/70"
+                                  >
+                                    {b}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
 
@@ -851,18 +885,29 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
                   <label className="text-xs font-bold text-slate-200 block mb-1">Official Role</label>
                   <select
                     value={appointRole}
-                    onChange={(e) => setAppointRole(e.target.value)}
+                    onChange={(e) => {
+                      const nextRole = e.target.value;
+                      setAppointRole(nextRole);
+                      const nextPerms = getPermissionsForSingleRole(nextRole);
+                      setAppointCanBoundary(nextPerms.canEditBoundary);
+                    }}
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-400"
                   >
-                    <option value="Board Official">Board Official</option>
-                    <option value="President">President</option>
-                    <option value="Chairman">Chairman</option>
-                    <option value="General Secretary">General Secretary</option>
-                    <option value="Vice President">Vice President</option>
-                    <option value="Tournament Director">Tournament Director</option>
-                    <option value="Executive Member">Executive Member</option>
-                    <option value="Cricket Operations">Cricket Operations</option>
-                    <option value="Media Manager">Media Manager</option>
+                    <optgroup label="Executive Leadership">
+                      {BOARD_OFFICIAL_ROLE_OPTIONS.filter((r) => r.group === 'Executive').map((r) => (
+                        <option key={r.value} value={r.value}>{r.label}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Panels & Operations">
+                      {BOARD_OFFICIAL_ROLE_OPTIONS.filter((r) => r.group === 'Panels & Operations').map((r) => (
+                        <option key={r.value} value={r.value}>{r.label}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Support & Media">
+                      {BOARD_OFFICIAL_ROLE_OPTIONS.filter((r) => r.group === 'Support & Media').map((r) => (
+                        <option key={r.value} value={r.value}>{r.label}</option>
+                      ))}
+                    </optgroup>
                   </select>
                 </div>
                 <div>
@@ -873,11 +918,38 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
                     type="text"
                     value={appointDesignation}
                     onChange={(e) => setAppointDesignation(e.target.value)}
-                    placeholder="e.g. Boundary Coordinator"
+                    placeholder="e.g. Fixture Coordinator"
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
                   />
                 </div>
               </div>
+
+              {/* Live Role Permissions Preview */}
+              {(() => {
+                const previewPerms = getPermissionsForSingleRole(appointRole, appointCanBoundary);
+                return (
+                  <div className="p-3 rounded-xl bg-slate-950/80 border border-emerald-500/30 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-black text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <Shield className="w-3.5 h-3.5" />
+                        Role Access: {previewPerms.tierLabel}
+                      </span>
+                      <span className="text-[10px] font-bold text-amber-300">{appointRole}</span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">{previewPerms.summary}</p>
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {previewPerms.allowedBadges.map((badge) => (
+                        <span
+                          key={badge}
+                          className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-bold text-emerald-200"
+                        >
+                          {badge}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Boundary Permission Toggle */}
               <label className="flex items-start gap-2.5 p-3 rounded-xl bg-cyan-950/30 border border-cyan-500/30 cursor-pointer">

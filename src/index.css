@@ -3385,3 +3385,297 @@ body.broadcast-mode #cricsphere-live-overlay-container {
     opacity: 1 !important;
   }
 }
+
+/* ==========================================================================
+   THEME-ADAPTIVE COMPACT SCORECARD SYSTEM (All 6 Dark & Light Themes)
+   ========================================================================== */
+.cs-sc-card {
+  background-color: var(--cs-surface);
+  border: 1px solid var(--cs-border-strong);
+  color: var(--cs-text);
+  box-shadow: var(--cs-shadow-card);
+}
+
+.cs-sc-header {
+  background-color: var(--cs-surface-2);
+  border-color: var(--cs-border);
+  color: var(--cs-text);
+}
+
+.cs-sc-body {
+  background-color: var(--cs-bg);
+}
+
+.cs-sc-section {
+  background-color: var(--cs-surface);
+  border: 1px solid var(--cs-border-strong);
+  color: var(--cs-text);
+}
+
+.cs-sc-section-title {
+  background-color: var(--cs-surface-2);
+  border-bottom: 1px solid var(--cs-border-strong);
+  color: var(--cs-text);
+}
+
+.cs-sc-subbar {
+  background-color: var(--cs-surface-inset);
+  border-bottom: 1px solid var(--cs-border);
+  color: var(--cs-text-muted);
+}
+
+.cs-sc-score-tile {
+  background-color: var(--cs-surface);
+  border: 1px solid var(--cs-border-strong);
+  color: var(--cs-text);
+}
+
+.cs-sc-row {
+  background-color: var(--cs-surface);
+  border-color: var(--cs-border);
+  color: var(--cs-text);
+}
+
+.cs-sc-row:hover {
+  background-color: color-mix(in srgb, var(--cs-surface-2) 75%, var(--cs-surface));
+}
+
+.cs-sc-row-active {
+  background-color: color-mix(in srgb, var(--cs-accent) 13%, var(--cs-surface));
+  border-color: color-mix(in srgb, var(--cs-accent) 28%, var(--cs-border));
+  color: var(--cs-text);
+}
+
+.cs-sc-row-active:hover {
+  background-color: color-mix(in srgb, var(--cs-accent) 19%, var(--cs-surface));
+}
+
+.cs-sc-row-retired {
+  background-color: color-mix(in srgb, var(--cs-gold) 11%, var(--cs-surface));
+  border-color: color-mix(in srgb, var(--cs-gold) 28%, var(--cs-border));
+  color: var(--cs-text);
+}
+
+.cs-sc-row-bowler-active {
+  background-color: color-mix(in srgb, var(--cs-accent-secondary) 12%, var(--cs-surface));
+  border-color: color-mix(in srgb, var(--cs-accent-secondary) 28%, var(--cs-border));
+  color: var(--cs-text);
+}
+
+.cs-sc-total-row {
+  background-color: var(--cs-surface-2);
+  border-top: 1px solid var(--cs-border-strong);
+  color: var(--cs-text);
+}
+
+.cs-sc-inset-row {
+  background-color: var(--cs-surface-inset);
+  border-top: 1px solid var(--cs-border);
+  color: var(--cs-text-secondary);
+}
+
+.cs-sc-divider {
+  border-color: var(--cs-border);
+}
+
+.cs-sc-divider > * + * {
+  border-color: var(--cs-border);
+}
+
+.cs-sc-text {
+  color: var(--cs-text);
+}
+
+.cs-sc-text-secondary {
+  color: var(--cs-text-secondary);
+}
+
+.cs-sc-text-muted {
+  color: var(--cs-text-muted);
+}
+
+.cs-sc-accent {
+  color: var(--cs-accent);
+}
+
+.cs-sc-gold {
+  color: var(--cs-gold);
+}
+
+.cs-sc-info {
+  color: var(--cs-accent-secondary);
+}
+
+.cs-sc-live {
+  color: #fb7185;
+}
+
+.cs-sc-pill-notout {
+  background-color: color-mix(in srgb, var(--cs-accent) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cs-accent) 42%, transparent);
+  color: #6ee7b7;
+}
+
+.cs-sc-pill-retired {
+  background-color: color-mix(in srgb, var(--cs-gold) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cs-gold) 42%, transparent);
+  color: #fcd34d;
+}
+
+.cs-sc-pill-bowling {
+  background-color: color-mix(in srgb, var(--cs-accent-secondary) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cs-accent-secondary) 38%, transparent);
+  color: #7dd3fc;
+}
+
+.cs-sc-fow-chip {
+  background-color: var(--cs-surface-inset);
+  border: 1px solid var(--cs-border);
+  color: var(--cs-text-secondary);
+}
+
+.cs-sc-track {
+  background-color: var(--cs-surface-inset);
+}
+
+.cs-sc-tab-rail {
+  background-color: var(--cs-surface-2);
+  border: 1px solid var(--cs-border-strong);
+}
+
+.cs-sc-tab-active {
+  background-color: var(--cs-accent);
+  color: var(--cs-accent-ink);
+}
+
+.cs-sc-tab-idle {
+  color: var(--cs-text-secondary);
+}
+
+.cs-sc-tab-idle:hover {
+  color: var(--cs-text);
+  background-color: color-mix(in srgb, var(--cs-surface) 75%, transparent);
+}
+
+.cs-sc-innings-active {
+  background-color: var(--cs-accent);
+  border-color: var(--cs-accent);
+  color: var(--cs-accent-ink);
+}
+
+.cs-sc-innings-idle {
+  background-color: var(--cs-surface-2);
+  border-color: var(--cs-border-strong);
+  color: var(--cs-text);
+}
+
+.cs-sc-innings-idle:hover:not(:disabled) {
+  border-color: var(--cs-accent);
+}
+
+.cs-sc-crest-a {
+  background-color: color-mix(in srgb, var(--cs-accent) 16%, var(--cs-surface-2));
+  border-color: color-mix(in srgb, var(--cs-accent) 38%, var(--cs-border));
+  color: #6ee7b7;
+}
+
+.cs-sc-crest-b {
+  background-color: color-mix(in srgb, var(--cs-accent-secondary) 16%, var(--cs-surface-2));
+  border-color: color-mix(in srgb, var(--cs-accent-secondary) 38%, var(--cs-border));
+  color: #7dd3fc;
+}
+
+.cs-sc-ball-dot {
+  background-color: var(--cs-surface-2);
+  border: 1px solid var(--cs-border);
+  color: var(--cs-text-muted);
+}
+
+.cs-sc-ball-run {
+  background-color: var(--cs-surface-inset);
+  border: 1px solid var(--cs-border-strong);
+  color: var(--cs-text);
+}
+
+/* Light-mode high-contrast tuning so every number, badge & label pops clearly */
+[data-theme-mode="light"] .cs-sc-card {
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme-mode="light"] .cs-sc-section {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+[data-theme-mode="light"] .cs-sc-row-active {
+  background-color: rgba(16, 185, 129, 0.11);
+  border-color: rgba(5, 150, 105, 0.25);
+}
+
+[data-theme-mode="light"] .cs-sc-row-retired {
+  background-color: rgba(245, 158, 11, 0.12);
+  border-color: rgba(217, 119, 6, 0.28);
+}
+
+[data-theme-mode="light"] .cs-sc-row-bowler-active {
+  background-color: rgba(2, 132, 199, 0.10);
+  border-color: rgba(2, 132, 199, 0.26);
+}
+
+[data-theme-mode="light"] .cs-sc-accent {
+  color: #047857;
+}
+
+[data-theme-mode="light"] .cs-sc-gold {
+  color: #b45309;
+}
+
+[data-theme-mode="light"] .cs-sc-info {
+  color: #0369a1;
+}
+
+[data-theme-mode="light"] .cs-sc-live {
+  color: #be123c;
+}
+
+[data-theme-mode="light"] .cs-sc-pill-notout {
+  background-color: rgba(16, 185, 129, 0.14);
+  border-color: rgba(4, 120, 87, 0.35);
+  color: #065f46;
+}
+
+[data-theme-mode="light"] .cs-sc-pill-retired {
+  background-color: rgba(245, 158, 11, 0.16);
+  border-color: rgba(180, 83, 9, 0.35);
+  color: #92400e;
+}
+
+[data-theme-mode="light"] .cs-sc-pill-bowling {
+  background-color: rgba(2, 132, 199, 0.12);
+  border-color: rgba(3, 105, 161, 0.35);
+  color: #075985;
+}
+
+[data-theme-mode="light"] .cs-sc-crest-a {
+  background-color: rgba(16, 185, 129, 0.14);
+  border-color: rgba(5, 150, 105, 0.32);
+  color: #065f46;
+}
+
+[data-theme-mode="light"] .cs-sc-crest-b {
+  background-color: rgba(2, 132, 199, 0.12);
+  border-color: rgba(3, 105, 161, 0.32);
+  color: #075985;
+}
+
+[data-theme-mode="light"] .cs-sc-ball-dot {
+  background-color: #e2e8f0;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+[data-theme-mode="light"] .cs-sc-ball-run {
+  background-color: #f1f5f9;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+

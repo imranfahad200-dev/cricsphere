@@ -125,7 +125,7 @@ export const CreateBoardMatchModal: React.FC<CreateBoardMatchModalProps> = ({
     setError(null);
 
     if (!selectedCompetitionId && competitions.length > 0) {
-      setError('Please select a sanctioned competition or create one first.');
+      setError('Please select a tournament or create one first.');
       return;
     }
 
@@ -181,7 +181,7 @@ export const CreateBoardMatchModal: React.FC<CreateBoardMatchModalProps> = ({
       onMatchCreated(match.id);
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to initialize sanctioned match.');
+      setError(err.message || 'Failed to initialize board match.');
     }
   };
 
@@ -195,7 +195,7 @@ export const CreateBoardMatchModal: React.FC<CreateBoardMatchModalProps> = ({
               <Swords className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white">Create Sanctioned Match</h2>
+              <h2 className="text-lg font-bold text-white">Create Board Match</h2>
               <p className="text-xs text-slate-400">
                 {board.name} • {board.city}, {board.country}
               </p>
@@ -221,7 +221,7 @@ export const CreateBoardMatchModal: React.FC<CreateBoardMatchModalProps> = ({
           <div className="p-3.5 bg-slate-800/60 border border-slate-700/60 rounded-2xl space-y-2">
             <div className="flex items-center justify-between">
               <label className="block text-xs font-semibold text-slate-300">
-                Select Sanctioned Competition / Tournament *
+                Select Tournament *
               </label>
               {onRequestCreateCompetition && (
                 <button
@@ -229,7 +229,7 @@ export const CreateBoardMatchModal: React.FC<CreateBoardMatchModalProps> = ({
                   onClick={onRequestCreateCompetition}
                   className="text-xs text-emerald-400 hover:underline font-semibold"
                 >
-                  + New Competition
+                  + New Tournament
                 </button>
               )}
             </div>
@@ -248,7 +248,7 @@ export const CreateBoardMatchModal: React.FC<CreateBoardMatchModalProps> = ({
               </select>
             ) : (
               <div className="p-3 bg-slate-800 rounded-xl text-xs text-slate-400 flex items-center justify-between">
-                <span>No competitions yet created for this board.</span>
+                <span>No tournaments yet created for this board.</span>
                 {onRequestCreateCompetition && (
                   <button
                     type="button"

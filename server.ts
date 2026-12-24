@@ -132,14 +132,97 @@ const PORT = (() => {
   return !Number.isNaN(defaultAppPort) ? defaultAppPort : 3000;
 })();
 
-app.use(express.json({ limit: '25mb' }));
+app.use(express.json({ limit: '5mb' }));
+
+// Lightweight in-memory sliding-window rate limiter for auth & payment routes
+const securityRateBuckets = new Map<string, number[]>();
+function checkEndpointRateLimit(
+  req: express.Request,
+  res: express.Response,
+  bucketName: string,
+  maxRequests: number,
+  windowMs: number
+): boolean {
+  const clientKey = `${bucketName}:${getClientIp(req) || 'unknown'}`;
+  const now = Date.now();
+  const cutoff = now - windowMs;
+  const recent = (securityRateBuckets.get(clientKey) || []).filter((ts) => ts > cutoff);
+  if (recent.length >= maxRequests) {
+    res.status(429).json({
+      success: false,
+      error: 'Too many requests. Please wait a moment and try again.',
+      code: 'RATE_LIMITED',
+    });
+    return false;
+  }
+  recent.push(now);
+  securityRateBuckets.set(clientKey, recent);
+  if (securityRateBuckets.size > 5000) {
+    for (const [k, list] of securityRateBuckets.entries()) {
+      const pruned = list.filter((ts) => ts > cutoff);
+      if (pruned.length === 0) securityRateBuckets.delete(k);
+      else securityRateBuckets.set(k, pruned);
+    }
+  }
+  return true;
+}
+
+function timingSafeStringEqual(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 // Global Moving-Target Multi-Shield Perimeter, Payload & Forensics Middleware
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
   res.setHeader('X-Shield-Epoch', String(adaptiveShieldEngine.getEpoch()));
   res.setHeader('X-Shield-Posture', adaptiveShieldEngine.getPosture());
+
+  // CSRF Origin Guard for cookie-authenticated mutations (Bearer tokens & public webhooks excluded)
+  if (
+    ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) &&
+    req.path.startsWith('/api/') &&
+    !req.path.startsWith('/api/payment/webhook/') &&
+    !req.headers.authorization &&
+    String(req.headers.cookie || '').includes('cricsphere_session=')
+  ) {
+    const originHeader = String(req.headers.origin || '').trim();
+    const hostHeader = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    if (originHeader && hostHeader) {
+      try {
+        const originHost = new URL(originHeader).host;
+        if (originHost.toLowerCase() !== hostHeader.toLowerCase()) {
+          return res.status(403).json({
+            success: false,
+            error: 'Cross-origin state-changing request blocked.',
+            code: 'CSRF_ORIGIN_MISMATCH',
+          });
+        }
+      } catch {
+        return res.status(403).json({
+          success: false,
+          error: 'Invalid request origin.',
+          code: 'CSRF_INVALID_ORIGIN',
+        });
+      }
+    }
+  }
+
+  // Targeted rate limiting on sensitive auth & payment endpoints
+  if (req.method === 'POST') {
+    if (req.path === '/api/auth/send-otp' && !checkEndpointRateLimit(req, res, 'otp_send', 12, 10 * 60 * 1000)) return;
+    if (req.path === '/api/auth/verify-otp' && !checkEndpointRateLimit(req, res, 'otp_verify', 20, 10 * 60 * 1000)) return;
+    if (req.path === '/api/auth/login' && !checkEndpointRateLimit(req, res, 'login', 25, 10 * 60 * 1000)) return;
+    if (req.path === '/api/auth/admin/unlock' && !checkEndpointRateLimit(req, res, 'admin_unlock', 10, 10 * 60 * 1000)) return;
+    if ((req.path === '/api/auth/register' || req.path === '/api/auth/signup') && !checkEndpointRateLimit(req, res, 'register', 12, 15 * 60 * 1000)) return;
+    if (req.path === '/api/broadcast-access/payment-requests' && !checkEndpointRateLimit(req, res, 'ba_pay', 15, 15 * 60 * 1000)) return;
+    if (req.path === '/api/payment/verify' && !checkEndpointRateLimit(req, res, 'pay_verify', 20, 10 * 60 * 1000)) return;
+  }
 
   const reqPath = (req.originalUrl || req.url || req.path || '').split('?')[0];
   const isStaticOrDevAsset =
@@ -803,10 +886,36 @@ app.get('/api/live-match', (req, res) => {
 
 app.post('/api/live-match', (req, res) => {
   try {
+    const authUser = getAuthenticatedUser(req);
     const match = req.body;
-    if (!match || typeof match !== 'object') {
+    if (!match || typeof match !== 'object' || !match.id) {
       return res.status(400).json({ error: 'Invalid match data' });
     }
+    const existing = loadLiveMatch();
+    const isAdminCaller = Boolean(authUser && isAuthoritativeAppAdmin(authUser));
+    const isOwner = Boolean(
+      authUser &&
+        existing &&
+        (existing.ownerId === authUser.id || existing.createdBy === authUser.id)
+    );
+    const incomingBroadcastToken = String(req.headers['x-broadcast-token'] || req.body?.token || '').trim();
+    const hasValidBroadcastToken = Boolean(
+      existing?.broadcastOverlay?.token &&
+        incomingBroadcastToken &&
+        timingSafeStringEqual(String(existing.broadcastOverlay.token), incomingBroadcastToken)
+    );
+    const scorerToken = extractScorerTokenFromRequest(req);
+    const hasScorerAccess = existing
+      ? hasValidMatchScorerAccess(existing, authUser, scorerToken).allowed
+      : Boolean(authUser);
+
+    if (!isAdminCaller && !isOwner && !hasValidBroadcastToken && !hasScorerAccess) {
+      return res.status(authUser ? 403 : 401).json({
+        error: 'Authentication required to update the live match.',
+        code: 'LIVE_MATCH_UPDATE_UNAUTHORIZED',
+      });
+    }
+
     match.lastUpdated = new Date().toISOString();
     saveLiveMatch(match);
     res.json({ success: true, data: match });
@@ -8497,6 +8606,31 @@ app.post('/api/broadcast-access/consume-match', (req, res) => {
   return res.json({ success: true, allowed: true, remainingMatches });
 });
 
+function buildBroadcastAccessAdminOverview(store: BroadcastAccessStoreData) {
+  const confirmedRequests = store.paymentRequests.filter((r) => r.status === 'CONFIRMED');
+  const pendingRequests = store.paymentRequests.filter((r) => r.status === 'PENDING');
+  const rejectedRequests = store.paymentRequests.filter((r) => r.status === 'REJECTED');
+  const activeGrants = store.grants.filter((g) => g.status === 'ACTIVE');
+  const activeBroadcasterUserIds = new Set(activeGrants.map((g) => g.userId));
+
+  return {
+    metrics: {
+      totalConfirmedPKR: confirmedRequests.reduce((sum, r) => sum + (Number(r.amountPKR) || 0), 0),
+      pendingRequestsCount: pendingRequests.length,
+      confirmedRequestsCount: confirmedRequests.length,
+      rejectedRequestsCount: rejectedRequests.length,
+      activeBroadcastersCount: activeBroadcasterUserIds.size,
+      adminGrantsCount: activeGrants.filter((g) => g.source === 'ADMIN_GRANT').length,
+      referralGrantsCount: activeGrants.filter((g) => g.source === 'REFERRAL_REWARD').length,
+      expiredGrantsCount: store.grants.filter((g) => g.status === 'EXPIRED').length,
+    },
+    config: store.config,
+    paymentRequests: store.paymentRequests,
+    grants: store.grants,
+    auditLog: store.auditLog.slice(0, 100),
+  };
+}
+
 app.get('/api/admin/broadcast-access/overview', (req, res) => {
   setNoStoreHeaders(res);
   const adminCheck = requireStrictAppAdmin(req);
@@ -8511,30 +8645,763 @@ app.get('/api/admin/broadcast-access/overview', (req, res) => {
     saveBroadcastAccessStore(store);
   }
 
-  const confirmedRequests = store.paymentRequests.filter((r) => r.status === 'CONFIRMED');
-  const pendingRequests = store.paymentRequests.filter((r) => r.status === 'PENDING');
-  const rejectedRequests = store.paymentRequests.filter((r) => r.status === 'REJECTED');
-  const activeGrants = store.grants.filter((g) => g.status === 'ACTIVE');
-  const activeBroadcasterUserIds = new Set(activeGrants.map((g) => g.userId));
+  return res.json({
+    success: true,
+    overview: buildBroadcastAccessAdminOverview(store),
+  });
+});
+
+app.post('/api/admin/broadcast-access/sync-restore', (req, res) => {
+  setNoStoreHeaders(res);
+  const adminCheck = requireStrictAppAdmin(req);
+  if (!('isAuthenticatedAdmin' in adminCheck)) {
+    return res.status(adminCheck.status).json({ success: false, error: adminCheck.error });
+  }
+  const adminUser = adminCheck.user;
+
+  const incomingConfig = req.body?.config;
+  const incomingRequests = Array.isArray(req.body?.paymentRequests) ? req.body.paymentRequests.slice(0, 1000) : [];
+  const incomingGrants = Array.isArray(req.body?.grants) ? req.body.grants.slice(0, 1000) : [];
+  const incomingAudit = Array.isArray(req.body?.auditLog) ? req.body.auditLog.slice(0, 250) : [];
+
+  const store = loadBroadcastAccessStore();
+  let addedRequests = 0;
+  let updatedRequests = 0;
+  let addedGrants = 0;
+  let updatedGrants = 0;
+  let restoredConfig = false;
+
+  const parseMs = (iso: unknown): number => {
+    if (typeof iso !== 'string' || !iso) return 0;
+    const ms = new Date(iso).getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  };
+
+  // Non-destructive payment request merge (CONFIRMED / REJECTED always beat PENDING)
+  const validStatuses = new Set(['PENDING', 'CONFIRMED', 'REJECTED']);
+  const reqMap = new Map<string, any>(store.paymentRequests.map((r) => [String(r.id), r]));
+  for (const raw of incomingRequests) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = String(raw.id || '').trim().slice(0, 128);
+    if (!id || !/^[a-zA-Z0-9_\-]+$/.test(id)) continue;
+    const status = validStatuses.has(raw.status) ? raw.status : 'PENDING';
+    const walletProvider = VALID_WALLET_PROVIDERS.includes(raw.walletProvider) ? raw.walletProvider : 'JazzCash';
+    const userId = String(raw.userId || '').trim().slice(0, 128);
+    if (!userId) continue;
+
+    const sanitizedReq = {
+      id,
+      userId,
+      userName: String(raw.userName || 'User').trim().slice(0, 120),
+      userPhone: String(raw.userPhone || '').trim().slice(0, 40),
+      userEmail: String(raw.userEmail || '').trim().slice(0, 160),
+      planType: raw.planType === 'FULL_BUNDLE' ? 'FULL_BUNDLE' : 'CUSTOM_FEATURES',
+      requestedFeatures: sanitizeFeatureList(raw.requestedFeatures),
+      amountPKR: Math.max(0, Math.round(Number(raw.amountPKR) || 0)),
+      durationDays: Math.max(1, Math.min(3650, Math.round(Number(raw.durationDays) || 30))),
+      maxMatches:
+        raw.maxMatches === null || raw.maxMatches === undefined || Number(raw.maxMatches) <= 0
+          ? null
+          : Math.max(1, Math.min(5000, Math.round(Number(raw.maxMatches)))),
+      walletProvider,
+      senderAccountNumber: String(raw.senderAccountNumber || '').trim().slice(0, 60),
+      transactionId: String(raw.transactionId || '').trim().slice(0, 100),
+      note: raw.note ? String(raw.note).trim().slice(0, 260) : undefined,
+      status,
+      createdAt: typeof raw.createdAt === 'string' && raw.createdAt ? raw.createdAt.slice(0, 64) : new Date().toISOString(),
+      reviewedAt: typeof raw.reviewedAt === 'string' && raw.reviewedAt ? raw.reviewedAt.slice(0, 64) : undefined,
+      reviewedByName: raw.reviewedByName ? String(raw.reviewedByName).trim().slice(0, 120) : undefined,
+      reviewNote: raw.reviewNote ? String(raw.reviewNote).trim().slice(0, 260) : undefined,
+      activatedGrantId: raw.activatedGrantId ? String(raw.activatedGrantId).trim().slice(0, 128) : undefined,
+    };
+
+    const existingReq = reqMap.get(id);
+    if (!existingReq) {
+      reqMap.set(id, sanitizedReq);
+      addedRequests++;
+      continue;
+    }
+
+    const existingTerminal = existingReq.status === 'CONFIRMED' || existingReq.status === 'REJECTED';
+    const incomingTerminal = sanitizedReq.status === 'CONFIRMED' || sanitizedReq.status === 'REJECTED';
+    const existingTs = Math.max(parseMs(existingReq.reviewedAt), parseMs(existingReq.createdAt));
+    const incomingTs = Math.max(parseMs(sanitizedReq.reviewedAt), parseMs(sanitizedReq.createdAt));
+
+    if ((incomingTerminal && !existingTerminal) || (incomingTerminal === existingTerminal && incomingTs > existingTs)) {
+      reqMap.set(id, {
+        ...existingReq,
+        ...sanitizedReq,
+        reviewNote: sanitizedReq.reviewNote ?? existingReq.reviewNote,
+        activatedGrantId: sanitizedReq.activatedGrantId ?? existingReq.activatedGrantId,
+      });
+      updatedRequests++;
+    }
+  }
+
+  // Non-destructive grant merge (union usedMatchIds; REVOKED > EXPIRED > ACTIVE)
+  const validGrantSources = new Set(['ADMIN_GRANT', 'WALLET_PAYMENT', 'REFERRAL_REWARD']);
+  const validGrantStatuses = new Set(['ACTIVE', 'EXPIRED', 'REVOKED']);
+  const grantRank: Record<string, number> = { ACTIVE: 1, EXPIRED: 2, REVOKED: 3 };
+  const grantMap = new Map<string, any>(store.grants.map((g) => [String(g.id), g]));
+  for (const raw of incomingGrants) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = String(raw.id || '').trim().slice(0, 128);
+    if (!id || !/^[a-zA-Z0-9_\-]+$/.test(id)) continue;
+    const userId = String(raw.userId || '').trim().slice(0, 128);
+    if (!userId) continue;
+    const source = validGrantSources.has(raw.source) ? raw.source : 'ADMIN_GRANT';
+    const status = validGrantStatuses.has(raw.status) ? raw.status : 'ACTIVE';
+    const allowedFeatures = sanitizeFeatureList(raw.allowedFeatures);
+    if (allowedFeatures.length === 0) continue;
+
+    const usedMatchIds = Array.isArray(raw.usedMatchIds)
+      ? Array.from(new Set(raw.usedMatchIds.map((m: any) => String(m || '').trim().slice(0, 128)).filter(Boolean))).slice(0, 2000)
+      : [];
+
+    const sanitizedGrant = {
+      id,
+      userId,
+      userName: String(raw.userName || 'User').trim().slice(0, 120),
+      userPhone: String(raw.userPhone || '').trim().slice(0, 40),
+      userEmail: String(raw.userEmail || '').trim().slice(0, 160),
+      source,
+      grantType: raw.grantType === 'FULL' ? 'FULL' : 'LIMITED',
+      allowedFeatures,
+      startedAt: typeof raw.startedAt === 'string' && raw.startedAt ? raw.startedAt.slice(0, 64) : new Date().toISOString(),
+      expiresAt: typeof raw.expiresAt === 'string' && raw.expiresAt ? raw.expiresAt.slice(0, 64) : null,
+      maxMatches:
+        raw.maxMatches === null || raw.maxMatches === undefined || Number(raw.maxMatches) <= 0
+          ? null
+          : Math.max(1, Math.min(5000, Math.round(Number(raw.maxMatches)))),
+      usedMatchIds,
+      status,
+      grantedByName: raw.grantedByName ? String(raw.grantedByName).trim().slice(0, 120) : undefined,
+      note: raw.note ? String(raw.note).trim().slice(0, 260) : undefined,
+      paymentRequestId: raw.paymentRequestId ? String(raw.paymentRequestId).trim().slice(0, 128) : undefined,
+      referralMilestoneCount:
+        raw.referralMilestoneCount !== undefined && Number.isFinite(Number(raw.referralMilestoneCount))
+          ? Math.max(0, Math.round(Number(raw.referralMilestoneCount)))
+          : undefined,
+      referralMilestoneTierId: raw.referralMilestoneTierId
+        ? String(raw.referralMilestoneTierId).trim().slice(0, 80)
+        : undefined,
+    };
+
+    const existingGrant = grantMap.get(id);
+    if (!existingGrant) {
+      grantMap.set(id, sanitizedGrant);
+      addedGrants++;
+      continue;
+    }
+
+    const mergedUsedMatchIds = Array.from(
+      new Set([...(Array.isArray(existingGrant.usedMatchIds) ? existingGrant.usedMatchIds : []), ...sanitizedGrant.usedMatchIds])
+    ).slice(0, 2000);
+    const prevRank = grantRank[existingGrant.status] || 1;
+    const nextRank = grantRank[sanitizedGrant.status] || 1;
+    const shouldUpgradeStatus = nextRank > prevRank;
+    const usedChanged = mergedUsedMatchIds.length !== (Array.isArray(existingGrant.usedMatchIds) ? existingGrant.usedMatchIds.length : 0);
+
+    if (shouldUpgradeStatus || usedChanged) {
+      grantMap.set(id, {
+        ...existingGrant,
+        status: shouldUpgradeStatus ? sanitizedGrant.status : existingGrant.status,
+        note: shouldUpgradeStatus && sanitizedGrant.note ? sanitizedGrant.note : existingGrant.note,
+        usedMatchIds: mergedUsedMatchIds,
+      });
+      updatedGrants++;
+    }
+  }
+
+  // Restore config only if incoming cloud config is explicitly saved and newer than current server config
+  if (incomingConfig && typeof incomingConfig === 'object' && incomingConfig.updatedByName) {
+    const serverHasCustom = Boolean(store.config.updatedByName);
+    const serverConfigMs = parseMs(store.config.updatedAt);
+    const incomingConfigMs = parseMs(incomingConfig.updatedAt);
+    if (!serverHasCustom || (incomingConfigMs > 0 && incomingConfigMs > serverConfigMs)) {
+      const { store: hydrated } = hydrateBroadcastAccessStore({
+        config: incomingConfig,
+        grants: [],
+        paymentRequests: [],
+        auditLog: [],
+      });
+      store.config = {
+        ...hydrated.config,
+        updatedAt: typeof incomingConfig.updatedAt === 'string' && incomingConfig.updatedAt ? incomingConfig.updatedAt : store.config.updatedAt,
+        updatedByName: String(incomingConfig.updatedByName).trim().slice(0, 120),
+      };
+      restoredConfig = true;
+    }
+  }
+
+  // Merge audit logs non-destructively
+  let auditChanged = false;
+  if (incomingAudit.length > 0) {
+    const auditMap = new Map<string, any>(store.auditLog.map((e) => [String(e.id), e]));
+    for (const raw of incomingAudit) {
+      if (!raw || typeof raw !== 'object') continue;
+      const id = String(raw.id || '').trim().slice(0, 128);
+      if (!id || auditMap.has(id)) continue;
+      auditMap.set(id, {
+        id,
+        type: String(raw.type || 'CONFIG_UPDATED').trim().slice(0, 60),
+        actorName: String(raw.actorName || 'Admin').trim().slice(0, 120),
+        targetName: raw.targetName ? String(raw.targetName).trim().slice(0, 120) : undefined,
+        details: String(raw.details || '').trim().slice(0, 300),
+        createdAt: typeof raw.createdAt === 'string' && raw.createdAt ? raw.createdAt.slice(0, 64) : new Date().toISOString(),
+      });
+      auditChanged = true;
+    }
+    if (auditChanged) {
+      store.auditLog = Array.from(auditMap.values())
+        .sort((a, b) => parseMs(b.createdAt) - parseMs(a.createdAt))
+        .slice(0, 250);
+    }
+  }
+
+  const changed = addedRequests > 0 || updatedRequests > 0 || addedGrants > 0 || updatedGrants > 0 || restoredConfig || auditChanged;
+  if (changed) {
+    store.paymentRequests = Array.from(reqMap.values()).sort(
+      (a, b) => parseMs(b.createdAt) - parseMs(a.createdAt)
+    );
+    store.grants = Array.from(grantMap.values()).sort(
+      (a, b) => parseMs(b.startedAt) - parseMs(a.startedAt)
+    );
+    expireStaleBroadcastGrants(store);
+    if (addedRequests > 0 || addedGrants > 0 || restoredConfig) {
+      recordBroadcastAccessAudit(store, {
+        type: 'CONFIG_UPDATED',
+        actorName: adminUser.name,
+        details: `Restored from cloud backup: +${addedRequests} payment requests, +${addedGrants} grants${restoredConfig ? ', config' : ''}.`,
+      });
+    }
+    saveBroadcastAccessStore(store);
+  } else if (expireStaleBroadcastGrants(store)) {
+    saveBroadcastAccessStore(store);
+  }
 
   return res.json({
     success: true,
-    overview: {
-      metrics: {
-        totalConfirmedPKR: confirmedRequests.reduce((sum, r) => sum + (Number(r.amountPKR) || 0), 0),
-        pendingRequestsCount: pendingRequests.length,
-        confirmedRequestsCount: confirmedRequests.length,
-        rejectedRequestsCount: rejectedRequests.length,
-        activeBroadcastersCount: activeBroadcasterUserIds.size,
-        adminGrantsCount: activeGrants.filter((g) => g.source === 'ADMIN_GRANT').length,
-        referralGrantsCount: activeGrants.filter((g) => g.source === 'REFERRAL_REWARD').length,
-        expiredGrantsCount: store.grants.filter((g) => g.status === 'EXPIRED').length,
-      },
-      config: store.config,
-      paymentRequests: store.paymentRequests,
-      grants: store.grants,
-      auditLog: store.auditLog.slice(0, 100),
+    restoredStats: {
+      addedRequests,
+      updatedRequests,
+      addedGrants,
+      updatedGrants,
+      restoredConfig,
     },
+    overview: buildBroadcastAccessAdminOverview(store),
+  });
+});
+
+// ======================== FULL-PLATFORM SECURITY & DATA VAULT APIS ========================
+const VAULT_BACKUPS_DIR = path.join(DATA_DIR, 'backups');
+
+function ensureVaultBackupsDir() {
+  ensureDataDir();
+  if (!fs.existsSync(VAULT_BACKUPS_DIR)) {
+    fs.mkdirSync(VAULT_BACKUPS_DIR, { recursive: true });
+  }
+}
+
+function sanitizeUserForCloudVault(u: StoredUser) {
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    phone: u.phone,
+    normalizedPhone: u.normalizedPhone,
+    localMobile: u.localMobile,
+    mobileBackendLink: u.mobileBackendLink,
+    phoneVerified: Boolean(u.phoneVerified),
+    emailVerified: Boolean(u.emailVerified),
+    role: u.role,
+    isAppAdmin: Boolean(u.isAppAdmin),
+    appAdminLevel: u.appAdminLevel || 'NONE',
+    broadcastPermission: u.broadcastPermission || 'NONE',
+    paymentPermissions: Array.isArray(u.paymentPermissions) ? u.paymentPermissions : [],
+    organization: u.organization || '',
+    bio: u.bio || '',
+    accountStatus: u.accountStatus || 'ACTIVE',
+    referralCode: (u as any).referralCode,
+    referredBy: (u as any).referredBy,
+    createdAt: u.createdAt,
+    updatedAt: u.updatedAt,
+  };
+}
+
+function buildCompactMatchForVault(m: any) {
+  if (!m || typeof m !== 'object' || !m.id) return null;
+  const copy = { ...m };
+  if (copy.teamA && typeof copy.teamA === 'object') {
+    copy.teamA = {
+      ...copy.teamA,
+      logo: typeof copy.teamA.logo === 'string' && copy.teamA.logo.startsWith('data:') ? '' : copy.teamA.logo,
+    };
+  }
+  if (copy.teamB && typeof copy.teamB === 'object') {
+    copy.teamB = {
+      ...copy.teamB,
+      logo: typeof copy.teamB.logo === 'string' && copy.teamB.logo.startsWith('data:') ? '' : copy.teamB.logo,
+    };
+  }
+  return copy;
+}
+
+function buildFullPlatformVaultOverview() {
+  ensureVaultBackupsDir();
+  const users = loadUsers();
+  const broadcastStore = loadBroadcastAccessStore();
+  expireStaleBroadcastGrants(broadcastStore);
+  const paymentsStore = loadPaymentsStore();
+  const adCampaigns = loadAdCampaigns();
+  const adOffers = loadAdOffers();
+  const adWallets = loadAdWallets();
+  const clubs = loadLinkedClubs();
+  const fnRegistry = loadAppFunctionsRegistry();
+  const appSettings = loadAppGlobalSettings();
+  const matches = loadCricketMatches();
+
+  const backupFiles = fs.existsSync(VAULT_BACKUPS_DIR)
+    ? fs
+        .readdirSync(VAULT_BACKUPS_DIR)
+        .filter((f) => f.endsWith('.json'))
+        .sort()
+        .reverse()
+    : [];
+  const latestBackup = backupFiles[0] || null;
+  let latestBackupAt: string | null = null;
+  if (latestBackup) {
+    try {
+      const stat = fs.statSync(path.join(VAULT_BACKUPS_DIR, latestBackup));
+      latestBackupAt = stat.mtime.toISOString();
+    } catch {
+      latestBackupAt = null;
+    }
+  }
+
+  return {
+    counts: {
+      users: users.length,
+      broadcastPaymentRequests: broadcastStore.paymentRequests.length,
+      broadcastPending: broadcastStore.paymentRequests.filter((r) => r.status === 'PENDING').length,
+      broadcastConfirmed: broadcastStore.paymentRequests.filter((r) => r.status === 'CONFIRMED').length,
+      broadcastRejected: broadcastStore.paymentRequests.filter((r) => r.status === 'REJECTED').length,
+      broadcastActiveGrants: broadcastStore.grants.filter((g) => g.status === 'ACTIVE').length,
+      broadcastTotalGrants: broadcastStore.grants.length,
+      legacyOrders: Object.keys(paymentsStore.orders || {}).length,
+      legacyEntitlements: Object.keys(paymentsStore.entitlements || {}).length,
+      legacySubscriptions: Object.keys(paymentsStore.subscriptions || {}).length,
+      adCampaigns: Object.keys(adCampaigns || {}).length,
+      adOffers: Array.isArray(adOffers) ? adOffers.length : 0,
+      adWallets: Object.keys(adWallets.wallets || {}).length,
+      linkedClubs: Array.isArray(clubs) ? clubs.length : 0,
+      appFunctions: Array.isArray(fnRegistry.functions) ? fnRegistry.functions.length : 0,
+      matches: Array.isArray(matches) ? matches.length : 0,
+    },
+    activeThemeId: appSettings.activeThemeId || null,
+    localBackupCount: backupFiles.length,
+    latestLocalBackupAt: latestBackupAt,
+    securityPosture: {
+      csrfOriginGuard: true,
+      rateLimitingActive: true,
+      webhookSignatureRequired: Boolean(process.env.PAYMENT_WEBHOOK_SECRET),
+      liveMatchAuthProtected: true,
+      broadcastSyncTokenProtected: true,
+      adWalletAuthProtected: true,
+      firestoreDefaultDenyEnabled: true,
+      passwordHashingScrypt: true,
+    },
+  };
+}
+
+app.get('/api/admin/vault/overview', (req, res) => {
+  setNoStoreHeaders(res);
+  const adminCheck = requireStrictAppAdmin(req);
+  if (!('isAuthenticatedAdmin' in adminCheck)) {
+    return res.status(adminCheck.status).json({ success: false, error: adminCheck.error });
+  }
+  return res.json({
+    success: true,
+    overview: buildFullPlatformVaultOverview(),
+  });
+});
+
+app.post('/api/admin/vault/snapshot', (req, res) => {
+  setNoStoreHeaders(res);
+  const adminCheck = requireStrictAppAdmin(req);
+  if (!('isAuthenticatedAdmin' in adminCheck)) {
+    return res.status(adminCheck.status).json({ success: false, error: adminCheck.error });
+  }
+  const adminUser = adminCheck.user;
+  ensureVaultBackupsDir();
+
+  const users = loadUsers();
+  const broadcastStore = loadBroadcastAccessStore();
+  expireStaleBroadcastGrants(broadcastStore);
+  const paymentsStore = loadPaymentsStore();
+  const paymentSettings = loadPaymentSettings();
+  const adCampaigns = loadAdCampaigns();
+  const adOffers = loadAdOffers();
+  const adWallets = loadAdWallets();
+  const adSettings = loadAdSettings();
+  const clubs = loadLinkedClubs();
+  const fnRegistry = loadAppFunctionsRegistry();
+  const appSettings = loadAppGlobalSettings();
+  const matches = loadCricketMatches();
+
+  const createdAt = new Date().toISOString();
+  const safeSlug = createdAt.replace(/[:.]/g, '-');
+
+  // Save full server-only rolling snapshot locally (atomic write, keep latest 10)
+  const localSnapshot = {
+    schemaVersion: 1,
+    createdAt,
+    createdBy: adminUser.name,
+    users,
+    broadcastAccess: broadcastStore,
+    payments: paymentsStore,
+    paymentSettings,
+    ads: {
+      campaigns: adCampaigns,
+      offers: adOffers,
+      wallets: adWallets,
+      settings: adSettings,
+    },
+    linkedClubs: clubs,
+    appSettings,
+    appFunctions: fnRegistry,
+    matches: matches.slice(0, 500),
+  };
+  const latestPath = path.join(VAULT_BACKUPS_DIR, 'platform_vault_latest.json');
+  const stampedPath = path.join(VAULT_BACKUPS_DIR, `platform_vault_${safeSlug}.json`);
+  const tmpPath = `${latestPath}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(localSnapshot), 'utf-8');
+  fs.renameSync(tmpPath, latestPath);
+  fs.copyFileSync(latestPath, stampedPath);
+
+  const allStamped = fs
+    .readdirSync(VAULT_BACKUPS_DIR)
+    .filter((f) => f.startsWith('platform_vault_2') && f.endsWith('.json'))
+    .sort()
+    .reverse();
+  for (const oldFile of allStamped.slice(10)) {
+    try {
+      fs.unlinkSync(path.join(VAULT_BACKUPS_DIR, oldFile));
+    } catch {
+      // ignore cleanup warning
+    }
+  }
+
+  // Build secret-free cloud-safe modules (NEVER includes password hashes, salts, OTPs, or session tokens)
+  const cloudModules = {
+    core_users: {
+      recordCount: users.length,
+      payload: {
+        savedAt: createdAt,
+        users: users.slice(0, 1000).map(sanitizeUserForCloudVault),
+      },
+    },
+    payments_entitlements: {
+      recordCount:
+        Object.keys(paymentsStore.orders || {}).length +
+        Object.keys(paymentsStore.entitlements || {}).length +
+        Object.keys(paymentsStore.subscriptions || {}).length,
+      payload: {
+        savedAt: createdAt,
+        orders: paymentsStore.orders || {},
+        transactions: paymentsStore.transactions || {},
+        entitlements: paymentsStore.entitlements || {},
+        subscriptions: paymentsStore.subscriptions || {},
+        refunds: paymentsStore.refunds || {},
+        paymentSettings,
+      },
+    },
+    ads_wallets: {
+      recordCount:
+        Object.keys(adCampaigns || {}).length +
+        (Array.isArray(adOffers) ? adOffers.length : 0) +
+        Object.keys(adWallets.wallets || {}).length,
+      payload: {
+        savedAt: createdAt,
+        campaigns: adCampaigns || {},
+        offers: Array.isArray(adOffers) ? adOffers.slice(0, 200) : [],
+        wallets: adWallets.wallets || {},
+        ledger: Array.isArray(adWallets.ledger) ? adWallets.ledger.slice(-300) : [],
+        settings: adSettings || {},
+      },
+    },
+    app_config: {
+      recordCount: Array.isArray(fnRegistry.functions) ? fnRegistry.functions.length : 1,
+      payload: {
+        savedAt: createdAt,
+        appSettings,
+        appFunctions: fnRegistry,
+      },
+    },
+    clubs_academy: {
+      recordCount: Array.isArray(clubs) ? clubs.length : 0,
+      payload: {
+        savedAt: createdAt,
+        linkedClubs: Array.isArray(clubs) ? clubs.slice(0, 150) : [],
+      },
+    },
+    matches_index: {
+      recordCount: Array.isArray(matches) ? matches.length : 0,
+      payload: {
+        savedAt: createdAt,
+        matches: (Array.isArray(matches) ? matches : [])
+          .slice(0, 150)
+          .map(buildCompactMatchForVault)
+          .filter(Boolean),
+      },
+    },
+  };
+
+  return res.json({
+    success: true,
+    createdAt,
+    createdBy: adminUser.name,
+    overview: buildFullPlatformVaultOverview(),
+    modules: cloudModules,
+    broadcastAccess: broadcastStore,
+  });
+});
+
+app.post('/api/admin/vault/restore', (req, res) => {
+  setNoStoreHeaders(res);
+  const adminCheck = requireStrictAppAdmin(req);
+  if (!('isAuthenticatedAdmin' in adminCheck)) {
+    return res.status(adminCheck.status).json({ success: false, error: adminCheck.error });
+  }
+  const adminUser = adminCheck.user;
+  const modules = req.body?.modules || {};
+  const restored = {
+    usersAdded: 0,
+    usersUpdated: 0,
+    ordersAdded: 0,
+    entitlementsAdded: 0,
+    subscriptionsAdded: 0,
+    adWalletsAdded: 0,
+    adCampaignsAdded: 0,
+    adOffersAdded: 0,
+    matchesAdded: 0,
+    themeRestored: false,
+  };
+
+  // 1. Restore missing users non-destructively (never overwrite live passwords/MFA secrets)
+  const incomingUsers = Array.isArray(modules.core_users?.users)
+    ? modules.core_users.users.slice(0, 2000)
+    : Array.isArray(req.body?.users)
+    ? req.body.users.slice(0, 2000)
+    : [];
+  if (incomingUsers.length > 0) {
+    const users = loadUsers();
+    const byId = new Map(users.map((u) => [u.id, u]));
+    const byPhone = new Set(users.map((u) => u.normalizedPhone).filter(Boolean));
+    const byEmail = new Set(users.map((u) => (u.email || '').toLowerCase()).filter(Boolean));
+    for (const raw of incomingUsers) {
+      if (!raw || typeof raw !== 'object' || !raw.id || typeof raw.id !== 'string') continue;
+      const existing = byId.get(raw.id);
+      if (existing) {
+        let changed = false;
+        if (!existing.broadcastPermission && raw.broadcastPermission && raw.broadcastPermission !== 'NONE') {
+          existing.broadcastPermission = raw.broadcastPermission;
+          changed = true;
+        }
+        if (Array.isArray(raw.paymentPermissions) && raw.paymentPermissions.length > 0 && (!existing.paymentPermissions || existing.paymentPermissions.length === 0)) {
+          existing.paymentPermissions = raw.paymentPermissions;
+          changed = true;
+        }
+        if (changed) restored.usersUpdated++;
+        continue;
+      }
+      const normPhone = String(raw.normalizedPhone || '').trim();
+      const emailLower = String(raw.email || '').trim().toLowerCase();
+      if ((normPhone && byPhone.has(normPhone)) || (emailLower && byEmail.has(emailLower))) continue;
+      const safeUser: StoredUser = {
+        id: String(raw.id).slice(0, 128),
+        name: String(raw.name || 'User').slice(0, 120),
+        email: emailLower || `${Date.now()}@cricsphere.phone`,
+        phone: String(raw.phone || normPhone || '').slice(0, 40),
+        normalizedPhone: normPhone,
+        localMobile: String(raw.localMobile || '').slice(0, 40),
+        mobileBackendLink: String(raw.mobileBackendLink || '').slice(0, 200),
+        phoneVerified: Boolean(raw.phoneVerified),
+        emailVerified: Boolean(raw.emailVerified),
+        passwordHash: '',
+        salt: '',
+        role: raw.role && raw.role !== 'super_admin' ? raw.role : 'coach',
+        isAppAdmin: false,
+        appAdminLevel: 'NONE',
+        broadcastPermission: raw.broadcastPermission || 'NONE',
+        paymentPermissions: Array.isArray(raw.paymentPermissions) ? raw.paymentPermissions : [],
+        organization: String(raw.organization || '').slice(0, 120),
+        bio: String(raw.bio || '').slice(0, 300),
+        accountStatus: raw.accountStatus === 'SUSPENDED' || raw.accountStatus === 'DEACTIVATED' ? raw.accountStatus : 'ACTIVE',
+        securityMetadata: { failedLoginAttempts: 0 },
+        createdAt: String(raw.createdAt || new Date().toISOString()),
+        updatedAt: new Date().toISOString(),
+      };
+      users.push(safeUser);
+      byId.set(safeUser.id, safeUser);
+      if (normPhone) byPhone.add(normPhone);
+      if (emailLower) byEmail.add(emailLower);
+      restored.usersAdded++;
+    }
+    if (restored.usersAdded > 0 || restored.usersUpdated > 0) {
+      saveUsers(users);
+    }
+  }
+
+  // 2. Restore legacy payments, orders, transactions, entitlements & subscriptions non-destructively
+  const payMod = modules.payments_entitlements || req.body?.payments;
+  if (payMod && typeof payMod === 'object') {
+    const store = loadPaymentsStore();
+    let payChanged = false;
+    for (const [k, v] of Object.entries(payMod.orders || {})) {
+      if (!store.orders[k] && v && typeof v === 'object') {
+        store.orders[k] = v as any;
+        restored.ordersAdded++;
+        payChanged = true;
+      }
+    }
+    for (const [k, v] of Object.entries(payMod.transactions || {})) {
+      if (!store.transactions[k] && v && typeof v === 'object') {
+        store.transactions[k] = v as any;
+        payChanged = true;
+      }
+    }
+    for (const [k, v] of Object.entries(payMod.entitlements || {})) {
+      if (!store.entitlements[k] && v && typeof v === 'object') {
+        store.entitlements[k] = v as any;
+        restored.entitlementsAdded++;
+        payChanged = true;
+      }
+    }
+    for (const [k, v] of Object.entries(payMod.subscriptions || {})) {
+      if (!store.subscriptions[k] && v && typeof v === 'object') {
+        store.subscriptions[k] = v as any;
+        restored.subscriptionsAdded++;
+        payChanged = true;
+      }
+    }
+    for (const [k, v] of Object.entries(payMod.refunds || {})) {
+      if (!store.refunds[k] && v && typeof v === 'object') {
+        store.refunds[k] = v as any;
+        payChanged = true;
+      }
+    }
+    if (payChanged) savePaymentsStore(store);
+    if (payMod.paymentSettings && typeof payMod.paymentSettings === 'object') {
+      const currentSettings = loadPaymentSettings();
+      if (!currentSettings?.updatedAt && payMod.paymentSettings.updatedAt) {
+        savePaymentSettings(payMod.paymentSettings);
+      }
+    }
+  }
+
+  // 3. Restore Ads campaigns, offers, wallets & settings non-destructively
+  const adsMod = modules.ads_wallets || req.body?.ads;
+  if (adsMod && typeof adsMod === 'object') {
+    const walletsStore = loadAdWallets();
+    let walletsChanged = false;
+    for (const [uid, w] of Object.entries(adsMod.wallets || {})) {
+      if (!walletsStore.wallets[uid] && w && typeof w === 'object') {
+        walletsStore.wallets[uid] = w as any;
+        restored.adWalletsAdded++;
+        walletsChanged = true;
+      }
+    }
+    if (Array.isArray(adsMod.ledger) && adsMod.ledger.length > 0) {
+      const existingLedIds = new Set(walletsStore.ledger.map((l) => l.id));
+      for (const entry of adsMod.ledger) {
+        if (entry?.id && !existingLedIds.has(entry.id)) {
+          walletsStore.ledger.push(entry);
+          walletsChanged = true;
+        }
+      }
+    }
+    if (walletsChanged) saveAdWallets(walletsStore);
+
+    const campaigns = loadAdCampaigns();
+    let campChanged = false;
+    for (const [cid, c] of Object.entries(adsMod.campaigns || {})) {
+      if (!campaigns[cid] && c && typeof c === 'object') {
+        campaigns[cid] = c;
+        restored.adCampaignsAdded++;
+        campChanged = true;
+      }
+    }
+    if (campChanged) saveAdCampaigns(campaigns);
+
+    if (Array.isArray(adsMod.offers) && adsMod.offers.length > 0) {
+      const offers = loadAdOffers();
+      const existingOfferIds = new Set(offers.map((o: any) => o.id));
+      let offersChanged = false;
+      for (const off of adsMod.offers) {
+        if (off?.id && !existingOfferIds.has(off.id)) {
+          offers.push(off);
+          restored.adOffersAdded++;
+          offersChanged = true;
+        }
+      }
+      if (offersChanged) saveAdOffers(offers);
+    }
+
+    if (
+      adsMod.settings &&
+      typeof adsMod.settings === 'object' &&
+      !(loadAdSettings() as unknown as Record<string, unknown> | null)?.updatedAt
+    ) {
+      saveAdSettings(adsMod.settings);
+    }
+  }
+
+  // 4. Restore global theme if saved explicitly and newer
+  const appCfg = modules.app_config?.appSettings || req.body?.appSettings;
+  if (appCfg?.activeThemeId && SERVER_AVAILABLE_THEMES[appCfg.activeThemeId as keyof typeof SERVER_AVAILABLE_THEMES]) {
+    const currentCfg = loadAppGlobalSettings();
+    const curMs = currentCfg?.themeUpdatedAt ? new Date(currentCfg.themeUpdatedAt).getTime() : 0;
+    const inMs = appCfg.themeUpdatedAt ? new Date(appCfg.themeUpdatedAt).getTime() : 0;
+    if (!currentCfg?.isExplicitTheme || inMs > curMs) {
+      updateAppTheme(appCfg.activeThemeId, appCfg.appliedBy || adminUser.name || 'Vault Restore');
+      restored.themeRestored = true;
+    }
+  }
+
+  // 5. Restore missing matches non-destructively (never overwrite matches with more balls)
+  const incomingMatches = Array.isArray(modules.matches_index?.matches)
+    ? modules.matches_index.matches.slice(0, 500)
+    : Array.isArray(req.body?.matches)
+    ? req.body.matches.slice(0, 500)
+    : [];
+  if (incomingMatches.length > 0) {
+    const existingMatches = loadCricketMatches();
+    const byId = new Set(existingMatches.map((m: any) => m?.id).filter(Boolean));
+    for (const m of incomingMatches) {
+      if (m?.id && !byId.has(m.id)) {
+        existingMatches.push(m);
+        byId.add(m.id);
+        restored.matchesAdded++;
+      }
+    }
+    if (restored.matchesAdded > 0) {
+      saveCricketMatches(existingMatches);
+    }
+  }
+
+  recordSecurityEvent({
+    eventType: 'VAULT_RESTORE_EXECUTED',
+    userId: adminUser.id,
+    details: `Non-destructive vault restore completed by ${adminUser.name}: +${restored.usersAdded} users, +${restored.entitlementsAdded} activations, +${restored.ordersAdded} orders, +${restored.adCampaignsAdded} campaigns, +${restored.matchesAdded} matches.`,
+    status: 'SUCCESS',
+    severity: 'INFO',
+  });
+
+  return res.json({
+    success: true,
+    restored,
+    overview: buildFullPlatformVaultOverview(),
   });
 });
 
@@ -9104,23 +9971,59 @@ app.post('/api/payment/verify', (req, res) => {
   }
 });
 
-// POST /api/payment/webhook/:provider (Provider Webhook Receiver with Replay Protection)
+// POST /api/payment/webhook/:provider (Provider Webhook Receiver with Signature & Replay Protection)
 app.post('/api/payment/webhook/:provider', (req, res) => {
-  const provider = req.params.provider;
+  const provider = String(req.params.provider || '').trim();
+  const webhookSecret = String(process.env.PAYMENT_WEBHOOK_SECRET || '').trim();
+  const adminCaller = (() => {
+    const u = getAuthenticatedUser(req);
+    return u && isAuthoritativeAppAdmin(u) ? u : null;
+  })();
+
+  // Strictly verify HMAC-SHA256 webhook signature (or allow authenticated strict App Admin)
+  if (!adminCaller) {
+    if (!webhookSecret) {
+      return res.status(503).json({
+        success: false,
+        error: 'Payment webhook endpoint is not configured with PAYMENT_WEBHOOK_SECRET.',
+      });
+    }
+    const providedSig = String(
+      req.headers['x-webhook-signature'] || req.headers['x-provider-signature'] || ''
+    ).trim();
+    const expectedSig = crypto
+      .createHmac('sha256', webhookSecret)
+      .update(JSON.stringify(req.body || {}))
+      .digest('hex');
+    if (!providedSig || !timingSafeStringEqual(providedSig, expectedSig)) {
+      recordSecurityEvent({
+        eventType: 'WEBHOOK_SIGNATURE_INVALID',
+        ipAddress: getClientIp(req),
+        details: `Rejected forged or unsigned webhook call for provider ${provider}.`,
+        status: 'BLOCKED',
+        severity: 'CRITICAL',
+      });
+      return res.status(401).json({ success: false, error: 'Invalid webhook signature.' });
+    }
+  }
+
   const store = loadPaymentsStore();
-  const eventId = req.headers['x-provider-event-id'] as string || req.body.eventId || `${provider}_${Date.now()}`;
+  const eventId = (req.headers['x-provider-event-id'] as string) || req.body?.eventId || `${provider}_${Date.now()}`;
 
   // IDEMPOTENCY / REPLAY PROTECTION: If event was already processed, respond 200 without duplicate action
   if (store.webhookEvents[eventId]) {
     return res.status(200).json({ success: true, message: 'Event already processed (idempotent duplicate).' });
   }
 
-  const { orderId, txnId, status = 'SUCCESS', amount } = req.body;
+  const { orderId, txnId, status = 'SUCCESS', amount } = req.body || {};
   if (!orderId || !store.orders[orderId]) {
     return res.status(404).json({ error: 'Order not found for webhook.' });
   }
 
   const order = store.orders[orderId];
+  if (amount !== undefined && Math.round(Number(amount)) !== Math.round(Number(order.amount))) {
+    return res.status(400).json({ error: 'Webhook payment amount does not match authoritative order amount.' });
+  }
   if (order.status === 'PAID') {
     store.webhookEvents[eventId] = {
       receivedAt: new Date().toISOString(),
@@ -9778,7 +10681,12 @@ function saveAdOffers(offers: any[]) {
 // 1. GET /api/ads/wallet (Authoritative Coin Balance from Ledger)
 app.get('/api/ads/wallet', (req, res) => {
   const authUser = getAuthenticatedUser(req);
-  const userId = authUser ? authUser.id : (req.query.userId as string) || 'usr_guest';
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required to access ad wallet.' });
+  }
+  const requestedUserId = typeof req.query.userId === 'string' ? req.query.userId.trim() : '';
+  const userId =
+    requestedUserId && isAuthoritativeAppAdmin(authUser) ? requestedUserId : authUser.id;
   const store = loadAdWallets();
 
   if (!store.wallets[userId]) {
@@ -9929,7 +10837,17 @@ app.delete('/api/ads/offers/:id', (req, res) => {
 // Double-spending prevention: Atomic lock with authoritative server balance
 app.post('/api/ads/campaigns/create-order', (req, res) => {
   const authUser = getAuthenticatedUser(req);
-  const userId = authUser ? authUser.id : (req.body.userId as string) || 'usr_guest';
+  if (!authUser) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  const isAppAdminUser =
+    authUser.isAppAdmin === true ||
+    authUser.role === 'super_admin' ||
+    authUser.id === 'usr_cricsphere_admin';
+  if (!isAppAdminUser) {
+    return res.status(403).json({ error: 'Only App Admins can create or manage advertisements.' });
+  }
+  const userId = authUser.id;
 
   const {
     matchId,
@@ -10226,8 +11144,25 @@ app.put('/api/ads/campaigns/:id/status', (req, res) => {
 
 // 8. POST /api/ads/campaigns/:id/record-play (Live Play-time tracking event)
 app.post('/api/ads/campaigns/:id/record-play', (req, res) => {
-  const { playDurationSeconds, overNumber } = req.body;
-  const playSec = Math.max(1, Number(playDurationSeconds) || 12);
+  const authUser = getAuthenticatedUser(req);
+  const broadcastToken = String(req.headers['x-broadcast-token'] || req.body?.broadcastToken || '').trim();
+  const hasTokenMatch = broadcastToken
+    ? Boolean(findMatchByBroadcastToken(broadcastToken))
+    : false;
+  const hasOperatorAuth = Boolean(
+    authUser &&
+      (isAuthoritativeAppAdmin(authUser) ||
+        authUser.role === 'board_admin' ||
+        (authUser.broadcastPermission && authUser.broadcastPermission !== 'NONE'))
+  );
+  if (!hasOperatorAuth && !hasTokenMatch) {
+    return res.status(authUser ? 403 : 401).json({
+      error: 'Authorized broadcast session or valid broadcast token required.',
+    });
+  }
+
+  const { playDurationSeconds, overNumber } = req.body || {};
+  const playSec = Math.min(120, Math.max(1, Number(playDurationSeconds) || 12));
 
   const allCampaigns = loadAdCampaigns();
   const campaign = allCampaigns[req.params.id];
@@ -12101,6 +13036,38 @@ app.post('/api/boards/sync', (req, res) => {
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to sync boards and teams' });
+  }
+});
+
+// DELETE /api/boards/competitions/:competitionId (Strictly App Admin Only - Permanently remove tournament & its pools)
+app.delete('/api/boards/competitions/:competitionId', (req, res) => {
+  try {
+    const adminCheck = requireStrictAppAdmin(req);
+    if ('status' in adminCheck) {
+      return res.status(adminCheck.status).json({ error: adminCheck.error });
+    }
+    const competitionId = String(req.params.competitionId || '').trim();
+    if (!competitionId) {
+      return res.status(400).json({ error: 'Tournament ID is required' });
+    }
+    const extras = loadCricketBoardExtras();
+    const prevCompCount = extras.competitions.length;
+    extras.competitions = extras.competitions.filter((c: any) => c?.id !== competitionId);
+    const removedComp = prevCompCount !== extras.competitions.length;
+    const prevPoolCount = extras.pools.length;
+    extras.pools = extras.pools.filter((p: any) => p?.competitionId !== competitionId);
+    const removedPoolsCount = prevPoolCount - extras.pools.length;
+    if (removedComp || removedPoolsCount > 0) {
+      saveCricketBoardExtras(extras);
+    }
+    return res.json({
+      success: true,
+      deletedId: competitionId,
+      removed: removedComp,
+      removedPoolsCount,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to delete tournament' });
   }
 });
 
@@ -19303,21 +20270,40 @@ app.post('/api/broadcast/live-sync', (req, res) => {
       return res.status(400).json({ error: 'Invalid match payload' });
     }
 
-    // Server-Side Authorization Enforcement:
-    // Requires authenticated Scorer, Match Owner, or Broadcast Operator
-    try {
-      checkBroadcastApiAuthorization(req, match, 'BROADCAST_OPERATOR');
-    } catch (authErr: any) {
-      // If no session token provided, check if valid match broadcast token is provided
-      if (!token && !match.broadcastOverlay?.token) {
-        return res.status(403).json({ error: authErr.message || 'Forbidden: Unauthorized broadcast operation.' });
-      }
-    }
-
     const matches = loadCricketMatches();
     const idx = matches.findIndex((m: any) => m.id === match.id);
+    const storedMatch = idx >= 0 ? matches[idx] : null;
+
+    // Server-Side Authorization Enforcement:
+    // Requires authenticated Scorer, Match Owner, or App Admin — OR matching stored broadcast token
+    let authorized = false;
+    try {
+      checkBroadcastApiAuthorization(req, storedMatch || match, 'BROADCAST_OPERATOR');
+      authorized = true;
+    } catch {
+      const suppliedToken = String(token || req.headers['x-broadcast-token'] || '').trim();
+      const storedToken = String(storedMatch?.broadcastOverlay?.token || '').trim();
+      if (storedToken && suppliedToken && timingSafeStringEqual(storedToken, suppliedToken)) {
+        authorized = true;
+      }
+    }
+    if (!authorized) {
+      return res.status(403).json({
+        error: 'Forbidden: Valid broadcast session or matching stored match broadcast token required.',
+      });
+    }
+
     match.lastUpdated = new Date().toISOString();
     if (idx >= 0) {
+      // Preserve authoritative owner and broadcast token fields
+      match.ownerId = storedMatch.ownerId || match.ownerId;
+      match.createdBy = storedMatch.createdBy || match.createdBy;
+      if (storedMatch.broadcastOverlay?.token) {
+        match.broadcastOverlay = {
+          ...(match.broadcastOverlay || {}),
+          token: storedMatch.broadcastOverlay.token,
+        };
+      }
       matches[idx] = match;
     } else {
       matches.push(match);

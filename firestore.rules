@@ -113,6 +113,63 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidBroadcastSettings(data) {
+      return data.schemaVersion is number
+        && data.schemaVersion >= 1
+        && data.payload is map
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 120))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBroadcastPaymentRequest(data, requestId) {
+      return data.requestId is string
+        && data.requestId == requestId
+        && data.userId is string
+        && data.userId.size() >= 1
+        && data.userId.size() <= 128
+        && data.status in ['PENDING', 'CONFIRMED', 'REJECTED']
+        && data.walletProvider in ['JazzCash', 'SadaPay', 'Easypaisa']
+        && data.amountPKR is number
+        && data.amountPKR >= 0
+        && data.createdAtIso is string
+        && data.createdAtIso.size() <= 64
+        && data.payload is map
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBroadcastUserGrant(data, grantId) {
+      return data.grantId is string
+        && data.grantId == grantId
+        && data.userId is string
+        && data.userId.size() >= 1
+        && data.userId.size() <= 128
+        && data.source in ['ADMIN_GRANT', 'WALLET_PAYMENT', 'REFERRAL_REWARD']
+        && data.grantType in ['FULL', 'LIMITED']
+        && data.status in ['ACTIVE', 'EXPIRED', 'REVOKED']
+        && data.payload is map
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminVaultSnapshot(data, snapshotId) {
+      return data.snapshotId is string
+        && data.snapshotId == snapshotId
+        && data.module in [
+          'core_users',
+          'payments_entitlements',
+          'ads_wallets',
+          'app_config',
+          'clubs_academy',
+          'matches_index'
+        ]
+        && data.schemaVersion is number
+        && data.schemaVersion >= 1
+        && data.recordCount is number
+        && data.recordCount >= 0
+        && data.payload is map
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 120))
+        && data.updatedAt is timestamp;
+    }
+
     // Connection probe document (signed-in read only)
     match /test/connection {
       allow get: if isSignedIn();
@@ -139,6 +196,85 @@ service cloud.firestore {
         && isAdmin()
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['activeThemeId', 'updatedBy', 'updatedAt']);
+    }
+
+    // Durable Broadcast Access pricing, wallet accounts, referral rules & audit log (admin only)
+    match /broadcastSettings/{settingId} {
+      allow get: if isValidId(settingId) && settingId in ['config', 'audit'] && isAdmin();
+      allow create: if isValidId(settingId)
+        && settingId in ['config', 'audit']
+        && isAdmin()
+        && incoming().keys().hasAll(['schemaVersion', 'payload', 'updatedAt'])
+        && incoming().keys().hasOnly(['schemaVersion', 'payload', 'updatedBy', 'updatedAt'])
+        && isValidBroadcastSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && settingId in ['config', 'audit']
+        && isValidBroadcastSettings(incoming())
+        && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['schemaVersion', 'payload', 'updatedBy', 'updatedAt']);
+    }
+
+    // Durable Broadcast Wallet Payment Requests (Pending, Confirmed, Rejected — PII strictly admin only)
+    match /broadcastPaymentRequests/{requestId} {
+      allow get: if isValidId(requestId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(requestId)
+        && isAdmin()
+        && incoming().keys().hasAll(['requestId', 'userId', 'status', 'walletProvider', 'amountPKR', 'createdAtIso', 'payload', 'updatedAt'])
+        && incoming().keys().hasOnly(['requestId', 'userId', 'status', 'walletProvider', 'amountPKR', 'createdAtIso', 'payload', 'updatedAt'])
+        && isValidBroadcastPaymentRequest(incoming(), requestId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId)
+        && isValidBroadcastPaymentRequest(incoming(), requestId)
+        && isAdmin()
+        && incoming().requestId == existing().requestId
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'walletProvider', 'amountPKR', 'createdAtIso', 'payload', 'updatedAt']);
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // Durable Broadcaster User Package Grants (Active, Expired, Revoked — PII strictly admin only)
+    match /broadcastUserGrants/{grantId} {
+      allow get: if isValidId(grantId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(grantId)
+        && isAdmin()
+        && incoming().keys().hasAll(['grantId', 'userId', 'source', 'grantType', 'status', 'payload', 'updatedAt'])
+        && incoming().keys().hasOnly(['grantId', 'userId', 'source', 'grantType', 'status', 'payload', 'updatedAt'])
+        && isValidBroadcastUserGrant(incoming(), grantId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(grantId)
+        && isValidBroadcastUserGrant(incoming(), grantId)
+        && isAdmin()
+        && incoming().grantId == existing().grantId
+        && incoming().userId == existing().userId
+        && incoming().source == existing().source
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['grantType', 'status', 'payload', 'updatedAt']);
+      allow delete: if isValidId(grantId) && isAdmin();
+    }
+
+    // Durable Full-Platform Admin Backup Vault Snapshots (strictly verified admin only; zero secrets stored)
+    match /adminVaultSnapshots/{snapshotId} {
+      allow get: if isValidId(snapshotId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(snapshotId)
+        && isAdmin()
+        && incoming().keys().hasAll(['snapshotId', 'module', 'schemaVersion', 'recordCount', 'payload', 'updatedAt'])
+        && incoming().keys().hasOnly(['snapshotId', 'module', 'schemaVersion', 'recordCount', 'payload', 'updatedBy', 'updatedAt'])
+        && isValidAdminVaultSnapshot(incoming(), snapshotId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(snapshotId)
+        && isValidAdminVaultSnapshot(incoming(), snapshotId)
+        && isAdmin()
+        && incoming().snapshotId == existing().snapshotId
+        && incoming().module == existing().module
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['schemaVersion', 'recordCount', 'payload', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
     }
 
     // Private User Profile (PII isolated to owner/admin)

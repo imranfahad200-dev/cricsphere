@@ -37,6 +37,12 @@ import {
   normalizeName,
 } from '../utils/duplicatePrevention';
 import { isAppAdmin } from '../utils/rbac';
+import {
+  BoardPermissionAction,
+  BoardRolePermissions,
+  hasBoardPermission,
+  resolveBoardRolePermissions,
+} from '../utils/boardRolePermissions';
 import { formatLocationPayload } from '../utils/locationUtils';
 import { authService } from './authService';
 import { syncService } from './syncService';
@@ -686,7 +692,7 @@ class BoardService {
     if (idx === -1) throw new Error('Board not found');
 
     const current = this.boards[idx];
-    checkOwnerAuthorization(current, user, 'Cricket Board');
+    this.checkBoardActionAuthority(id, user, 'editBoardProfile', 'Cricket Board profile');
 
     if (data.name) {
       const candidateName = data.name.trim();
@@ -747,7 +753,7 @@ class BoardService {
     teamData: Partial<TournamentTeam>,
     user: UserAccount
   ): TournamentTeam {
-    checkBoardAdminAuthorization(user, 'Team');
+    this.checkBoardActionAuthority(boardId, user, 'manageTeams', 'board teams');
     const board = this.getBoardById(boardId);
     if (!board) throw new Error('Board not found');
 
@@ -825,7 +831,7 @@ class BoardService {
     if (idx === -1) throw new Error('Team not found');
 
     const current = this.teams[idx];
-    checkOwnerAuthorization(current, user, 'Team');
+    this.checkBoardActionAuthority(current.boardId, user, 'manageTeams', 'board teams');
 
     if (data.name) {
       const candidateName = data.name.trim();
@@ -879,7 +885,7 @@ class BoardService {
   public toggleTeamStatus(teamId: string, user: UserAccount): TournamentTeam {
     const team = this.getTeamById(teamId);
     if (!team) throw new Error('Team not found');
-    checkOwnerAuthorization(team, user, 'Team');
+    this.checkBoardActionAuthority(team.boardId, user, 'manageTeams', 'board teams');
 
     const newStatus: TeamRegistrationStatus = team.status === 'ACTIVE' ? 'DEACTIVE' : 'ACTIVE';
     return this.updateTeam(teamId, { status: newStatus }, user);
@@ -1079,7 +1085,7 @@ class BoardService {
     playerData: Partial<Player>,
     user: UserAccount
   ): Player {
-    checkBoardAdminAuthorization(user, 'Player');
+    this.checkBoardActionAuthority(boardId, user, 'managePlayers', 'board players');
     const team = this.getTeamById(teamId);
     if (!team) throw new Error('Team not found');
 
@@ -1229,7 +1235,7 @@ class BoardService {
     if (idx === -1) throw new Error('Player not found');
 
     const current = this.players[idx];
-    checkOwnerAuthorization(current, user, 'Player');
+    this.checkBoardActionAuthority(current.boardId, user, 'managePlayers', 'board players');
 
     let normalizedLocation: Partial<Player> = {};
     if (
@@ -1345,7 +1351,7 @@ class BoardService {
     },
     user: UserAccount
   ): BoardCompetition {
-    checkBoardAdminAuthorization(user, 'Competition');
+    this.checkBoardActionAuthority(boardId, user, 'createTournaments', 'board tournaments');
     const board = this.getBoardById(boardId);
     if (!board) throw new Error('Board not found');
 
@@ -1396,7 +1402,7 @@ class BoardService {
     if (idx === -1) throw new Error('Competition not found');
 
     const current = this.competitions[idx];
-    checkOwnerAuthorization(current, user, 'Competition');
+    this.checkBoardActionAuthority(current.boardId, user, 'createTournaments', 'board tournaments');
 
     if (data.name) {
       const compName = data.name.trim();
@@ -1418,23 +1424,23 @@ class BoardService {
   }
 
   public deleteCompetition(id: string, user: UserAccount): void {
+    checkBoardAdminAuthorization(user, 'Tournament');
     const idx = this.competitions.findIndex((c) => c.id === id);
-    if (idx === -1) throw new Error('Competition not found');
+    if (idx === -1) throw new Error('Tournament not found');
 
-    const current = this.competitions[idx];
-    checkOwnerAuthorization(current, user, 'Competition');
-
-    // Safe Archive: Check if competition has matches
-    const matches = cricketEngine.getMatchesByCompetitionId(id);
-    if (matches.length > 0) {
-      this.competitions[idx].status = 'Completed';
-      this.competitions[idx].updatedAt = new Date().toISOString();
-      this.persist();
-      return;
-    }
-
+    // Permanently remove tournament and its associated pools (historical match scorecards remain intact)
     this.competitions.splice(idx, 1);
+    this.pools = this.pools.filter((p) => p.competitionId !== id);
     this.persist();
+
+    // Propagate deletion to server so it does not reappear after sync/reload
+    if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
+      void fetch(`/api/boards/competitions/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: authService.getAuthHeaders(false),
+      }).catch(() => {});
+    }
   }
 
   // ======================== POOLS / GROUPS MANAGEMENT ========================
@@ -1454,6 +1460,14 @@ class BoardService {
     return this.pools.find((p) => p.id === poolId || p.poolId === poolId);
   }
 
+  private checkPoolAuthority(
+    boardId: string,
+    user: UserAccount | null | undefined,
+    entityName: string
+  ): void {
+    this.checkBoardActionAuthority(boardId, user, 'managePools', entityName);
+  }
+
   public createPool(
     boardId: string,
     competitionId: string,
@@ -1464,12 +1478,12 @@ class BoardService {
   ): BoardPool {
     const board = this.getBoardById(boardId);
     if (!board) throw new Error('Cricket Board not found');
-    checkBoardAdminAuthorization(user, 'Pool');
+    this.checkPoolAuthority(boardId, user, 'tournament pools');
 
     const comp = this.getCompetitionById(competitionId);
-    if (!comp) throw new Error('Competition not found');
+    if (!comp) throw new Error('Tournament not found');
     if (comp.boardId !== boardId) {
-      throw new Error('Data integrity error: Competition does not belong to this Cricket Board.');
+      throw new Error('Data integrity error: Tournament does not belong to this Cricket Board.');
     }
 
     const trimmedName = poolName.trim();
@@ -1515,7 +1529,7 @@ class BoardService {
     if (idx === -1) throw new Error('Pool not found');
     const current = this.pools[idx];
     const board = this.getBoardById(current.boardId);
-    if (board) checkBoardAdminAuthorization(user, 'Pool');
+    if (board) this.checkPoolAuthority(current.boardId, user, 'tournament pools');
 
     if (data.poolName) {
       const trimmed = data.poolName.trim();
@@ -1552,7 +1566,7 @@ class BoardService {
     if (idx === -1) throw new Error('Pool not found');
     const pool = this.pools[idx];
     const board = this.getBoardById(pool.boardId);
-    if (board) checkBoardAdminAuthorization(user, 'Pool Team Allocation');
+    if (board) this.checkPoolAuthority(pool.boardId, user, 'pool team assignments');
 
     const team = this.getTeamById(teamId);
     if (!team) throw new Error('Team not found');
@@ -1564,12 +1578,12 @@ class BoardService {
       );
     }
 
-    // Rule: TEAM ALLOCATION RULE (Cannot belong to more than one pool within the same competition)
+    // Rule: TEAM ALLOCATION RULE (Cannot belong to more than one pool within the same tournament)
     const activePoolsInComp = this.getPoolsByCompetitionId(pool.competitionId, false);
     for (const otherPool of activePoolsInComp) {
       if (otherPool.teamIds.includes(teamId)) {
         throw new Error(
-          `Team allocation rule: "${team.name}" is already assigned to "${otherPool.poolName}" in this competition. Teams can only belong to one Pool per competition.`
+          `Team "${team.name}" is already in "${otherPool.poolName}" in this tournament. A team cannot be added to multiple pools in the same tournament.`
         );
       }
     }
@@ -1595,7 +1609,7 @@ class BoardService {
     if (idx === -1) throw new Error('Pool not found');
     const pool = this.pools[idx];
     const board = this.getBoardById(pool.boardId);
-    if (board) checkBoardAdminAuthorization(user, 'Pool Team Allocation');
+    if (board) this.checkPoolAuthority(pool.boardId, user, 'pool team assignments');
 
     pool.teamIds = pool.teamIds.filter((id) => id !== teamId);
     pool.updatedAt = new Date().toISOString();
@@ -1609,7 +1623,7 @@ class BoardService {
     if (idx === -1) throw new Error('Pool not found');
     const pool = this.pools[idx];
     const board = this.getBoardById(pool.boardId);
-    if (board) checkBoardAdminAuthorization(user, 'Pool');
+    if (board) this.checkPoolAuthority(pool.boardId, user, 'tournament pools');
 
     // SAFE SOFT DELETE
     pool.status = 'DELETED';
@@ -1628,7 +1642,7 @@ class BoardService {
     if (idx === -1) throw new Error('Pool not found');
     const pool = this.pools[idx];
     const board = this.getBoardById(pool.boardId);
-    if (board) checkBoardAdminAuthorization(user, 'Pool');
+    if (board) this.checkPoolAuthority(pool.boardId, user, 'tournament pools');
 
     // Check if duplicate active pool name exists
     const activeSiblings = this.getPoolsByCompetitionId(pool.competitionId, false);
@@ -1709,7 +1723,7 @@ class BoardService {
     },
     user: UserAccount
   ): BoardSeason {
-    checkBoardAdminAuthorization(user, 'Season');
+    this.checkBoardActionAuthority(boardId, user, 'manageSeasons', 'board seasons');
     const id = `season-${Date.now()}`;
     const newSeason: BoardSeason = {
       id,
@@ -2098,6 +2112,29 @@ class BoardService {
   }
 
   // ======================== BOARD BOUNDARY & APPOINTED OFFICIALS ========================
+  public getUserBoardPermissions(
+    boardId: string,
+    user: UserAccount | null | undefined
+  ): BoardRolePermissions {
+    return resolveBoardRolePermissions(user || null, this.officials, boardId);
+  }
+
+  private checkBoardActionAuthority(
+    boardId: string,
+    user: UserAccount | null | undefined,
+    action: BoardPermissionAction,
+    entityName: string
+  ): void {
+    const perms = this.getUserBoardPermissions(boardId, user);
+    if (hasBoardPermission(perms, action)) return;
+    const roleHint = perms.isActiveOfficial
+      ? `Your role (${perms.roleLabel})`
+      : 'Your account';
+    throw new Error(
+      `Unauthorized: ${roleHint} does not have permission to manage ${entityName} in this board.`
+    );
+  }
+
   public isUserAnyActiveOfficial(boardId: string, user: UserAccount | null): boolean {
     if (!user) return false;
     const uEmail = (user.email || '').trim().toLowerCase();
@@ -2107,6 +2144,47 @@ class BoardService {
       if (uEmail && o.linkedUserEmail && o.linkedUserEmail.trim().toLowerCase() === uEmail) return true;
       return false;
     });
+  }
+
+  public getUserOfficialAppointments(user: UserAccount | null): Array<{
+    official: BoardOfficial;
+    board: CricketBoard | undefined;
+    boardId: string;
+    boardName: string;
+    boardLogo?: string;
+    roleLabel: string;
+  }> {
+    if (!user) return [];
+    const uEmail = (user.email || '').trim().toLowerCase();
+    const formatRole = (role?: string): string => {
+      if (!role) return 'Board Official';
+      return role
+        .replace(/^BOARD_/, '')
+        .toLowerCase()
+        .split('_')
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+    };
+    return this.officials
+      .filter((o) => {
+        if (o.status !== 'ACTIVE') return false;
+        if (o.linkedUserId && o.linkedUserId === user.id) return true;
+        if (uEmail && o.linkedUserEmail && o.linkedUserEmail.trim().toLowerCase() === uEmail) return true;
+        return false;
+      })
+      .sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99))
+      .map((official) => {
+        const board = this.getBoardById(official.boardId);
+        return {
+          official,
+          board,
+          boardId: official.boardId,
+          boardName: board?.name || 'Cricket Board',
+          boardLogo: board?.logo,
+          roleLabel: (official.designation || '').trim() || formatRole(official.officialRole),
+        };
+      });
   }
 
   public isUserDesignatedOfficial(boardId: string, user: UserAccount | null): boolean {

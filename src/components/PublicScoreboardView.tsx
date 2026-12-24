@@ -1,17 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { CricketMatch, MatchSquad } from '../types';
+import { CricketMatch } from '../types';
 import { cricketEngine } from '../services/cricketEngine';
-import {
-  Calendar,
-  MapPin,
-  Clock,
-  Trophy,
-  RefreshCw,
-} from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { LiveAdScoreboardBanner } from './broadcast/graphics/LiveAdScoreboardBanner';
 import { formatDeliveryBadge } from '../utils/deliveryNotation';
 import { ScorecardView } from './ScorecardView';
-import { calculateRunRate, resolveSafeBatterName, resolveSafeBowlerName } from '../utils/scorecardShare';
+import {
+  calculateRunRate,
+  resolveSafeBatterName,
+  resolveSafeBowlerName,
+} from '../utils/scorecardShare';
 import { Back3DButton } from './common/Back3DButton';
 
 interface PublicScoreboardViewProps {
@@ -21,35 +19,6 @@ interface PublicScoreboardViewProps {
   onOpenAdvertising?: (matchId: string) => void;
   canScore?: boolean;
 }
-
-const PublicTeamCrest: React.FC<{ squad?: MatchSquad; fallbackName: string; accentClass: string }> = ({
-  squad,
-  fallbackName,
-  accentClass,
-}) => {
-  const [imgBroken, setImgBroken] = useState(false);
-  const logoSrc = squad?.logo || squad?.teamLogo;
-  const monogram = (squad?.shortName || fallbackName || 'TM').slice(0, 3).toUpperCase();
-
-  if (logoSrc && !imgBroken) {
-    return (
-      <img
-        src={logoSrc}
-        alt={fallbackName}
-        onError={() => setImgBroken(true)}
-        className="w-10 h-10 rounded-xl object-cover bg-slate-950 border border-slate-700/80 shrink-0"
-      />
-    );
-  }
-
-  return (
-    <div
-      className={`w-10 h-10 rounded-xl border flex items-center justify-center text-xs font-black shrink-0 ${accentClass}`}
-    >
-      {monogram}
-    </div>
-  );
-};
 
 export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
   matchId,
@@ -89,9 +58,7 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
         if (!res.ok) return;
         const json = await res.json();
         const rawMatch =
-          json && typeof json === 'object' && 'data' in json
-            ? json.data
-            : json;
+          json && typeof json === 'object' && 'data' in json ? json.data : json;
         if (!isCancelled && rawMatch && typeof rawMatch === 'object' && rawMatch.id) {
           const sanitized = cricketEngine.sanitizeMatch({ ...rawMatch });
           if (sanitized && sanitized.teamA && sanitized.teamB) {
@@ -119,16 +86,16 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
 
   if (!match) {
     return (
-      <div className="p-8 text-center text-slate-300">
+      <div className="p-8 text-center cs-sc-text-secondary">
         {isLoading ? (
           <div className="flex flex-col items-center gap-3">
-            <RefreshCw className="w-6 h-6 text-emerald-400 animate-spin" />
-            <h3 className="text-base font-bold text-white">Loading Match Scorecard...</h3>
-            <p className="text-xs text-slate-400">Syncing latest score and ball-by-ball updates</p>
+            <RefreshCw className="w-6 h-6 cs-sc-accent animate-spin" />
+            <h3 className="text-base font-bold cs-sc-text">Loading Match Scorecard...</h3>
+            <p className="text-xs cs-sc-text-muted">Syncing latest score and ball-by-ball updates</p>
           </div>
         ) : (
           <div className="space-y-3 flex flex-col items-center">
-            <h3 className="text-base font-bold text-white">Match not found</h3>
+            <h3 className="text-base font-bold cs-sc-text">Match not found</h3>
             <Back3DButton onClick={onBack} label="Back" />
           </div>
         )}
@@ -136,26 +103,20 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
     );
   }
 
-  const teamAName = match.teamA?.teamName || (match.teamA as any)?.name || (match as any).team1Name || 'Team A';
-  const teamBName = match.teamB?.teamName || (match.teamB as any)?.name || (match as any).team2Name || 'Team B';
-  const teamAShort = match.teamA?.shortName || teamAName.slice(0, 4).toUpperCase();
-  const teamBShort = match.teamB?.shortName || teamBName.slice(0, 4).toUpperCase();
-  const teamAInnings =
-    match.innings1?.battingTeamId === match.teamB?.teamId && match.teamB?.teamId
-      ? match.innings2
-      : match.innings1;
-  const teamBInnings =
-    match.innings1?.battingTeamId === match.teamB?.teamId && match.teamB?.teamId
-      ? match.innings1
-      : match.innings2;
-
-  const isLive = match.status === 'Live' || match.status === 'Innings Break';
+  const teamBName =
+    match.teamB?.teamName || (match.teamB as any)?.name || (match as any).team2Name || 'Team B';
   const currentInnings = match.currentInningsNumber === 1 ? match.innings1 : match.innings2;
-  const striker = (currentInnings?.batsmen || []).find((b) => b.playerId === currentInnings?.currentStrikerId);
-  const nonStriker = (currentInnings?.batsmen || []).find((b) => b.playerId === currentInnings?.currentNonStrikerId);
-  const bowler = (currentInnings?.bowlers || []).find((b) => b.playerId === currentInnings?.currentBowlerId);
+  const striker = (currentInnings?.batsmen || []).find(
+    (b) => b.playerId === currentInnings?.currentStrikerId
+  );
+  const nonStriker = (currentInnings?.batsmen || []).find(
+    (b) => b.playerId === currentInnings?.currentNonStrikerId
+  );
+  const bowler = (currentInnings?.bowlers || []).find(
+    (b) => b.playerId === currentInnings?.currentBowlerId
+  );
 
-  const recentBalls = currentInnings?.balls ? currentInnings.balls.slice(-18) : [];
+  const recentBalls = currentInnings?.balls ? currentInnings.balls.slice(-12) : [];
   const ballsPerOver = match.rules?.ballsPerOver || 6;
 
   const crr = currentInnings
@@ -172,14 +133,20 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
     const ballsRemaining = Math.max(0, totalBalls - ((ov || 0) * ballsPerOver + (b || 0)));
     if (ballsRemaining > 0 && runsNeeded > 0) {
       rrr = ((runsNeeded / ballsRemaining) * ballsPerOver).toFixed(2);
-      chaseEquation = `${match.innings2.battingTeamName || teamBName} need ${runsNeeded} runs in ${ballsRemaining} balls`;
+      chaseEquation = `${match.innings2.battingTeamName || teamBName} need ${runsNeeded} in ${ballsRemaining}b`;
     }
   }
 
+  const showLiveStrip = Boolean(
+    currentInnings &&
+      match.status !== 'Completed' &&
+      (striker || nonStriker || bowler || recentBalls.length > 0)
+  );
+
   return (
-    <div className="max-w-4xl mx-auto space-y-5 pb-16">
+    <div className="max-w-6xl mx-auto space-y-2.5 sm:space-y-3 pb-10">
       {/* Top Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Back3DButton onClick={onBack} label="Back" />
 
         <div className="flex flex-wrap items-center gap-2">
@@ -187,7 +154,7 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
             <button
               type="button"
               onClick={() => onOpenAdvertising(match.id)}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-xs font-bold whitespace-nowrap transition"
+              className="cs-hero-secondary-btn min-h-[36px] px-3 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer"
             >
               <span className="hidden sm:inline">Advertise on Match</span>
               <span className="sm:hidden">Advertise</span>
@@ -198,7 +165,7 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
             <button
               type="button"
               onClick={onOpenScoring}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap transition"
+              className="cs-accent-cta min-h-[36px] px-3.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition cursor-pointer"
             >
               Scoring Console
             </button>
@@ -206,130 +173,109 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
         </div>
       </div>
 
-      {/* CREX-Aligned Hero Scorecard Card */}
-      <div className="rounded-xl bg-[#0B111E] border border-slate-800 p-4 sm:p-5 shadow-xl space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`font-black uppercase tracking-wider ${
-                isLive
-                  ? 'text-red-400'
-                  : match.status === 'Completed'
-                  ? 'text-emerald-400'
-                  : 'text-amber-400'
-              }`}
-            >
-              {match.status === 'Completed' ? 'Final' : match.status}
+      {/* Compact Live Crease Strip (ONLY when live/active — zero duplicate full scorecard header!) */}
+      {showLiveStrip && (
+        <div className="cs-sc-card rounded-xl px-3 py-2.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-1.5 border-b cs-sc-divider">
+            <span className="font-extrabold cs-sc-accent">
+              {chaseEquation || match.statusNote || 'Match in progress'}
             </span>
-            <span className="text-slate-600">·</span>
-            <span className="text-slate-400 font-medium">
-              {match.format} · {match.totalOvers} Ov · {match.ballType}
-            </span>
-          </div>
-
-          {match.tournamentName && (
-            <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-              <Trophy className="w-3.5 h-3.5 shrink-0" />
-              <span>{match.tournamentName}</span>
-            </div>
-          )}
-        </div>
-
-        <div>
-          <h1 className="text-lg md:text-2xl font-black text-white tracking-tight">
-            {match.matchTitle || `${teamAName} vs ${teamBName}`}
-          </h1>
-          <div className="mt-1 text-xs text-slate-400 flex flex-wrap items-center gap-2.5">
-            <span className="flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5 text-slate-500" />
-              {match.venue || 'Cricket Ground'}
-            </span>
-            <span className="text-slate-600">·</span>
-            <span className="flex items-center gap-1 font-mono tabular-nums">
-              <Calendar className="w-3.5 h-3.5 text-slate-500" />
-              {match.date || 'Today'}
-            </span>
-            <span className="text-slate-600">·</span>
-            <span className="flex items-center gap-1 font-mono tabular-nums">
-              <Clock className="w-3.5 h-3.5 text-slate-500" />
-              {match.time || 'Live'}
-            </span>
-          </div>
-        </div>
-
-        {/* Team Scores */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          <div className="p-4 rounded-lg bg-[#0F172A] border border-slate-800 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <PublicTeamCrest
-                squad={match.teamA}
-                fallbackName={teamAName}
-                accentClass="bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
-              />
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-slate-200 uppercase tracking-wider truncate">
-                  {teamAName}
-                </div>
-                <div className="text-[11px] font-mono text-slate-400">{teamAShort}</div>
-              </div>
-            </div>
-            <div className="text-right shrink-0">
-              <div className="text-2xl md:text-3xl font-black font-mono tabular-nums text-white">
-                {teamAInnings ? `${teamAInnings.totalRuns ?? 0}-${teamAInnings.wickets ?? 0}` : '—'}
-              </div>
-              <div className="text-xs font-mono tabular-nums text-slate-400">
-                {teamAInnings ? `(${teamAInnings.oversBowled || '0.0'})` : 'Yet to Bat'}
-              </div>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-lg bg-[#0F172A] border border-slate-800 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <PublicTeamCrest
-                squad={match.teamB}
-                fallbackName={teamBName}
-                accentClass="bg-sky-500/15 border-sky-500/30 text-sky-300"
-              />
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-slate-200 uppercase tracking-wider truncate">
-                  {teamBName}
-                </div>
-                <div className="text-[11px] font-mono text-slate-400">{teamBShort}</div>
-              </div>
-            </div>
-            <div className="text-right shrink-0">
-              <div className="text-2xl md:text-3xl font-black font-mono tabular-nums text-emerald-400">
-                {teamBInnings ? `${teamBInnings.totalRuns ?? 0}-${teamBInnings.wickets ?? 0}` : '—'}
-              </div>
-              <div className="text-xs font-mono tabular-nums text-slate-400">
-                {teamBInnings ? `(${teamBInnings.oversBowled || '0.0'})` : 'Yet to Bat'}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Status / Result / Toss / Rates */}
-        <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="font-bold text-emerald-300">
-            {match.result?.summaryText || chaseEquation || match.statusNote || 'Match in progress'}
-          </div>
-          <div className="flex flex-wrap items-center gap-4 text-slate-400 font-mono tabular-nums">
-            <span>
-              CRR: <strong className="text-white">{crr}</strong>
-            </span>
-            {match.currentInningsNumber === 2 && match.innings1 && (
+            <div className="flex items-center gap-3 font-mono tabular-nums text-[11.5px] cs-sc-text-muted">
               <span>
-                RRR: <strong className="text-amber-400">{rrr}</strong>
+                CRR <strong className="cs-sc-text">{crr}</strong>
               </span>
+              {match.currentInningsNumber === 2 && match.innings1 && (
+                <span>
+                  RRR <strong className="cs-sc-gold">{rrr}</strong>
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
+            {/* Active Batters */}
+            {(striker || nonStriker) && (
+              <div className="md:col-span-5 flex flex-col gap-1 min-w-0">
+                {striker && (
+                  <div className="cs-sc-row-active border rounded-lg px-2.5 py-1 flex items-center justify-between gap-2 text-[11.5px]">
+                    <span className="font-extrabold cs-sc-text truncate">
+                      {resolveSafeBatterName(striker)}
+                      <span className="cs-sc-accent ml-0.5">*</span>
+                    </span>
+                    <span className="font-mono tabular-nums cs-sc-text-secondary shrink-0">
+                      <strong className="cs-sc-accent font-black">{striker.runs ?? 0}</strong> (
+                      {striker.balls ?? 0}) · {striker.fours ?? 0}×4 {striker.sixes ?? 0}×6
+                    </span>
+                  </div>
+                )}
+                {nonStriker && (
+                  <div className="cs-sc-row border rounded-lg px-2.5 py-1 flex items-center justify-between gap-2 text-[11.5px]">
+                    <span className="font-semibold cs-sc-text-secondary truncate">
+                      {resolveSafeBatterName(nonStriker)}
+                    </span>
+                    <span className="font-mono tabular-nums cs-sc-text-muted shrink-0">
+                      {nonStriker.runs ?? 0} ({nonStriker.balls ?? 0}) · {nonStriker.fours ?? 0}×4{' '}
+                      {nonStriker.sixes ?? 0}×6
+                    </span>
+                  </div>
+                )}
+              </div>
             )}
-            {match.toss && (
-              <span className="font-sans text-slate-400">
-                Toss: {match.toss.winnerTeamName} opt to {match.toss.decision.toLowerCase()}
-              </span>
+
+            {/* Current Bowler */}
+            {bowler && (
+              <div className="md:col-span-4 min-w-0">
+                <div className="cs-sc-row-bowler-active border rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11.5px]">
+                  <span className="font-extrabold cs-sc-text truncate">
+                    {resolveSafeBowlerName(bowler)}
+                  </span>
+                  <span className="font-mono tabular-nums cs-sc-text-secondary shrink-0">
+                    {bowler.overs || (bowler as any).oversBowled || '0.0'}-{bowler.maidens ?? 0}-
+                    {bowler.runs ?? 0}-
+                    <strong className="cs-sc-accent font-black">{bowler.wickets ?? 0}</strong>
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Recent Balls */}
+            {recentBalls.length > 0 && (
+              <div className="md:col-span-3 flex flex-wrap md:justify-end items-center gap-1">
+                {recentBalls.map((b: any, idx) => {
+                  const formatted = formatDeliveryBadge(b, {
+                    widePenalty: match.rules?.wideRuns || 1,
+                    noBallPenalty: match.rules?.noBallRuns || 1,
+                  });
+                  return (
+                    <span
+                      key={idx}
+                      className={`min-w-[22px] h-[22px] px-1 rounded flex items-center justify-center text-[10.5px] font-bold font-mono tabular-nums whitespace-nowrap ${
+                        formatted.kind === 'wicket'
+                          ? 'bg-rose-600 text-white'
+                          : formatted.kind === 'six'
+                          ? 'bg-emerald-600 text-white'
+                          : formatted.kind === 'four'
+                          ? 'bg-sky-600 text-white'
+                          : formatted.kind === 'wide' ||
+                            formatted.kind === 'noball' ||
+                            formatted.kind === 'bye' ||
+                            formatted.kind === 'legbye'
+                          ? 'bg-amber-500 text-slate-950'
+                          : formatted.kind === 'dot'
+                          ? 'cs-sc-ball-dot'
+                          : 'cs-sc-ball-run'
+                      }`}
+                      title={formatted.tooltip || `${b.overNumber || 0}.${b.ballNumberInOver || 0}`}
+                    >
+                      {formatted.label === '•' ? '0' : formatted.label}
+                    </span>
+                  );
+                })}
+              </div>
             )}
           </div>
         </div>
-      </div>
+      )}
 
       {/* Live Advertiser Rotator */}
       <LiveAdScoreboardBanner
@@ -337,101 +283,7 @@ export const PublicScoreboardView: React.FC<PublicScoreboardViewProps> = ({
         onOpenAdvertising={onOpenAdvertising}
       />
 
-      {/* Active Batters & Current Bowler (CREX Live Strip) */}
-      {currentInnings && match.status !== 'Completed' && (striker || nonStriker || bowler) && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="p-4 rounded-xl bg-[#0B111E] border border-slate-800 space-y-2.5">
-            <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-              Batters
-            </h3>
-            <div className="space-y-2">
-              {striker && (
-                <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-emerald-950/25 border border-emerald-800/40 text-xs">
-                  <span className="font-bold text-white truncate">
-                    {resolveSafeBatterName(striker)}*
-                  </span>
-                  <span className="font-mono tabular-nums text-slate-200 shrink-0">
-                    <strong className="text-emerald-300">{striker.runs ?? 0}</strong> ({striker.balls ?? 0}) · {striker.fours ?? 0}x4 · {striker.sixes ?? 0}x6 · SR {(striker.strikeRate ?? 0).toFixed(1)}
-                  </span>
-                </div>
-              )}
-
-              {nonStriker && (
-                <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#0F172A] border border-slate-800 text-xs">
-                  <span className="font-medium text-slate-200 truncate">
-                    {resolveSafeBatterName(nonStriker)}
-                  </span>
-                  <span className="font-mono tabular-nums text-slate-400 shrink-0">
-                    {nonStriker.runs ?? 0} ({nonStriker.balls ?? 0}) · {nonStriker.fours ?? 0}x4 · {nonStriker.sixes ?? 0}x6
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl bg-[#0B111E] border border-slate-800 space-y-2.5">
-            <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-              Bowler
-            </h3>
-            {bowler ? (
-              <div className="p-2.5 rounded-lg bg-[#0F172A] border border-slate-800 text-xs flex items-center justify-between gap-2">
-                <span className="font-bold text-white truncate">{resolveSafeBowlerName(bowler)}</span>
-                <span className="font-mono tabular-nums text-slate-200 shrink-0">
-                  {bowler.overs || (bowler as any).oversBowled || '0.0'} O · {bowler.maidens ?? 0} M · {bowler.runs ?? 0} R ·{' '}
-                  <strong className="text-emerald-400">{bowler.wickets ?? 0} W</strong> · ER {(bowler.economy ?? 0).toFixed(2)}
-                </span>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-500">No active bowler assigned</p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Recent Balls Strip */}
-      {recentBalls.length > 0 && (
-        <div className="p-4 rounded-xl bg-[#0B111E] border border-slate-800 space-y-2.5">
-          <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-            Recent Balls
-          </h3>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {recentBalls.map((b: any, idx) => {
-              const formatted = formatDeliveryBadge(b, {
-                widePenalty: match.rules?.wideRuns || 1,
-                noBallPenalty: match.rules?.noBallRuns || 1,
-              });
-
-              return (
-                <span
-                  key={idx}
-                  className={`min-w-7 h-7 px-2 rounded-md flex items-center justify-center text-xs font-bold font-mono tabular-nums whitespace-nowrap ${
-                    formatted.kind === 'wicket'
-                      ? 'bg-red-600 text-white'
-                      : formatted.kind === 'six'
-                      ? 'bg-emerald-600 text-white'
-                      : formatted.kind === 'four'
-                      ? 'bg-sky-600 text-white'
-                      : formatted.kind === 'wide'
-                      ? 'bg-indigo-600 text-white'
-                      : formatted.kind === 'noball'
-                      ? 'bg-purple-600 text-white'
-                      : formatted.kind === 'bye' || formatted.kind === 'legbye'
-                      ? 'bg-amber-600 text-white'
-                      : formatted.kind === 'dot'
-                      ? 'bg-slate-800 text-slate-400 border border-slate-700'
-                      : 'bg-slate-700 text-white'
-                  }`}
-                  title={formatted.tooltip || `${b.overNumber || 0}.${b.ballNumberInOver || 0}`}
-                >
-                  {formatted.label}
-                </span>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Full Pro Scorecard (Batting, Extras, Did Not Bat, Bowling, FoW, Partnerships, Overs, XI & Info) */}
+      {/* Full Compact Theme-Adaptive Scorecard (Single authoritative header + 2-column layout) */}
       <ScorecardView
         match={match}
         showHeader={true}
