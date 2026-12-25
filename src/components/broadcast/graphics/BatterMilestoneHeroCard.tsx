@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { BroadcastMatchState } from '../../../types';
 import { useSmartCutoutPhoto } from '../../../utils/playerCutout';
+import {
+  BroadcastPackageTheme,
+  getBroadcastPackage,
+} from '../../../services/broadcastPackageRegistry';
 
 export interface BatterMilestoneHeroCardProps {
   kind: '50' | '100';
@@ -11,6 +15,7 @@ export interface BatterMilestoneHeroCardProps {
   competitionLogo?: string;
   opacity?: number;
   className?: string;
+  broadcastPackage?: BroadcastPackageTheme;
 }
 
 const SPARKLES_50 = [
@@ -50,7 +55,11 @@ export const BatterMilestoneHeroCard: React.FC<BatterMilestoneHeroCardProps> = (
   competitionLogo,
   opacity = 1,
   className = '',
+  broadcastPackage,
 }) => {
+  const pkg = broadcastPackage || getBroadcastPackage();
+  const gt = pkg.graphicsTheme;
+  const copy = pkg.copy;
   const isCentury = kind === '100';
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -68,23 +77,19 @@ export const BatterMilestoneHeroCard: React.FC<BatterMilestoneHeroCardProps> = (
   const boundaryRuns = batter.fours * 4 + batter.sixes * 6;
   const sparkles = isCentury ? SPARKLES_100 : SPARKLES_50;
 
-  // Colorful high-contrast palettes engineered for crystal-clear readability over transparent live video
-  const primary = isCentury ? '#FACC15' : '#22D3EE';
-  const secondary = isCentury ? '#F43F5E' : teamColorPrimary || '#2563EB';
-  const tertiary = isCentury ? '#FB923C' : '#FDE047';
-  const textSoft = isCentury ? '#FEF08A' : '#E0F2FE';
+  // Package-driven high-contrast colorful palette (supports both dark & light broadcast surfaces)
+  const primary = isCentury ? gt.hundredAccentA : gt.fiftyAccentA;
+  const secondary = isCentury ? gt.hundredAccentB : teamColorPrimary || gt.fiftyAccentB;
+  const tertiary = isCentury ? gt.accentB : gt.accentA;
+  const textSoft = gt.isLight ? gt.textMuted : gt.textSecondary;
 
-  const auraGlow = isCentury
-    ? 'rgba(250, 204, 21, 0.72)'
-    : 'rgba(34, 211, 238, 0.68)';
-  const secondaryGlow = isCentury
-    ? 'rgba(244, 63, 94, 0.58)'
-    : 'rgba(37, 99, 235, 0.6)';
+  const auraGlow = `${primary}B3`;
+  const secondaryGlow = `${secondary}88`;
 
-  // Translucent airy glass stats panel (video shows right through!)
-  const statsGlassBg = isCentury
-    ? 'linear-gradient(125deg, rgba(250, 204, 21, 0.24) 0%, rgba(244, 63, 94, 0.22) 48%, rgba(15, 10, 24, 0.36) 100%)'
-    : `linear-gradient(125deg, rgba(34, 211, 238, 0.24) 0%, rgba(37, 99, 235, 0.24) 52%, rgba(8, 22, 46, 0.36) 100%)`;
+  const statsGlassBg = isCentury ? gt.hundredGradient : gt.fiftyGradient;
+  const statsBorder = isCentury ? gt.hundredBorder : gt.fiftyBorder;
+  const numGradient = isCentury ? gt.hundredNumGradient : gt.fiftyNumGradient;
+  const ts = gt.textShadow;
 
   const stats = [
     { label: 'RUNS', value: String(batter.runs), highlight: true },
@@ -266,21 +271,20 @@ export const BatterMilestoneHeroCard: React.FC<BatterMilestoneHeroCardProps> = (
 
         {/* ==================== SECTION 2: SEPARATE TRANSPARENT COLORFUL STATS DECK ==================== */}
         <div
-          className="milestone-stats-slide-in relative flex-1 min-w-0 w-full rounded-2xl overflow-hidden backdrop-blur-md"
+          className={`milestone-stats-slide-in relative flex-1 min-w-0 w-full overflow-hidden backdrop-blur-md ${gt.borderRadiusClass}`}
           style={{
             background: statsGlassBg,
-            border: `1.5px solid ${isCentury ? 'rgba(253, 224, 71, 0.78)' : 'rgba(103, 232, 249, 0.74)'}`,
-            boxShadow: `0 18px 46px rgba(0, 0, 0, 0.35), 0 0 28px ${secondaryGlow}, inset 0 1px 0 rgba(255,255,255,0.42)`,
+            clipPath: gt.clipPath,
+            border: `1.5px solid ${statsBorder}`,
+            boxShadow: gt.shadow,
           }}
         >
           {/* Rotating translucent sunburst glow behind 50/100 */}
           <div
             aria-hidden="true"
-            className="milestone-sunburst-spin pointer-events-none absolute top-1/2 left-[82%] w-[420px] h-[420px] opacity-35"
+            className="milestone-sunburst-spin pointer-events-none absolute top-1/2 left-[82%] w-[420px] h-[420px] opacity-30"
             style={{
-              background: isCentury
-                ? 'conic-gradient(from 0deg, transparent 0deg 22deg, rgba(253,224,71,0.55) 26deg 38deg, transparent 42deg 76deg, rgba(244,63,94,0.48) 80deg 96deg, transparent 100deg 145deg, rgba(251,146,60,0.5) 148deg 164deg, transparent 170deg 228deg, rgba(254,240,138,0.5) 232deg 248deg, transparent 252deg 360deg)'
-                : 'conic-gradient(from 0deg, transparent 0deg 24deg, rgba(34,211,238,0.55) 28deg 42deg, transparent 48deg 96deg, rgba(253,224,71,0.42) 100deg 116deg, transparent 120deg 185deg, rgba(59,130,246,0.52) 190deg 208deg, transparent 212deg 290deg, rgba(186,230,253,0.45) 295deg 312deg, transparent 316deg 360deg)',
+              background: `conic-gradient(from 0deg, transparent 0deg 24deg, ${primary}88 28deg 42deg, transparent 48deg 96deg, ${secondary}80 100deg 116deg, transparent 120deg 185deg, ${tertiary}75 190deg 208deg, transparent 212deg 360deg)`,
             }}
           />
 
@@ -298,8 +302,8 @@ export const BatterMilestoneHeroCard: React.FC<BatterMilestoneHeroCardProps> = (
           <div
             className="relative z-10 flex items-center justify-between gap-2 px-4 sm:px-5 py-1.5 border-b"
             style={{
-              borderColor: 'rgba(255,255,255,0.22)',
-              background: 'rgba(0,0,0,0.16)',
+              borderColor: gt.dividerColor,
+              background: gt.ribbonBg,
             }}
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -311,19 +315,16 @@ export const BatterMilestoneHeroCard: React.FC<BatterMilestoneHeroCardProps> = (
                 />
               )}
               <span
-                className="text-[10px] font-black uppercase tracking-[0.24em] truncate"
-                style={{
-                  color: textSoft,
-                  textShadow: '0 2px 8px rgba(0,0,0,0.75)',
-                }}
+                className={`text-[10px] font-black uppercase ${gt.kickerTracking} truncate`}
+                style={{ color: textSoft, textShadow: ts }}
               >
-                {competitionLabel || 'LIVE MATCH BROADCAST'}
+                {competitionLabel || copy.matchUpdateLabel}
               </span>
             </div>
 
             <div
-              className="flex items-center gap-1.5 text-[10px] font-mono font-black text-white shrink-0"
-              style={{ textShadow: '0 2px 8px rgba(0,0,0,0.85)' }}
+              className="flex items-center gap-1.5 text-[10px] font-mono font-black shrink-0"
+              style={{ color: gt.textPrimary, textShadow: ts }}
             >
               <span>{matchState.battingTeamShort}</span>
               <span className="opacity-60">•</span>
@@ -343,42 +344,38 @@ export const BatterMilestoneHeroCard: React.FC<BatterMilestoneHeroCardProps> = (
                     width="18"
                     height="18"
                     viewBox="0 0 24 24"
-                    fill="#FACC15"
-                    className="shrink-0 drop-shadow-[0_0_10px_rgba(250,204,21,0.95)]"
+                    fill={primary}
+                    className="shrink-0"
+                    style={{ filter: `drop-shadow(0 0 10px ${auraGlow})` }}
                     aria-hidden="true"
                   >
                     <path d="M2 19h20v2H2v-2zm1-11l5 4 4-7 4 7 5-4-2 9H5L3 8z" />
                   </svg>
                 )}
                 <span
-                  className="text-[11px] font-black uppercase tracking-[0.28em]"
-                  style={{
-                    color: primary,
-                    textShadow: `0 0 14px ${auraGlow}, 0 2px 8px rgba(0,0,0,0.85)`,
-                  }}
+                  className={`text-[11px] font-black uppercase ${gt.kickerTracking}`}
+                  style={{ color: primary, textShadow: ts }}
                 >
-                  {isCentury ? 'SUPERB CENTURY' : 'BRILLIANT FIFTY'}
+                  {isCentury ? copy.hundredKicker : copy.fiftyKicker}
                 </span>
               </div>
 
               <h2
-                className="text-2xl sm:text-[34px] font-black uppercase tracking-tight leading-none text-white truncate"
-                style={{
-                  textShadow: `0 4px 18px rgba(0,0,0,0.85), 0 0 18px ${secondaryGlow}`,
-                }}
+                className={`text-2xl sm:text-[34px] leading-none truncate ${gt.headingFontClass}`}
+                style={{ color: gt.textPrimary, textShadow: ts }}
               >
                 {batter.name}
               </h2>
 
               <div
-                className="text-[11px] font-bold text-white/90 mt-1 truncate"
-                style={{ textShadow: '0 2px 8px rgba(0,0,0,0.85)' }}
+                className="text-[11px] font-bold mt-1 truncate"
+                style={{ color: gt.textSecondary, textShadow: ts }}
               >
                 {matchState.battingTeamName} vs {matchState.bowlingTeamName}
                 {matchState.venue ? ` · ${matchState.venue}` : ''}
               </div>
 
-              {/* Translucent Staggered Match Stat Chips */}
+              {/* Package-Themed Match Stat Tiles */}
               <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 mt-3">
                 {stats.map((st, idx) => (
                   <div
@@ -387,28 +384,23 @@ export const BatterMilestoneHeroCard: React.FC<BatterMilestoneHeroCardProps> = (
                     style={{
                       animationDelay: `${0.18 + idx * 0.06}s`,
                       background: st.highlight
-                        ? isCentury
-                          ? 'linear-gradient(180deg, rgba(250,204,21,0.44), rgba(244,63,94,0.34))'
-                          : 'linear-gradient(180deg, rgba(34,211,238,0.44), rgba(37,99,235,0.34))'
+                        ? `linear-gradient(180deg, ${primary}${gt.isLight ? '2E' : '55'}, ${secondary}${gt.isLight ? '22' : '42'})`
+                        : gt.isLight
+                        ? 'rgba(15,23,42,0.06)'
                         : 'rgba(255,255,255,0.12)',
-                      border: `1px solid ${
-                        st.highlight ? primary : 'rgba(255,255,255,0.28)'
-                      }`,
-                      boxShadow: st.highlight ? `0 0 16px ${auraGlow}` : undefined,
+                      border: `1px solid ${st.highlight ? primary : gt.dividerColor}`,
+                      boxShadow: st.highlight && !gt.isLight ? `0 0 14px ${auraGlow}` : undefined,
                     }}
                   >
                     <div
-                      className="text-base sm:text-lg font-black font-mono tabular-nums leading-none text-white"
-                      style={{ textShadow: '0 2px 8px rgba(0,0,0,0.82)' }}
+                      className="text-base sm:text-lg font-black font-mono tabular-nums leading-none"
+                      style={{ color: gt.textPrimary, textShadow: ts }}
                     >
                       {st.value}
                     </div>
                     <div
                       className="text-[8px] font-black uppercase tracking-[0.16em] mt-1"
-                      style={{
-                        color: textSoft,
-                        textShadow: '0 1px 6px rgba(0,0,0,0.85)',
-                      }}
+                      style={{ color: textSoft, textShadow: ts }}
                     >
                       {st.label}
                     </div>
@@ -418,34 +410,34 @@ export const BatterMilestoneHeroCard: React.FC<BatterMilestoneHeroCardProps> = (
             </div>
 
             {/* Oversized Colorful Kinetic "50" / "100" Emblem */}
-            <div className="milestone-num-slam relative shrink-0 flex flex-col items-center justify-center sm:pl-4 sm:border-l border-white/25 min-w-[112px] sm:min-w-[138px]">
+            <div
+              className="milestone-num-slam relative shrink-0 flex flex-col items-center justify-center sm:pl-4 sm:border-l min-w-[112px] sm:min-w-[138px]"
+              style={{ borderColor: gt.dividerColor }}
+            >
               <div
                 className="font-black italic tabular-nums leading-[0.84] select-none"
                 style={{
-                  fontSize: isCentury ? 'clamp(56px, 7.6vw, 82px)' : 'clamp(58px, 7.6vw, 84px)',
-                  background: isCentury
-                    ? 'linear-gradient(180deg, #FFFFFF 0%, #FEF08A 32%, #FACC15 62%, #FB7185 100%)'
-                    : 'linear-gradient(180deg, #FFFFFF 0%, #E0F2FE 34%, #22D3EE 66%, #FDE047 100%)',
+                  fontSize: 'clamp(56px, 7.6vw, 82px)',
+                  background: numGradient,
                   WebkitBackgroundClip: 'text',
                   WebkitTextFillColor: 'transparent',
-                  filter: `drop-shadow(0 0 22px ${auraGlow}) drop-shadow(0 6px 14px rgba(0,0,0,0.75))`,
+                  filter: gt.isLight ? 'none' : `drop-shadow(0 0 20px ${auraGlow}) drop-shadow(0 6px 14px rgba(0,0,0,0.75))`,
                 }}
               >
                 {kind}
               </div>
               <div
-                className="mt-1 px-3 py-[2px] rounded-full text-[9px] font-black uppercase tracking-[0.24em] text-slate-950 shadow-lg"
+                className="mt-1 px-3 py-[2px] rounded-full text-[9px] font-black uppercase tracking-[0.22em] shadow-lg"
                 style={{
-                  background: isCentury
-                    ? 'linear-gradient(90deg, #FEF08A, #FB923C)'
-                    : 'linear-gradient(90deg, #E0F2FE, #22D3EE)',
+                  background: `linear-gradient(90deg, ${primary}, ${secondary})`,
+                  color: gt.isLight ? '#FFFFFF' : '#020617',
                 }}
               >
-                {isCentury ? 'CENTURY' : 'FIFTY'}
+                {isCentury ? copy.hundredBadge : copy.fiftyBadge}
               </div>
               <div
-                className="text-[11px] font-mono font-black text-white mt-1 tabular-nums"
-                style={{ textShadow: '0 2px 8px rgba(0,0,0,0.85)' }}
+                className="text-[11px] font-mono font-black mt-1 tabular-nums"
+                style={{ color: gt.textPrimary, textShadow: ts }}
               >
                 {batter.runs}* ({batter.balls})
               </div>
@@ -453,14 +445,7 @@ export const BatterMilestoneHeroCard: React.FC<BatterMilestoneHeroCardProps> = (
           </div>
 
           {/* Vibrant Bottom Accent Beam */}
-          <div
-            className="h-[3px] w-full"
-            style={{
-              background: isCentury
-                ? 'linear-gradient(90deg, #F43F5E 0%, #FACC15 35%, #FFFFFF 52%, #FB923C 72%, #F43F5E 100%)'
-                : 'linear-gradient(90deg, #2563EB 0%, #22D3EE 35%, #FFFFFF 52%, #FDE047 72%, #2563EB 100%)',
-            }}
-          />
+          <div className="h-[3px] w-full" style={{ background: gt.beamGradient }} />
         </div>
       </div>
     </div>

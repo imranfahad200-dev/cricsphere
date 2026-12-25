@@ -3679,3 +3679,251 @@ body.broadcast-mode #cricsphere-live-overlay-container {
   color: #0f172a;
 }
 
+/* ==========================================================================
+   BROADCAST SCORECARD GRAPHIC — Transparent 3D Flipping TV/OBS Suite
+   ========================================================================== */
+@keyframes csBcCardEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(34px) scale(0.95) rotateX(10deg);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotateX(0deg);
+    filter: blur(0);
+  }
+}
+
+@keyframes csBcCrestPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.68) rotate(-8deg);
+  }
+  68% {
+    opacity: 1;
+    transform: scale(1.06) rotate(1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes csBcScoreReveal {
+  0% {
+    opacity: 0;
+    transform: translateX(22px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes csBcRowIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes csBcRowInRight {
+  0% {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes csBcFadeUp {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes csBcBeamSweep {
+  0% {
+    transform: translateX(-120%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(240%);
+    opacity: 0;
+  }
+}
+
+@keyframes csBcGlassSheen {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.14;
+  }
+  72% {
+    opacity: 0.14;
+  }
+  100% {
+    transform: translateX(280%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes csBcPhaseProgress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes csBcStrikePulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.55);
+    opacity: 0.5;
+  }
+}
+
+@keyframes csBcAmbientGlow {
+  0%, 100% {
+    opacity: 0.28;
+  }
+  50% {
+    opacity: 0.52;
+  }
+}
+
+.cs-bc-perspective {
+  perspective: 1900px;
+  perspective-origin: 50% 45%;
+}
+
+.cs-bc-prism {
+  position: relative;
+  width: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.95s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.cs-bc-prism.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.cs-bc-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.cs-bc-face-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.cs-bc-card {
+  animation: csBcCardEnter 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.cs-bc-crest {
+  animation: csBcCrestPop 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+
+.cs-bc-score {
+  animation: csBcScoreReveal 0.58s cubic-bezier(0.16, 1, 0.3, 1) 0.16s both;
+}
+
+.cs-bc-row {
+  animation: csBcRowIn 0.44s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.cs-bc-row-right {
+  animation: csBcRowInRight 0.44s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.cs-bc-fade-up {
+  animation: csBcFadeUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.cs-bc-beam {
+  animation: csBcBeamSweep 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.cs-bc-sheen {
+  animation: csBcGlassSheen 4.8s ease-in-out infinite;
+}
+
+.cs-bc-progress {
+  transform-origin: left center;
+  animation: csBcPhaseProgress var(--cs-bc-phase-ms, 10000ms) linear both;
+}
+
+.cs-bc-strike-dot {
+  animation: csBcStrikePulse 1.5s ease-in-out infinite;
+}
+
+.cs-bc-ambient {
+  animation: csBcAmbientGlow 3.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-bc-prism {
+    transition: none !important;
+    transform: none !important;
+  }
+  .cs-bc-prism.is-flipped .cs-bc-face-front {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .cs-bc-prism:not(.is-flipped) .cs-bc-face-back {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .cs-bc-face-back {
+    transform: none !important;
+  }
+  .cs-bc-card,
+  .cs-bc-crest,
+  .cs-bc-score,
+  .cs-bc-row,
+  .cs-bc-row-right,
+  .cs-bc-fade-up,
+  .cs-bc-beam,
+  .cs-bc-sheen,
+  .cs-bc-progress,
+  .cs-bc-strike-dot,
+  .cs-bc-ambient {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+}
+
+

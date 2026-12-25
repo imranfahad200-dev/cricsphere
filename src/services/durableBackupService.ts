@@ -11,6 +11,10 @@ export type VaultRecordKey =
   | 'boards'
   | 'board_teams'
   | 'board_players'
+  | 'board_officials'
+  | 'board_competitions'
+  | 'board_seasons'
+  | 'board_pools'
   | 'deleted_match_ids';
 
 interface VaultEnvelope<T = unknown> {

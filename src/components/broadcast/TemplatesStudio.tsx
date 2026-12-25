@@ -470,9 +470,10 @@ export const TemplatesStudio: React.FC<TemplatesStudioProps> = ({
                   <option value="WICKET_LBW">LBW - Out!</option>
                   <option value="WICKET_RUN_OUT">Direct Hit Run Out</option>
                 </optgroup>
-                <optgroup label="Tournament Top Performers">
-                  <option value="TOURNAMENT_TOP_2_BATTERS">Tournament Top 2 Batters</option>
-                  <option value="TOURNAMENT_TOP_2_BOWLERS">Tournament Top 2 Bowlers</option>
+                <optgroup label="Match Scorecards">
+                  <option value="FULL_SCORECARD">Animated Full Scorecard</option>
+                  <option value="BATTING_SCORECARD">Batting Scorecard</option>
+                  <option value="BOWLING_SCORECARD">Bowling Scorecard</option>
                 </optgroup>
                 <optgroup label="Match Ceremonials & Breaks">
                   <option value="MATCHUP_VERSUS_LEAGUE">🇵🇰 PSL Franchise Matchup Versus Card</option>
@@ -489,7 +490,19 @@ export const TemplatesStudio: React.FC<TemplatesStudioProps> = ({
             </div>
 
             {/* Quick Preview Switcher Buttons for requested graphics */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setPreviewGraphicType('FULL_SCORECARD');
+                }}
+                className="px-2.5 py-1 rounded-lg bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-600/60 text-cyan-200 text-[11px] font-bold flex items-center gap-1 transition-all shadow-sm active:scale-95"
+                title="Preview Modern Animated Broadcast Scorecard"
+              >
+                <span>📋</span>
+                <span>Scorecard</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => {

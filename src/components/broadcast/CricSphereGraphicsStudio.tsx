@@ -15,8 +15,34 @@ import {
   ScoreNumberStyleId,
   getTickerDesign,
 } from '../../services/internationalTickerRegistry';
+import {
+  BROADCAST_PACKAGES,
+  BroadcastPackageId,
+  getBroadcastPackage,
+  resolveBroadcastPackage,
+} from '../../services/broadcastPackageRegistry';
 import { BroadcastGraphicRenderer } from './graphics/BroadcastGraphicRenderer';
-import { Play, Eye, Check, Zap, Users, Award, Flame, Sparkles, Tv } from 'lucide-react';
+import {
+  Play,
+  Eye,
+  Check,
+  Zap,
+  Users,
+  Award,
+  Flame,
+  Sparkles,
+  Tv,
+  Layers,
+  ShieldAlert,
+  Clock,
+  Target,
+  Swords,
+  BarChart3,
+  Crown,
+  Megaphone,
+  Trophy,
+  Star,
+} from 'lucide-react';
 
 interface CricSphereGraphicsStudioProps {
   match: CricketMatch;
@@ -28,29 +54,41 @@ const PREVIEW_EVENTS: {
   label: string;
   shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
-  accent: string;
+  group: 'strip' | 'events' | 'match' | 'brand';
 }[] = [
-  { id: 'TICKER', label: 'Live Ticker', shortLabel: 'Ticker', icon: Tv, accent: 'bg-sky-600' },
-  { id: 'BOUNDARY_FOUR', label: 'Inline 4', shortLabel: '4', icon: Zap, accent: 'bg-cyan-600' },
-  { id: 'BOUNDARY_SIX', label: 'Inline 6', shortLabel: '6', icon: Sparkles, accent: 'bg-amber-600' },
-  { id: 'WICKET', label: 'WICKET', shortLabel: 'W', icon: Flame, accent: 'bg-rose-600' },
-  { id: 'PLAYING_XI', label: 'Playing XI Squad', shortLabel: 'Squad', icon: Users, accent: 'bg-emerald-600' },
-  { id: 'PLAYER_STATISTICS', label: 'Player Records', shortLabel: 'Records', icon: Award, accent: 'bg-indigo-600' },
-  { id: 'APP_BRAND_SHOWCASE', label: 'CricSphere App', shortLabel: 'App Brand', icon: Sparkles, accent: 'bg-cyan-600' },
+  { id: 'TICKER', label: 'Live Ticker', shortLabel: 'Ticker', icon: Tv, group: 'strip' },
+  { id: 'BOUNDARY_FOUR', label: 'Four (4)', shortLabel: '4', icon: Zap, group: 'events' },
+  { id: 'BOUNDARY_SIX', label: 'Six (6)', shortLabel: '6', icon: Sparkles, group: 'events' },
+  { id: 'WICKET', label: 'Out / Wicket', shortLabel: 'W', icon: Flame, group: 'events' },
+  { id: 'HAT_TRICK', label: 'Hat-Trick', shortLabel: '3W', icon: Trophy, group: 'events' },
+  { id: 'DRS_REVIEW', label: 'DRS Review', shortLabel: 'DRS', icon: ShieldAlert, group: 'events' },
+  { id: 'OVER_SUMMARY', label: 'Over Summary', shortLabel: 'Over', icon: Clock, group: 'events' },
+  { id: 'BATTER_50', label: 'Fifty (50)', shortLabel: '50', icon: Star, group: 'events' },
+  { id: 'BATTER_100', label: 'Hundred (100)', shortLabel: '100', icon: Award, group: 'events' },
+  { id: 'FULL_SCORECARD', label: 'Full Scorecard', shortLabel: 'Card', icon: Layers, group: 'match' },
+  { id: 'SCOREBUG_CHASE', label: 'Target & RRR', shortLabel: 'RRR', icon: Target, group: 'match' },
+  { id: 'MATCHUP_VERSUS_LEAGUE', label: 'Matchup VS', shortLabel: 'VS', icon: Swords, group: 'match' },
+  { id: 'PLAYING_XI', label: 'Playing XI Squad', shortLabel: 'XI', icon: Users, group: 'match' },
+  { id: 'PLAYER_STATISTICS', label: 'Player Record', shortLabel: 'Stats', icon: BarChart3, group: 'match' },
+  { id: 'APP_BRAND_SHOWCASE', label: 'App Branding', shortLabel: 'App', icon: Sparkles, group: 'brand' },
+  { id: 'OFFICIAL_AWARD_PRESENTER', label: 'Award Presenter', shortLabel: 'Award', icon: Crown, group: 'brand' },
+  { id: 'SPONSOR_SPOTLIGHT', label: 'Sponsor Card', shortLabel: 'Sponsor', icon: Megaphone, group: 'brand' },
 ];
 
 export const CricSphereGraphicsStudio: React.FC<CricSphereGraphicsStudioProps> = ({ match }) => {
   const [matchState, setMatchState] = useState<BroadcastMatchState | null>(() =>
     broadcastService.getBroadcastState(match.id)
   );
+  const initialPackage = resolveBroadcastPackage(match.broadcastOverlay);
+  const [selectedPackageId, setSelectedPackageId] = useState<BroadcastPackageId>(initialPackage.id);
   const [selectedDesignId, setSelectedDesignId] = useState<InternationalTickerDesignId>(
-    (match.broadcastOverlay?.tickerDesignId as InternationalTickerDesignId) || 'world_cup_apex'
+    (match.broadcastOverlay?.tickerDesignId as InternationalTickerDesignId) || initialPackage.tickerDesignId
   );
   const [selectedPlayStyle, setSelectedPlayStyle] = useState<TickerPlayStyleId>(
-    (match.broadcastOverlay?.tickerPlayStyle as TickerPlayStyleId) || 'kinetic_slice'
+    (match.broadcastOverlay?.tickerPlayStyle as TickerPlayStyleId) || initialPackage.tickerPlayStyle
   );
   const [selectedNumStyle, setSelectedNumStyle] = useState<ScoreNumberStyleId>(
-    (match.broadcastOverlay?.scoreNumberStyle as ScoreNumberStyleId) || 'frosted_glass'
+    (match.broadcastOverlay?.scoreNumberStyle as ScoreNumberStyleId) || initialPackage.scoreNumberStyle
   );
   const [autoLogoColors, setAutoLogoColors] = useState<boolean>(
     match.broadcastOverlay?.autoLogoColors !== false
@@ -68,10 +106,12 @@ export const CricSphereGraphicsStudio: React.FC<CricSphereGraphicsStudioProps> =
     return () => unsub();
   }, [match.id]);
 
+  const activePackage = getBroadcastPackage(selectedPackageId);
   const activeDesign = getTickerDesign(selectedDesignId);
 
   const effectiveOverlayConfig: BroadcastOverlayConfig = {
     ...(match.broadcastOverlay || { token: 'preview', enabled: true }),
+    broadcastPackageId: selectedPackageId,
     tickerDesignId: selectedDesignId,
     tickerPlayStyle: selectedPlayStyle,
     scoreNumberStyle: selectedNumStyle,
@@ -84,25 +124,47 @@ export const CricSphereGraphicsStudio: React.FC<CricSphereGraphicsStudioProps> =
     designId: InternationalTickerDesignId,
     playStyle: TickerPlayStyleId,
     numberStyle: ScoreNumberStyleId = selectedNumStyle,
-    autoColors: boolean = autoLogoColors
+    autoColors: boolean = autoLogoColors,
+    packageId: BroadcastPackageId = selectedPackageId
   ) => {
     broadcastService.updateConfig(match.id, {
+      broadcastPackageId: packageId,
       tickerDesignId: designId,
       tickerPlayStyle: playStyle,
       scoreNumberStyle: numberStyle,
       autoLogoColors: autoColors,
     });
+    const pkg = getBroadcastPackage(packageId);
     const d = getTickerDesign(designId);
-    setNotice(`Applied "${d.name}" · ${numberStyle.replace('_', ' ')} numbers.`);
+    setNotice(`Applied ${pkg.code} "${pkg.name}" · ${d.name} · ${numberStyle.replace('_', ' ')} numbers.`);
     setTimeout(() => setNotice(null), 3000);
+  };
+
+  const handleSelectPackage = (pkgId: BroadcastPackageId) => {
+    const pkg = getBroadcastPackage(pkgId);
+    setSelectedPackageId(pkg.id);
+    setSelectedDesignId(pkg.tickerDesignId);
+    setSelectedPlayStyle(pkg.tickerPlayStyle);
+    setSelectedNumStyle(pkg.scoreNumberStyle);
+    setAutoLogoColors(pkg.autoLogoColors);
+    setReplayNonce((n) => n + 1);
+    applyToBroadcast(
+      pkg.tickerDesignId,
+      pkg.tickerPlayStyle,
+      pkg.scoreNumberStyle,
+      pkg.autoLogoColors,
+      pkg.id
+    );
   };
 
   const handleSelectDesign = (designId: InternationalTickerDesignId) => {
     const d = getTickerDesign(designId);
+    const matchedPkg = resolveBroadcastPackage({ tickerDesignId: designId });
+    setSelectedPackageId(matchedPkg.id);
     setSelectedDesignId(designId);
     setSelectedPlayStyle(d.defaultPlayStyle);
     setReplayNonce((n) => n + 1);
-    applyToBroadcast(designId, d.defaultPlayStyle);
+    applyToBroadcast(designId, d.defaultPlayStyle, selectedNumStyle, autoLogoColors, matchedPkg.id);
   };
 
   const handleSelectPlayStyle = (styleId: TickerPlayStyleId) => {
@@ -129,14 +191,15 @@ export const CricSphereGraphicsStudio: React.FC<CricSphereGraphicsStudioProps> =
       setNotice('Live Ticker Strip returned ON-AIR.');
     } else {
       const label = PREVIEW_EVENTS.find((e) => e.id === eventId)?.label || eventId;
+      const effectiveDuration = eventId === 'FULL_SCORECARD' ? Math.max(duration, 20) : duration;
       broadcastService.setActiveGraphic(match.id, {
         type: eventId,
         title: label,
         subtitle: matchState?.competitionName || 'International Live Feed',
-        durationSeconds: duration,
+        durationSeconds: effectiveDuration,
         priority: 999,
       });
-      setNotice(`ON-AIR (${duration}s): ${label} · ${activeDesign.name}`);
+      setNotice(`ON-AIR (${effectiveDuration}s): ${label} · ${activePackage.name}`);
     }
     setTimeout(() => setNotice(null), 3000);
   };
@@ -158,7 +221,7 @@ export const CricSphereGraphicsStudio: React.FC<CricSphereGraphicsStudioProps> =
               International Broadcast Ticker Studio
             </h2>
             <p className="text-[11px] text-[var(--cs-text-muted)]">
-              6 modern ticker strips · Matching 4 / 6 / Wicket / Squad / Player Records · Switchable play styles
+              6 complete broadcast packages · All 16 graphics synced per package · Switchable play styles
             </p>
           </div>
           <div className="flex items-center gap-1 cs-tab-rail p-0.5 text-[11px]">
@@ -197,7 +260,7 @@ export const CricSphereGraphicsStudio: React.FC<CricSphereGraphicsStudioProps> =
 
           {matchState && (
             <BroadcastGraphicRenderer
-              key={`${selectedDesignId}_${selectedPlayStyle}_${previewEvent}_${replayNonce}`}
+              key={`${selectedPackageId}_${selectedDesignId}_${selectedPlayStyle}_${previewEvent}_${replayNonce}`}
               matchState={matchState}
               overlayConfig={effectiveOverlayConfig}
               forcedGraphicType={previewEvent === 'TICKER' ? undefined : previewEvent}
@@ -205,55 +268,197 @@ export const CricSphereGraphicsStudio: React.FC<CricSphereGraphicsStudioProps> =
           )}
         </div>
 
-        {/* EVENT PREVIEW + ON-AIR TRIGGER BAR */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="flex flex-wrap items-center gap-1.5">
+        {/* ALL 16 PACKAGE-SYNCED GRAPHICS + ON-AIR TRIGGER BAR */}
+        <div className="pt-1 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ background: activePackage.swatch.accent }}
+              />
+              <span className="text-[11px] font-black uppercase tracking-wider text-[var(--cs-text)] truncate">
+                {activePackage.code} · {activePackage.name} — All 16 Graphics Synced
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={duration}
+                onChange={(e) => setDuration(Number(e.target.value))}
+                className="px-2 py-1.5 rounded-lg bg-[var(--cs-surface-inset)] border border-[var(--cs-border)] text-xs font-mono text-[var(--cs-text)]"
+              >
+                {[4, 6, 8, 10, 15, 20].map((s) => (
+                  <option key={s} value={s}>{s}s</option>
+                ))}
+              </select>
+              <button
+                onClick={() => setReplayNonce((n) => n + 1)}
+                className="px-3 py-1.5 rounded-lg bg-[var(--cs-surface-inset)] hover:bg-[var(--cs-surface-2)] border border-[var(--cs-border)] text-xs font-bold text-[var(--cs-text)] flex items-center gap-1"
+              >
+                <Eye className="w-3.5 h-3.5" /> Replay
+              </button>
+              <button
+                onClick={() => handleTakeLive(previewEvent)}
+                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1 shadow-md"
+              >
+                <Play className="w-3.5 h-3.5 fill-white" /> Take Live
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-1.5">
             {PREVIEW_EVENTS.map((ev) => {
               const Icon = ev.icon;
               const isSelected = previewEvent === ev.id;
               return (
                 <button
                   key={ev.id}
+                  type="button"
                   onClick={() => {
                     setPreviewEvent(ev.id);
+                    if (ev.id === 'FULL_SCORECARD' && duration < 20) {
+                      setDuration(20);
+                    }
                     setReplayNonce((n) => n + 1);
                   }}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition border ${
+                  style={
                     isSelected
-                      ? `${ev.accent} text-white border-transparent shadow-md`
-                      : 'bg-[var(--cs-surface-inset)] text-[var(--cs-text-secondary)] border-[var(--cs-border)] hover:text-[var(--cs-text)]'
+                      ? {
+                          background: activePackage.swatch.bg,
+                          borderColor: activePackage.swatch.accent,
+                          color: activePackage.swatch.text,
+                          boxShadow: `0 6px 16px rgba(0,0,0,0.22)`,
+                        }
+                      : undefined
+                  }
+                  className={`px-2.5 py-2 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition border text-left ${
+                    isSelected
+                      ? 'shadow-md'
+                      : 'bg-[var(--cs-surface-inset)] text-[var(--cs-text-secondary)] border-[var(--cs-border)] hover:text-[var(--cs-text)] hover:border-[var(--cs-border-strong)]'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{ev.label}</span>
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{ev.label}</span>
                 </button>
               );
             })}
           </div>
+        </div>
+      </div>
 
-          <div className="flex items-center gap-2">
-            <select
-              value={duration}
-              onChange={(e) => setDuration(Number(e.target.value))}
-              className="px-2 py-1.5 rounded-lg bg-[var(--cs-surface-inset)] border border-[var(--cs-border)] text-xs font-mono text-[var(--cs-text)]"
-            >
-              {[4, 6, 8, 10, 15].map((s) => (
-                <option key={s} value={s}>{s}s</option>
-              ))}
-            </select>
-            <button
-              onClick={() => setReplayNonce((n) => n + 1)}
-              className="px-3 py-1.5 rounded-lg bg-[var(--cs-surface-inset)] hover:bg-[var(--cs-surface-2)] border border-[var(--cs-border)] text-xs font-bold text-[var(--cs-text)] flex items-center gap-1"
-            >
-              <Eye className="w-3.5 h-3.5" /> Replay
-            </button>
-            <button
-              onClick={() => handleTakeLive(previewEvent)}
-              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1 shadow-md"
-            >
-              <Play className="w-3.5 h-3.5 fill-white" /> Take Live
-            </button>
+      {/* 6 COMPLETE BROADCAST PACKAGES (ORGANIZED SUITE GALLERY) */}
+      <div className="cs-panel border p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-black uppercase tracking-wider text-[var(--cs-text)] flex items-center gap-1.5">
+              <Layers className="w-4 h-4 text-[var(--cs-accent)]" />
+              Complete Broadcast Packages (6 Distinct Suites)
+            </div>
+            <p className="text-[11px] text-[var(--cs-text-muted)]">
+              Each package bundles its own strip geometry, surface finish, typography, motion, 3D Flip Scorecard, and wording pack.
+            </p>
           </div>
+          <span className="text-[11px] font-black text-[var(--cs-text)] px-2.5 py-1 rounded-lg bg-[var(--cs-surface-inset)] border border-[var(--cs-border)]">
+            {activePackage.code} · {activePackage.name}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {BROADCAST_PACKAGES.map((pkg) => {
+            const isActive = selectedPackageId === pkg.id;
+            return (
+              <button
+                key={pkg.id}
+                type="button"
+                onClick={() => handleSelectPackage(pkg.id)}
+                className={`p-3.5 rounded-2xl border text-left transition-all space-y-2.5 ${
+                  isActive
+                    ? 'bg-[var(--cs-surface-2)] border-[var(--cs-accent)] ring-2 ring-[var(--cs-accent)]/30 shadow-lg'
+                    : 'bg-[var(--cs-surface-inset)] border-[var(--cs-border)] hover:border-[var(--cs-border-strong)]'
+                }`}
+              >
+                {/* Miniature Package Strip + Scorecard Swatch */}
+                <div
+                  className="relative overflow-hidden px-3 py-2.5 flex items-center justify-between border border-white/15 shadow-inner"
+                  style={{
+                    background: pkg.swatch.bg,
+                    clipPath: pkg.scorecardStyle.clipPath,
+                    borderRadius: pkg.scorecardStyle.clipPath ? undefined : '10px',
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div
+                      className="text-[9px] font-black uppercase tracking-[0.2em] opacity-85"
+                      style={{ color: pkg.swatch.text }}
+                    >
+                      {pkg.code} · {pkg.category}
+                    </div>
+                    <div
+                      className={`text-xs mt-0.5 truncate ${pkg.scorecardStyle.headingFontClass}`}
+                      style={{ color: pkg.swatch.text }}
+                    >
+                      {pkg.copy.battingCardTitle}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className="px-2 py-0.5 rounded text-[9px] font-black uppercase"
+                      style={{
+                        background: pkg.swatch.accent,
+                        color: pkg.scorecardStyle.isLight ? '#FFFFFF' : '#020617',
+                      }}
+                    >
+                      4
+                    </span>
+                    <span
+                      className="px-2 py-0.5 rounded text-[9px] font-black uppercase"
+                      style={{
+                        background: pkg.swatch.accentAlt,
+                        color: pkg.scorecardStyle.isLight ? '#FFFFFF' : '#020617',
+                      }}
+                    >
+                      6
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-black text-[var(--cs-text)] truncate">{pkg.name}</div>
+                    <div className="text-[11px] text-[var(--cs-text-muted)] truncate">{pkg.tagline}</div>
+                  </div>
+                  {isActive && (
+                    <span className="w-6 h-6 rounded-full bg-[var(--cs-accent)] text-[var(--cs-accent-ink)] flex items-center justify-center shrink-0">
+                      <Check className="w-3.5 h-3.5" />
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-[11px] text-[var(--cs-text-secondary)] leading-snug line-clamp-2">
+                  {pkg.description}
+                </p>
+
+                <div className="pt-2 border-t border-[var(--cs-border)] grid grid-cols-2 gap-1.5 text-[10px]">
+                  <div className="truncate">
+                    <span className="text-[var(--cs-text-muted)]">4/6: </span>
+                    <span className="font-bold text-[var(--cs-text)]">{pkg.copy.fourHeadline}</span>
+                  </div>
+                  <div className="truncate">
+                    <span className="text-[var(--cs-text-muted)]">Out: </span>
+                    <span className="font-bold text-[var(--cs-text)]">{pkg.copy.wicketHeadline}</span>
+                  </div>
+                  <div className="truncate">
+                    <span className="text-[var(--cs-text-muted)]">Card: </span>
+                    <span className="font-bold text-[var(--cs-text)]">{pkg.copy.bowlingCardTitle}</span>
+                  </div>
+                  <div className="truncate">
+                    <span className="text-[var(--cs-text-muted)]">Feed: </span>
+                    <span className="font-bold text-[var(--cs-text)]">{pkg.copy.matchUpdateLabel}</span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
 

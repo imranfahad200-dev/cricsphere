@@ -26,6 +26,14 @@ import {
   PlayingXISquadCard,
 } from './BroadcastShowcaseCards';
 import { AppBrandShowcaseCard } from './AppBrandShowcaseCard';
+import {
+  BroadcastScorecardGraphic,
+  BroadcastScorecardMode,
+} from './BroadcastScorecardGraphic';
+import {
+  BroadcastPackageCopy,
+  resolveBroadcastPackage,
+} from '../../../services/broadcastPackageRegistry';
 
 interface InternationalTickerSuiteProps {
   matchState: BroadcastMatchState;
@@ -468,7 +476,8 @@ function buildFeedItems(
   matchState: BroadcastMatchState,
   overlayConfig: BroadcastOverlayConfig | undefined,
   sponsor: BroadcastSponsor | undefined,
-  design: InternationalTickerDesign
+  design: InternationalTickerDesign,
+  pkgCopy?: BroadcastPackageCopy
 ): TickerFeedItem[] {
   const id = getCompetitionIdentity(matchState, overlayConfig);
   const items: TickerFeedItem[] = [];
@@ -500,11 +509,13 @@ function buildFeedItems(
   if (matchState.target) {
     const req = matchState.runsRequired ?? Math.max(0, matchState.target - matchState.runs);
     const balls = matchState.ballsRemaining ?? 0;
-    const rrr = matchState.requiredRunRate ? ` · RRR ${matchState.requiredRunRate.toFixed(2)}` : '';
+    const rrr = matchState.requiredRunRate
+      ? ` · ${pkgCopy?.rrrLabel || 'RRR'} ${matchState.requiredRunRate.toFixed(2)}`
+      : '';
     items.push({
       id: 'chase_eq',
-      label: `TARGET ${matchState.target}`,
-      detail: `${matchState.battingTeamShort} need ${req} off ${balls} balls${rrr}`,
+      label: `${pkgCopy?.targetLabel || 'TARGET'} ${matchState.target}`,
+      detail: `${matchState.battingTeamShort} ${pkgCopy?.needWord || 'need'} ${req} off ${balls} balls${rrr}`,
       monogram: 'TRG',
       accent: design.palette.accentAlt,
       kind: 'match',
@@ -512,7 +523,7 @@ function buildFeedItems(
   } else if (matchState.statusNote) {
     items.push({
       id: 'status_note',
-      label: 'MATCH UPDATE',
+      label: pkgCopy?.matchUpdateLabel || 'MATCH UPDATE',
       detail: trimShort(matchState.statusNote, 76),
       monogram: 'INF',
       accent: design.palette.accent,
@@ -522,8 +533,8 @@ function buildFeedItems(
 
   items.push({
     id: 'partnership',
-    label: 'PARTNERSHIP',
-    detail: `${matchState.partnershipRuns} runs (${matchState.partnershipBalls} balls) · CRR ${matchState.currentRunRate.toFixed(2)}`,
+    label: pkgCopy?.partnershipLabel || 'PARTNERSHIP',
+    detail: `${matchState.partnershipRuns} runs (${matchState.partnershipBalls} balls) · ${pkgCopy?.crrLabel || 'CRR'} ${matchState.currentRunRate.toFixed(2)}`,
     monogram: 'PTR',
     accent: design.palette.accent,
     kind: 'stat',
@@ -627,9 +638,12 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
   activeGraphic,
   sponsor,
 }) => {
-  const design = getTickerDesign(overlayConfig?.tickerDesignId);
-  const playStyle = getPlayStyleSpec(overlayConfig?.tickerPlayStyle || design.defaultPlayStyle);
-  const numStyle = getScoreNumberStyle(overlayConfig?.scoreNumberStyle || 'frosted_glass');
+  const activePackage = resolveBroadcastPackage(overlayConfig);
+  const pkgCopy = activePackage.copy;
+  const gt = activePackage.graphicsTheme;
+  const design = getTickerDesign(overlayConfig?.tickerDesignId || activePackage.tickerDesignId);
+  const playStyle = getPlayStyleSpec(overlayConfig?.tickerPlayStyle || activePackage.tickerPlayStyle || design.defaultPlayStyle);
+  const numStyle = getScoreNumberStyle(overlayConfig?.scoreNumberStyle || activePackage.scoreNumberStyle || 'frosted_glass');
   const autoLogoColors = overlayConfig?.autoLogoColors !== false;
   const { palette } = design;
 
@@ -841,7 +855,7 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
 
   // Auto-rotating Board / Tournament / Live Updates rail
   const feedItems = useMemo(
-    () => buildFeedItems(matchState, overlayConfig, sponsor, design),
+    () => buildFeedItems(matchState, overlayConfig, sponsor, design, pkgCopy),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       matchState.matchId,
@@ -869,6 +883,7 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
       overlayConfig?.showSponsor,
       sponsor?.name,
       design.id,
+      activePackage.id,
     ]
   );
 
@@ -919,15 +934,19 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
 
   // =========================================================================
   // COMPANION GRAPHIC 1: WICKET / HAT-TRICK / DRS REVIEW
-  // (FOUR & SIX full cards removed — they now play inline INSIDE the strip!)
+  // (Distinct colorful contrast, geometry & wording per active Broadcast Package)
   // =========================================================================
   if (!isInlineEvent && (gType === 'WICKET' || gType === 'HAT_TRICK' || gType === 'DRS_REVIEW')) {
     const isDRS = gType === 'DRS_REVIEW';
     const isHat = gType === 'HAT_TRICK';
-    const headline = isDRS ? 'DRS REVIEW' : isHat ? 'HAT-TRICK' : 'WICKET';
+    const headline = isDRS ? pkgCopy.drsHeadline : isHat ? pkgCopy.hatTrickHeadline : pkgCopy.wicketHeadline;
     const sublabel = isDRS
-      ? 'Third Umpire Decision Pending'
+      ? pkgCopy.drsSubtitle
       : `${matchState.striker.name} · ${matchState.striker.runs}(${matchState.striker.balls})`;
+    const cardBg = isDRS ? gt.drsGradient : isHat ? gt.hatTrickGradient : gt.wicketGradient;
+    const cardBorder = isDRS ? gt.drsBorder : gt.wicketBorder;
+    const accent = isDRS ? gt.drsAccent : isHat ? gt.hatTrickAccent : gt.wicketAccent;
+    const emblemBg = isDRS ? `${gt.drsAccent}33` : isHat ? 'rgba(250,204,21,0.2)' : 'rgba(0,0,0,0.36)';
 
     return (
       <div
@@ -939,44 +958,45 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
         }}
       >
         <div
-          className="relative overflow-hidden"
+          className={`relative overflow-hidden backdrop-blur-md ${gt.borderRadiusClass}`}
           style={{
-            background: isDRS
-              ? 'linear-gradient(112deg, #071121 0%, #1C133D 58%, #071121 100%)'
-              : `linear-gradient(112deg, #1B040A 0%, ${palette.wicketPrimary}DD 68%, #2E000C 100%)`,
-            clipPath: design.clipPath !== 'none' ? design.clipPath : undefined,
-            borderRadius: surfaceRadius,
-            border: `1px solid ${isDRS ? 'rgba(56,189,248,0.6)' : 'rgba(255,90,122,0.65)'}`,
-            boxShadow: `0 16px 48px rgba(0,0,0,0.6), 0 0 28px ${isDRS ? '#38BDF844' : '#FF174455'}`,
+            background: cardBg,
+            clipPath: gt.clipPath || (design.clipPath !== 'none' ? design.clipPath : undefined),
+            border: `1.5px solid ${cardBorder}`,
+            boxShadow: gt.wicketGlow,
           }}
         >
           {subtleSheen}
-          <div className="relative flex items-center justify-between px-4 sm:px-7 py-2.5 sm:py-3.5 gap-3">
+          <div className="relative flex items-center justify-between px-5 sm:px-7 py-3 sm:py-3.5 gap-3">
             <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
               <div
-                className="w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center font-black text-xl sm:text-2xl italic shrink-0 text-white rounded-lg"
+                className={`w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center font-black text-xl sm:text-2xl shrink-0 text-white ${gt.borderRadiusClass}`}
                 style={{
-                  background: isDRS ? '#0284C7' : 'rgba(0,0,0,0.4)',
-                  border: `1px solid ${isDRS ? '#BAE6FD' : 'rgba(255,143,163,0.6)'}`,
+                  background: emblemBg,
+                  border: `1.5px solid ${accent}`,
+                  boxShadow: `0 0 18px ${accent}55`,
                 }}
               >
                 {isDRS ? 'TV' : isHat ? 'H3' : 'W'}
               </div>
               <div className="min-w-0">
-                <div className="text-[10px] font-black uppercase tracking-[0.26em] text-white/80">
-                  {isDRS ? 'Player Review' : isHat ? 'Three in Three' : 'Breakthrough'}
+                <div
+                  className={`text-[10px] font-black uppercase ${gt.kickerTracking}`}
+                  style={{ color: accent }}
+                >
+                  {isDRS ? pkgCopy.drsKicker : isHat ? pkgCopy.hatTrickKicker : pkgCopy.wicketKicker}
                 </div>
-                <div className="text-xl sm:text-3xl font-black italic uppercase text-white leading-none truncate">
+                <div className={`text-xl sm:text-3xl text-white leading-none truncate mt-0.5 ${gt.headingFontClass}`}>
                   {headline}
                 </div>
-                <div className="text-[11px] sm:text-xs font-semibold text-white/90 mt-0.5 truncate">
+                <div className="text-[11px] sm:text-xs font-semibold text-white/90 mt-1 truncate">
                   {sublabel}
                 </div>
               </div>
             </div>
 
-            <div className="text-right shrink-0 pl-3.5 border-l border-white/20">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-white/75">
+            <div className="text-right shrink-0 pl-4 border-l border-white/25">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-white/85">
                 {matchState.bowler.name}
               </div>
               <div className="text-lg sm:text-2xl font-black font-mono text-white tabular-nums leading-tight">
@@ -985,12 +1005,12 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
                   numberStyle={numStyle.id}
                 />
               </div>
-              <div className="text-[10px] font-mono text-white/80">
+              <div className="text-[10px] font-mono text-white/85">
                 {matchState.runs}-{matchState.wickets} ({matchState.overs})
               </div>
             </div>
           </div>
-          <div className="h-[2px] w-full" style={{ background: isDRS ? '#38BDF8' : '#FB7185' }} />
+          <div className="h-[3px] w-full" style={{ background: isDRS ? gt.drsAccent : isHat ? gt.hatTrickAccent : gt.beamGradient }} />
         </div>
       </div>
     );
@@ -1020,17 +1040,18 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
         <PlayingXISquadCard
           matchState={matchState}
           batPalette={{
-            primary: autoLogoColors ? batLogoPal.primary : palette.accent,
-            accent: autoLogoColors ? batLogoPal.accent : palette.accent,
+            primary: autoLogoColors ? batLogoPal.primary : gt.accentA,
+            accent: autoLogoColors ? batLogoPal.accent : gt.accentA,
           }}
           bowlPalette={{
-            primary: autoLogoColors ? bowlLogoPal.primary : palette.accentAlt,
-            accent: autoLogoColors ? bowlLogoPal.accent : palette.accentAlt,
+            primary: autoLogoColors ? bowlLogoPal.primary : gt.accentB,
+            accent: autoLogoColors ? bowlLogoPal.accent : gt.accentB,
           }}
           competitionLabel={compIdentity.tournamentName || compIdentity.boardName}
           competitionLogo={compIdentity.tournamentLogo || compIdentity.boardLogo}
           opacity={opacity}
           focusMode={focusMode}
+          broadcastPackage={activePackage}
         />
       </div>
     );
@@ -1059,16 +1080,17 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
         <TargetChaseCard
           matchState={matchState}
           batPalette={{
-            primary: autoLogoColors ? batLogoPal.primary : palette.accent,
-            accent: autoLogoColors ? batLogoPal.accent : palette.accent,
+            primary: autoLogoColors ? batLogoPal.primary : gt.accentA,
+            accent: autoLogoColors ? batLogoPal.accent : gt.accentA,
           }}
           bowlPalette={{
-            primary: autoLogoColors ? bowlLogoPal.primary : palette.accentAlt,
-            accent: autoLogoColors ? bowlLogoPal.accent : palette.accentAlt,
+            primary: autoLogoColors ? bowlLogoPal.primary : gt.accentB,
+            accent: autoLogoColors ? bowlLogoPal.accent : gt.accentB,
           }}
           competitionLabel={compIdentity.tournamentName || compIdentity.boardName}
           competitionLogo={compIdentity.tournamentLogo || compIdentity.boardLogo}
           opacity={opacity}
+          broadcastPackage={activePackage}
         />
       </div>
     );
@@ -1093,17 +1115,18 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
         <OverSummaryCard
           matchState={matchState}
           batPalette={{
-            primary: autoLogoColors ? batLogoPal.primary : palette.accent,
-            accent: autoLogoColors ? batLogoPal.accent : palette.accent,
+            primary: autoLogoColors ? batLogoPal.primary : gt.accentA,
+            accent: autoLogoColors ? batLogoPal.accent : gt.accentA,
           }}
           bowlPalette={{
-            primary: autoLogoColors ? bowlLogoPal.primary : palette.accentAlt,
-            accent: autoLogoColors ? bowlLogoPal.accent : palette.accentAlt,
+            primary: autoLogoColors ? bowlLogoPal.primary : gt.accentB,
+            accent: autoLogoColors ? bowlLogoPal.accent : gt.accentB,
           }}
           bowlerPhotoUrl={bowlerPhoto}
           competitionLabel={compIdentity.tournamentName || compIdentity.boardName}
           competitionLogo={compIdentity.tournamentLogo || compIdentity.boardLogo}
           opacity={opacity}
+          broadcastPackage={activePackage}
         />
       </div>
     );
@@ -1128,16 +1151,17 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
         <MatchupVersusCard
           matchState={matchState}
           batPalette={{
-            primary: autoLogoColors ? batLogoPal.primary : palette.accent,
-            accent: autoLogoColors ? batLogoPal.accent : palette.accent,
+            primary: autoLogoColors ? batLogoPal.primary : gt.accentA,
+            accent: autoLogoColors ? batLogoPal.accent : gt.accentA,
           }}
           bowlPalette={{
-            primary: autoLogoColors ? bowlLogoPal.primary : palette.accentAlt,
-            accent: autoLogoColors ? bowlLogoPal.accent : palette.accentAlt,
+            primary: autoLogoColors ? bowlLogoPal.primary : gt.accentB,
+            accent: autoLogoColors ? bowlLogoPal.accent : gt.accentB,
           }}
           competitionLabel={compIdentity.tournamentName || compIdentity.boardName}
           competitionLogo={compIdentity.tournamentLogo || compIdentity.boardLogo}
           opacity={opacity}
+          broadcastPackage={activePackage}
         />
       </div>
     );
@@ -1159,7 +1183,11 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
         key={overlayKey}
         className="absolute bottom-6 left-1/2 -translate-x-1/2 z-40 pointer-events-none"
       >
-        <AppBrandShowcaseCard matchState={matchState} opacity={opacity} />
+        <AppBrandShowcaseCard
+          matchState={matchState}
+          opacity={opacity}
+          broadcastPackage={activePackage}
+        />
       </div>
     );
   }
@@ -1189,6 +1217,52 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
           competitionLabel={compIdentity.tournamentName || compIdentity.boardName}
           competitionLogo={compIdentity.tournamentLogo || compIdentity.boardLogo}
           opacity={opacity}
+          broadcastPackage={activePackage}
+        />
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // COMPANION GRAPHIC 2C: MODERN ANIMATED BROADCAST SCORECARD
+  // Full innings scorecard (batting + bowling), Batting-only, or Bowling-only
+  // =========================================================================
+  if (
+    !isInlineEvent &&
+    (gType === 'FULL_SCORECARD' ||
+      gType === 'BATTING_SCORECARD' ||
+      gType === 'BOWLING_SCORECARD' ||
+      gType === 'INNINGS_BREAK' ||
+      gType === 'INNINGS_SUMMARY' ||
+      gType === 'SCORECARD')
+  ) {
+    const scorecardMode: BroadcastScorecardMode =
+      gType === 'BATTING_SCORECARD'
+        ? 'BATTING'
+        : gType === 'BOWLING_SCORECARD'
+        ? 'BOWLING'
+        : 'FULL';
+    return (
+      <div
+        key={overlayKey}
+        className="absolute inset-x-0 bottom-4 z-40 mx-auto w-[97%] max-w-[1220px] pointer-events-none"
+      >
+        <BroadcastScorecardGraphic
+          mode={scorecardMode}
+          matchState={matchState}
+          activeGraphic={activeGraphic}
+          batPalette={{
+            primary: autoLogoColors ? batLogoPal.primary : palette.accent,
+            accent: autoLogoColors ? batLogoPal.accent : palette.accent,
+          }}
+          bowlPalette={{
+            primary: autoLogoColors ? bowlLogoPal.primary : palette.accentAlt,
+            accent: autoLogoColors ? bowlLogoPal.accent : palette.accentAlt,
+          }}
+          competitionLabel={compIdentity.tournamentName || compIdentity.boardName}
+          competitionLogo={compIdentity.tournamentLogo || compIdentity.boardLogo}
+          opacity={opacity}
+          broadcastPackage={activePackage}
         />
       </div>
     );
@@ -1205,8 +1279,6 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
       gType === 'BOWLER_3_WICKETS' ||
       gType === 'BOWLER_5_WICKETS' ||
       gType === 'PLAYER_OF_MATCH' ||
-      gType === 'TOURNAMENT_TOP_2_BATTERS' ||
-      gType === 'TOURNAMENT_TOP_2_BOWLERS' ||
       gType === 'TOURNAMENT_TOP_SCORER' ||
       gType === 'TOURNAMENT_TOP_WICKET_TAKER')
   ) {
@@ -1218,7 +1290,7 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
         ? '3-WICKET HAUL'
         : gType === 'PLAYER_OF_MATCH'
         ? 'PLAYER OF THE MATCH'
-        : activeGraphic?.title || 'PLAYER RECORDS';
+        : activeGraphic?.title || pkgCopy.playerRecordDefault;
 
     const name = isBowlerCard ? matchState.bowler.name : matchState.striker.name;
     const cardPhoto = isBowlerCard ? bowlerPhoto : strikerPhoto;
@@ -1243,28 +1315,30 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
         style={{ opacity }}
       >
         <div
-          className="relative overflow-hidden"
+          className={`relative overflow-hidden backdrop-blur-md ${gt.borderRadiusClass}`}
           style={{
-            ...shellStyle,
-            border: `1px solid ${palette.recordPrimary}66`,
+            background: gt.glassBg,
+            clipPath: gt.clipPath,
+            border: `1.5px solid ${gt.borderColor}`,
+            boxShadow: gt.shadow,
           }}
         >
           {subtleSheen}
-          <div className="relative flex flex-wrap sm:flex-nowrap items-center justify-between px-4 sm:px-6 py-3 gap-4">
+          <div className="relative flex flex-wrap sm:flex-nowrap items-center justify-between px-5 sm:px-7 py-3.5 gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
               {cardPhoto ? (
                 <img
                   src={cardPhoto}
                   alt={name}
-                  className="w-12 h-12 sm:w-14 sm:h-14 object-cover object-top rounded-lg border-2 shrink-0"
-                  style={{ borderColor: palette.recordPrimary }}
+                  className={`w-12 h-12 sm:w-14 sm:h-14 object-cover object-top border-2 shrink-0 ${gt.borderRadiusClass}`}
+                  style={{ borderColor: gt.accentA }}
                 />
               ) : (
                 <div
-                  className="w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center font-black text-base sm:text-lg shrink-0 rounded-lg"
+                  className={`w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center font-black text-base sm:text-lg shrink-0 ${gt.borderRadiusClass}`}
                   style={{
-                    background: `linear-gradient(135deg, ${palette.recordPrimary} 0%, ${palette.recordSecondary} 100%)`,
-                    color: design.isLightSurface ? '#FFFFFF' : '#060A14',
+                    background: `linear-gradient(135deg, ${gt.accentA} 0%, ${gt.accentB} 100%)`,
+                    color: gt.isLight ? '#FFFFFF' : '#060A14',
                   }}
                 >
                   {getInitials(name)}
@@ -1272,36 +1346,36 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
               )}
               <div className="min-w-0">
                 <div
-                  className="text-[10px] font-black uppercase tracking-[0.22em] truncate"
-                  style={{ color: palette.recordPrimary }}
+                  className={`text-[10px] font-black uppercase ${gt.kickerTracking} truncate`}
+                  style={{ color: gt.accentA, textShadow: gt.textShadow }}
                 >
                   {milestoneLabel}
                 </div>
                 <div
-                  className="text-lg sm:text-2xl font-black uppercase tracking-tight leading-tight truncate"
-                  style={{ color: palette.textPrimary }}
+                  className={`text-lg sm:text-2xl leading-tight truncate ${gt.headingFontClass}`}
+                  style={{ color: gt.textPrimary, textShadow: gt.textShadow }}
                 >
                   {name}
                 </div>
-                <div className="text-[10px] font-medium truncate" style={{ color: palette.textMuted }}>
+                <div className="text-[10px] font-semibold truncate" style={{ color: gt.textMuted }}>
                   {isBowlerCard ? matchState.bowlingTeamName : matchState.battingTeamName} ·{' '}
                   {compIdentity.tournamentName || compIdentity.boardName || 'Live Feed'}
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center divide-x shrink-0" style={{ borderColor: palette.border }}>
+            <div className="flex items-center divide-x shrink-0" style={{ borderColor: gt.dividerColor }}>
               {stats.map((st) => (
                 <div key={st.label} className="px-3 sm:px-4 text-center min-w-[54px]">
                   <div
                     className="text-base sm:text-xl font-black font-mono tabular-nums leading-none"
-                    style={{ color: palette.textPrimary }}
+                    style={{ color: gt.textPrimary, textShadow: gt.textShadow }}
                   >
                     <FlipDigits value={st.value} numberStyle={numStyle.id} />
                   </div>
                   <div
-                    className="text-[8px] sm:text-[9px] font-bold uppercase tracking-wider mt-1"
-                    style={{ color: palette.recordPrimary }}
+                    className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider mt-1"
+                    style={{ color: gt.accentB }}
                   >
                     {st.label}
                   </div>
@@ -1309,10 +1383,7 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
               ))}
             </div>
           </div>
-          <div
-            className="h-[2px] w-full"
-            style={{ background: `linear-gradient(90deg, ${palette.recordPrimary}, ${palette.recordSecondary})` }}
-          />
+          <div className="h-[3px] w-full" style={{ background: gt.beamGradient }} />
         </div>
       </div>
     );
@@ -1660,9 +1731,9 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
                     style={{ color: bowlWingAccent }}
                   >
                     {matchState.target ? (
-                      <>TGT {matchState.target}</>
+                      <>{pkgCopy.targetLabel} {matchState.target}</>
                     ) : (
-                      <>CRR {matchState.currentRunRate.toFixed(1)}</>
+                      <>{pkgCopy.crrLabel} {matchState.currentRunRate.toFixed(1)}</>
                     )}
                   </span>
 
@@ -1757,31 +1828,29 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
             </div>
           )}
 
-          {/* INLINE HD MOVING-OBJECT FOUR (4) & SIX (6) ANIMATION — INSIDE THE STRIP! */}
+          {/* INLINE HD MOVING-OBJECT FOUR (4) & SIX (6) ANIMATION — THEMED PER PACKAGE */}
           {inlineBoundary && (
             <div
               key={`bnd_${inlineBoundary.kind}_${inlineBoundary.key}`}
               className="ticker-boundary-sweep pointer-events-none absolute inset-0 z-30 overflow-hidden flex items-center justify-between px-4 sm:px-8"
               style={{
                 background:
-                  inlineBoundary.kind === 'six'
-                    ? 'linear-gradient(105deg, #2B071C 0%, #BE123C 38%, #F59E0B 78%, #3B0764 100%)'
-                    : 'linear-gradient(105deg, #03152A 0%, #0369A1 42%, #06B6D4 78%, #0C4A6E 100%)',
+                  inlineBoundary.kind === 'six' ? gt.sixGradient : gt.fourGradient,
                 borderRadius: 'inherit',
+                border: `1.5px solid ${
+                  inlineBoundary.kind === 'six' ? gt.sixBorder : gt.fourBorder
+                }`,
                 boxShadow:
-                  inlineBoundary.kind === 'six'
-                    ? 'inset 0 0 28px rgba(251,191,36,0.55)'
-                    : 'inset 0 0 28px rgba(34,211,238,0.55)',
+                  inlineBoundary.kind === 'six' ? gt.sixGlow : gt.fourGlow,
               }}
             >
               {/* Luminous comet trail sweeping across the strip */}
               <div
                 className="ticker-comet-trail pointer-events-none absolute inset-y-0 left-0 w-2/3"
                 style={{
-                  background:
-                    inlineBoundary.kind === 'six'
-                      ? 'linear-gradient(90deg, transparent 0%, rgba(253,224,71,0.5) 45%, rgba(255,255,255,0.85) 85%, transparent 100%)'
-                      : 'linear-gradient(90deg, transparent 0%, rgba(34,211,238,0.45) 45%, rgba(255,255,255,0.85) 85%, transparent 100%)',
+                  background: `linear-gradient(90deg, transparent 0%, ${
+                    inlineBoundary.kind === 'six' ? gt.sixAccent : gt.fourAccent
+                  }66 45%, rgba(255,255,255,0.85) 85%, transparent 100%)`,
                 }}
               />
 
@@ -1800,21 +1869,25 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
                   className="text-4xl sm:text-5xl font-black italic leading-none tabular-nums"
                   style={{
                     color: '#FFFFFF',
-                    textShadow:
-                      inlineBoundary.kind === 'six'
-                        ? '0 0 24px rgba(253,224,71,0.95), 0 4px 10px rgba(0,0,0,0.45)'
-                        : '0 0 24px rgba(103,232,249,0.95), 0 4px 10px rgba(0,0,0,0.45)',
+                    textShadow: `0 0 24px ${
+                      inlineBoundary.kind === 'six' ? gt.sixAccent : gt.fourAccent
+                    }, 0 4px 10px rgba(0,0,0,0.45)`,
                   }}
                 >
                   {inlineBoundary.kind === 'six' ? '6' : '4'}
                 </div>
 
                 <div className="leading-none">
-                  <div className="text-[10px] font-black uppercase tracking-[0.28em] text-white/85">
-                    {inlineBoundary.kind === 'six' ? 'MAXIMUM' : 'BOUNDARY'}
+                  <div
+                    className={`text-[10px] font-black uppercase ${gt.kickerTracking}`}
+                    style={{
+                      color: inlineBoundary.kind === 'six' ? gt.sixAccent : gt.fourAccent,
+                    }}
+                  >
+                    {inlineBoundary.kind === 'six' ? pkgCopy.sixKicker : pkgCopy.fourKicker}
                   </div>
-                  <div className="text-lg sm:text-2xl font-black italic uppercase tracking-tight text-white">
-                    {inlineBoundary.kind === 'six' ? 'MASSIVE SIX!' : 'CRACKING FOUR!'}
+                  <div className={`text-lg sm:text-2xl text-white ${gt.headingFontClass}`}>
+                    {inlineBoundary.kind === 'six' ? pkgCopy.sixHeadline : pkgCopy.fourHeadline}
                   </div>
                 </div>
               </div>
@@ -1948,6 +2021,7 @@ export const InternationalTickerSuite: React.FC<InternationalTickerSuiteProps> =
             competitionLabel={compIdentity.tournamentName || compIdentity.boardName}
             competitionLogo={compIdentity.tournamentLogo || compIdentity.boardLogo}
             opacity={opacity}
+            broadcastPackage={activePackage}
           />
         </div>
       )}

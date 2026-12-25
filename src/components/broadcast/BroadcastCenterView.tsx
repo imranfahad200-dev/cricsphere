@@ -25,6 +25,10 @@ import {
   SCORE_NUMBER_STYLES,
 } from '../../services/internationalTickerRegistry';
 import {
+  BROADCAST_PACKAGES,
+  resolveBroadcastPackage,
+} from '../../services/broadcastPackageRegistry';
+import {
   Radio,
   Tv,
   Copy,
@@ -1167,6 +1171,82 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
                   <span className="text-[10px] text-[var(--cs-text-muted)] hidden sm:inline">
                     <kbd className="px-1 py-0.5 rounded bg-[var(--cs-surface-inset)] border border-[var(--cs-border)] text-[var(--cs-text)] font-mono">T</kbd> canvas
                   </span>
+                </div>
+
+                {/* COMPLETE BROADCAST PACKAGES (6 DISTINCT ORGANIZED SUITES) */}
+                <div className="pt-2.5 border-t border-[var(--cs-border)] space-y-2 text-[11px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-black uppercase tracking-wider text-[10px] text-[var(--cs-text)] flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-[var(--cs-accent)]" />
+                      Broadcast Packages (6 Complete Suites)
+                    </span>
+                    <span className="text-[10px] font-bold text-[var(--cs-text-muted)]">
+                      Active: {resolveBroadcastPackage(overlayConfig).code} · {resolveBroadcastPackage(overlayConfig).shortName}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                    {BROADCAST_PACKAGES.map((pkg) => {
+                      const activePkg = resolveBroadcastPackage(overlayConfig).id === pkg.id;
+                      return (
+                        <button
+                          key={pkg.id}
+                          type="button"
+                          disabled={!isAuthorized}
+                          onClick={() => {
+                            broadcastService.updateConfig(selectedMatch.id, {
+                              broadcastPackageId: pkg.id,
+                              tickerDesignId: pkg.tickerDesignId,
+                              tickerPlayStyle: pkg.tickerPlayStyle,
+                              scoreNumberStyle: pkg.scoreNumberStyle,
+                              autoLogoColors: pkg.autoLogoColors,
+                            });
+                            showNotification(`Package switched: ${pkg.code} · ${pkg.name}`);
+                          }}
+                          className={`group rounded-xl border p-2 text-left transition-all ${
+                            activePkg
+                              ? 'border-[var(--cs-accent)] bg-[var(--cs-surface-2)] ring-1 ring-[var(--cs-accent)]/40 shadow-sm'
+                              : 'border-[var(--cs-border)] bg-[var(--cs-surface-inset)] hover:border-[var(--cs-border-strong)]'
+                          } ${!isAuthorized ? 'opacity-60 cursor-not-allowed' : ''}`}
+                        >
+                          <div
+                            className="h-5 w-full rounded-md px-1.5 mb-1.5 flex items-center justify-between border border-white/15 overflow-hidden"
+                            style={{
+                              background: pkg.swatch.bg,
+                              clipPath: pkg.scorecardStyle.clipPath,
+                            }}
+                          >
+                            <span
+                              className="text-[8px] font-black tracking-widest uppercase"
+                              style={{ color: pkg.swatch.text }}
+                            >
+                              {pkg.code}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <span
+                                className="w-2 h-2 rounded-full"
+                                style={{ background: pkg.swatch.accent }}
+                              />
+                              <span
+                                className="w-2 h-2 rounded-full"
+                                style={{ background: pkg.swatch.accentAlt }}
+                              />
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[11px] font-black text-[var(--cs-text)] truncate">
+                              {pkg.shortName}
+                            </span>
+                            {activePkg && (
+                              <Check className="w-3 h-3 text-[var(--cs-accent)] shrink-0" />
+                            )}
+                          </div>
+                          <div className="text-[9px] text-[var(--cs-text-muted)] truncate mt-0.5">
+                            {pkg.category} · {pkg.copy.fourHeadline}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* INTERNATIONAL TICKER STRIP & PLAY-STYLE SWITCHER */}

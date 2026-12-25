@@ -6,6 +6,7 @@ import {
   BroadcastTemplateConfig,
 } from '../../../types';
 import { broadcastTemplateRegistry } from '../../../services/broadcastTemplateRegistry';
+import { resolveBroadcastPackage } from '../../../services/broadcastPackageRegistry';
 import { BoardOfficialGraphic } from './BoardOfficialGraphics';
 import { LiveAdBroadcastGraphic } from './LiveAdBroadcastGraphic';
 import { InternationalTickerSuite } from './InternationalTickerSuite';
@@ -32,6 +33,7 @@ export const BroadcastGraphicRenderer: React.FC<BroadcastGraphicRendererProps> =
       }
     : matchState.activeGraphic;
 
+  const activePackage = resolveBroadcastPackage(overlayConfig);
   const activeSponsors = overlayConfig?.sponsors || [];
   const scorebugSponsor = activeSponsors.find((s) => s.slots.includes('scorebug_sponsor') && s.campaignActive);
   const boundarySponsor = activeSponsors.find((s) => s.slots.includes('boundary_sponsor') && s.campaignActive);
@@ -41,7 +43,7 @@ export const BroadcastGraphicRenderer: React.FC<BroadcastGraphicRendererProps> =
 
   const gTypeStr = (activeGraphic?.type || '') as string;
 
-  // Keep Board Officials and Verified Commercial Ads functional via existing integrations
+  // Board Officials & Award Presenter — themed to the active Broadcast Package
   if (activeGraphic && gTypeStr.startsWith('OFFICIAL_')) {
     const resolvedDef = broadcastTemplateRegistry.resolveActiveTemplate(overlayConfig, null, null);
     const template: BroadcastTemplateConfig = {
@@ -63,18 +65,20 @@ export const BroadcastGraphicRenderer: React.FC<BroadcastGraphicRendererProps> =
         activeGraphic={activeGraphic}
         template={template}
         sponsor={relevantSponsor}
+        broadcastPackage={activePackage}
       />
     );
   }
 
+  // Sponsor Cards & Verified Commercial Ads — themed to the active Broadcast Package
   if (
     activeGraphic &&
     (gTypeStr === 'SPONSOR_BRAND_TAKEOVER' ||
       gTypeStr === 'LIVE_AD_STRAP' ||
       gTypeStr === 'LIVE_AD' ||
       gTypeStr === 'LIVE_AD_TAKEOVER' ||
-      (activeGraphic.data?.isVerifiedAd &&
-        (gTypeStr === 'SPONSOR_GRAPHIC' || gTypeStr === 'SPONSOR_SPOTLIGHT')))
+      gTypeStr === 'SPONSOR_GRAPHIC' ||
+      gTypeStr === 'SPONSOR_SPOTLIGHT')
   ) {
     const resolvedDef = broadcastTemplateRegistry.resolveActiveTemplate(overlayConfig, null, null);
     const template: BroadcastTemplateConfig = {
@@ -94,12 +98,15 @@ export const BroadcastGraphicRenderer: React.FC<BroadcastGraphicRendererProps> =
         activeGraphic={activeGraphic}
         template={template}
         matchState={matchState}
+        sponsor={relevantSponsor}
+        broadcastPackage={activePackage}
       />
     );
   }
 
-  // ALL scorebugs, tickers, boundaries (4/6), wickets, squads, and player records
-  // now render exclusively through the new International Ticker Suite.
+  // ALL scorebugs, tickers, boundaries (4/6), wickets, hat-tricks, DRS, over summary,
+  // 50/100 milestones, full scorecard, target/RRR, VS matchup, squads, records & app brand
+  // render through the International Ticker Suite with the active Broadcast Package.
   return (
     <InternationalTickerSuite
       matchState={matchState}

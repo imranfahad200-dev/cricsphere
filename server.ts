@@ -301,6 +301,7 @@ app.use((req, res, next) => {
 const DATA_DIR = path.join(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'academy_db.json');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const USERS_BACKUP_FILE = path.join(DATA_DIR, 'users.backup.json');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const LIVE_MATCH_FILE = path.join(DATA_DIR, 'live_match.json');
 const MATCHES_FILE = path.join(DATA_DIR, 'cricket_matches.json');
@@ -313,9 +314,11 @@ const SPONSOR_PACKAGES_FILE = path.join(DATA_DIR, 'sponsor_packages.json');
 const SPONSOR_PAYMENTS_FILE = path.join(DATA_DIR, 'sponsorship_payments.json');
 const SPONSOR_REQUESTS_FILE = path.join(DATA_DIR, 'sponsorship_requests.json');
 const BOARDS_FILE = path.join(DATA_DIR, 'cricket_boards.json');
+const BOARDS_BACKUP_FILE = path.join(DATA_DIR, 'cricket_boards.backup.json');
 const PLAYERS_FILE = path.join(DATA_DIR, 'cricket_players.json');
 const BOARD_VIEWS_FILE = path.join(DATA_DIR, 'board_views.json');
 const BOARD_EXTRAS_FILE = path.join(DATA_DIR, 'cricket_board_extras.json');
+const BOARD_EXTRAS_BACKUP_FILE = path.join(DATA_DIR, 'cricket_board_extras.backup.json');
 const OTPS_FILE = path.join(DATA_DIR, 'auth_otps.json');
 const VERIFICATION_TOKENS_FILE = path.join(DATA_DIR, 'auth_verification_tokens.json');
 const PLAYER_ANALYSES_FILE = path.join(DATA_DIR, 'player_analyses.json');
@@ -1453,16 +1456,20 @@ function ensureOwnerAccountRecord(users: StoredUser[]): boolean {
 
 function loadUsers(): StoredUser[] {
   ensureDataDir();
-  if (fs.existsSync(USERS_FILE)) {
+  const candidates = [USERS_FILE, USERS_BACKUP_FILE];
+  for (const filePath of candidates) {
+    if (!fs.existsSync(filePath)) continue;
     try {
-      const users: StoredUser[] = JSON.parse(fs.readFileSync(USERS_FILE, 'utf-8'));
-      const updated = ensureOwnerAccountRecord(users);
-      if (updated) {
-        saveUsers(users);
+      const users: StoredUser[] = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+      if (Array.isArray(users) && users.length > 0) {
+        const updated = ensureOwnerAccountRecord(users);
+        if (updated || filePath === USERS_BACKUP_FILE) {
+          saveUsers(users);
+        }
+        return users;
       }
-      return users;
     } catch (e) {
-      console.error('Error reading USERS_FILE', e);
+      console.error(`Error reading ${filePath}`, e);
     }
   }
 
@@ -1562,7 +1569,20 @@ function loadUsers(): StoredUser[] {
 }
 
 function saveUsers(users: StoredUser[]) {
+  ensureDataDir();
+  if (fs.existsSync(USERS_FILE)) {
+    try {
+      fs.copyFileSync(USERS_FILE, USERS_BACKUP_FILE);
+    } catch {
+      // ignore backup copy error
+    }
+  }
   writeJsonAtomic(USERS_FILE, users);
+  try {
+    writeJsonAtomic(USERS_BACKUP_FILE, users);
+  } catch {
+    // ignore secondary backup write error
+  }
 }
 
 function loadSessions(): Record<string, StoredSession> {
@@ -1932,11 +1952,23 @@ function saveSponsorRequests(requests: any[]) {
 
 function loadCricketBoards(): any[] {
   ensureDataDir();
-  if (fs.existsSync(BOARDS_FILE)) {
+  const candidates = [BOARDS_FILE, BOARDS_BACKUP_FILE];
+  for (const filePath of candidates) {
+    if (!fs.existsSync(filePath)) continue;
     try {
-      return JSON.parse(fs.readFileSync(BOARDS_FILE, 'utf-8'));
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        if (filePath === BOARDS_BACKUP_FILE) {
+          try {
+            writeJsonAtomic(BOARDS_FILE, parsed);
+          } catch {
+            // ignore self-heal copy error
+          }
+        }
+        return parsed;
+      }
     } catch (e) {
-      console.error('Error reading BOARDS_FILE', e);
+      console.error(`Error reading ${filePath}`, e);
     }
   }
   return [];
@@ -1944,7 +1976,19 @@ function loadCricketBoards(): any[] {
 
 function saveCricketBoards(boards: any[]) {
   ensureDataDir();
-  fs.writeFileSync(BOARDS_FILE, JSON.stringify(boards, null, 2), 'utf-8');
+  if (fs.existsSync(BOARDS_FILE)) {
+    try {
+      fs.copyFileSync(BOARDS_FILE, BOARDS_BACKUP_FILE);
+    } catch {
+      // ignore backup copy error
+    }
+  }
+  writeJsonAtomic(BOARDS_FILE, boards);
+  try {
+    writeJsonAtomic(BOARDS_BACKUP_FILE, boards);
+  } catch {
+    // ignore secondary backup write error
+  }
 }
 
 function loadCricketPlayers(): any[] {
@@ -2023,29 +2067,170 @@ interface BoardExtrasStore {
   seasons: any[];
   officials: any[];
   pools: any[];
+  revokedOfficialIds?: string[];
 }
 
 function loadCricketBoardExtras(): BoardExtrasStore {
   ensureDataDir();
-  if (fs.existsSync(BOARD_EXTRAS_FILE)) {
+  const emptyStore: BoardExtrasStore = { competitions: [], seasons: [], officials: [], pools: [], revokedOfficialIds: [] };
+  let primaryParsed: BoardExtrasStore | null = null;
+  let backupParsed: BoardExtrasStore | null = null;
+
+  const parseFile = (filePath: string): BoardExtrasStore | null => {
+    if (!fs.existsSync(filePath)) return null;
     try {
-      const parsed = JSON.parse(fs.readFileSync(BOARD_EXTRAS_FILE, 'utf-8'));
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
       return {
         competitions: Array.isArray(parsed?.competitions) ? parsed.competitions : [],
         seasons: Array.isArray(parsed?.seasons) ? parsed.seasons : [],
         officials: Array.isArray(parsed?.officials) ? parsed.officials : [],
         pools: Array.isArray(parsed?.pools) ? parsed.pools : [],
+        revokedOfficialIds: Array.isArray(parsed?.revokedOfficialIds)
+          ? parsed.revokedOfficialIds.filter((id: any) => typeof id === 'string').slice(-300)
+          : [],
       };
     } catch (e) {
-      console.error('Error reading BOARD_EXTRAS_FILE', e);
+      console.error(`Error reading ${filePath}`, e);
+      return null;
     }
+  };
+
+  primaryParsed = parseFile(BOARD_EXTRAS_FILE);
+  backupParsed = parseFile(BOARD_EXTRAS_BACKUP_FILE);
+
+  const countRecords = (s: BoardExtrasStore | null) =>
+    s ? s.competitions.length + s.seasons.length + s.officials.length + s.pools.length : -1;
+
+  if (!primaryParsed && backupParsed) {
+    try {
+      writeJsonAtomic(BOARD_EXTRAS_FILE, backupParsed);
+    } catch {
+      // ignore self-heal error
+    }
+    return backupParsed;
   }
-  return { competitions: [], seasons: [], officials: [], pools: [] };
+  if (primaryParsed && countRecords(primaryParsed) === 0 && backupParsed && countRecords(backupParsed) > 0) {
+    try {
+      writeJsonAtomic(BOARD_EXTRAS_FILE, backupParsed);
+    } catch {
+      // ignore self-heal error
+    }
+    return backupParsed;
+  }
+  return primaryParsed || backupParsed || emptyStore;
 }
 
 function saveCricketBoardExtras(extras: BoardExtrasStore) {
   ensureDataDir();
-  fs.writeFileSync(BOARD_EXTRAS_FILE, JSON.stringify(extras, null, 2), 'utf-8');
+  if (fs.existsSync(BOARD_EXTRAS_FILE)) {
+    try {
+      fs.copyFileSync(BOARD_EXTRAS_FILE, BOARD_EXTRAS_BACKUP_FILE);
+    } catch {
+      // ignore backup copy error
+    }
+  }
+  writeJsonAtomic(BOARD_EXTRAS_FILE, extras);
+  try {
+    writeJsonAtomic(BOARD_EXTRAS_BACKUP_FILE, extras);
+  } catch {
+    // ignore secondary backup write error
+  }
+}
+
+function getNormalizedUserPhones(user: StoredUser | null): string[] {
+  if (!user) return [];
+  const rawList = [user.normalizedPhone, user.localMobile, user.phone];
+  const out = new Set<string>();
+  for (const raw of rawList) {
+    const cleaned = String(raw || '').trim();
+    if (!cleaned) continue;
+    try {
+      const norm = normalizePhone(cleaned);
+      if (norm && norm.length >= 7) out.add(norm);
+    } catch {
+      // ignore invalid format
+    }
+    const digits = cleaned.replace(/\D/g, '');
+    if (digits.length >= 10) out.add(digits.slice(-10));
+  }
+  return Array.from(out);
+}
+
+function matchOfficialToUser(official: any, authUser: StoredUser | null): boolean {
+  if (!official || !authUser) return false;
+  if (official.linkedUserId && official.linkedUserId === authUser.id) return true;
+  const userEmail = isRealUserEmail(authUser.email) ? String(authUser.email || '').trim().toLowerCase() : '';
+  const offEmail = official.linkedUserEmail ? String(official.linkedUserEmail).trim().toLowerCase() : '';
+  if (userEmail && offEmail && userEmail === offEmail) return true;
+  if (official.linkedUserPhone) {
+    const offPhoneRaw = String(official.linkedUserPhone).trim();
+    const offDigits = offPhoneRaw.replace(/\D/g, '');
+    const offTail = offDigits.length >= 10 ? offDigits.slice(-10) : '';
+    const userPhones = getNormalizedUserPhones(authUser);
+    if (userPhones.includes(offPhoneRaw) || (offTail && userPhones.includes(offTail))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function autoHealOfficialLink(extras: BoardExtrasStore, official: any, authUser: StoredUser): boolean {
+  let dirty = false;
+  if (official.linkedUserId !== authUser.id) {
+    official.linkedUserId = authUser.id;
+    dirty = true;
+  }
+  if (!official.linkedUserEmail && isRealUserEmail(authUser.email)) {
+    official.linkedUserEmail = String(authUser.email).trim().toLowerCase();
+    dirty = true;
+  }
+  const phoneKey = String(authUser.normalizedPhone || authUser.localMobile || '').trim();
+  if (!official.linkedUserPhone && phoneKey) {
+    official.linkedUserPhone = phoneKey;
+    dirty = true;
+  }
+  if (dirty) {
+    official.updatedAt = new Date().toISOString();
+    try {
+      saveCricketBoardExtras(extras);
+    } catch {
+      // ignore non-fatal heal error
+    }
+  }
+  return dirty;
+}
+
+function sanitizeOfficialForPublic(o: any) {
+  const clean: any = { ...o };
+  delete clean.mobile;
+  delete clean.phone;
+  delete clean.email;
+  delete clean.cnic;
+  delete clean.linkedUserEmail;
+  delete clean.linkedUserPhone;
+  delete clean.linkedUserId;
+  clean.isAppointedAccount = Boolean(o.linkedUserId || o.linkedUserEmail || o.linkedUserPhone || o.isAppointedAccount);
+  return clean;
+}
+
+function sanitizeOfficialForSelf(o: any, authUserId: string) {
+  const clean: any = { ...o };
+  delete clean.mobile;
+  delete clean.phone;
+  delete clean.email;
+  delete clean.cnic;
+  delete clean.linkedUserEmail;
+  delete clean.linkedUserPhone;
+  clean.linkedUserId = authUserId;
+  clean.isAppointedAccount = true;
+  return clean;
+}
+
+function sanitizeOfficialForAdmin(o: any) {
+  const clean: any = { ...o };
+  delete clean.linkedUserPhone;
+  clean.isAppointedAccount = Boolean(o.linkedUserId || o.linkedUserEmail || o.linkedUserPhone || o.isAppointedAccount);
+  return clean;
 }
 
 function sanitizePlayerForReader(player: any, callerIsAppAdmin: boolean, strictPublic = false) {
@@ -9139,10 +9324,24 @@ app.post('/api/admin/vault/snapshot', (req, res) => {
       },
     },
     clubs_academy: {
-      recordCount: Array.isArray(clubs) ? clubs.length : 0,
+      recordCount:
+        (Array.isArray(clubs) ? clubs.length : 0) +
+        loadCricketBoards().length +
+        loadCricketBoardExtras().officials.length,
       payload: {
         savedAt: createdAt,
         linkedClubs: Array.isArray(clubs) ? clubs.slice(0, 150) : [],
+        cricketBoards: loadCricketBoards().slice(0, 80),
+        cricketBoardExtras: (() => {
+          const ex = loadCricketBoardExtras();
+          return {
+            competitions: ex.competitions.slice(0, 150),
+            seasons: ex.seasons.slice(0, 100),
+            officials: ex.officials.slice(0, 300),
+            pools: ex.pools.slice(0, 200),
+            revokedOfficialIds: (ex.revokedOfficialIds || []).slice(-300),
+          };
+        })(),
       },
     },
     matches_index: {
@@ -9375,6 +9574,60 @@ app.post('/api/admin/vault/restore', (req, res) => {
     : Array.isArray(req.body?.matches)
     ? req.body.matches.slice(0, 500)
     : [];
+  if (Array.isArray(modules.clubs_academy?.cricketBoards) && modules.clubs_academy.cricketBoards.length > 0) {
+    const existingBoards = loadCricketBoards();
+    const bMap = new Map<string, any>(existingBoards.map((b: any) => [b.id, b]));
+    let boardsChanged = false;
+    for (const b of modules.clubs_academy.cricketBoards) {
+      if (b?.id && !bMap.has(b.id)) {
+        bMap.set(b.id, b);
+        boardsChanged = true;
+      }
+    }
+    if (boardsChanged) saveCricketBoards(Array.from(bMap.values()));
+  }
+
+  if (modules.clubs_academy?.cricketBoardExtras && typeof modules.clubs_academy.cricketBoardExtras === 'object') {
+    const incomingEx = modules.clubs_academy.cricketBoardExtras;
+    const currentEx = loadCricketBoardExtras();
+    let exChanged = false;
+    const mergedRevoked = new Set<string>([
+      ...(Array.isArray(currentEx.revokedOfficialIds) ? currentEx.revokedOfficialIds : []),
+      ...(Array.isArray(incomingEx.revokedOfficialIds)
+        ? incomingEx.revokedOfficialIds.filter((id: any) => typeof id === 'string')
+        : []),
+    ]);
+    if (mergedRevoked.size !== (currentEx.revokedOfficialIds || []).length) {
+      currentEx.revokedOfficialIds = Array.from(mergedRevoked).slice(-300);
+      exChanged = true;
+    }
+    const addMissing = (target: any[], src: any[], key: string) => {
+      if (!Array.isArray(src)) return;
+      const map = new Map<string, any>(target.map((x: any) => [x?.[key], x]));
+      for (const item of src) {
+        if (!item?.[key]) continue;
+        if (key === 'officialId' && mergedRevoked.has(item[key])) continue;
+        const prev = map.get(item[key]);
+        if (!prev) {
+          target.push(item);
+          map.set(item[key], item);
+          exChanged = true;
+        } else if (key === 'officialId') {
+          let patched = false;
+          if (!prev.linkedUserId && item.linkedUserId) { prev.linkedUserId = item.linkedUserId; patched = true; }
+          if (!prev.linkedUserEmail && item.linkedUserEmail) { prev.linkedUserEmail = item.linkedUserEmail; patched = true; }
+          if (!prev.linkedUserPhone && item.linkedUserPhone) { prev.linkedUserPhone = item.linkedUserPhone; patched = true; }
+          if (patched) exChanged = true;
+        }
+      }
+    };
+    addMissing(currentEx.competitions, incomingEx.competitions, 'id');
+    addMissing(currentEx.seasons, incomingEx.seasons, 'id');
+    addMissing(currentEx.officials, incomingEx.officials, 'officialId');
+    addMissing(currentEx.pools, incomingEx.pools, 'id');
+    if (exChanged) saveCricketBoardExtras(currentEx);
+  }
+
   if (incomingMatches.length > 0) {
     const existingMatches = loadCricketMatches();
     const byId = new Set(existingMatches.map((m: any) => m?.id).filter(Boolean));
@@ -11581,18 +11834,16 @@ function isMatchCompletedStatus(match: any): boolean {
 function findAnyActiveBoardOfficial(boardId: string, authUser: StoredUser | null): any | null {
   if (!boardId || !authUser) return null;
   const extras = loadCricketBoardExtras();
-  const userEmail = String(authUser.email || '').trim().toLowerCase();
-  return (
+  const matched =
     extras.officials.find((o: any) => {
       if (!o || o.boardId !== boardId) return false;
       if (o.status && o.status !== 'ACTIVE') return false;
-      if (o.linkedUserId && o.linkedUserId === authUser.id) return true;
-      if (userEmail && o.linkedUserEmail && String(o.linkedUserEmail).trim().toLowerCase() === userEmail) {
-        return true;
-      }
-      return false;
-    }) || null
-  );
+      return matchOfficialToUser(o, authUser);
+    }) || null;
+  if (matched) {
+    autoHealOfficialLink(extras, matched, authUser);
+  }
+  return matched;
 }
 
 function hasValidMatchScorerAccess(
@@ -12884,6 +13135,65 @@ app.get('/api/boards/reach/summary', (_req, res) => {
   }
 });
 
+// GET /api/boards/my-appointments (Authenticated caller's own active official appointments across all boards)
+app.get('/api/boards/my-appointments', (req, res) => {
+  try {
+    setNoStoreHeaders(res);
+    const authUser = hasForgedRoleHeader(req) ? null : getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.json({ success: true, authenticated: false, appointments: [], boards: [] });
+    }
+    const extras = loadCricketBoardExtras();
+    const allBoards = loadCricketBoards();
+    const boardMap = new Map<string, any>(allBoards.map((b: any) => [b.id, b]));
+    let anyHealed = false;
+    const appointments: any[] = [];
+    const matchedBoardIds = new Set<string>();
+
+    for (const o of extras.officials) {
+      if (!o || (o.status && o.status !== 'ACTIVE')) continue;
+      if (!matchOfficialToUser(o, authUser)) continue;
+      if (o.linkedUserId !== authUser.id) {
+        o.linkedUserId = authUser.id;
+        anyHealed = true;
+      }
+      if (!o.linkedUserEmail && isRealUserEmail(authUser.email)) {
+        o.linkedUserEmail = String(authUser.email).trim().toLowerCase();
+        anyHealed = true;
+      }
+      const phoneKey = String(authUser.normalizedPhone || authUser.localMobile || '').trim();
+      if (!o.linkedUserPhone && phoneKey) {
+        o.linkedUserPhone = phoneKey;
+        anyHealed = true;
+      }
+      if (o.boardId) matchedBoardIds.add(o.boardId);
+      appointments.push(sanitizeOfficialForSelf(o, authUser.id));
+    }
+
+    if (anyHealed) {
+      try {
+        saveCricketBoardExtras(extras);
+      } catch {
+        // ignore non-fatal heal error
+      }
+    }
+
+    const boards = Array.from(matchedBoardIds)
+      .map((id) => boardMap.get(id))
+      .filter(Boolean)
+      .map((b: any) => sanitizeBoardForReader(b, false));
+
+    return res.json({
+      success: true,
+      authenticated: true,
+      appointments,
+      boards,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to load official appointments' });
+  }
+});
+
 // GET /api/boards/home-showcase (Public zero-PII boards, teams, players, officials, competitions for Home Page sliders)
 app.get('/api/boards/home-showcase', (_req, res) => {
   try {
@@ -12894,14 +13204,7 @@ app.get('/api/boards/home-showcase', (_req, res) => {
     const extras = loadCricketBoardExtras();
     const officials = (extras.officials || [])
       .filter((o: any) => o && o.status === 'ACTIVE' && o.broadcastPublic !== false)
-      .map((o: any) => {
-        const clean: any = { ...o };
-        delete clean.mobile;
-        delete clean.phone;
-        delete clean.email;
-        delete clean.cnic;
-        return clean;
-      });
+      .map(sanitizeOfficialForPublic);
     res.json({
       success: true,
       data: {
@@ -13005,6 +13308,7 @@ app.post('/api/boards/sync', (req, res) => {
     const incomingOfficials = Array.isArray(req.body?.officials) ? req.body.officials : [];
     const incomingPools = Array.isArray(req.body?.pools) ? req.body.pools : [];
 
+    let syncedOfficialsForAdmin: any[] | undefined;
     if (
       incomingCompetitions.length > 0 ||
       incomingSeasons.length > 0 ||
@@ -13012,13 +13316,32 @@ app.post('/api/boards/sync', (req, res) => {
       incomingPools.length > 0
     ) {
       const extras = loadCricketBoardExtras();
+      const revokedSet = new Set<string>(Array.isArray(extras.revokedOfficialIds) ? extras.revokedOfficialIds : []);
       const mergeByKey = (existing: any[], incoming: any[], idKey: string) => {
         const m = new Map<string, any>();
         for (const item of existing) {
           if (item?.[idKey]) m.set(item[idKey], item);
         }
         for (const item of incoming) {
-          if (item?.[idKey]) m.set(item[idKey], item);
+          if (!item?.[idKey]) continue;
+          if (idKey === 'officialId' && revokedSet.has(item[idKey])) continue;
+          const prev = m.get(item[idKey]);
+          if (idKey === 'officialId' && prev) {
+            // Never allow a partial/sanitized client copy to wipe server-authoritative appointment link fields
+            const merged: any = { ...prev, ...item };
+            if (!item.linkedUserId && prev.linkedUserId) merged.linkedUserId = prev.linkedUserId;
+            if (!item.linkedUserEmail && prev.linkedUserEmail) merged.linkedUserEmail = prev.linkedUserEmail;
+            if (!item.linkedUserPhone && prev.linkedUserPhone) merged.linkedUserPhone = prev.linkedUserPhone;
+            if (!item.appointedByUserId && prev.appointedByUserId) merged.appointedByUserId = prev.appointedByUserId;
+            if (!item.appointedAt && prev.appointedAt) merged.appointedAt = prev.appointedAt;
+            if (!item.createdAt && prev.createdAt) merged.createdAt = prev.createdAt;
+            if (typeof item.canManageBoundary !== 'boolean' && typeof prev.canManageBoundary === 'boolean') {
+              merged.canManageBoundary = prev.canManageBoundary;
+            }
+            m.set(item[idKey], merged);
+          } else {
+            m.set(item[idKey], prev ? { ...prev, ...item } : item);
+          }
         }
         return Array.from(m.values());
       };
@@ -13027,12 +13350,14 @@ app.post('/api/boards/sync', (req, res) => {
       extras.officials = mergeByKey(extras.officials, incomingOfficials, 'officialId');
       extras.pools = mergeByKey(extras.pools, incomingPools, 'id');
       saveCricketBoardExtras(extras);
+      syncedOfficialsForAdmin = extras.officials.map(sanitizeOfficialForAdmin);
     }
 
     res.json({
       success: true,
       boards: mergedBoards,
       teams: mergedTeams,
+      officials: syncedOfficialsForAdmin,
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to sync boards and teams' });
@@ -13194,17 +13519,7 @@ app.get('/api/boards/:id/public', (req, res) => {
     const seasons = extras.seasons.filter((s: any) => s.boardId === boardId);
     const officials = extras.officials
       .filter((o: any) => o.boardId === boardId)
-      .map((o: any) => {
-        const clean: any = { ...o };
-        delete clean.mobile;
-        delete clean.phone;
-        delete clean.email;
-        delete clean.cnic;
-        delete clean.linkedUserEmail;
-        delete clean.linkedUserId;
-        clean.isAppointedAccount = Boolean(o.linkedUserId || o.linkedUserEmail);
-        return clean;
-      });
+      .map(sanitizeOfficialForPublic);
     const pools = extras.pools.filter((p: any) => p.boardId === boardId);
 
     const compIdSet = new Set(competitions.map((c: any) => c.id));
@@ -13493,19 +13808,17 @@ function computeServerPolygonAreaSqKm(points: { lat: number; lng: number }[]): n
 function findAuthorizedBoardOfficial(boardId: string, authUser: StoredUser | null): any | null {
   if (!authUser) return null;
   const extras = loadCricketBoardExtras();
-  const userEmail = String(authUser.email || '').trim().toLowerCase();
-  return (
+  const matched =
     extras.officials.find((o: any) => {
       if (!o || o.boardId !== boardId) return false;
       if (o.status && o.status !== 'ACTIVE') return false;
       if (o.canManageBoundary === false) return false;
-      if (o.linkedUserId && o.linkedUserId === authUser.id) return true;
-      if (userEmail && o.linkedUserEmail && String(o.linkedUserEmail).trim().toLowerCase() === userEmail) {
-        return true;
-      }
-      return false;
-    }) || null
-  );
+      return matchOfficialToUser(o, authUser);
+    }) || null;
+  if (matched) {
+    autoHealOfficialLink(extras, matched, authUser);
+  }
+  return matched;
 }
 
 // GET /api/boards/:id/boundary (Public boundary read + caller edit capability)
@@ -13522,6 +13835,7 @@ app.get('/api/boards/:id/boundary', (req, res) => {
     const isAdmin = Boolean(authUser && isAuthoritativeAppAdmin(authUser));
     const officialMatch = isAdmin ? null : findAuthorizedBoardOfficial(boardId, authUser);
     const officialAny = isAdmin ? null : findAnyActiveBoardOfficial(boardId, authUser);
+    const selfOfficial = officialAny || officialMatch;
 
     return res.json({
       success: true,
@@ -13532,6 +13846,7 @@ app.get('/api/boards/:id/boundary', (req, res) => {
       editRole: isAdmin ? 'APP_ADMIN' : officialMatch ? 'BOARD_OFFICIAL' : null,
       officialRole: officialMatch?.officialRole || officialAny?.officialRole || officialAny?.designation || null,
       officialId: officialMatch?.officialId || officialAny?.officialId || null,
+      myOfficial: authUser && selfOfficial ? sanitizeOfficialForSelf(selfOfficial, authUser.id) : null,
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to load board boundary' });
@@ -13843,7 +14158,7 @@ app.delete('/api/boards/:boardId/teams/:teamId/boundary', (req, res) => {
   }
 });
 
-// GET /api/boards/:id/officials/candidates (App Admin Only: list registered users to appoint as Board Official)
+// GET /api/boards/:id/officials/candidates (App Admin Only: list ALL registered users — online AND offline — to appoint as Board Official)
 app.get('/api/boards/:id/officials/candidates', (req, res) => {
   try {
     const adminCheck = requireStrictAppAdmin(req);
@@ -13854,29 +14169,78 @@ app.get('/api/boards/:id/officials/candidates', (req, res) => {
     const extras = loadCricketBoardExtras();
     const boardOfficials = extras.officials.filter((o: any) => o.boardId === boardId);
     const users = loadUsers();
+    const sessions = loadSessions();
+    const nowMs = Date.now();
+    const onlineThreshold = nowMs - 5 * 60_000;
 
-    const candidates = users.map((u: StoredUser) => {
-      const uEmail = String(u.email || '').trim().toLowerCase();
-      const matched = boardOfficials.find(
-        (o: any) =>
-          (o.linkedUserId && o.linkedUserId === u.id) ||
-          (uEmail && o.linkedUserEmail && String(o.linkedUserEmail).trim().toLowerCase() === uEmail)
-      );
-      return {
-        id: u.id,
-        name: u.name || 'User',
-        email: isRealUserEmail(u.email) ? u.email : '',
-        mobile: u.localMobile || u.normalizedPhone || '',
-        role: u.role,
-        photoUrl: u.avatar || undefined,
-        isAlreadyOfficial: Boolean(matched),
-        officialId: matched?.officialId,
-        officialRole: matched?.officialRole,
-        canManageBoundary: matched ? matched.canManageBoundary !== false : false,
-      };
-    });
+    const activeSessionCounts = new Map<string, number>();
+    const onlineUserIds = new Set<string>();
+    const lastSessionActivity = new Map<string, string>();
+    for (const s of Object.values(sessions)) {
+      if (!s || !s.userId) continue;
+      if (s.expiresAt > nowMs) {
+        activeSessionCounts.set(s.userId, (activeSessionCounts.get(s.userId) || 0) + 1);
+      }
+      const actMs = Date.parse(s.lastActivityAt || '');
+      if (Number.isFinite(actMs)) {
+        if (s.expiresAt > nowMs && actMs >= onlineThreshold) {
+          onlineUserIds.add(s.userId);
+        }
+        const prev = lastSessionActivity.get(s.userId);
+        if (!prev || actMs > Date.parse(prev)) {
+          lastSessionActivity.set(s.userId, s.lastActivityAt);
+        }
+      }
+    }
 
-    return res.json({ success: true, candidates });
+    const candidates = users
+      .map((u: StoredUser) => {
+        const matched = boardOfficials.find((o: any) => matchOfficialToUser(o, u));
+        const isOnline = onlineUserIds.has(u.id);
+        const lastSeenAt =
+          lastSessionActivity.get(u.id) ||
+          u.locationTelemetry?.lastSeenAt ||
+          u.securityMetadata?.lastLoginAt ||
+          u.updatedAt ||
+          u.createdAt ||
+          null;
+        return {
+          id: u.id,
+          name: u.name || 'User',
+          email: isRealUserEmail(u.email) ? u.email : '',
+          mobile: u.localMobile || u.normalizedPhone || u.phone || '',
+          role: u.role || 'user',
+          accountStatus: u.accountStatus || 'ACTIVE',
+          isAppAdmin: isAuthoritativeAppAdmin(u),
+          photoUrl: u.avatar || undefined,
+          isOnline,
+          activeSessions: activeSessionCounts.get(u.id) || 0,
+          lastSeenAt,
+          isAlreadyOfficial: Boolean(matched),
+          officialId: matched?.officialId,
+          officialRole: matched?.officialRole,
+          officialStatus: matched?.status || null,
+          canManageBoundary: matched ? matched.canManageBoundary !== false : false,
+        };
+      })
+      .sort((a, b) => {
+        if (a.isAlreadyOfficial !== b.isAlreadyOfficial) return a.isAlreadyOfficial ? -1 : 1;
+        if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+        const tA = a.lastSeenAt ? Date.parse(a.lastSeenAt) : 0;
+        const tB = b.lastSeenAt ? Date.parse(b.lastSeenAt) : 0;
+        if (tB !== tA) return tB - tA;
+        return a.name.localeCompare(b.name);
+      });
+
+    const onlineCount = candidates.filter((c) => c.isOnline).length;
+    const stats = {
+      total: candidates.length,
+      online: onlineCount,
+      offline: candidates.length - onlineCount,
+      appointed: candidates.filter((c) => c.isAlreadyOfficial).length,
+    };
+
+    return res.json({ success: true, candidates, stats });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to load user candidates' });
   }
@@ -13908,12 +14272,10 @@ app.post('/api/boards/:id/officials/appoint', (req, res) => {
     }
 
     const extras = loadCricketBoardExtras();
-    const targetEmail = isRealUserEmail(targetUser.email) ? targetUser.email : undefined;
+    const targetEmail = isRealUserEmail(targetUser.email) ? String(targetUser.email).trim().toLowerCase() : undefined;
+    const targetPhone = String(targetUser.normalizedPhone || targetUser.localMobile || '').trim() || undefined;
     const existingIdx = extras.officials.findIndex(
-      (o: any) =>
-        o.boardId === boardId &&
-        ((o.linkedUserId && o.linkedUserId === targetUser.id) ||
-          (targetEmail && o.linkedUserEmail && String(o.linkedUserEmail).toLowerCase() === targetEmail.toLowerCase()))
+      (o: any) => o.boardId === boardId && matchOfficialToUser(o, targetUser)
     );
     const now = new Date().toISOString();
 
@@ -13926,7 +14288,8 @@ app.post('/api/boards/:id/officials/appoint', (req, res) => {
         designation: designation || officialRole,
         status: 'ACTIVE',
         linkedUserId: targetUser.id,
-        linkedUserEmail: targetEmail,
+        linkedUserEmail: targetEmail ?? extras.officials[existingIdx].linkedUserEmail,
+        linkedUserPhone: targetPhone ?? extras.officials[existingIdx].linkedUserPhone,
         canManageBoundary,
         appointedByUserId: adminCheck.user.id,
         appointedAt: now,
@@ -13949,6 +14312,7 @@ app.post('/api/boards/:id/officials/appoint', (req, res) => {
         broadcastPublic: true,
         linkedUserId: targetUser.id,
         linkedUserEmail: targetEmail,
+        linkedUserPhone: targetPhone,
         canManageBoundary,
         appointedByUserId: adminCheck.user.id,
         appointedAt: now,
@@ -13958,6 +14322,9 @@ app.post('/api/boards/:id/officials/appoint', (req, res) => {
       extras.officials.push(savedOfficial);
     }
 
+    if (Array.isArray(extras.revokedOfficialIds) && extras.revokedOfficialIds.includes(savedOfficial.officialId)) {
+      extras.revokedOfficialIds = extras.revokedOfficialIds.filter((id) => id !== savedOfficial.officialId);
+    }
     saveCricketBoardExtras(extras);
 
     const existingOfficialIds = Array.isArray(boards[boardIdx].officialIds) ? boards[boardIdx].officialIds : [];
@@ -13970,14 +14337,42 @@ app.post('/api/boards/:id/officials/appoint', (req, res) => {
       saveCricketBoards(boards);
     }
 
-    const safeOfficial = { ...savedOfficial };
-    delete safeOfficial.linkedUserEmail;
     return res.status(201).json({
       success: true,
-      official: { ...safeOfficial, isAppointedAccount: true },
+      official: sanitizeOfficialForAdmin(savedOfficial),
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Failed to appoint user as board official' });
+  }
+});
+
+// PATCH /api/boards/:id/officials/:officialId/status (App Admin Only: activate/deactivate board official persistently)
+app.patch('/api/boards/:id/officials/:officialId/status', (req, res) => {
+  try {
+    const adminCheck = requireStrictAppAdmin(req);
+    if ('status' in adminCheck) {
+      return res.status(adminCheck.status).json({ error: adminCheck.error });
+    }
+    const boardId = String(req.params.id || '').trim();
+    const officialId = String(req.params.officialId || '').trim();
+    const status = req.body?.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE';
+
+    const extras = loadCricketBoardExtras();
+    const idx = extras.officials.findIndex(
+      (o: any) => o.boardId === boardId && o.officialId === officialId
+    );
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Board official not found.' });
+    }
+    extras.officials[idx] = {
+      ...extras.officials[idx],
+      status,
+      updatedAt: new Date().toISOString(),
+    };
+    saveCricketBoardExtras(extras);
+    return res.json({ success: true, official: sanitizeOfficialForAdmin(extras.officials[idx]) });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to update official status' });
   }
 });
 
@@ -13996,7 +14391,10 @@ app.delete('/api/boards/:id/officials/:officialId/appointment', (req, res) => {
     extras.officials = extras.officials.filter(
       (o: any) => !(o.boardId === boardId && o.officialId === officialId)
     );
-    if (extras.officials.length !== beforeLen) {
+    const revokedSet = new Set<string>(Array.isArray(extras.revokedOfficialIds) ? extras.revokedOfficialIds : []);
+    revokedSet.add(officialId);
+    extras.revokedOfficialIds = Array.from(revokedSet).slice(-300);
+    if (extras.officials.length !== beforeLen || revokedSet.size > 0) {
       saveCricketBoardExtras(extras);
     }
 

@@ -30,6 +30,7 @@ import { broadcastAccessService } from './broadcastAccessService';
 import { boardService } from './boardService';
 import { BoardOfficialImageResolver } from './boardOfficialImageResolver';
 import { formatDeliveryBadge } from '../utils/deliveryNotation';
+import { buildMatchScorecardData } from '../utils/broadcastScorecard';
 import {
   BUILTIN_BROADCAST_TEMPLATES,
   DEFAULT_AUTOPILOT_RULES,
@@ -867,7 +868,10 @@ class BroadcastService {
 
   public setActiveGraphic(
     matchId: string,
-    graphic: Omit<BroadcastActiveGraphic, 'id' | 'startedAt' | 'source' | 'priority'> & { priority?: number },
+    graphic: Omit<BroadcastActiveGraphic, 'id' | 'startedAt' | 'source' | 'priority'> & {
+      priority?: number;
+      source?: 'AUTOPILOT' | 'MANUAL_OPERATOR';
+    },
     broadcastAcrossTabs = true
   ): BroadcastActiveGraphic {
     if (this.graphicTimers.has(matchId)) {
@@ -913,9 +917,9 @@ class BroadcastService {
     }
 
     const fullGraphic: BroadcastActiveGraphic = {
-      id: `ag_man_${Date.now()}`,
+      id: `ag_${graphic.source === 'AUTOPILOT' ? 'auto' : 'man'}_${Date.now()}`,
       startedAt: Date.now(),
-      source: 'MANUAL_OPERATOR',
+      source: graphic.source || 'MANUAL_OPERATOR',
       priority: graphic.priority ?? 999, // Manual operator has ultimate authority
       ...graphic,
     };
@@ -969,6 +973,39 @@ class BroadcastService {
     }
 
     return fullGraphic;
+  }
+
+  /**
+   * Plays the transparent 3D flipping Scorecard graphic:
+   * 10s Batting Side -> smooth 3D flip -> 10s Bowling Side (20s total).
+   * Used automatically at the end of every innings and manually by Admins.
+   */
+  public playInningsFlipScorecard(
+    matchId: string,
+    inningsNumber?: 1 | 2,
+    options?: { source?: 'AUTOPILOT' | 'MANUAL_OPERATOR'; flipPhaseSeconds?: number }
+  ): BroadcastActiveGraphic {
+    const matchState = this.getBroadcastState(matchId);
+    const scorecard = buildMatchScorecardData(matchId, matchState, inningsNumber);
+    const flipPhaseSeconds = options?.flipPhaseSeconds ?? 10;
+    const totalDuration = flipPhaseSeconds * 2;
+    const source = options?.source ?? 'MANUAL_OPERATOR';
+    const innLabel = scorecard.inningsNumber === 2 ? '2nd Innings' : '1st Innings';
+
+    return this.setActiveGraphic(matchId, {
+      type: 'FULL_SCORECARD',
+      durationSeconds: totalDuration,
+      title: `${scorecard.battingTeamShort} Scorecard (${innLabel})`,
+      subtitle: `${scorecard.battingTeamShort} ${scorecard.totalRuns}/${scorecard.wickets} (${scorecard.overs} ov)`,
+      source,
+      priority: source === 'MANUAL_OPERATOR' ? 999 : 990,
+      innings: scorecard.inningsNumber,
+      data: {
+        scorecard,
+        inningsNumber: scorecard.inningsNumber,
+        flipPhaseSeconds,
+      },
+    });
   }
 
   /**
@@ -1841,7 +1878,7 @@ class BroadcastService {
     // Milestones check
     this.detectMilestones(match, currentInnings);
 
-    // Innings break check
+    // Innings break check — auto-play 20s transparent flipping Scorecard (10s Batting -> 10s Bowling)
     if (match.status === 'Innings Break' && prev?.status !== 'Innings Break') {
       this.emitEvent(match.id, {
         type: 'INNINGS_BREAK',
@@ -1854,12 +1891,17 @@ class BroadcastService {
         },
       });
 
-      // Trigger Innings-End performance graphics: Best Bowler & Top 5 Batters (#1 featured)
+      // Emit innings stats history and immediately take the 20s flipping Scorecard live
       this.handleInningsEndPerformance(match, 1);
+      this.playInningsFlipScorecard(match.id, 1, { source: 'AUTOPILOT', flipPhaseSeconds: 10 });
     }
 
-    // Match completed check
+    // Match completed check — auto-play final innings 20s transparent flipping Scorecard
     if (match.status === 'Completed' && prev?.status !== 'Completed') {
+      const finalInnings: 1 | 2 =
+        match.innings2 && (match.innings2.batsmen.length > 0 || match.innings2.legalBallsBowled > 0)
+          ? 2
+          : 1;
       this.emitEvent(match.id, {
         type: 'MATCH_RESULT',
         title: 'MATCH COMPLETED',
@@ -1870,8 +1912,9 @@ class BroadcastService {
         },
       });
 
-      // Trigger Innings-End performance graphics for final innings
-      this.handleInningsEndPerformance(match, match.currentInningsNumber || 2);
+      // Emit innings stats history and immediately take the 20s flipping Scorecard live
+      this.handleInningsEndPerformance(match, finalInnings);
+      this.playInningsFlipScorecard(match.id, finalInnings, { source: 'AUTOPILOT', flipPhaseSeconds: 10 });
     }
 
     this.previousSnapshots.set(match.id, {
@@ -3055,8 +3098,8 @@ class BroadcastService {
         evType = 'INNINGS_BREAK';
         title = 'INNINGS BREAK';
         description = `First innings concluded. Target set.`;
-        gType = 'INNINGS_BREAK';
-        duration = 12;
+        gType = 'FULL_SCORECARD';
+        duration = 20;
         prio = 10;
         break;
       case 'MATCH_RESULT':

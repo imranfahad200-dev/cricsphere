@@ -11,6 +11,7 @@ import { broadcastService } from '../../services/broadcastService';
 import { boardService } from '../../services/boardService';
 import { cricketEngine } from '../../services/cricketEngine';
 import { BoardOfficialImageResolver } from '../../services/boardOfficialImageResolver';
+import { buildMatchScorecardData } from '../../utils/broadcastScorecard';
 import {
   Zap,
   Play,
@@ -72,7 +73,7 @@ export const OperatorOverrideDeck: React.FC<OperatorOverrideDeckProps> = ({
   const [overrideDuration, setOverrideDuration] = useState<number>(6);
   const [secondsRemaining, setSecondsRemaining] = useState<number>(0);
   const [activeCategory, setActiveCategory] = useState<DeckCategory>('ALL');
-  const [tournamentTeamRole, setTournamentTeamRole] = useState<'batting' | 'bowling'>('batting');
+  const [scorecardInnings, setScorecardInnings] = useState<1 | 2 | undefined>(undefined);
   const [selectedSponsorId, setSelectedSponsorId] = useState<string>('none');
   const [boardOfficials, setBoardOfficials] = useState<BoardOfficial[]>([]);
   const [queueExpanded, setQueueExpanded] = useState<boolean>(false);
@@ -133,18 +134,20 @@ export const OperatorOverrideDeck: React.FC<OperatorOverrideDeckProps> = ({
   const triggerGraphic = (
     type: BroadcastGraphicType,
     label: string,
-    customData?: Record<string, any>
+    customData?: Record<string, any>,
+    durationOverride?: number
   ) => {
+    const duration = durationOverride ?? overrideDuration;
     const graphic = broadcastService.setActiveGraphic(matchId, {
       type,
-      durationSeconds: overrideDuration,
+      durationSeconds: duration,
       title: label,
       subtitle: matchState?.competitionName || 'Live Broadcast',
       data: { ...customData, ...sponsorPayload() },
       priority: 999,
     });
     setActiveGraphic(graphic);
-    onNotify?.(`ON-AIR: ${label} (${overrideDuration}s)`);
+    onNotify?.(`ON-AIR: ${label} (${duration}s)`);
   };
 
   const handleAddToQueue = (
@@ -152,39 +155,43 @@ export const OperatorOverrideDeck: React.FC<OperatorOverrideDeckProps> = ({
     title: string,
     subtitle?: string,
     customData?: Record<string, any>,
-    category?: string
+    category?: string,
+    durationOverride?: number
   ) => {
+    const duration = durationOverride ?? overrideDuration;
     broadcastService.addToQueue(matchId, {
       type,
       title,
       subtitle: subtitle || matchState?.competitionName || 'Live Broadcast',
       category: category || activeCategory,
-      durationSeconds: overrideDuration,
+      durationSeconds: duration,
       data: { ...customData, ...sponsorPayload() },
     });
     setQueueExpanded(true);
-    onNotify?.(`Queued: ${title} (${overrideDuration}s)`);
+    onNotify?.(`Queued: ${title} (${duration}s)`);
   };
 
   const handleCueToPreview = (
     type: BroadcastGraphicType,
     title: string,
     subtitle?: string,
-    customData?: Record<string, any>
+    customData?: Record<string, any>,
+    durationOverride?: number
   ) => {
+    const duration = durationOverride ?? overrideDuration;
     const previewItem: BroadcastGraphicQueueItem = {
       id: `preview_${Date.now()}`,
       type,
       title,
       subtitle: subtitle || matchState?.competitionName || 'Live Broadcast',
       category: activeCategory,
-      durationSeconds: overrideDuration,
+      durationSeconds: duration,
       data: { ...customData, ...sponsorPayload() },
       createdAt: Date.now(),
       status: 'PENDING',
     };
     broadcastService.setPreviewGraphic(matchId, previewItem);
-    onNotify?.(`Cued in Preview: ${title}`);
+    onNotify?.(`Cued in Preview: ${title} (${duration}s)`);
   };
 
   const handleTakeLive = (queueItemId?: string) => {
@@ -198,7 +205,12 @@ export const OperatorOverrideDeck: React.FC<OperatorOverrideDeckProps> = ({
 
   const handleTakeFromPreview = () => {
     if (!previewGraphic) return;
-    triggerGraphic(previewGraphic.type, previewGraphic.title, previewGraphic.data);
+    triggerGraphic(
+      previewGraphic.type,
+      previewGraphic.title,
+      previewGraphic.data,
+      previewGraphic.durationSeconds
+    );
   };
 
   const handleMoveQueueItem = (index: number, direction: 'UP' | 'DOWN') => {
@@ -235,43 +247,49 @@ export const OperatorOverrideDeck: React.FC<OperatorOverrideDeckProps> = ({
     onNotify?.('Cleared active graphic.');
   };
 
-  const handleTournamentLeaders = (kind: 'batters' | 'bowlers', action: 'LIVE' | 'QUEUE' | 'PREVIEW') => {
-    if (action === 'LIVE') {
-      const res =
-        kind === 'batters'
-          ? broadcastService.triggerTournamentTopBatters(matchId, {
-              teamRole: tournamentTeamRole,
-              durationSeconds: overrideDuration,
-            })
-          : broadcastService.triggerTournamentTopBowlers(matchId, {
-              teamRole: tournamentTeamRole,
-              durationSeconds: overrideDuration,
-            });
-      if (res.graphic) setActiveGraphic(res.graphic);
-      onNotify?.(res.message);
-      return;
-    }
-
-    const performers = broadcastService.getTournamentTopPerformers(matchId, tournamentTeamRole);
+  const handleScorecardGraphic = (
+    mode: 'FULL' | 'BATTING' | 'BOWLING',
+    action: 'LIVE' | 'QUEUE' | 'PREVIEW',
+    explicitInnings?: 1 | 2
+  ) => {
+    const chosenInnings = explicitInnings ?? scorecardInnings;
+    const scorecard = buildMatchScorecardData(matchId, matchState, chosenInnings);
     const type: BroadcastGraphicType =
-      kind === 'batters' ? 'TOURNAMENT_TOP_2_BATTERS' : 'TOURNAMENT_TOP_2_BOWLERS';
-    const title = `${performers.teamName} — Top 2 ${kind === 'batters' ? 'Batters' : 'Bowlers'}`;
+      mode === 'BATTING'
+        ? 'BATTING_SCORECARD'
+        : mode === 'BOWLING'
+        ? 'BOWLING_SCORECARD'
+        : 'FULL_SCORECARD';
+    const innLabel = scorecard.inningsNumber === 2 ? '2nd Inn' : '1st Inn';
+    const label =
+      mode === 'BATTING'
+        ? `${scorecard.battingTeamShort} Batting Card (${innLabel})`
+        : mode === 'BOWLING'
+        ? `${scorecard.bowlingTeamShort} Bowling Card (${innLabel})`
+        : `${scorecard.battingTeamShort} Scorecard (${innLabel})`;
+    const subtitle = `${scorecard.battingTeamShort} ${scorecard.totalRuns}/${scorecard.wickets} (${scorecard.overs} ov)`;
+    const duration = mode === 'FULL' ? 20 : 10;
     const data = {
-      tournamentId: performers.tournamentId,
-      tournamentName: performers.tournamentName,
-      teamId: performers.teamId,
-      teamName: performers.teamName,
-      teamLogo: performers.teamLogo,
-      ...(kind === 'batters'
-        ? { batters: performers.top2Batters }
-        : { bowlers: performers.top2Bowlers }),
-      performerType: kind,
+      scorecard,
+      inningsNumber: scorecard.inningsNumber,
+      flipPhaseSeconds: 10,
     };
 
-    if (action === 'QUEUE') {
-      handleAddToQueue(type, title, performers.tournamentName, data, 'LEADERS');
+    if (action === 'LIVE') {
+      if (mode === 'FULL') {
+        const g = broadcastService.playInningsFlipScorecard(matchId, scorecard.inningsNumber as 1 | 2, {
+          source: 'MANUAL_OPERATOR',
+          flipPhaseSeconds: 10,
+        });
+        setActiveGraphic(g);
+        onNotify?.(`ON-AIR: ${label} — 10s Batting ⇄ 10s Bowling`);
+      } else {
+        triggerGraphic(type, label, data, duration);
+      }
+    } else if (action === 'QUEUE') {
+      handleAddToQueue(type, label, subtitle, data, 'LEADERS', duration);
     } else {
-      handleCueToPreview(type, title, performers.tournamentName, data);
+      handleCueToPreview(type, label, subtitle, data, duration);
     }
   };
 
@@ -366,7 +384,7 @@ export const OperatorOverrideDeck: React.FC<OperatorOverrideDeckProps> = ({
   const categoryTabs: { id: DeckCategory; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'ALL', label: 'All', icon: Layers },
     { id: 'EVENTS', label: 'Events & Flash', icon: Flame },
-    { id: 'LEADERS', label: 'Leaders & Milestones', icon: Trophy },
+    { id: 'LEADERS', label: 'Scorecards & Milestones', icon: ListOrdered },
     { id: 'SCOREBUGS', label: 'Scorebugs', icon: Tv },
     { id: 'OFFICIALS', label: 'Officials', icon: Shield },
     { id: 'SPONSORS', label: 'Sponsors', icon: DollarSign },
@@ -399,6 +417,13 @@ export const OperatorOverrideDeck: React.FC<OperatorOverrideDeckProps> = ({
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
+            <button
+              onClick={() => handleScorecardGraphic('FULL', 'LIVE')}
+              className="px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-[11px] font-black text-white flex items-center gap-1 transition shadow-sm"
+              title="Play transparent 3D flipping Scorecard (10s Batting → 10s Bowling)"
+            >
+              <ListOrdered className="w-3.5 h-3.5" /> Scorecard 20s
+            </button>
             <button
               onClick={handleSkip}
               disabled={!activeGraphic}
@@ -707,37 +732,33 @@ export const OperatorOverrideDeck: React.FC<OperatorOverrideDeckProps> = ({
         </div>
       ) : (
         <div className="space-y-3">
-          {/* Team toggle shown when viewing Tournament Leaders */}
           {activeCategory === 'LEADERS' && (
-            <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--cs-surface-inset)] border border-amber-500/35 text-xs">
-              <span className="font-bold text-amber-400 flex items-center gap-1.5">
-                <Trophy className="w-3.5 h-3.5" /> Leaders Team Scope
+            <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--cs-surface-inset)] border border-cyan-500/35 text-xs">
+              <span className="font-bold text-cyan-300 flex items-center gap-1.5">
+                <ListOrdered className="w-3.5 h-3.5" /> Flip Scorecard Innings (10s Bat ⇄ 10s Bowl)
               </span>
               <div className="inline-flex rounded-lg bg-[var(--cs-surface)] p-0.5 border border-[var(--cs-border)]">
-                <button
-                  onClick={() => setTournamentTeamRole('batting')}
-                  className={`px-3 py-1 rounded-md text-[11px] font-bold transition ${
-                    tournamentTeamRole === 'batting'
-                      ? 'bg-amber-500 text-slate-950'
-                      : 'text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)]'
-                  }`}
-                >
-                  Batting ({matchState?.battingTeamShort || 'Bat'})
-                </button>
-                <button
-                  onClick={() => setTournamentTeamRole('bowling')}
-                  className={`px-3 py-1 rounded-md text-[11px] font-bold transition ${
-                    tournamentTeamRole === 'bowling'
-                      ? 'bg-[var(--cs-accent)] text-[var(--cs-accent-ink)]'
-                      : 'text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)]'
-                  }`}
-                >
-                  Bowling ({matchState?.bowlingTeamShort || 'Bowl'})
-                </button>
+                {([
+                  { id: undefined, label: 'Auto' },
+                  { id: 1 as const, label: '1st Inn' },
+                  { id: 2 as const, label: '2nd Inn' },
+                ]).map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => setScorecardInnings(opt.id)}
+                    className={`px-3 py-1 rounded-md text-[11px] font-bold transition ${
+                      scorecardInnings === opt.id
+                        ? 'bg-cyan-600 text-white'
+                        : 'text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
           )}
-
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
             {/* EVENTS & FLASH */}
             {(activeCategory === 'ALL' || activeCategory === 'EVENTS') && (
@@ -842,9 +863,9 @@ export const OperatorOverrideDeck: React.FC<OperatorOverrideDeckProps> = ({
                   accentClass: 'text-indigo-400',
                   badgeClass: 'bg-indigo-900/60 text-indigo-200',
                   btnClass: 'bg-indigo-600 hover:bg-indigo-500',
-                  onLive: () => triggerGraphic('BATTER_MILESTONE', '50 RUNS MILESTONE'),
-                  onQueue: () => handleAddToQueue('BATTER_MILESTONE', '50 RUNS MILESTONE'),
-                  onPreview: () => handleCueToPreview('BATTER_MILESTONE', '50 RUNS MILESTONE'),
+                  onLive: () => triggerGraphic('BATTER_50', '50 RUNS MILESTONE'),
+                  onQueue: () => handleAddToQueue('BATTER_50', '50 RUNS MILESTONE'),
+                  onPreview: () => handleCueToPreview('BATTER_50', '50 RUNS MILESTONE'),
                 })}
                 {renderTile({
                   key: 'century',
@@ -856,37 +877,51 @@ export const OperatorOverrideDeck: React.FC<OperatorOverrideDeckProps> = ({
                   accentClass: 'text-amber-400',
                   badgeClass: 'bg-amber-900/60 text-amber-200',
                   btnClass: 'bg-amber-600 hover:bg-amber-500',
-                  onLive: () => triggerGraphic('BATTER_MILESTONE', '100 RUNS CENTURY'),
-                  onQueue: () => handleAddToQueue('BATTER_MILESTONE', '100 RUNS CENTURY'),
-                  onPreview: () => handleCueToPreview('BATTER_MILESTONE', '100 RUNS CENTURY'),
+                  onLive: () => triggerGraphic('BATTER_100', '100 RUNS CENTURY'),
+                  onQueue: () => handleAddToQueue('BATTER_100', '100 RUNS CENTURY'),
+                  onPreview: () => handleCueToPreview('BATTER_100', '100 RUNS CENTURY'),
                 })}
                 {renderTile({
-                  key: 'top_batters',
-                  title: 'TOP 2 BATTERS',
-                  subtitle: 'Tournament leaders',
-                  badge: 'Leaders',
+                  key: 'full_scorecard',
+                  title: 'FLIP SCORECARD',
+                  subtitle: '10s Bat ⇄ 10s Bowl (20s)',
+                  badge: '20s Auto',
+                  icon: ListOrdered,
+                  borderClass: 'border-cyan-500/70 hover:border-cyan-300',
+                  accentClass: 'text-cyan-300',
+                  badgeClass: 'bg-cyan-900/60 text-cyan-200',
+                  btnClass: 'bg-cyan-600 hover:bg-cyan-500',
+                  onLive: () => handleScorecardGraphic('FULL', 'LIVE'),
+                  onQueue: () => handleScorecardGraphic('FULL', 'QUEUE'),
+                  onPreview: () => handleScorecardGraphic('FULL', 'PREVIEW'),
+                })}
+                {renderTile({
+                  key: 'batting_scorecard',
+                  title: 'BATTING CARD',
+                  subtitle: 'Transparent 10s card',
+                  badge: '10s',
                   icon: Trophy,
                   borderClass: 'border-amber-600/60 hover:border-amber-400',
                   accentClass: 'text-amber-400',
                   badgeClass: 'bg-amber-900/60 text-amber-200',
                   btnClass: 'bg-amber-600 hover:bg-amber-500',
-                  onLive: () => handleTournamentLeaders('batters', 'LIVE'),
-                  onQueue: () => handleTournamentLeaders('batters', 'QUEUE'),
-                  onPreview: () => handleTournamentLeaders('batters', 'PREVIEW'),
+                  onLive: () => handleScorecardGraphic('BATTING', 'LIVE'),
+                  onQueue: () => handleScorecardGraphic('BATTING', 'QUEUE'),
+                  onPreview: () => handleScorecardGraphic('BATTING', 'PREVIEW'),
                 })}
                 {renderTile({
-                  key: 'top_bowlers',
-                  title: 'TOP 2 BOWLERS',
-                  subtitle: 'Tournament leaders',
-                  badge: 'Leaders',
+                  key: 'bowling_scorecard',
+                  title: 'BOWLING CARD',
+                  subtitle: 'Transparent 10s card',
+                  badge: '10s',
                   icon: Target,
                   borderClass: 'border-emerald-600/60 hover:border-emerald-400',
                   accentClass: 'text-emerald-400',
                   badgeClass: 'bg-emerald-900/60 text-emerald-200',
                   btnClass: 'bg-emerald-600 hover:bg-emerald-500',
-                  onLive: () => handleTournamentLeaders('bowlers', 'LIVE'),
-                  onQueue: () => handleTournamentLeaders('bowlers', 'QUEUE'),
-                  onPreview: () => handleTournamentLeaders('bowlers', 'PREVIEW'),
+                  onLive: () => handleScorecardGraphic('BOWLING', 'LIVE'),
+                  onQueue: () => handleScorecardGraphic('BOWLING', 'QUEUE'),
+                  onPreview: () => handleScorecardGraphic('BOWLING', 'PREVIEW'),
                 })}
               </>
             )}

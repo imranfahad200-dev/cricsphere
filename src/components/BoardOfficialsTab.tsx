@@ -73,19 +73,33 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
       email: string;
       mobile: string;
       role: string;
+      accountStatus?: string;
+      isAppAdmin?: boolean;
       photoUrl?: string;
+      isOnline: boolean;
+      activeSessions?: number;
+      lastSeenAt?: string | null;
       isAlreadyOfficial: boolean;
       officialId?: string;
       officialRole?: string;
+      officialStatus?: 'ACTIVE' | 'INACTIVE' | null;
       canManageBoundary: boolean;
     }[]
   >([]);
+  const [candidateStats, setCandidateStats] = useState<{
+    total: number;
+    online: number;
+    offline: number;
+    appointed: number;
+  } | null>(null);
+  const [candidateStatusFilter, setCandidateStatusFilter] = useState<'ALL' | 'ONLINE' | 'OFFLINE'>('ALL');
   const [candidateSearch, setCandidateSearch] = useState('');
   const [selectedCandidateId, setSelectedCandidateId] = useState<string>('');
   const [appointRole, setAppointRole] = useState('General Secretary');
   const [appointDesignation, setAppointDesignation] = useState('');
   const [appointCanBoundary, setAppointCanBoundary] = useState(true);
   const [appointing, setAppointing] = useState(false);
+  const [confirmRemoveOfficial, setConfirmRemoveOfficial] = useState<BoardOfficial | null>(null);
 
   // Board Live Broadcast State
   const [boardMatches, setBoardMatches] = useState<CricketMatch[]>(() =>
@@ -151,6 +165,7 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
     setIsAppointModalOpen(true);
     setCandidatesError(null);
     setCandidateSearch('');
+    setCandidateStatusFilter('ALL');
     setSelectedCandidateId('');
     setAppointRole('General Secretary');
     setAppointDesignation('');
@@ -162,6 +177,14 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
       setCandidatesError(res.error);
     }
     setCandidates(res.candidates);
+    setCandidateStats(
+      res.stats || {
+        total: res.candidates.length,
+        online: res.candidates.filter((c) => c.isOnline).length,
+        offline: res.candidates.filter((c) => !c.isOnline).length,
+        appointed: res.candidates.filter((c) => c.isAlreadyOfficial).length,
+      }
+    );
   };
 
   const handleAppointUser = async (e: React.FormEvent) => {
@@ -190,13 +213,21 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
     );
   };
 
-  const handleDeleteOfficial = async (officialId: string) => {
+  const handleDeleteOfficial = (officialId: string) => {
     if (!user) return;
     const target = officials.find((o) => o.officialId === officialId);
-    if (!window.confirm('Are you sure you want to remove this board official?')) return;
+    if (!target) return;
+    setConfirmRemoveOfficial(target);
+  };
+
+  const executeConfirmedRemoveOfficial = async () => {
+    if (!user || !confirmRemoveOfficial) return;
+    const target = confirmRemoveOfficial;
+    const officialId = target.officialId;
+    setConfirmRemoveOfficial(null);
     try {
       const isAppointed = Boolean(
-        target && (target.linkedUserId || target.linkedUserEmail || (target as any).isAppointedAccount)
+        target.linkedUserId || target.linkedUserEmail || target.isAppointedAccount
       );
       if (isAppointed) {
         const res = await boardService.revokeBoardOfficialAppointment(board.id, officialId);
@@ -802,35 +833,71 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
 
               {/* Search Registered Users */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-200 block">
-                  Select Registered User <span className="text-rose-400">*</span>
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-200">
+                    Select Registered User (Online &amp; Offline) <span className="text-rose-400">*</span>
+                  </label>
+                  {candidateStats && (
+                    <span className="text-[10px] font-bold text-slate-400">
+                      {candidateStats.total} Total • <span className="text-emerald-300">{candidateStats.online} Online</span> • <span className="text-slate-300">{candidateStats.offline} Offline</span>
+                    </span>
+                  )}
+                </div>
+
+                {/* Online / Offline Filter Tabs */}
+                <div className="grid grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                  {([
+                    { id: 'ALL', label: `All (${candidateStats?.total ?? candidates.length})` },
+                    { id: 'ONLINE', label: `Online (${candidateStats?.online ?? candidates.filter((c) => c.isOnline).length})` },
+                    { id: 'OFFLINE', label: `Offline (${candidateStats?.offline ?? candidates.filter((c) => !c.isOnline).length})` },
+                  ] as const).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setCandidateStatusFilter(tab.id)}
+                      className={`py-1.5 px-2 rounded-lg text-[10px] font-black uppercase tracking-wide transition cursor-pointer ${
+                        candidateStatusFilter === tab.id
+                          ? tab.id === 'ONLINE'
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                            : 'bg-slate-800 text-white border border-slate-700'
+                          : 'text-slate-400 hover:text-white border border-transparent'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                   <input
                     type="text"
                     value={candidateSearch}
                     onChange={(e) => setCandidateSearch(e.target.value)}
-                    placeholder="Search user by name, email, or mobile..."
+                    placeholder="Search user by name, email, mobile, role, or ID..."
                     className="w-full pl-8 pr-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
                   />
                 </div>
 
-                <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1">
                   {candidatesLoading ? (
                     <div className="py-6 flex items-center justify-center gap-2 text-xs text-slate-400">
                       <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
-                      <span>Loading registered users...</span>
+                      <span>Loading all registered users (online &amp; offline)...</span>
                     </div>
                   ) : (
                     (() => {
                       const q = candidateSearch.trim().toLowerCase();
                       const filtered = candidates.filter((c) => {
+                        if (candidateStatusFilter === 'ONLINE' && !c.isOnline) return false;
+                        if (candidateStatusFilter === 'OFFLINE' && c.isOnline) return false;
                         if (!q) return true;
                         return (
                           c.name.toLowerCase().includes(q) ||
                           (c.email || '').toLowerCase().includes(q) ||
-                          (c.mobile || '').toLowerCase().includes(q)
+                          (c.mobile || '').toLowerCase().includes(q) ||
+                          (c.role || '').toLowerCase().includes(q) ||
+                          (c.id || '').toLowerCase().includes(q)
                         );
                       });
                       if (filtered.length === 0) {
@@ -840,6 +907,17 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
                           </div>
                         );
                       }
+                      const formatLastSeen = (iso?: string | null) => {
+                        if (!iso) return 'Offline';
+                        const diffMs = Date.now() - Date.parse(iso);
+                        if (!Number.isFinite(diffMs) || diffMs < 0) return 'Offline';
+                        const mins = Math.floor(diffMs / 60_000);
+                        if (mins < 60) return `Offline • ${Math.max(1, mins)}m ago`;
+                        const hrs = Math.floor(mins / 60);
+                        if (hrs < 24) return `Offline • ${hrs}h ago`;
+                        const days = Math.floor(hrs / 24);
+                        return `Offline • ${days}d ago`;
+                      };
                       return filtered.map((cand) => {
                         const selected = selectedCandidateId === cand.id;
                         return (
@@ -851,23 +929,41 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
                               if (cand.officialRole) setAppointRole(cand.officialRole);
                               setAppointCanBoundary(cand.isAlreadyOfficial ? cand.canManageBoundary : true);
                             }}
-                            className={`w-full text-left p-2.5 rounded-xl border flex items-center justify-between gap-2 transition ${
+                            className={`w-full text-left p-2.5 rounded-xl border flex items-center justify-between gap-2 transition cursor-pointer ${
                               selected
                                 ? 'bg-emerald-500/20 border-emerald-400 text-white'
                                 : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                             }`}
                           >
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold truncate flex items-center gap-1.5">
-                                <span>{cand.name}</span>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-bold flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className={`w-2 h-2 rounded-full shrink-0 ${
+                                    cand.isOnline
+                                      ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]'
+                                      : 'bg-slate-500'
+                                  }`}
+                                  title={cand.isOnline ? 'Online now' : 'Offline'}
+                                />
+                                <span className="truncate">{cand.name}</span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
+                                    cand.isOnline
+                                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
+                                      : 'bg-slate-800 text-slate-400 border border-slate-700'
+                                  }`}
+                                >
+                                  {cand.isOnline ? 'Online' : 'Offline'}
+                                </span>
                                 {cand.isAlreadyOfficial && (
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase">
-                                    Official
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9px] font-black uppercase">
+                                    {cand.officialRole || 'Official'}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] text-slate-400 truncate">
+                              <div className="text-[11px] text-slate-400 truncate mt-0.5 pl-3.5">
                                 {[cand.email, cand.mobile].filter(Boolean).join(' • ') || cand.role}
+                                {!cand.isOnline && cand.lastSeenAt ? ` • ${formatLastSeen(cand.lastSeenAt)}` : ''}
                               </div>
                             </div>
                             {selected && <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />}
@@ -988,6 +1084,41 @@ export const BoardOfficialsTab: React.FC<BoardOfficialsTabProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* IN-APP CONFIRM REMOVE OFFICIAL MODAL */}
+      {isAuthorizedAdmin && confirmRemoveOfficial && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+          <div className="w-full max-w-sm bg-slate-900 border border-rose-500/40 rounded-3xl p-5 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/35 flex items-center justify-center text-rose-400 shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-white">Remove Board Official?</h3>
+                <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                  Are you sure you want to remove <strong className="text-white">{confirmRemoveOfficial.fullName}</strong> ({confirmRemoveOfficial.designation || confirmRemoveOfficial.officialRole}) from {board.name}? Their board permissions and official badge will be revoked immediately.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmRemoveOfficial(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeConfirmedRemoveOfficial}
+                className="px-4 py-2 rounded-xl text-xs font-black bg-rose-500 hover:bg-rose-400 text-white cursor-pointer"
+              >
+                Remove Official
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   limit,
   query,
@@ -240,6 +241,82 @@ export async function restoreFromCloudVault(): Promise<{
     },
     cloudModulesFound,
   };
+}
+
+let boardVaultBackupTimer: ReturnType<typeof setTimeout> | null = null;
+let lastBoardVaultRestoreAttemptMs = 0;
+
+/**
+ * Automatically mirrors boards, officials, appointed account links, competitions,
+ * seasons, pools, and revokedOfficialIds to Firestore (adminVaultSnapshots/clubs_academy)
+ * whenever the verified App Admin makes a governance change. Non-blocking and debounced.
+ */
+export function scheduleBoardGovernanceCloudBackup(): void {
+  if (typeof window === 'undefined' || !isVaultCloudAdminSignedIn()) return;
+  if (boardVaultBackupTimer) clearTimeout(boardVaultBackupTimer);
+  boardVaultBackupTimer = setTimeout(() => {
+    boardVaultBackupTimer = null;
+    void backupBoardGovernanceToCloud();
+  }, 1200);
+}
+
+export async function backupBoardGovernanceToCloud(): Promise<boolean> {
+  if (!isVaultCloudAdminSignedIn()) return false;
+  try {
+    const res = await fetch('/api/admin/vault/snapshot', {
+      method: 'POST',
+      headers: authService.getAuthHeaders(true),
+      credentials: 'same-origin',
+      body: JSON.stringify({}),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.success || !data?.modules?.clubs_academy?.payload) return false;
+    const mod = data.modules.clubs_academy;
+    const cleanPayload = sanitizeForFirestore(mod.payload) as Record<string, unknown>;
+    if (JSON.stringify(cleanPayload).length > MAX_FIRESTORE_CHUNK_BYTES) return false;
+    const docData: Record<string, unknown> = {
+      snapshotId: 'clubs_academy',
+      module: 'clubs_academy',
+      schemaVersion: 1,
+      recordCount: Math.max(0, Math.round(Number(mod.recordCount) || 0)),
+      payload: cleanPayload,
+      updatedAt: serverTimestamp(),
+    };
+    if (data.createdBy) {
+      docData.updatedBy = String(data.createdBy).slice(0, 120);
+    }
+    await setDoc(doc(db, 'adminVaultSnapshots', 'clubs_academy'), docData);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Automatically restores missing boards & appointed officials from Firestore (1 single doc read)
+ * when the verified App Admin opens the app after a server reset or deployment update.
+ * Never resurrects IDs explicitly recorded in revokedOfficialIds.
+ */
+export async function restoreBoardGovernanceFromCloudIfNeeded(): Promise<boolean> {
+  if (!isVaultCloudAdminSignedIn()) return false;
+  const now = Date.now();
+  if (now - lastBoardVaultRestoreAttemptMs < 30_000) return false;
+  lastBoardVaultRestoreAttemptMs = now;
+  try {
+    const snap = await getDoc(doc(db, 'adminVaultSnapshots', 'clubs_academy'));
+    if (!snap.exists()) return false;
+    const docData = snap.data();
+    if (!docData?.payload || typeof docData.payload !== 'object') return false;
+    const res = await fetch('/api/admin/vault/restore', {
+      method: 'POST',
+      headers: authService.getAuthHeaders(true),
+      credentials: 'same-origin',
+      body: JSON.stringify({ modules: { clubs_academy: docData.payload } }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 export async function restoreFromUploadedSnapshot(fileContent: string): Promise<{

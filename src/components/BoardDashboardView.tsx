@@ -202,7 +202,27 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
             setPlayers(bundle.players);
             setCompetitions(bundle.competitions);
             setSeasons(bundle.seasons);
-            setOfficials(bundle.officials);
+            const localOffMap = new Map(
+              boardService.getOfficialsByBoardId(boardId).map((o) => [o.officialId, o])
+            );
+            const mergedOfficials = bundle.officials.map((ro) => {
+              const loc = localOffMap.get(ro.officialId);
+              if (!loc) return ro;
+              return {
+                ...ro,
+                linkedUserId: ro.linkedUserId || loc.linkedUserId,
+                linkedUserEmail: ro.linkedUserEmail || loc.linkedUserEmail,
+                isAppointedAccount: Boolean(
+                  ro.isAppointedAccount || loc.isAppointedAccount || loc.linkedUserId || loc.linkedUserEmail
+                ),
+              };
+            });
+            for (const loc of localOffMap.values()) {
+              if (!mergedOfficials.some((o) => o.officialId === loc.officialId)) {
+                mergedOfficials.push(loc);
+              }
+            }
+            setOfficials(mergedOfficials);
             setPools(bundle.pools.filter((p) => p.status === 'ACTIVE'));
             if (bundle.matches.length > 0) {
               setMatches(bundle.matches);

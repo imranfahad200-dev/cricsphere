@@ -381,6 +381,7 @@ export default function App() {
         referralService.claimPendingReferralForUser(u.id).catch(() => {});
         if (!u.offlineSession || Boolean(authService.getToken())) {
           broadcastAccessService.ensureLoaded(u.id, 0).catch(() => {});
+          boardService.fetchMyAppointments().catch(() => {});
         }
       } else {
         broadcastAccessService.clearCache();

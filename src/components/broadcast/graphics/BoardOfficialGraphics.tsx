@@ -11,6 +11,10 @@ import {
 import { BoardOfficialImageResolver } from '../../../services/boardOfficialImageResolver';
 import { boardService } from '../../../services/boardService';
 import { useSmartCutoutPhoto } from '../../../utils/playerCutout';
+import {
+  BroadcastPackageTheme,
+  getBroadcastPackage,
+} from '../../../services/broadcastPackageRegistry';
 import { Shield, MapPin, Calendar, Hash, Award } from 'lucide-react';
 
 interface BoardOfficialGraphicProps {
@@ -19,6 +23,7 @@ interface BoardOfficialGraphicProps {
   activeGraphic?: BroadcastActiveGraphic | null;
   template: BroadcastTemplateConfig;
   sponsor?: BroadcastSponsor | null;
+  broadcastPackage?: BroadcastPackageTheme;
 }
 
 function getInitials(name?: string): string {
@@ -142,9 +147,13 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
   activeGraphic,
   template,
   sponsor,
+  broadcastPackage,
 }) => {
+  const pkg = broadcastPackage || getBroadcastPackage();
+  const gt = pkg.graphicsTheme;
+  const copy = pkg.copy;
   const gData = activeGraphic?.data || {};
-  const textShadow = '0 2px 10px rgba(0,0,0,0.88)';
+  const textShadow = gt.textShadow;
 
   // Resolve official details from payload or boardService
   let official: Partial<BoardOfficial> = {
@@ -200,7 +209,12 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
   const resolvedPhotoUrl = cutout?.url || rawPhotoUrl;
   const isAlphaCutout = Boolean(cutout?.isCutout);
 
-  const role = getRolePalette(type, official.officialRole, template.primaryColor);
+  const baseRole = getRolePalette(type, official.officialRole, gt.officialAccentA);
+  const role = {
+    title: type === 'OFFICIAL_AWARD_PRESENTER' ? copy.awardPresenterLabel : baseRole.title,
+    primary: gt.officialAccentA,
+    secondary: gt.officialAccentB,
+  };
 
   // =========================================================================
   // GROUP VIEW: EXECUTIVE COMMITTEE & FULL LEADERSHIP (Transparent Glass Grid)
@@ -208,6 +222,12 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
   if (type === 'OFFICIAL_EXECUTIVE_COMMITTEE' || type === 'OFFICIAL_FULL_LEADERSHIP') {
     const allBoardOfficials = board ? boardService.getOfficialsByBoardId(board.id) : [];
     const displayList = allBoardOfficials.slice(0, 6);
+    const inkPrimary = gt.isLight ? 'text-slate-900' : 'text-white';
+    const inkSub = gt.isLight ? 'text-slate-700' : 'text-white/90';
+    const inkMuted = gt.isLight ? 'text-slate-600' : 'text-white/75';
+    const cardBg = gt.isLight
+      ? 'linear-gradient(145deg, rgba(255,255,255,0.92) 0%, rgba(241,245,249,0.88) 100%)'
+      : 'linear-gradient(145deg, rgba(255,255,255,0.14) 0%, rgba(10,18,36,0.42) 100%)';
 
     return (
       <div
@@ -215,13 +235,14 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
         role="status"
         aria-label={`${boardName} Executive Committee`}
       >
-        {/* Transparent Board Header Banner with Full Board Details */}
+        {/* Board Header Banner styled by active broadcast package */}
         <div
-          className="bc-chase-enter rounded-2xl overflow-hidden backdrop-blur-md px-4 sm:px-6 py-3 flex flex-col sm:flex-row items-center justify-between gap-3"
+          className={`bc-chase-enter overflow-hidden backdrop-blur-md px-4 sm:px-6 py-3 flex flex-col sm:flex-row items-center justify-between gap-3 ${gt.clipPath ? '' : gt.borderRadiusClass}`}
           style={{
-            background: `linear-gradient(115deg, ${role.primary}30 0%, rgba(8,16,34,0.38) 52%, ${role.secondary}2C 100%)`,
-            border: `1.5px solid ${role.primary}B8`,
-            boxShadow: `0 16px 40px rgba(0,0,0,0.34), 0 0 26px ${role.primary}44, inset 0 1px 0 rgba(255,255,255,0.4)`,
+            background: gt.officialGradient,
+            border: `1.5px solid ${gt.officialBorder}`,
+            clipPath: gt.clipPath,
+            boxShadow: `0 16px 40px rgba(0,0,0,0.34), 0 0 26px ${role.primary}38, inset 0 1px 0 rgba(255,255,255,0.35)`,
           }}
         >
           <div className="flex items-center gap-3.5 min-w-0">
@@ -243,19 +264,19 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
 
             <div className="min-w-0">
               <div
-                className="text-[10px] font-black uppercase tracking-[0.26em] truncate"
+                className={`text-[10px] font-black uppercase ${gt.kickerTracking} truncate`}
                 style={{ color: role.primary, textShadow }}
               >
                 {role.title}
               </div>
               <h2
-                className="text-lg sm:text-2xl font-black uppercase tracking-tight text-white leading-tight truncate"
+                className={`text-lg sm:text-2xl ${gt.headingFontClass} uppercase tracking-tight ${inkPrimary} leading-tight truncate`}
                 style={{ textShadow }}
               >
                 {boardName}
               </h2>
               <div
-                className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] sm:text-[11px] font-semibold text-white/90 mt-0.5"
+                className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] sm:text-[11px] font-semibold ${inkSub} mt-0.5`}
                 style={{ textShadow }}
               >
                 {boardLocation && (
@@ -271,7 +292,7 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
                   </span>
                 )}
                 {boardDescription && (
-                  <span className="truncate max-w-[320px] text-white/80">
+                  <span className={`truncate max-w-[320px] ${inkMuted}`}>
                     {boardDescription}
                   </span>
                 )}
@@ -280,8 +301,8 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
           </div>
 
           {sponsor?.logoUrl && (
-            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-black/25 border border-white/25 shrink-0">
-              <span className="text-[9px] font-black uppercase tracking-widest text-white/80">
+            <div className={`flex items-center gap-2 px-3 py-1 rounded-full shrink-0 border ${gt.isLight ? 'bg-slate-900/5 border-slate-900/15' : 'bg-black/25 border-white/25'}`}>
+              <span className={`text-[9px] font-black uppercase tracking-widest ${inkSub}`}>
                 Partner
               </span>
               <img src={sponsor.logoUrl} alt={sponsor.name} className="h-5 max-w-[80px] object-contain" />
@@ -289,24 +310,25 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
           )}
         </div>
 
-        {/* Separate Floating Transparent Official Cards */}
+        {/* Separate Floating Package-Themed Official Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {displayList.length > 0 ? (
             displayList.map((off, idx) => (
               <div
                 key={off.officialId}
-                className="bc-player-row-in rounded-2xl px-3 py-2 flex items-center gap-3 backdrop-blur-md overflow-visible"
+                className={`bc-player-row-in px-3 py-2 flex items-center gap-3 backdrop-blur-md overflow-visible ${gt.clipPath ? '' : gt.borderRadiusClass}`}
                 style={{
                   animationDelay: `${0.08 + idx * 0.06}s`,
-                  background: `linear-gradient(145deg, rgba(255,255,255,0.14) 0%, rgba(10,18,36,0.34) 100%)`,
-                  border: `1px solid ${role.primary}80`,
-                  boxShadow: `0 12px 28px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.32)`,
+                  background: cardBg,
+                  border: `1px solid ${gt.officialBorder}`,
+                  clipPath: gt.clipPath,
+                  boxShadow: `0 12px 28px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.28)`,
                 }}
               >
                 <CommitteeMemberAvatar official={off} board={board} accent={role.primary} />
                 <div className="min-w-0 flex-1">
                   <div
-                    className="text-xs sm:text-sm font-black text-white uppercase tracking-tight truncate"
+                    className={`text-xs sm:text-sm ${gt.headingFontClass} ${inkPrimary} uppercase tracking-tight truncate`}
                     style={{ textShadow }}
                   >
                     {off.fullName}
@@ -318,7 +340,7 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
                     {off.designation || off.officialRole}
                   </div>
                   <div
-                    className="text-[9px] uppercase tracking-wider text-white/75 truncate mt-0.5"
+                    className={`text-[9px] uppercase tracking-wider ${inkMuted} truncate mt-0.5`}
                     style={{ textShadow }}
                   >
                     {off.officialRole}
@@ -328,10 +350,10 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
             ))
           ) : (
             <div
-              className="col-span-full rounded-2xl px-5 py-4 text-center text-xs font-bold text-white/90 backdrop-blur-md"
+              className={`col-span-full px-5 py-4 text-center text-xs font-bold ${inkSub} backdrop-blur-md ${gt.clipPath ? '' : gt.borderRadiusClass}`}
               style={{
-                background: 'rgba(10,18,36,0.34)',
-                border: `1px solid ${role.primary}66`,
+                background: cardBg,
+                border: `1px solid ${gt.officialBorder}`,
                 textShadow,
               }}
             >
@@ -435,11 +457,12 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
 
       {/* ZONE 2: SEPARATE TRANSPARENT IDENTITY & FULL BOARD DETAILS DECK */}
       <div
-        className="milestone-stats-slide-in relative flex-1 min-w-0 w-full rounded-2xl overflow-hidden backdrop-blur-md"
+        className={`milestone-stats-slide-in relative flex-1 min-w-0 w-full overflow-hidden backdrop-blur-md ${gt.borderRadiusClass}`}
         style={{
-          background: `linear-gradient(122deg, ${role.primary}26 0%, rgba(10,18,36,0.38) 46%, ${role.secondary}24 100%)`,
-          border: `1.5px solid ${role.primary}C0`,
-          boxShadow: `0 18px 46px rgba(0,0,0,0.36), 0 0 28px ${role.secondary}48, inset 0 1px 0 rgba(255,255,255,0.44)`,
+          background: gt.officialGradient,
+          clipPath: gt.clipPath,
+          border: `1.5px solid ${gt.officialBorder}`,
+          boxShadow: gt.shadow,
         }}
       >
         {/* Metallic Foil Light Sweep */}
@@ -456,8 +479,8 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
         <div
           className="relative z-10 flex items-center justify-between gap-3 px-4 sm:px-5 py-2 border-b"
           style={{
-            borderColor: 'rgba(255,255,255,0.22)',
-            background: 'rgba(0,0,0,0.18)',
+            borderColor: gt.dividerColor,
+            background: gt.ribbonBg,
           }}
         >
           <div className="flex items-center gap-2.5 min-w-0">
@@ -466,20 +489,19 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
                 src={boardLogo}
                 alt={boardName}
                 className="w-7 h-7 sm:w-8 sm:h-8 object-contain shrink-0 bg-transparent"
-                style={{ filter: `drop-shadow(0 0 8px ${role.primary}77)` }}
               />
             ) : (
               <div
-                className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-slate-950"
-                style={{ background: role.primary }}
+                className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                style={{ background: role.primary, color: gt.isLight ? '#FFFFFF' : '#020617' }}
               >
                 <Shield className="w-4 h-4" />
               </div>
             )}
             <div className="min-w-0 leading-tight">
               <div
-                className="text-xs sm:text-sm font-black uppercase tracking-wide text-white truncate"
-                style={{ textShadow }}
+                className={`text-xs sm:text-sm truncate ${gt.headingFontClass}`}
+                style={{ color: gt.textPrimary, textShadow }}
               >
                 {boardName}
               </div>
@@ -528,10 +550,8 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
           </div>
 
           <h1
-            className="text-2xl sm:text-[32px] font-black uppercase tracking-tight leading-none text-white truncate"
-            style={{
-              textShadow: `0 4px 16px rgba(0,0,0,0.85), 0 0 18px ${role.primary}66`,
-            }}
+            className={`text-2xl sm:text-[32px] leading-none truncate ${gt.headingFontClass}`}
+            style={{ color: gt.textPrimary, textShadow }}
           >
             {official.fullName?.trim() || 'Board Official'}
           </h1>
@@ -545,8 +565,8 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
 
           {(official.bio?.trim() || boardDescription) && (
             <p
-              className="text-[11px] font-medium text-white/90 line-clamp-2 mt-1.5 leading-snug"
-              style={{ textShadow }}
+              className="text-[11px] font-medium line-clamp-2 mt-1.5 leading-snug"
+              style={{ color: gt.textSecondary, textShadow }}
             >
               {official.bio?.trim() || boardDescription}
             </p>
@@ -554,8 +574,8 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
 
           {/* Meta Footer Row: Board Details + Tenure / ID */}
           <div
-            className="mt-2.5 pt-2 border-t border-white/15 flex flex-wrap items-center justify-center sm:justify-between gap-x-4 gap-y-1 text-[10px] font-mono font-bold text-white/85"
-            style={{ textShadow }}
+            className="mt-2.5 pt-2 border-t flex flex-wrap items-center justify-center sm:justify-between gap-x-4 gap-y-1 text-[10px] font-mono font-bold"
+            style={{ borderColor: gt.dividerColor, color: gt.textMuted, textShadow }}
           >
             <div className="flex flex-wrap items-center gap-3">
               {official.startDate && (
@@ -577,12 +597,7 @@ export const BoardOfficialGraphic: React.FC<BoardOfficialGraphicProps> = ({
         </div>
 
         {/* Vibrant Bottom Accent Beam */}
-        <div
-          className="h-[3px] w-full"
-          style={{
-            background: `linear-gradient(90deg, ${role.primary} 0%, #FFFFFF 35%, ${role.secondary} 70%, ${role.primary} 100%)`,
-          }}
-        />
+        <div className="h-[3px] w-full" style={{ background: gt.beamGradient }} />
       </div>
     </div>
   );

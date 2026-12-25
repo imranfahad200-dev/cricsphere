@@ -48,6 +48,10 @@ import { authService } from './authService';
 import { syncService } from './syncService';
 import { durableBackupService } from './durableBackupService';
 import { cloudPersistenceService } from './cloudPersistenceService';
+import {
+  restoreBoardGovernanceFromCloudIfNeeded,
+  scheduleBoardGovernanceCloudBackup,
+} from './platformVaultService';
 
 export interface BoardReachSummary {
   boardId: string;
@@ -197,6 +201,11 @@ class BoardService {
         if (restoredBoards.length > 0) {
           this.mergeRemoteCollections({ boards: restoredBoards });
         }
+        if (isAppAdmin(authService.getUser())) {
+          void restoreBoardGovernanceFromCloudIfNeeded().then((ok) => {
+            if (ok) void this.fetchMyAppointments();
+          });
+        }
       });
     }
     if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
@@ -208,15 +217,31 @@ class BoardService {
 
   private async hydrateFromDurableVault(): Promise<void> {
     try {
-      const [vaultBoards, vaultTeams, vaultPlayers] = await Promise.all([
+      const [
+        vaultBoards,
+        vaultTeams,
+        vaultPlayers,
+        vaultOfficials,
+        vaultCompetitions,
+        vaultSeasons,
+        vaultPools,
+      ] = await Promise.all([
         durableBackupService.load<CricketBoard[]>('boards'),
         durableBackupService.load<TournamentTeam[]>('board_teams'),
         durableBackupService.load<Player[]>('board_players'),
+        durableBackupService.load<BoardOfficial[]>('board_officials'),
+        durableBackupService.load<BoardCompetition[]>('board_competitions'),
+        durableBackupService.load<BoardSeason[]>('board_seasons'),
+        durableBackupService.load<BoardPool[]>('board_pools'),
       ]);
       this.mergeRemoteCollections({
         boards: Array.isArray(vaultBoards) ? vaultBoards : undefined,
         teams: Array.isArray(vaultTeams) ? vaultTeams : undefined,
         players: Array.isArray(vaultPlayers) ? vaultPlayers : undefined,
+        officials: Array.isArray(vaultOfficials) ? vaultOfficials : undefined,
+        competitions: Array.isArray(vaultCompetitions) ? vaultCompetitions : undefined,
+        seasons: Array.isArray(vaultSeasons) ? vaultSeasons : undefined,
+        pools: Array.isArray(vaultPools) ? vaultPools : undefined,
       });
     } catch {
       // Non-fatal IndexedDB fallback
@@ -355,6 +380,10 @@ class BoardService {
     void durableBackupService.save('boards', this.boards);
     void durableBackupService.save('board_teams', this.teams);
     void durableBackupService.save('board_players', this.players);
+    void durableBackupService.save('board_officials', this.officials);
+    void durableBackupService.save('board_competitions', this.competitions);
+    void durableBackupService.save('board_seasons', this.seasons);
+    void durableBackupService.save('board_pools', this.pools);
     cloudPersistenceService.scheduleBackup({ boards: this.boards });
     this.notify();
     if (!this.isHydratingFromServer) {
@@ -426,6 +455,8 @@ class BoardService {
     try {
       const currentUser = authService.getUser();
       if (isAppAdmin(currentUser)) {
+        // Restore any missing appointed officials/boards from Firestore first (never resurrects revokedOfficialIds)
+        await restoreBoardGovernanceFromCloudIfNeeded().catch(() => false);
         const pushRes = await fetch('/api/boards/sync', {
           method: 'POST',
           credentials: 'include',
@@ -445,6 +476,7 @@ class BoardService {
           this.mergeRemoteCollections({
             boards: pushed?.boards,
             teams: pushed?.teams,
+            officials: pushed?.officials,
           });
           return;
         }
@@ -465,22 +497,51 @@ class BoardService {
             officials: data.officials,
             competitions: data.competitions,
           });
-          return;
         }
+      } else {
+        const [boardsRes, teamsRes] = await Promise.all([
+          fetch('/api/boards', { credentials: 'include', cache: 'no-store' }).catch(() => null),
+          fetch('/api/teams', { credentials: 'include', cache: 'no-store' }).catch(() => null),
+        ]);
+        const boardsJson = boardsRes?.ok ? await boardsRes.json() : null;
+        const teamsJson = teamsRes?.ok ? await teamsRes.json() : null;
+        this.mergeRemoteCollections({
+          boards: boardsJson?.data,
+          teams: teamsJson?.data,
+        });
       }
 
-      const [boardsRes, teamsRes] = await Promise.all([
-        fetch('/api/boards', { credentials: 'include', cache: 'no-store' }).catch(() => null),
-        fetch('/api/teams', { credentials: 'include', cache: 'no-store' }).catch(() => null),
-      ]);
-      const boardsJson = boardsRes?.ok ? await boardsRes.json() : null;
-      const teamsJson = teamsRes?.ok ? await teamsRes.json() : null;
-      this.mergeRemoteCollections({
-        boards: boardsJson?.data,
-        teams: teamsJson?.data,
-      });
+      await this.fetchMyAppointments();
     } catch {
       // Non-fatal offline fallback
+    }
+  }
+
+  public async fetchMyAppointments(): Promise<BoardOfficial[]> {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined') return [];
+    const currentUser = authService.getUser();
+    if (!currentUser) return [];
+    try {
+      const res = await fetch('/api/boards/my-appointments', {
+        method: 'GET',
+        credentials: 'include',
+        headers: authService.getAuthHeaders(false),
+        cache: 'no-store',
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      if (!data?.authenticated) return [];
+      const appointments: BoardOfficial[] = Array.isArray(data.appointments) ? data.appointments : [];
+      const boards: CricketBoard[] = Array.isArray(data.boards) ? data.boards : [];
+      if (appointments.length > 0 || boards.length > 0) {
+        this.mergeRemoteCollections({
+          boards: boards.length > 0 ? boards : undefined,
+          officials: appointments.length > 0 ? appointments : undefined,
+        });
+      }
+      return appointments;
+    } catch {
+      return [];
     }
   }
 
@@ -490,6 +551,8 @@ class BoardService {
     players?: any[];
     officials?: any[];
     competitions?: any[];
+    seasons?: any[];
+    pools?: any[];
   }) {
     let changed = false;
 
@@ -572,8 +635,30 @@ class BoardService {
       for (const ro of remote.officials) {
         if (!ro?.officialId || !ro?.fullName) continue;
         const local = map.get(ro.officialId);
-        if (!local || String(ro.updatedAt || '') > String(local.updatedAt || '')) {
-          map.set(ro.officialId, ro);
+        const remoteAddsLink = Boolean(
+          (!local?.linkedUserId && ro.linkedUserId) ||
+          (!local?.linkedUserEmail && ro.linkedUserEmail) ||
+          (!local?.isAppointedAccount && ro.isAppointedAccount)
+        );
+        const remoteIsNewer = !local || String(ro.updatedAt || '') > String(local.updatedAt || '');
+        if (remoteIsNewer || remoteAddsLink) {
+          const base = remoteIsNewer ? { ...(local || {}), ...ro } : { ...ro, ...(local || {}) };
+          // Never drop local or remote appointment link fields when merging with a sanitized public copy
+          if (ro.linkedUserId || local?.linkedUserId) {
+            base.linkedUserId = ro.linkedUserId || local?.linkedUserId;
+          }
+          if (ro.linkedUserEmail || local?.linkedUserEmail) {
+            base.linkedUserEmail = ro.linkedUserEmail || local?.linkedUserEmail;
+          }
+          if (ro.isAppointedAccount || local?.isAppointedAccount || base.linkedUserId || base.linkedUserEmail) {
+            base.isAppointedAccount = true;
+          }
+          if (typeof ro.canManageBoundary !== 'boolean' && typeof local?.canManageBoundary === 'boolean') {
+            base.canManageBoundary = local.canManageBoundary;
+          }
+          if (!base.appointedByUserId && local?.appointedByUserId) base.appointedByUserId = local.appointedByUserId;
+          if (!base.appointedAt && local?.appointedAt) base.appointedAt = local.appointedAt;
+          map.set(ro.officialId, base as BoardOfficial);
           offChanged = true;
         }
       }
@@ -596,6 +681,42 @@ class BoardService {
       }
       if (compChanged) {
         this.competitions = Array.from(map.values());
+        changed = true;
+      }
+    }
+
+    if (Array.isArray(remote.seasons) && remote.seasons.length > 0) {
+      const map = new Map<string, BoardSeason>(this.seasons.map((s) => [s.id, s]));
+      let seasonChanged = false;
+      for (const rs of remote.seasons) {
+        if (!rs?.id || !rs?.name) continue;
+        const local = map.get(rs.id);
+        const localTs = String((local as any)?.updatedAt || (local as any)?.createdAt || '');
+        const remoteTs = String(rs.updatedAt || rs.createdAt || '');
+        if (!local || remoteTs > localTs) {
+          map.set(rs.id, rs);
+          seasonChanged = true;
+        }
+      }
+      if (seasonChanged) {
+        this.seasons = Array.from(map.values());
+        changed = true;
+      }
+    }
+
+    if (Array.isArray(remote.pools) && remote.pools.length > 0) {
+      const map = new Map<string, BoardPool>(this.pools.map((p) => [p.id, p]));
+      let poolChanged = false;
+      for (const rp of remote.pools) {
+        if (!rp?.id || !rp?.name) continue;
+        const local = map.get(rp.id);
+        if (!local || String(rp.updatedAt || '') > String(local.updatedAt || '')) {
+          map.set(rp.id, rp);
+          poolChanged = true;
+        }
+      }
+      if (poolChanged) {
+        this.pools = Array.from(map.values());
         changed = true;
       }
     }
@@ -1940,11 +2061,18 @@ class BoardService {
         displayOrder: officialData.displayOrder ?? (this.getOfficialsByBoardId(officialData.boardId).length + 1),
         bio: officialData.bio?.trim(),
         broadcastPublic: officialData.broadcastPublic !== false,
+        linkedUserId: officialData.linkedUserId,
+        linkedUserEmail: officialData.linkedUserEmail,
+        isAppointedAccount: officialData.isAppointedAccount || Boolean(officialData.linkedUserId || officialData.linkedUserEmail),
+        canManageBoundary: officialData.canManageBoundary,
+        appointedByUserId: officialData.appointedByUserId,
+        appointedAt: officialData.appointedAt,
         createdAt: now,
         updatedAt: now,
       };
       this.officials.push(newOfficial);
       this.persist();
+      if (isAppAdmin(user)) scheduleBoardGovernanceCloudBackup();
       return newOfficial;
     }
   }
@@ -1957,6 +2085,9 @@ class BoardService {
 
     this.officials = this.officials.filter((o) => o.officialId !== officialId);
     this.persist();
+    if (isAppAdmin(user)) {
+      scheduleBoardGovernanceCloudBackup();
+    }
     return true;
   }
 
@@ -1969,6 +2100,21 @@ class BoardService {
     official.status = status;
     official.updatedAt = new Date().toISOString();
     this.persist();
+    if (typeof window !== 'undefined' && typeof fetch !== 'undefined' && isAppAdmin(user)) {
+      void fetch(
+        `/api/boards/${encodeURIComponent(official.boardId)}/officials/${encodeURIComponent(officialId)}/status`,
+        {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: authService.getAuthHeaders(true),
+          body: JSON.stringify({ status }),
+        }
+      )
+        .catch(() => null)
+        .finally(() => {
+          scheduleBoardGovernanceCloudBackup();
+        });
+    }
     return official;
   }
 
@@ -2244,6 +2390,10 @@ class BoardService {
         }
       }
 
+      if (data?.myOfficial && data.myOfficial.officialId) {
+        this.mergeRemoteCollections({ officials: [data.myOfficial] });
+      }
+
       return {
         boundary: effectiveBoundary,
         canEditBoundary: Boolean(data?.canEditBoundary),
@@ -2447,12 +2597,24 @@ class BoardService {
       email: string;
       mobile: string;
       role: string;
+      accountStatus?: string;
+      isAppAdmin?: boolean;
       photoUrl?: string;
+      isOnline: boolean;
+      activeSessions?: number;
+      lastSeenAt?: string | null;
       isAlreadyOfficial: boolean;
       officialId?: string;
       officialRole?: string;
+      officialStatus?: 'ACTIVE' | 'INACTIVE' | null;
       canManageBoundary: boolean;
     }[];
+    stats?: {
+      total: number;
+      online: number;
+      offline: number;
+      appointed: number;
+    };
     error?: string;
   }> {
     try {
@@ -2466,7 +2628,10 @@ class BoardService {
       if (!res.ok) {
         return { candidates: [], error: data?.error || 'Unable to load registered users.' };
       }
-      return { candidates: Array.isArray(data?.candidates) ? data.candidates : [] };
+      return {
+        candidates: Array.isArray(data?.candidates) ? data.candidates : [],
+        stats: data?.stats,
+      };
     } catch (err: any) {
       return { candidates: [], error: err?.message || 'Network error while loading users.' };
     }
@@ -2507,6 +2672,7 @@ class BoardService {
         }
       }
       this.persist();
+      scheduleBoardGovernanceCloudBackup();
       return { official: saved };
     } catch (err: any) {
       return { error: err?.message || 'Network error while appointing official.' };
@@ -2539,6 +2705,7 @@ class BoardService {
         };
       }
       this.persist();
+      scheduleBoardGovernanceCloudBackup();
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || 'Network error while removing official.' };

@@ -907,6 +907,7 @@ export interface BroadcastOverlayConfig {
   token: string;
   lifecycleStatus?: BroadcastLifecycle;
   layoutStyle?: 'lower_third' | 'top_bar' | 'compact_bug' | 'premium' | 'minimal' | 'vertical_safe' | 'ticker' | 'scorebar' | string;
+  broadcastPackageId?: string;
   tickerDesignId?: 'world_cup_apex' | 'sky_razor_light' | 'emerald_stadium_pro' | 'royal_gold_elite' | 'firestorm_t20' | 'monaco_glass_minimal';
   tickerPlayStyle?: 'kinetic_slice' | 'shockwave_slam' | 'broadcast_curtain' | 'cinema_flip' | 'power_rise' | 'glass_glide';
   scoreNumberStyle?: 'frosted_glass' | 'split_flap' | 'neon_kinetic' | 'editorial_mono' | 'metallic_chrome';

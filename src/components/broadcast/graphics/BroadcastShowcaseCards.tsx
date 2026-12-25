@@ -3,6 +3,10 @@ import { BroadcastMatchState } from '../../../types';
 import { cricketEngine } from '../../../services/cricketEngine';
 import { formatDeliveryBadge } from '../../../utils/deliveryNotation';
 import { useSmartCutoutPhoto } from '../../../utils/playerCutout';
+import {
+  BroadcastPackageTheme,
+  getBroadcastPackage,
+} from '../../../services/broadcastPackageRegistry';
 
 interface TeamPaletteInput {
   primary: string;
@@ -17,6 +21,7 @@ interface CommonProps {
   competitionLabel?: string;
   competitionLogo?: string;
   opacity?: number;
+  broadcastPackage?: BroadcastPackageTheme;
 }
 
 function getInitials(name?: string): string {
@@ -123,7 +128,12 @@ export const TargetChaseCard: React.FC<CommonProps> = ({
   competitionLabel,
   competitionLogo,
   opacity = 1,
+  broadcastPackage,
 }) => {
+  const pkg = broadcastPackage || getBroadcastPackage();
+  const gt = pkg.graphicsTheme;
+  const copy = pkg.copy;
+
   const target = matchState.target || 0;
   const need =
     matchState.runsRequired !== undefined
@@ -142,9 +152,9 @@ export const TargetChaseCard: React.FC<CommonProps> = ({
 
   const isHighPressure = target > 0 && rrr > crr + 1.2;
   const progressPct = target > 0 ? Math.min(100, Math.max(0, (matchState.runs / target) * 100)) : 50;
-  const primary = isHighPressure ? '#FB7185' : '#22D3EE';
-  const secondary = '#FACC15';
-  const textShadow = '0 2px 10px rgba(0,0,0,0.88)';
+  const primary = isHighPressure ? gt.accentC : gt.targetAccent;
+  const secondary = gt.accentB;
+  const ts = gt.textShadow;
 
   return (
     <div
@@ -154,19 +164,18 @@ export const TargetChaseCard: React.FC<CommonProps> = ({
       aria-label={target > 0 ? `Target ${target}, need ${need} off ${ballsLeft} balls` : `Run rate ${crr.toFixed(2)}`}
     >
       <div
-        className="relative overflow-hidden rounded-2xl backdrop-blur-md"
+        className={`relative overflow-hidden backdrop-blur-md ${gt.borderRadiusClass}`}
         style={{
-          background: isHighPressure
-            ? `linear-gradient(122deg, rgba(244,63,94,0.26) 0%, rgba(15,23,42,0.34) 48%, rgba(250,204,21,0.22) 100%)`
-            : `linear-gradient(122deg, ${batPalette.primary}38 0%, rgba(8,20,42,0.34) 48%, rgba(34,211,238,0.26) 100%)`,
-          border: `1.5px solid ${isHighPressure ? 'rgba(251,113,133,0.78)' : 'rgba(103,232,249,0.75)'}`,
-          boxShadow: `0 18px 46px rgba(0,0,0,0.32), 0 0 28px ${primary}55, inset 0 1px 0 rgba(255,255,255,0.42)`,
+          background: gt.targetGradient,
+          clipPath: gt.clipPath,
+          border: `1.5px solid ${isHighPressure ? gt.accentC : gt.targetBorder}`,
+          boxShadow: gt.shadow,
         }}
       >
         {/* Top Competition Ribbon */}
         <div
           className="flex items-center justify-between gap-2 px-4 sm:px-6 py-1.5 border-b"
-          style={{ borderColor: 'rgba(255,255,255,0.22)', background: 'rgba(0,0,0,0.16)' }}
+          style={{ borderColor: gt.dividerColor, background: gt.ribbonBg }}
         >
           <div className="flex items-center gap-2 min-w-0">
             {competitionLogo && (
@@ -177,16 +186,16 @@ export const TargetChaseCard: React.FC<CommonProps> = ({
               />
             )}
             <span
-              className="text-[10px] font-black uppercase tracking-[0.26em] truncate"
-              style={{ color: secondary, textShadow }}
+              className={`text-[10px] font-black uppercase ${gt.kickerTracking} truncate`}
+              style={{ color: primary, textShadow: ts }}
             >
-              {target > 0 ? 'TARGET & REQUIRED RUN RATE' : 'RUN RATE ANALYTICS'}
+              {target > 0 ? copy.targetAnalyticsLabel : copy.tempoLabel}
               {competitionLabel ? ` · ${competitionLabel}` : ''}
             </span>
           </div>
           <span
-            className="text-[10px] font-mono font-black text-white shrink-0"
-            style={{ textShadow }}
+            className="text-[10px] font-mono font-black shrink-0"
+            style={{ color: gt.textPrimary, textShadow: ts }}
           >
             {matchState.battingTeamShort} {matchState.runs}-{matchState.wickets} ({matchState.overs})
           </span>
@@ -201,15 +210,14 @@ export const TargetChaseCard: React.FC<CommonProps> = ({
                 src={matchState.battingTeamLogo}
                 alt={matchState.battingTeamShort}
                 className="w-12 h-12 sm:w-14 sm:h-14 object-contain shrink-0"
-                style={{ filter: `drop-shadow(0 0 12px ${primary}88)` }}
+                style={{ filter: gt.isLight ? 'none' : `drop-shadow(0 0 12px ${primary}88)` }}
               />
             ) : (
               <div
                 className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl flex items-center justify-center font-black text-base text-white shrink-0 backdrop-blur-sm"
                 style={{
-                  background: `linear-gradient(135deg, ${batPalette.primary}99, ${primary}77)`,
-                  border: '1.5px solid rgba(255,255,255,0.45)',
-                  textShadow,
+                  background: `linear-gradient(135deg, ${batPalette.primary}CC, ${primary}AA)`,
+                  border: `1.5px solid ${gt.targetBorder}`,
                 }}
               >
                 {matchState.battingTeamShort}
@@ -218,57 +226,47 @@ export const TargetChaseCard: React.FC<CommonProps> = ({
 
             <div className="min-w-0">
               <div
-                className="text-[10px] font-black uppercase tracking-[0.24em]"
-                style={{ color: primary, textShadow }}
+                className={`text-[10px] font-black uppercase ${gt.kickerTracking}`}
+                style={{ color: primary, textShadow: ts }}
               >
                 {target > 0 ? `${matchState.battingTeamName} CHASE` : `${matchState.battingTeamName} TEMPO`}
               </div>
               {target > 0 ? (
                 <div
-                  className="text-2xl sm:text-4xl font-black uppercase italic leading-none text-white mt-0.5 tabular-nums"
-                  style={{ textShadow }}
+                  className={`text-2xl sm:text-4xl leading-none mt-0.5 tabular-nums ${gt.headingFontClass}`}
+                  style={{ color: gt.textPrimary, textShadow: ts }}
                 >
-                  NEED{' '}
-                  <span
-                    style={{
-                      background: `linear-gradient(180deg, #FFFFFF, ${secondary})`,
-                      WebkitBackgroundClip: 'text',
-                      WebkitTextFillColor: 'transparent',
-                      filter: `drop-shadow(0 0 14px ${secondary}88)`,
-                    }}
-                  >
-                    {need}
-                  </span>{' '}
-                  <span className="text-base sm:text-xl not-italic font-extrabold text-white/95">
-                    OFF {ballsLeft} BALLS
+                  {copy.needWord.toUpperCase()}{' '}
+                  <span style={{ color: secondary }}>{need}</span>{' '}
+                  <span className="text-base sm:text-xl not-italic font-extrabold opacity-90">
+                    OFF {ballsLeft}
                   </span>
                 </div>
               ) : (
                 <div
-                  className="text-2xl sm:text-4xl font-black italic uppercase leading-none text-white mt-0.5 tabular-nums"
-                  style={{ textShadow }}
+                  className={`text-2xl sm:text-4xl leading-none mt-0.5 tabular-nums ${gt.headingFontClass}`}
+                  style={{ color: gt.textPrimary, textShadow: ts }}
                 >
-                  CRR{' '}
-                  <span style={{ color: secondary }}>{crr.toFixed(2)}</span>
+                  {copy.crrLabel} <span style={{ color: primary }}>{crr.toFixed(2)}</span>
                 </div>
               )}
             </div>
           </div>
 
-          {/* RIGHT: 4 Crisp Translucent Stat Tiles */}
+          {/* RIGHT: 4 Crisp Stat Tiles */}
           <div className="grid grid-cols-4 gap-2 shrink-0 w-full sm:w-auto">
             {(target > 0
               ? [
-                  { label: 'TARGET', value: String(target), accent: '#FFFFFF' },
+                  { label: copy.targetLabel, value: String(target), accent: gt.textPrimary },
                   { label: 'NEED', value: String(need), accent: secondary },
-                  { label: 'RRR', value: rrr.toFixed(2), accent: primary, pulse: isHighPressure },
-                  { label: 'CRR', value: crr.toFixed(2), accent: '#34D399' },
+                  { label: copy.rrrLabel, value: rrr.toFixed(2), accent: primary, pulse: isHighPressure },
+                  { label: copy.crrLabel, value: crr.toFixed(2), accent: gt.accentA },
                 ]
               : [
-                  { label: 'SCORE', value: `${matchState.runs}-${matchState.wickets}`, accent: '#FFFFFF' },
-                  { label: 'OVERS', value: String(matchState.overs), accent: '#BAE6FD' },
-                  { label: 'CRR', value: crr.toFixed(2), accent: secondary },
-                  { label: 'P\'SHIP', value: String(matchState.partnershipRuns), accent: '#34D399' },
+                  { label: 'SCORE', value: `${matchState.runs}-${matchState.wickets}`, accent: gt.textPrimary },
+                  { label: copy.oversShort, value: String(matchState.overs), accent: gt.accentA },
+                  { label: copy.crrLabel, value: crr.toFixed(2), accent: secondary },
+                  { label: copy.partnershipLabel.split(' ')[0], value: String(matchState.partnershipRuns), accent: gt.accentC },
                 ]
             ).map((tile) => (
               <div
@@ -277,19 +275,23 @@ export const TargetChaseCard: React.FC<CommonProps> = ({
                   tile.pulse ? 'bc-pulse-glow' : ''
                 }`}
                 style={{
-                  background: tile.pulse ? 'rgba(244,63,94,0.3)' : 'rgba(255,255,255,0.12)',
-                  border: `1px solid ${tile.pulse ? primary : 'rgba(255,255,255,0.3)'}`,
+                  background: tile.pulse
+                    ? `${gt.accentC}33`
+                    : gt.isLight
+                    ? 'rgba(15,23,42,0.06)'
+                    : 'rgba(255,255,255,0.12)',
+                  border: `1px solid ${tile.pulse ? gt.accentC : gt.dividerColor}`,
                 }}
               >
                 <div
                   className="text-base sm:text-xl font-black font-mono tabular-nums leading-none"
-                  style={{ color: tile.accent, textShadow }}
+                  style={{ color: tile.accent, textShadow: ts }}
                 >
                   {tile.value}
                 </div>
                 <div
-                  className="text-[8px] font-black uppercase tracking-[0.18em] text-white/90 mt-1"
-                  style={{ textShadow }}
+                  className="text-[8px] font-black uppercase tracking-[0.16em] mt-1 truncate"
+                  style={{ color: gt.textMuted, textShadow: ts }}
                 >
                   {tile.label}
                 </div>
@@ -300,16 +302,19 @@ export const TargetChaseCard: React.FC<CommonProps> = ({
 
         {/* Animated Liquid Chase Progress Gauge */}
         {target > 0 && (
-          <div className="px-4 sm:px-6 pb-3.5">
-            <div className="relative h-2.5 rounded-full bg-black/30 border border-white/25 overflow-hidden">
+          <div className="px-4 sm:px-6 pb-3">
+            <div
+              className="relative h-2.5 rounded-full overflow-hidden"
+              style={{
+                background: gt.isLight ? 'rgba(15,23,42,0.12)' : 'rgba(0,0,0,0.34)',
+                border: `1px solid ${gt.dividerColor}`,
+              }}
+            >
               <div
                 className="relative h-full rounded-full transition-all duration-700 overflow-hidden"
                 style={{
                   width: `${progressPct}%`,
-                  background: isHighPressure
-                    ? 'linear-gradient(90deg, #F43F5E 0%, #FB923C 55%, #FACC15 100%)'
-                    : `linear-gradient(90deg, ${batPalette.primary} 0%, #22D3EE 60%, #FACC15 100%)`,
-                  boxShadow: `0 0 14px ${primary}`,
+                  background: gt.targetProgressGradient,
                 }}
               >
                 <div
@@ -321,14 +326,15 @@ export const TargetChaseCard: React.FC<CommonProps> = ({
               </div>
             </div>
             <div
-              className="flex items-center justify-between text-[9px] font-mono font-bold text-white/90 mt-1"
-              style={{ textShadow }}
+              className="flex items-center justify-between text-[9px] font-mono font-bold mt-1"
+              style={{ color: gt.textMuted, textShadow: ts }}
             >
               <span>{matchState.runs} SCORED ({Math.round(progressPct)}%)</span>
-              <span>TARGET {target}</span>
+              <span>{copy.targetLabel} {target}</span>
             </div>
           </div>
         )}
+        <div className="h-[3px] w-full" style={{ background: gt.beamGradient }} />
       </div>
     </div>
   );
@@ -344,11 +350,15 @@ export const OverSummaryCard: React.FC<CommonProps & { bowlerPhotoUrl?: string |
   competitionLabel,
   competitionLogo,
   opacity = 1,
+  broadcastPackage,
 }) => {
+  const pkg = broadcastPackage || getBroadcastPackage();
+  const gt = pkg.graphicsTheme;
+  const copy = pkg.copy;
   const summary = resolveOverSummaryDeliveries(matchState);
   const cutout = useSmartCutoutPhoto(bowlerPhotoUrl || null, 280);
   const displayPhoto = cutout?.url || bowlerPhotoUrl || null;
-  const textShadow = '0 2px 10px rgba(0,0,0,0.88)';
+  const ts = gt.textShadow;
 
   return (
     <div
@@ -358,17 +368,18 @@ export const OverSummaryCard: React.FC<CommonProps & { bowlerPhotoUrl?: string |
       aria-label={`Over ${summary.overNum} summary: ${summary.runs} runs, ${summary.wickets} wickets`}
     >
       <div
-        className="relative overflow-hidden rounded-2xl backdrop-blur-md"
+        className={`relative overflow-hidden backdrop-blur-md ${gt.borderRadiusClass}`}
         style={{
-          background: `linear-gradient(120deg, rgba(16,185,129,0.22) 0%, rgba(10,20,38,0.34) 48%, ${bowlPalette.primary}38 100%)`,
-          border: '1.5px solid rgba(52,211,153,0.72)',
-          boxShadow: `0 18px 46px rgba(0,0,0,0.32), 0 0 26px rgba(16,185,129,0.42), inset 0 1px 0 rgba(255,255,255,0.42)`,
+          background: gt.overGradient,
+          clipPath: gt.clipPath,
+          border: `1.5px solid ${gt.overBorder}`,
+          boxShadow: gt.shadow,
         }}
       >
         {/* Top Ribbon */}
         <div
           className="flex items-center justify-between gap-2 px-4 sm:px-6 py-1.5 border-b"
-          style={{ borderColor: 'rgba(255,255,255,0.22)', background: 'rgba(0,0,0,0.16)' }}
+          style={{ borderColor: gt.dividerColor, background: gt.ribbonBg }}
         >
           <div className="flex items-center gap-2 min-w-0">
             {competitionLogo && (
@@ -379,14 +390,14 @@ export const OverSummaryCard: React.FC<CommonProps & { bowlerPhotoUrl?: string |
               />
             )}
             <span
-              className="text-[10px] font-black uppercase tracking-[0.26em] text-emerald-300 truncate"
-              style={{ textShadow }}
+              className={`text-[10px] font-black uppercase ${gt.kickerTracking} truncate`}
+              style={{ color: gt.overAccent, textShadow: ts }}
             >
-              {summary.isCompleted ? 'END OF OVER SUMMARY' : 'CURRENT OVER TRACKER'}
+              {summary.isCompleted ? copy.overSummaryLabel : copy.overActiveLabel}
               {competitionLabel ? ` · ${competitionLabel}` : ''}
             </span>
           </div>
-          <span className="text-[10px] font-mono font-black text-white shrink-0" style={{ textShadow }}>
+          <span className="text-[10px] font-mono font-black shrink-0" style={{ color: gt.textPrimary, textShadow: ts }}>
             {matchState.battingTeamShort} {matchState.runs}-{matchState.wickets} ({matchState.overs})
           </span>
         </div>
@@ -396,19 +407,16 @@ export const OverSummaryCard: React.FC<CommonProps & { bowlerPhotoUrl?: string |
           {/* LEFT: Over Badge + Bowler Cutout */}
           <div className="flex items-center gap-3 min-w-0 shrink-0">
             <div
-              className="px-3 py-1.5 rounded-xl text-center backdrop-blur-sm"
+              className={`px-3 py-1.5 text-center backdrop-blur-sm ${gt.borderRadiusClass}`}
               style={{
-                background: 'linear-gradient(145deg, rgba(16,185,129,0.52), rgba(14,165,233,0.42))',
-                border: '1.5px solid rgba(255,255,255,0.5)',
+                background: `linear-gradient(145deg, ${gt.accentA}, ${gt.accentB})`,
+                color: gt.isLight ? '#FFFFFF' : '#020617',
               }}
             >
-              <div className="text-[8px] font-black uppercase tracking-[0.2em] text-white/90 leading-none">
-                OVER
+              <div className="text-[8px] font-black uppercase tracking-[0.2em] leading-none opacity-85">
+                {copy.oversShort}
               </div>
-              <div
-                className="text-2xl sm:text-3xl font-black font-mono leading-none text-white mt-0.5 tabular-nums"
-                style={{ textShadow }}
-              >
+              <div className="text-2xl sm:text-3xl font-black font-mono leading-none mt-0.5 tabular-nums">
                 {summary.overNum}
               </div>
             </div>
@@ -421,9 +429,7 @@ export const OverSummaryCard: React.FC<CommonProps & { bowlerPhotoUrl?: string |
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-contain object-bottom bg-transparent"
                   style={{
-                    filter: cutout?.isCutout
-                      ? `drop-shadow(0 0 10px ${bowlPalette.accent}88) drop-shadow(0 6px 10px rgba(0,0,0,0.6))`
-                      : 'drop-shadow(0 6px 10px rgba(0,0,0,0.6))',
+                    filter: `drop-shadow(0 0 10px ${bowlPalette.accent}66) drop-shadow(0 6px 10px rgba(0,0,0,0.45))`,
                     WebkitMaskImage: cutout?.isCutout
                       ? undefined
                       : 'radial-gradient(ellipse 46% 52% at 50% 42%, #000 58%, transparent 98%)',
@@ -437,14 +443,14 @@ export const OverSummaryCard: React.FC<CommonProps & { bowlerPhotoUrl?: string |
 
             <div className="min-w-0 leading-tight">
               <div
-                className="text-sm sm:text-base font-black uppercase text-white truncate max-w-[150px]"
-                style={{ textShadow }}
+                className={`text-sm sm:text-base truncate max-w-[150px] ${gt.headingFontClass}`}
+                style={{ color: gt.textPrimary, textShadow: ts }}
               >
                 {matchState.bowler.name}
               </div>
               <div
-                className="text-[11px] font-mono font-bold text-emerald-200 mt-0.5 tabular-nums"
-                style={{ textShadow }}
+                className="text-[11px] font-mono font-bold mt-0.5 tabular-nums"
+                style={{ color: gt.textMuted, textShadow: ts }}
               >
                 {matchState.bowler.wickets}-{matchState.bowler.runsConceded ?? matchState.bowler.runs} ({matchState.bowler.overs}) · ECON {matchState.bowler.economy.toFixed(1)}
               </div>
@@ -456,27 +462,29 @@ export const OverSummaryCard: React.FC<CommonProps & { bowlerPhotoUrl?: string |
             {summary.balls.length > 0 ? (
               summary.balls.map((b: any, idx: number) => {
                 const { label, kind } = formatDeliveryBadge(b, { widePenalty: 1, noBallPenalty: 1 });
-                let bg = 'rgba(255,255,255,0.2)';
-                let border = 'rgba(255,255,255,0.48)';
-                let glow = 'rgba(255,255,255,0.18)';
-                let color = '#FFFFFF';
+                let bg = gt.isLight ? 'rgba(15,23,42,0.1)' : 'rgba(255,255,255,0.18)';
+                let border = gt.dividerColor;
+                let glow = 'transparent';
+                let color = gt.textPrimary;
                 if (kind === 'six') {
-                  bg = 'linear-gradient(135deg, #10B981, #059669)';
-                  border = '#A7F3D0';
-                  glow = 'rgba(16,185,129,0.8)';
+                  bg = gt.sixGradient;
+                  border = gt.sixBorder;
+                  glow = `${gt.accentB}88`;
+                  color = '#FFFFFF';
                 } else if (kind === 'four') {
-                  bg = 'linear-gradient(135deg, #0EA5E9, #2563EB)';
-                  border = '#BAE6FD';
-                  glow = 'rgba(14,165,233,0.8)';
+                  bg = gt.fourGradient;
+                  border = gt.fourBorder;
+                  glow = `${gt.accentA}88`;
+                  color = '#FFFFFF';
                 } else if (kind === 'wicket') {
-                  bg = 'linear-gradient(135deg, #F43F5E, #BE123C)';
-                  border = '#FECDD3';
-                  glow = 'rgba(244,63,94,0.85)';
+                  bg = gt.wicketGradient;
+                  border = gt.wicketBorder;
+                  glow = `${gt.accentC}88`;
+                  color = '#FFFFFF';
                 } else if (kind === 'wide' || kind === 'noball' || kind === 'bye' || kind === 'legbye') {
-                  bg = 'linear-gradient(135deg, #FACC15, #F59E0B)';
-                  border = '#FEF08A';
-                  glow = 'rgba(250,204,21,0.75)';
-                  color = '#0B1324';
+                  bg = `linear-gradient(135deg, ${gt.accentB}, ${gt.accentA})`;
+                  border = gt.accentB;
+                  color = gt.isLight ? '#FFFFFF' : '#020617';
                 }
 
                 return (
@@ -488,7 +496,7 @@ export const OverSummaryCard: React.FC<CommonProps & { bowlerPhotoUrl?: string |
                       background: bg,
                       border: `1.5px solid ${border}`,
                       color,
-                      boxShadow: `0 0 14px ${glow}, 0 4px 10px rgba(0,0,0,0.35)`,
+                      boxShadow: gt.isLight ? '0 2px 6px rgba(15,23,42,0.15)' : `0 0 12px ${glow}, 0 4px 10px rgba(0,0,0,0.35)`,
                     }}
                   >
                     {label}
@@ -496,33 +504,29 @@ export const OverSummaryCard: React.FC<CommonProps & { bowlerPhotoUrl?: string |
                 );
               })
             ) : (
-              <span className="text-xs font-bold uppercase tracking-widest text-white/80" style={{ textShadow }}>
+              <span className="text-xs font-bold uppercase tracking-widest" style={{ color: gt.textMuted, textShadow: ts }}>
                 Over Ready
               </span>
             )}
           </div>
 
           {/* RIGHT: Over Runs / Wickets Summary Pod */}
-          <div className="shrink-0 pl-3 sm:border-l border-white/25 text-center">
+          <div className="shrink-0 pl-3 sm:border-l text-center" style={{ borderColor: gt.dividerColor }}>
             <div
-              className="text-3xl sm:text-4xl font-black font-mono italic leading-none text-white tabular-nums"
-              style={{
-                background: 'linear-gradient(180deg, #FFFFFF, #6EE7B7)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-                filter: 'drop-shadow(0 0 14px rgba(52,211,153,0.65))',
-              }}
+              className="text-3xl sm:text-4xl font-black font-mono italic leading-none tabular-nums"
+              style={{ color: gt.overAccent, textShadow: ts }}
             >
               {summary.runs}
             </div>
             <div
-              className="text-[9px] font-black uppercase tracking-[0.2em] text-emerald-200 mt-0.5"
-              style={{ textShadow }}
+              className="text-[9px] font-black uppercase tracking-[0.2em] mt-0.5"
+              style={{ color: gt.textMuted, textShadow: ts }}
             >
               RUNS {summary.wickets > 0 ? `· ${summary.wickets} WKT` : ''}
             </div>
           </div>
         </div>
+        <div className="h-[3px] w-full" style={{ background: gt.beamGradient }} />
       </div>
     </div>
   );
@@ -538,9 +542,13 @@ export const MatchupVersusCard: React.FC<CommonProps> = ({
   competitionLabel,
   competitionLogo,
   opacity = 1,
+  broadcastPackage,
 }) => {
+  const pkg = broadcastPackage || getBroadcastPackage();
+  const gt = pkg.graphicsTheme;
+  const copy = pkg.copy;
   const squads = resolveRealSquads(matchState);
-  const textShadow = '0 3px 12px rgba(0,0,0,0.88)';
+  const ts = gt.textShadow;
 
   return (
     <div
@@ -549,13 +557,13 @@ export const MatchupVersusCard: React.FC<CommonProps> = ({
       role="status"
       aria-label={`${squads.teamAName} versus ${squads.teamBName}`}
     >
-      {/* Floating Competition Header Pill */}
+      {/* Floating Competition Header Ribbon */}
       <div
         className="flex items-center gap-2 px-4 py-1 rounded-full backdrop-blur-md"
         style={{
-          background: 'rgba(10,18,36,0.38)',
-          border: '1px solid rgba(255,255,255,0.35)',
-          boxShadow: '0 6px 20px rgba(0,0,0,0.28)',
+          background: gt.glassBg,
+          border: `1px solid ${gt.borderColor}`,
+          boxShadow: gt.shadow,
         }}
       >
         {competitionLogo && (
@@ -566,34 +574,35 @@ export const MatchupVersusCard: React.FC<CommonProps> = ({
           />
         )}
         <span
-          className="text-[10px] font-black uppercase tracking-[0.28em] text-amber-300"
-          style={{ textShadow }}
+          className={`text-[10px] font-black uppercase ${gt.kickerTracking}`}
+          style={{ color: gt.accentB, textShadow: ts }}
         >
-          {competitionLabel || 'MATCHUP SHOWDOWN'} · {matchState.format}
+          {copy.matchupLabel} · {competitionLabel || matchState.format}
         </span>
       </div>
 
-      {/* Two Opposing Translucent Team Wings + Glowing VS Core */}
+      {/* Two Opposing Translucent Team Wings + Package-Themed VS Core */}
       <div className="relative w-full flex flex-col sm:flex-row items-stretch justify-center gap-2 sm:gap-0">
         {/* TEAM A WING */}
         <div
-          className="bc-vs-left-clash relative flex-1 min-w-0 rounded-2xl sm:rounded-r-none px-4 sm:px-6 py-4 flex items-center justify-center sm:justify-end gap-3.5 backdrop-blur-md overflow-hidden"
+          className={`bc-vs-left-clash relative flex-1 min-w-0 sm:rounded-r-none px-4 sm:px-6 py-4 flex items-center justify-center sm:justify-end gap-3.5 backdrop-blur-md overflow-hidden ${gt.borderRadiusClass}`}
           style={{
-            background: `linear-gradient(115deg, ${batPalette.primary}52 0%, rgba(8,18,38,0.34) 100%)`,
-            border: `1.5px solid ${batPalette.accent}B0`,
-            boxShadow: `0 16px 40px rgba(0,0,0,0.32), 0 0 26px ${batPalette.primary}55`,
+            background: gt.glassBg,
+            clipPath: gt.clipPath,
+            border: `1.5px solid ${gt.borderColor}`,
+            boxShadow: gt.shadow,
           }}
         >
           <div className="text-center sm:text-right min-w-0">
             <div
-              className="text-[10px] font-black uppercase tracking-[0.24em]"
-              style={{ color: batPalette.accent, textShadow }}
+              className={`text-[10px] font-black uppercase ${gt.kickerTracking}`}
+              style={{ color: gt.accentA, textShadow: ts }}
             >
               {squads.teamAShort}
             </div>
             <div
-              className="text-lg sm:text-2xl font-black uppercase tracking-tight leading-tight text-white truncate"
-              style={{ textShadow }}
+              className={`text-lg sm:text-2xl leading-tight truncate ${gt.headingFontClass}`}
+              style={{ color: gt.textPrimary, textShadow: ts }}
             >
               {squads.teamAName}
             </div>
@@ -604,15 +613,13 @@ export const MatchupVersusCard: React.FC<CommonProps> = ({
               src={squads.teamALogo}
               alt={squads.teamAShort}
               className="w-12 h-12 sm:w-16 sm:h-16 object-contain shrink-0"
-              style={{ filter: `drop-shadow(0 0 14px ${batPalette.accent}88)` }}
             />
           ) : (
             <div
               className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center text-lg sm:text-xl font-black text-white shrink-0"
               style={{
-                background: `linear-gradient(135deg, ${batPalette.primary}CC, rgba(0,0,0,0.4))`,
-                border: `2px solid ${batPalette.accent}`,
-                textShadow,
+                background: `linear-gradient(135deg, ${batPalette.primary}, ${gt.accentA})`,
+                border: `2px solid ${gt.accentA}`,
               }}
             >
               {squads.teamAShort.slice(0, 3)}
@@ -620,14 +627,15 @@ export const MatchupVersusCard: React.FC<CommonProps> = ({
           )}
         </div>
 
-        {/* ELECTRIC CENTER VS CORE */}
+        {/* PACKAGE-THEMED CENTER VS CORE */}
         <div className="relative z-20 flex items-center justify-center -my-3 sm:my-0 sm:-mx-6 shrink-0">
           <div
-            className="bc-vs-core-slam w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center font-black italic text-xl sm:text-2xl text-slate-950 select-none"
+            className="bc-vs-core-slam w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center font-black italic text-xl sm:text-2xl select-none"
             style={{
-              background: 'linear-gradient(135deg, #FEF08A 0%, #FACC15 45%, #FB923C 100%)',
-              border: '3px solid #FFFFFF',
-              boxShadow: '0 0 28px rgba(250,204,21,0.9), 0 0 50px rgba(251,146,60,0.55)',
+              background: gt.vsCoreGradient,
+              color: gt.vsCoreText,
+              border: `3px solid ${gt.vsCoreBorder}`,
+              boxShadow: `0 0 28px ${gt.accentB}99`,
             }}
           >
             VS
@@ -636,11 +644,12 @@ export const MatchupVersusCard: React.FC<CommonProps> = ({
 
         {/* TEAM B WING */}
         <div
-          className="bc-vs-right-clash relative flex-1 min-w-0 rounded-2xl sm:rounded-l-none px-4 sm:px-6 py-4 flex items-center justify-center sm:justify-start gap-3.5 backdrop-blur-md overflow-hidden"
+          className={`bc-vs-right-clash relative flex-1 min-w-0 sm:rounded-l-none px-4 sm:px-6 py-4 flex items-center justify-center sm:justify-start gap-3.5 backdrop-blur-md overflow-hidden ${gt.borderRadiusClass}`}
           style={{
-            background: `linear-gradient(245deg, ${bowlPalette.primary}52 0%, rgba(8,18,38,0.34) 100%)`,
-            border: `1.5px solid ${bowlPalette.accent}B0`,
-            boxShadow: `0 16px 40px rgba(0,0,0,0.32), 0 0 26px ${bowlPalette.primary}55`,
+            background: gt.glassBgAlt,
+            clipPath: gt.clipPath,
+            border: `1.5px solid ${gt.borderColor}`,
+            boxShadow: gt.shadow,
           }}
         >
           {squads.teamBLogo ? (
@@ -648,15 +657,13 @@ export const MatchupVersusCard: React.FC<CommonProps> = ({
               src={squads.teamBLogo}
               alt={squads.teamBShort}
               className="w-12 h-12 sm:w-16 sm:h-16 object-contain shrink-0"
-              style={{ filter: `drop-shadow(0 0 14px ${bowlPalette.accent}88)` }}
             />
           ) : (
             <div
               className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center text-lg sm:text-xl font-black text-white shrink-0"
               style={{
-                background: `linear-gradient(135deg, ${bowlPalette.primary}CC, rgba(0,0,0,0.4))`,
-                border: `2px solid ${bowlPalette.accent}`,
-                textShadow,
+                background: `linear-gradient(135deg, ${bowlPalette.primary}, ${gt.accentB})`,
+                border: `2px solid ${gt.accentB}`,
               }}
             >
               {squads.teamBShort.slice(0, 3)}
@@ -665,14 +672,14 @@ export const MatchupVersusCard: React.FC<CommonProps> = ({
 
           <div className="text-center sm:text-left min-w-0">
             <div
-              className="text-[10px] font-black uppercase tracking-[0.24em]"
-              style={{ color: bowlPalette.accent, textShadow }}
+              className={`text-[10px] font-black uppercase ${gt.kickerTracking}`}
+              style={{ color: gt.accentB, textShadow: ts }}
             >
               {squads.teamBShort}
             </div>
             <div
-              className="text-lg sm:text-2xl font-black uppercase tracking-tight leading-tight text-white truncate"
-              style={{ textShadow }}
+              className={`text-lg sm:text-2xl leading-tight truncate ${gt.headingFontClass}`}
+              style={{ color: gt.textPrimary, textShadow: ts }}
             >
               {squads.teamBName}
             </div>
@@ -680,14 +687,15 @@ export const MatchupVersusCard: React.FC<CommonProps> = ({
         </div>
       </div>
 
-      {/* Subtle Translucent Venue / Context Ribbon */}
+      {/* Subtle Venue / Context Ribbon */}
       {(matchState.venue || squads.tossSummary) && (
         <div
-          className="px-4 py-1 rounded-full text-[11px] font-bold text-white/95 backdrop-blur-md text-center truncate max-w-[90%]"
+          className="px-4 py-1 rounded-full text-[11px] font-bold backdrop-blur-md text-center truncate max-w-[90%]"
           style={{
-            background: 'rgba(0,0,0,0.28)',
-            border: '1px solid rgba(255,255,255,0.24)',
-            textShadow,
+            background: gt.glassBg,
+            color: gt.textSecondary,
+            border: `1px solid ${gt.dividerColor}`,
+            textShadow: ts,
           }}
         >
           {squads.tossSummary || matchState.venue}
@@ -708,9 +716,13 @@ export const PlayingXISquadCard: React.FC<CommonProps & { focusMode?: 'both' | '
   competitionLogo,
   opacity = 1,
   focusMode = 'both',
+  broadcastPackage,
 }) => {
+  const pkg = broadcastPackage || getBroadcastPackage();
+  const gt = pkg.graphicsTheme;
+  const copy = pkg.copy;
   const squads = resolveRealSquads(matchState);
-  const textShadow = '0 2px 8px rgba(0,0,0,0.88)';
+  const ts = gt.textShadow;
 
   const displayA =
     squads.teamAPlayers.length > 0
@@ -732,6 +744,8 @@ export const PlayingXISquadCard: React.FC<CommonProps & { focusMode?: 'both' | '
       logo: squads.teamALogo,
       players: displayA,
       palette: batPalette,
+      bg: gt.glassBg,
+      accent: gt.accentA,
       animClass: 'bc-squad-wing-left',
     },
     {
@@ -741,6 +755,8 @@ export const PlayingXISquadCard: React.FC<CommonProps & { focusMode?: 'both' | '
       logo: squads.teamBLogo,
       players: displayB,
       palette: bowlPalette,
+      bg: gt.glassBgAlt,
+      accent: gt.accentB,
       animClass: 'bc-squad-wing-right',
     },
   ].filter((_, idx) => {
@@ -756,13 +772,13 @@ export const PlayingXISquadCard: React.FC<CommonProps & { focusMode?: 'both' | '
       role="status"
       aria-label={`Playing XI Squad: ${squads.teamAName} vs ${squads.teamBName}`}
     >
-      {/* Slim Transparent Header */}
+      {/* Slim Header */}
       <div
         className="flex items-center justify-between px-4 sm:px-5 py-1.5 rounded-full backdrop-blur-md"
         style={{
-          background: 'linear-gradient(90deg, rgba(10,18,36,0.42), rgba(24,38,70,0.34), rgba(10,18,36,0.42))',
-          border: '1px solid rgba(255,255,255,0.34)',
-          boxShadow: '0 8px 24px rgba(0,0,0,0.28)',
+          background: gt.glassBg,
+          border: `1px solid ${gt.borderColor}`,
+          boxShadow: gt.shadow,
         }}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -774,38 +790,40 @@ export const PlayingXISquadCard: React.FC<CommonProps & { focusMode?: 'both' | '
             />
           )}
           <span
-            className="text-[10px] font-black uppercase tracking-[0.26em] text-cyan-200 truncate"
-            style={{ textShadow }}
+            className={`text-[10px] font-black uppercase ${gt.kickerTracking} truncate`}
+            style={{ color: gt.accentA, textShadow: ts }}
           >
-            PLAYING XI · {competitionLabel || 'OFFICIAL SQUADS'}
+            {copy.squadLabel}
+            {competitionLabel ? ` · ${competitionLabel}` : ''}
           </span>
         </div>
         <span
-          className="text-[10px] font-mono font-black text-amber-300 uppercase shrink-0"
-          style={{ textShadow }}
+          className="text-[10px] font-mono font-black uppercase shrink-0"
+          style={{ color: gt.accentB, textShadow: ts }}
         >
           {matchState.format}
         </span>
       </div>
 
-      {/* Separate Translucent Team Squad Wings (gap reveals live video between them!) */}
+      {/* Separate Package-Themed Team Squad Wings */}
       <div className={`grid ${sides.length === 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-2.5 sm:gap-3.5`}>
         {sides.map((side) => (
           <div
             key={side.key}
-            className={`${side.animClass} rounded-2xl overflow-hidden backdrop-blur-md`}
+            className={`${side.animClass} overflow-hidden backdrop-blur-md ${gt.borderRadiusClass}`}
             style={{
-              background: `linear-gradient(155deg, ${side.palette.primary}38 0%, rgba(8,16,34,0.36) 65%, rgba(0,0,0,0.3) 100%)`,
-              border: `1.5px solid ${side.palette.accent}A8`,
-              boxShadow: `0 16px 40px rgba(0,0,0,0.32), 0 0 22px ${side.palette.primary}44, inset 0 1px 0 rgba(255,255,255,0.34)`,
+              background: side.bg,
+              clipPath: gt.clipPath,
+              border: `1.5px solid ${gt.borderColor}`,
+              boxShadow: gt.shadow,
             }}
           >
             {/* Team Header */}
             <div
               className="flex items-center justify-between gap-2.5 px-3.5 py-2 border-b"
               style={{
-                borderColor: 'rgba(255,255,255,0.22)',
-                background: `linear-gradient(90deg, ${side.palette.primary}55, transparent)`,
+                borderColor: gt.dividerColor,
+                background: gt.ribbonBg,
               }}
             >
               <div className="flex items-center gap-2.5 min-w-0">
@@ -814,30 +832,27 @@ export const PlayingXISquadCard: React.FC<CommonProps & { focusMode?: 'both' | '
                     src={side.logo}
                     alt={side.short}
                     className="w-7 h-7 object-contain shrink-0"
-                    style={{ filter: `drop-shadow(0 0 8px ${side.palette.accent}88)` }}
                   />
                 ) : (
                   <span
                     className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase text-white shrink-0"
                     style={{
-                      background: `${side.palette.primary}99`,
-                      border: `1px solid ${side.palette.accent}`,
-                      textShadow,
+                      background: `linear-gradient(135deg, ${side.palette.primary}, ${side.accent})`,
                     }}
                   >
                     {side.short}
                   </span>
                 )}
                 <span
-                  className="text-xs sm:text-sm font-black uppercase tracking-wide text-white truncate"
-                  style={{ textShadow }}
+                  className={`text-xs sm:text-sm truncate ${gt.headingFontClass}`}
+                  style={{ color: gt.textPrimary, textShadow: ts }}
                 >
                   {side.name}
                 </span>
               </div>
               <span
                 className="text-[9px] font-black uppercase tracking-[0.2em] shrink-0"
-                style={{ color: side.palette.accent, textShadow }}
+                style={{ color: side.accent, textShadow: ts }}
               >
                 {side.players.length} XI
               </span>
@@ -851,32 +866,38 @@ export const PlayingXISquadCard: React.FC<CommonProps & { focusMode?: 'both' | '
                   className="bc-player-row-in flex items-center justify-between gap-1 px-2 py-1 rounded-lg min-w-0"
                   style={{
                     animationDelay: `${0.08 + idx * 0.035}s`,
-                    background: 'rgba(255,255,255,0.08)',
-                    border: '1px solid rgba(255,255,255,0.14)',
+                    background: gt.isLight ? 'rgba(15,23,42,0.06)' : 'rgba(255,255,255,0.08)',
+                    border: `1px solid ${gt.dividerColor}`,
                   }}
                 >
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span
                       className="text-[10px] font-mono font-black w-4 text-center shrink-0 tabular-nums"
-                      style={{ color: side.palette.accent, textShadow }}
+                      style={{ color: side.accent, textShadow: ts }}
                     >
                       {idx + 1}
                     </span>
                     <span
-                      className="text-[10px] sm:text-[11px] font-bold text-white truncate"
-                      style={{ textShadow }}
+                      className="text-[10px] sm:text-[11px] font-bold truncate"
+                      style={{ color: gt.textPrimary, textShadow: ts }}
                     >
                       {p.name}
                     </span>
                   </div>
                   <div className="flex items-center gap-0.5 shrink-0">
                     {p.isCaptain && (
-                      <span className="px-1 rounded text-[8px] font-black bg-amber-400 text-slate-950 leading-tight">
+                      <span
+                        className="px-1 rounded text-[8px] font-black leading-tight"
+                        style={{ background: gt.accentB, color: gt.isLight ? '#FFFFFF' : '#020617' }}
+                      >
                         C
                       </span>
                     )}
                     {p.isWK && (
-                      <span className="px-1 rounded text-[8px] font-black bg-cyan-300 text-slate-950 leading-tight">
+                      <span
+                        className="px-1 rounded text-[8px] font-black leading-tight"
+                        style={{ background: gt.accentA, color: gt.isLight ? '#FFFFFF' : '#020617' }}
+                      >
                         WK
                       </span>
                     )}
@@ -884,6 +905,7 @@ export const PlayingXISquadCard: React.FC<CommonProps & { focusMode?: 'both' | '
                 </div>
               ))}
             </div>
+            <div className="h-[3px] w-full" style={{ background: gt.beamGradient }} />
           </div>
         ))}
       </div>

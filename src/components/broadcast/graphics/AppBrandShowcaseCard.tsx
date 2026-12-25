@@ -1,9 +1,14 @@
 import React from 'react';
 import { BroadcastMatchState } from '../../../types';
+import {
+  BroadcastPackageTheme,
+  getBroadcastPackage,
+} from '../../../services/broadcastPackageRegistry';
 
 interface AppBrandShowcaseCardProps {
   matchState: BroadcastMatchState;
   opacity?: number;
+  broadcastPackage?: BroadcastPackageTheme;
 }
 
 const PLATFORM_FEATURES = [
@@ -157,8 +162,13 @@ const CricSphereOrbObject: React.FC = () => (
 export const AppBrandShowcaseCard: React.FC<AppBrandShowcaseCardProps> = ({
   matchState,
   opacity = 1,
+  broadcastPackage,
 }) => {
-  const textShadow = '0 3px 12px rgba(0,0,0,0.85)';
+  const pkg = broadcastPackage || getBroadcastPackage();
+  const gt = pkg.graphicsTheme;
+  const copy = pkg.copy;
+  const textShadow = gt.textShadow;
+  const featureColors = [gt.accentA, gt.accentB, gt.accentC, gt.accentA];
 
   return (
     <div
@@ -203,13 +213,12 @@ export const AppBrandShowcaseCard: React.FC<AppBrandShowcaseCardProps> = ({
 
         {/* RIGHT: SEPARATE TRANSPARENT GLASS IDENTITY PANEL */}
         <div
-          className="app-panel-reveal relative flex-1 min-w-0 w-full rounded-2xl overflow-hidden backdrop-blur-md"
+          className={`app-panel-reveal relative flex-1 min-w-0 w-full overflow-hidden backdrop-blur-md ${gt.borderRadiusClass}`}
           style={{
-            background:
-              'linear-gradient(122deg, rgba(6,182,212,0.22) 0%, rgba(15,23,42,0.38) 46%, rgba(16,185,129,0.24) 100%)',
-            border: '1.5px solid rgba(103,232,249,0.78)',
-            boxShadow:
-              '0 20px 50px rgba(0,0,0,0.36), 0 0 32px rgba(34,211,238,0.42), inset 0 1px 0 rgba(255,255,255,0.48)',
+            background: gt.brandGradient,
+            clipPath: gt.clipPath,
+            border: `1.5px solid ${gt.brandBorder}`,
+            boxShadow: gt.shadow,
           }}
         >
           {/* Sweeping Diagonal Holographic Foil */}
@@ -225,18 +234,24 @@ export const AppBrandShowcaseCard: React.FC<AppBrandShowcaseCardProps> = ({
           {/* Top Eyebrow Bar */}
           <div
             className="relative z-10 flex items-center justify-between gap-2 px-4 sm:px-6 py-1.5 border-b"
-            style={{ borderColor: 'rgba(255,255,255,0.22)', background: 'rgba(0,0,0,0.18)' }}
+            style={{ borderColor: gt.dividerColor, background: gt.ribbonBg }}
           >
             <div className="flex items-center gap-2 min-w-0">
               <span className="relative flex h-2.5 w-2.5 shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400 shadow-[0_0_8px_#34D399]" />
+                <span
+                  className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75"
+                  style={{ background: gt.accentA }}
+                />
+                <span
+                  className="relative inline-flex rounded-full h-2.5 w-2.5"
+                  style={{ background: gt.accentA, boxShadow: `0 0 8px ${gt.accentA}` }}
+                />
               </span>
               <span
-                className="text-[10px] font-black uppercase tracking-[0.28em] text-amber-300 truncate"
-                style={{ textShadow }}
+                className={`text-[10px] font-black uppercase ${gt.kickerTracking} truncate`}
+                style={{ color: gt.accentB, textShadow }}
               >
-                POWERED BY OFFICIAL PLATFORM
+                POWERED BY OFFICIAL PLATFORM · {pkg.shortName.toUpperCase()}
               </span>
             </div>
 
@@ -245,11 +260,12 @@ export const AppBrandShowcaseCard: React.FC<AppBrandShowcaseCardProps> = ({
               {[0, 0.18, 0.36, 0.54].map((delay, i) => (
                 <span
                   key={i}
-                  className="app-signal-bar w-[3px] rounded-full bg-cyan-300"
+                  className="app-signal-bar w-[3px] rounded-full"
                   style={{
                     height: `${55 + i * 15}%`,
                     animationDelay: `${delay}s`,
-                    boxShadow: '0 0 6px #22D3EE',
+                    background: gt.accentA,
+                    boxShadow: `0 0 6px ${gt.accentA}`,
                   }}
                 />
               ))}
@@ -260,76 +276,74 @@ export const AppBrandShowcaseCard: React.FC<AppBrandShowcaseCardProps> = ({
           <div className="relative z-10 px-4 sm:px-6 py-3.5 sm:py-4 text-center sm:text-left">
             <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
               <h2
-                className="app-wordmark-shimmer text-3xl sm:text-[46px] font-black italic uppercase tracking-tight leading-none select-none"
+                className={`app-wordmark-shimmer text-3xl sm:text-[46px] leading-none select-none ${gt.headingFontClass}`}
                 style={{
-                  backgroundImage:
-                    'linear-gradient(90deg, #FFFFFF 0%, #67E8F9 26%, #FACC15 50%, #6EE7B7 74%, #FFFFFF 100%)',
+                  backgroundImage: gt.brandWordmarkGradient,
                   WebkitBackgroundClip: 'text',
                   WebkitTextFillColor: 'transparent',
-                  filter:
-                    'drop-shadow(0 0 22px rgba(34,211,238,0.58)) drop-shadow(0 5px 12px rgba(0,0,0,0.68))',
+                  filter: gt.isLight
+                    ? 'none'
+                    : `drop-shadow(0 0 18px ${gt.accentA}88) drop-shadow(0 5px 12px rgba(0,0,0,0.68))`,
                 }}
               >
                 CricSphere
               </h2>
 
               <span
-                className="text-[10px] font-mono font-black uppercase tracking-[0.2em] text-white/90 shrink-0"
-                style={{ textShadow }}
+                className="text-[10px] font-mono font-black uppercase tracking-[0.2em] shrink-0"
+                style={{ color: gt.textPrimary, textShadow }}
               >
-                PRO BROADCAST
+                {copy.appBrandTag}
               </span>
             </div>
 
             <p
-              className="text-xs sm:text-sm font-bold text-white/95 mt-1 tracking-wide"
-              style={{ textShadow }}
+              className="text-xs sm:text-sm font-bold mt-1 tracking-wide"
+              style={{ color: gt.textSecondary, textShadow }}
             >
-              Global Cricket Scoring, Boards, Leagues &amp; Live 4K Broadcast Engine
+              {copy.appBrandSubtitle}
             </p>
 
             {/* Staggered Capability Chips */}
             <div className="mt-3 flex flex-wrap items-center justify-center sm:justify-start gap-1.5 sm:gap-2">
-              {PLATFORM_FEATURES.map((feat, idx) => (
-                <span
-                  key={feat.label}
-                  className="app-chip-pop px-2.5 py-1 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-[0.16em] text-white backdrop-blur-sm"
-                  style={{
-                    animationDelay: `${0.28 + idx * 0.08}s`,
-                    background: 'rgba(255,255,255,0.12)',
-                    border: `1px solid ${feat.color}AA`,
-                    boxShadow: `0 0 12px ${feat.color}44`,
-                    textShadow,
-                  }}
-                >
-                  {feat.label}
-                </span>
-              ))}
+              {PLATFORM_FEATURES.map((feat, idx) => {
+                const fc = featureColors[idx % featureColors.length];
+                return (
+                  <span
+                    key={feat.label}
+                    className="app-chip-pop px-2.5 py-1 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-[0.16em] backdrop-blur-sm"
+                    style={{
+                      animationDelay: `${0.28 + idx * 0.08}s`,
+                      color: gt.textPrimary,
+                      background: gt.isLight ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.12)',
+                      border: `1px solid ${fc}`,
+                      boxShadow: gt.isLight ? 'none' : `0 0 12px ${fc}44`,
+                      textShadow,
+                    }}
+                  >
+                    {feat.label}
+                  </span>
+                );
+              })}
             </div>
 
             {/* Bottom Match Context Whisper */}
             <div
-              className="mt-3 pt-2 border-t border-white/15 flex flex-wrap items-center justify-center sm:justify-between gap-2 text-[10px] font-mono font-bold text-cyan-100/95"
-              style={{ textShadow }}
+              className="mt-3 pt-2 border-t flex flex-wrap items-center justify-center sm:justify-between gap-2 text-[10px] font-mono font-bold"
+              style={{ borderColor: gt.dividerColor, color: gt.textMuted, textShadow }}
             >
               <span>
                 LIVE: {matchState.homeShortName || matchState.battingTeamShort} VS{' '}
                 {matchState.awayShortName || matchState.bowlingTeamShort} · {matchState.format}
               </span>
-              <span className="text-amber-300 tracking-[0.16em] uppercase">
-                NEXT-GEN CRICKET APP
+              <span className="tracking-[0.16em] uppercase" style={{ color: gt.accentB }}>
+                {pkg.code} · {pkg.category.toUpperCase()}
               </span>
             </div>
           </div>
 
           {/* Luminous Prismatic Bottom Edge */}
-          <div
-            className="h-[3px] w-full"
-            style={{
-              background:
-                'linear-gradient(90deg, #06B6D4 0%, #FFFFFF 28%, #FACC15 50%, #10B981 74%, #A78BFA 100%)',
-            }}
-          />
+          <div className="h-[3px] w-full" style={{ background: gt.beamGradient }} />
         </div>
       </div>
     </div>

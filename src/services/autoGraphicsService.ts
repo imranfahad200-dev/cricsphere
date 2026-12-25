@@ -14,6 +14,7 @@ import { cricketEngine } from './cricketEngine';
 import { broadcastService } from './broadcastService';
 import { tournamentTopPerformerResolver } from './tournamentTopPerformerResolver';
 import { PlayerImageResolver, CRICSPHERE_DEFAULT_PLAYER_SILHOUETTE } from './broadcastPlayerResolver';
+import { buildMatchScorecardData } from '../utils/broadcastScorecard';
 
 const STORAGE_KEY_PROFILES = 'cricsphere_auto_graphics_profiles';
 const STORAGE_KEY_OVERRIDES = 'cricsphere_match_graphics_overrides';
@@ -31,14 +32,13 @@ function createDefaultSequences(profileId: string): AutoGraphicsSequence[] {
       profileId,
       triggerType: 'AFTER_EVERY_OVER',
       displayOrder: 1,
-      graphicType: 'TOURNAMENT_TOP_2_BATTERS',
-      title: 'Tournament Top 2 Batters',
-      subtitle: 'Official Tournament Runs Leaderboard',
-      duration: 7,
+      graphicType: 'OVER_SUMMARY',
+      title: 'End of Over Summary',
+      subtitle: 'Ball-by-Ball Analysis & Economy',
+      duration: 6,
       delay: 0,
       enabled: true,
       priority: 'NORMAL',
-      dataConfig: { performerType: 'batters', teamContext: 'batting' },
       createdAt: now,
       updatedAt: now,
     },
@@ -47,26 +47,10 @@ function createDefaultSequences(profileId: string): AutoGraphicsSequence[] {
       profileId,
       triggerType: 'AFTER_EVERY_OVER',
       displayOrder: 2,
-      graphicType: 'TOURNAMENT_TOP_2_BOWLERS',
-      title: 'Tournament Top 2 Bowlers',
-      subtitle: 'Official Tournament Wickets Leaderboard',
-      duration: 7,
-      delay: 0,
-      enabled: true,
-      priority: 'NORMAL',
-      dataConfig: { performerType: 'bowlers', teamContext: 'bowling' },
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      sequenceId: `seq_${profileId}_over_3`,
-      profileId,
-      triggerType: 'AFTER_EVERY_OVER',
-      displayOrder: 3,
-      graphicType: 'OVER_SUMMARY',
-      title: 'End of Over Summary',
-      subtitle: 'Ball-by-Ball Analysis & Economy',
-      duration: 6,
+      graphicType: 'FULL_SCORECARD',
+      title: 'Live Innings Scorecard',
+      subtitle: 'Modern Animated Batting & Bowling Summary',
+      duration: 9,
       delay: 0,
       enabled: true,
       priority: 'NORMAL',
@@ -95,44 +79,13 @@ function createDefaultSequences(profileId: string): AutoGraphicsSequence[] {
       profileId,
       triggerType: 'END_OF_INNINGS',
       displayOrder: 1,
-      graphicType: 'BATTING_SCORECARD',
-      title: 'Innings Batting Scorecard',
-      subtitle: 'Complete Dismissals & Strike Rates',
-      duration: 10,
+      graphicType: 'FULL_SCORECARD',
+      title: 'Innings Flip Scorecard (10s Bat ⇄ 10s Bowl)',
+      subtitle: 'Transparent 3D Flipping Batting & Bowling Card',
+      duration: 20,
       delay: 0,
       enabled: true,
       priority: 'HIGH',
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      sequenceId: `seq_${profileId}_inn_2`,
-      profileId,
-      triggerType: 'END_OF_INNINGS',
-      displayOrder: 2,
-      graphicType: 'BOWLING_SCORECARD',
-      title: 'Innings Bowling Scorecard',
-      subtitle: 'Overs, Maidens, Wickets & Figures',
-      duration: 10,
-      delay: 0,
-      enabled: true,
-      priority: 'HIGH',
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      sequenceId: `seq_${profileId}_inn_3`,
-      profileId,
-      triggerType: 'END_OF_INNINGS',
-      displayOrder: 3,
-      graphicType: 'TOURNAMENT_TOP_2_BATTERS',
-      title: 'Tournament Top 2 Batters',
-      subtitle: 'Championship Batting Leaders',
-      duration: 8,
-      delay: 0,
-      enabled: true,
-      priority: 'HIGH',
-      dataConfig: { performerType: 'batters', teamContext: 'batting' },
       createdAt: now,
       updatedAt: now,
     },
@@ -360,7 +313,68 @@ class AutoGraphicsService {
       const rawProfiles = localStorage.getItem(STORAGE_KEY_PROFILES);
       if (rawProfiles) {
         const parsed: AutoGraphicsProfile[] = JSON.parse(rawProfiles);
-        parsed.forEach((p) => this.profiles.set(p.profileId, p));
+        let didMigrate = false;
+        parsed.forEach((p) => {
+          const seqs = Array.isArray(p.sequences) ? p.sequences : [];
+          const hasLegacy = seqs.some(
+            (s) =>
+              s.graphicType === 'TOURNAMENT_TOP_2_BATTERS' ||
+              s.graphicType === 'TOURNAMENT_TOP_2_BOWLERS' ||
+              (s.graphicType as string) === 'TOURNAMENT_TOP_BATTERS' ||
+              (s.graphicType as string) === 'TOURNAMENT_TOP_BOWLERS'
+          );
+          if (hasLegacy) {
+            didMigrate = true;
+            const hasFullByTrigger = new Set(
+              seqs.filter((s) => s.graphicType === 'FULL_SCORECARD').map((s) => s.triggerType)
+            );
+            const nextSeqs: AutoGraphicsSequence[] = [];
+            for (const s of seqs) {
+              const isLegacyTop2 =
+                s.graphicType === 'TOURNAMENT_TOP_2_BATTERS' ||
+                s.graphicType === 'TOURNAMENT_TOP_2_BOWLERS' ||
+                (s.graphicType as string) === 'TOURNAMENT_TOP_BATTERS' ||
+                (s.graphicType as string) === 'TOURNAMENT_TOP_BOWLERS';
+              if (isLegacyTop2) {
+                if (!hasFullByTrigger.has(s.triggerType)) {
+                  hasFullByTrigger.add(s.triggerType);
+                  nextSeqs.push({
+                    ...s,
+                    graphicType: 'FULL_SCORECARD',
+                    title: 'Live Innings Scorecard',
+                    subtitle: 'Modern Animated Batting & Bowling Summary',
+                    duration: Math.max(8, s.duration || 9),
+                    dataConfig: undefined,
+                    updatedAt: new Date().toISOString(),
+                  });
+                }
+              } else {
+                nextSeqs.push(s);
+              }
+            }
+            p.sequences = nextSeqs;
+            if (p.description && /Top 2 Batters|Top 2 Bowlers/i.test(p.description)) {
+              p.description =
+                'Comprehensive broadcast automation with Animated Scorecards, Over Summaries & Milestones.';
+            }
+          }
+          // Ensure any END_OF_INNINGS FULL_SCORECARD runs for the full 20s flip cycle (10s Bat + 10s Bowl)
+          if (Array.isArray(p.sequences)) {
+            p.sequences.forEach((s) => {
+              if (s.graphicType === 'FULL_SCORECARD' && s.triggerType === 'END_OF_INNINGS' && (s.duration || 0) < 20) {
+                s.duration = 20;
+                didMigrate = true;
+              }
+            });
+          }
+          this.profiles.set(p.profileId, p);
+        });
+        if (didMigrate) {
+          localStorage.setItem(
+            STORAGE_KEY_PROFILES,
+            JSON.stringify(Array.from(this.profiles.values()))
+          );
+        }
       }
 
       const rawOverrides = localStorage.getItem(STORAGE_KEY_OVERRIDES);
@@ -414,7 +428,7 @@ class AutoGraphicsService {
       tournamentId: primaryTournId,
       tournamentName: primaryTournName,
       name: 'Professional Tournament Broadcast',
-      description: 'Comprehensive broadcast automation with Tournament Top 2 Batters, Top 2 Bowlers, Scorecards & Milestones.',
+      description: 'Comprehensive broadcast automation with Animated Scorecards, Over Summaries & Milestones.',
       status: 'ACTIVE',
       scopeType: 'TOURNAMENT',
       isTournamentDefault: true,
@@ -1101,15 +1115,25 @@ class AutoGraphicsService {
           recentDeliveries: matchState?.currentOverBalls || [],
         };
       }
-      // 5. SCORECARDS
-      else if (step.graphicType === 'BATTING_SCORECARD' || step.graphicType === 'BOWLING_SCORECARD') {
+      // 5. SCORECARDS (Full Animated, Batting, Bowling, Innings Break)
+      else if (
+        step.graphicType === 'FULL_SCORECARD' ||
+        step.graphicType === 'BATTING_SCORECARD' ||
+        step.graphicType === 'BOWLING_SCORECARD' ||
+        step.graphicType === 'INNINGS_BREAK' ||
+        step.graphicType === 'INNINGS_SUMMARY'
+      ) {
         const matchState = broadcastService.getBroadcastState(matchId);
+        const scorecard = buildMatchScorecardData(matchId, matchState);
         graphicData = {
           ...graphicData,
+          scorecard,
+          inningsNumber: scorecard.inningsNumber,
+          flipPhaseSeconds: 10,
           striker: matchState?.striker,
           nonStriker: matchState?.nonStriker,
           currentBowler: matchState?.bowler,
-          scoreSummary: `${matchState?.battingTeamShort || 'BAT'} ${matchState?.runs || 0}/${matchState?.wickets || 0}`,
+          scoreSummary: `${scorecard.battingTeamShort} ${scorecard.totalRuns}/${scorecard.wickets} (${scorecard.overs})`,
         };
       }
     } catch (err) {

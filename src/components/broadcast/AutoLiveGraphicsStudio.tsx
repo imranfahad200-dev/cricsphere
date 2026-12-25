@@ -79,7 +79,7 @@ export const AutoLiveGraphicsStudio: React.FC<AutoLiveGraphicsStudioProps> = ({
   const [newProfileName, setNewProfileName] = useState<string>('');
   const [newProfileDesc, setNewProfileDesc] = useState<string>('');
   const [showAddGraphicModal, setShowAddGraphicModal] = useState<boolean>(false);
-  const [selectedGraphicToAdd, setSelectedGraphicToAdd] = useState<BroadcastGraphicType>('TOURNAMENT_TOP_2_BATTERS');
+  const [selectedGraphicToAdd, setSelectedGraphicToAdd] = useState<BroadcastGraphicType>('FULL_SCORECARD');
   const [graphicDuration, setGraphicDuration] = useState<number>(7);
   const [graphicPriority, setGraphicPriority] = useState<GraphicPriorityLevel>('NORMAL');
 
@@ -900,17 +900,16 @@ export const AutoLiveGraphicsStudio: React.FC<AutoLiveGraphicsStudioProps> = ({
                 onChange={(e) => setSelectedGraphicToAdd(e.target.value as BroadcastGraphicType)}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-indigo-500 font-bold"
               >
-                <optgroup label="Tournament Performers & Leaderboards">
-                  <option value="TOURNAMENT_TOP_2_BATTERS">🏏 Tournament Top 2 Batters (With Real Uploaded Photos)</option>
-                  <option value="TOURNAMENT_TOP_2_BOWLERS">🎯 Tournament Top 2 Bowlers (With Real Uploaded Photos)</option>
+                <optgroup label="Tournament Leaderboards">
                   <option value="TOURNAMENT_POINTS_TABLE">📊 Tournament Points Table</option>
                   <option value="TOURNAMENT_TOP_SCORER">👑 Tournament Leading Scorer</option>
                   <option value="TOURNAMENT_TOP_WICKET_TAKER">⚡ Tournament Top Wicket Taker</option>
                 </optgroup>
-                <optgroup label="Innings & Over Analytics">
-                  <option value="OVER_SUMMARY">Over-by-Over Ball Summary</option>
+                <optgroup label="Scorecards & Over Analytics">
+                  <option value="FULL_SCORECARD">✨ Animated Full Scorecard (Batting & Bowling)</option>
                   <option value="BATTING_SCORECARD">Full Batting Scorecard</option>
                   <option value="BOWLING_SCORECARD">Full Bowling Scorecard</option>
+                  <option value="OVER_SUMMARY">Over-by-Over Ball Summary</option>
                   <option value="TARGET_GRAPHIC">Target Run Chase Breakdown</option>
                   <option value="MATCH_SITUATION">Match Situation & RRR</option>
                 </optgroup>

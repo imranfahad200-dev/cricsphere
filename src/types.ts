@@ -1041,6 +1041,7 @@ export interface BoardOfficial {
   broadcastPublic: boolean;
   linkedUserId?: string;
   linkedUserEmail?: string;
+  isAppointedAccount?: boolean;
   canManageBoundary?: boolean;
   appointedByUserId?: string;
   appointedAt?: string;

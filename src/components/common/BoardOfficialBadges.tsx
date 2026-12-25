@@ -36,7 +36,7 @@ export function useUserBoardOfficialAppointments(
     sync();
     const unsub = boardService.subscribe(sync);
     return () => unsub();
-  }, [user?.id, user?.email]);
+  }, [user?.id, user?.email, user?.localMobile, user?.phone]);
 
   return appointments;
 }
