@@ -374,20 +374,13 @@ function writeJsonAtomic(filePath: string, data: unknown) {
   ensureDataDir();
   const dir = path.dirname(filePath);
   const base = path.basename(filePath);
-  const tmpPath = path.join(dir, `.${base}.${process.pid}.${Date.now()}.tmp`);
-  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
+  const tmpPath = path.join(dir, `.${base}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`);
+  fs.writeFileSync(tmpPath, JSON.stringify(data), 'utf-8');
   fs.renameSync(tmpPath, filePath);
 }
 
 function writeJsonAtomicWithBackup(filePath: string, backupPath: string, data: unknown) {
   ensureDataDir();
-  if (fs.existsSync(filePath)) {
-    try {
-      fs.copyFileSync(filePath, backupPath);
-    } catch {
-      // ignore previous backup copy error
-    }
-  }
   writeJsonAtomic(filePath, data);
   try {
     writeJsonAtomic(backupPath, data);
@@ -1758,12 +1751,22 @@ function getAuthenticatedUser(req: express.Request): StoredUser | null {
     return null;
   }
 
-  // Sliding Session Renewal: Automatically extend active session forward on every visit
-  session.lastActivityAt = new Date().toISOString();
-  if (session.expiresAt - Date.now() < PERSISTENT_SESSION_TTL_MS - 24 * 60 * 60 * 1000) {
-    session.expiresAt = Date.now() + PERSISTENT_SESSION_TTL_MS;
+  // Sliding Session Renewal: Persist to disk only when expiry extends or activity is >60s old
+  // (avoids synchronous disk write blocking the event loop on every single parallel API call)
+  const nowMs = Date.now();
+  const lastActMs = session.lastActivityAt ? Date.parse(session.lastActivityAt) : 0;
+  let shouldSaveSession = false;
+  if (!Number.isFinite(lastActMs) || nowMs - lastActMs >= 60_000) {
+    session.lastActivityAt = new Date(nowMs).toISOString();
+    shouldSaveSession = true;
   }
-  saveSessions(sessions);
+  if (session.expiresAt - nowMs < PERSISTENT_SESSION_TTL_MS - 24 * 60 * 60 * 1000) {
+    session.expiresAt = nowMs + PERSISTENT_SESSION_TTL_MS;
+    shouldSaveSession = true;
+  }
+  if (shouldSaveSession) {
+    saveSessions(sessions);
+  }
 
   const users = loadUsers();
   const matched = users.find((u) => u.id === session.userId) || null;
@@ -12504,8 +12507,11 @@ app.put('/api/matches/:id', (req, res) => {
       const incomingBallsTotal =
         (updated.innings1?.balls?.length || 0) + (updated.innings2?.balls?.length || 0);
 
+      const isFinalizingCompletion =
+        isMatchCompletedStatus(updated) && !isMatchCompletedStatus(existing) && incomingBallsTotal >= existingBallsTotal;
+
       // Optimistic concurrency guard: prevent stale second device from overwriting newer balls
-      if (!isUndo && !isAdminOverride) {
+      if (!isUndo && !isAdminOverride && !isFinalizingCompletion) {
         const hasStaleSeq =
           incomingExpectedSeq !== undefined &&
           !Number.isNaN(incomingExpectedSeq) &&

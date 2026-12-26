@@ -91,7 +91,9 @@ class SyncService {
   private syncQueueKey = 'criccoach_sync_queue_v1';
   private memoryQueue: SyncQueueItem[] = [];
   private isSyncing = false;
-  private retryTimer: ReturnType<typeof setInterval> | null = null;
+  private pendingFlushRequested = false;
+  private consecutiveFailures = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private hydrated = false;
 
   constructor() {
@@ -101,7 +103,12 @@ class SyncService {
       window.addEventListener('online', () => this.handleNetworkChange(true));
       window.addEventListener('offline', () => this.handleNetworkChange(false));
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && navigator.onLine) {
+        if (navigator.onLine && this.memoryQueue.length > 0) {
+          void this.processQueue();
+        }
+      });
+      window.addEventListener('pagehide', () => {
+        if (navigator.onLine && this.memoryQueue.length > 0) {
           void this.processQueue();
         }
       });
@@ -115,12 +122,42 @@ class SyncService {
       // Hydrate from IndexedDB vault in case large offline payloads exceeded localStorage limits
       void this.hydrateFromVault();
 
-      // Periodic auto-upload retry every 25s when back online with pending offline changes
-      this.retryTimer = setInterval(() => {
-        if (typeof navigator !== 'undefined' && navigator.onLine && this.memoryQueue.length > 0) {
-          void this.processQueue();
-        }
-      }, 25000);
+      if (typeof navigator !== 'undefined' && navigator.onLine && this.memoryQueue.length > 0) {
+        this.scheduleRetry(500);
+      }
+    }
+  }
+
+  private scheduleRetry(delayMs?: number) {
+    if (typeof window === 'undefined') return;
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+    const backoffMs =
+      delayMs ?? Math.min(12000, 2500 * Math.pow(1.6, Math.min(this.consecutiveFailures, 4)));
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (typeof navigator !== 'undefined' && navigator.onLine && this.memoryQueue.length > 0) {
+        void this.processQueue();
+      }
+    }, backoffMs);
+  }
+
+  private async fetchWithTimeout(
+    url: string,
+    init: RequestInit,
+    timeoutMs = 8000
+  ): Promise<Response> {
+    if (typeof AbortController === 'undefined') {
+      return fetch(url, init);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...init, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -133,7 +170,7 @@ class SyncService {
       }
       this.hydrated = true;
       if (typeof navigator !== 'undefined' && navigator.onLine && this.memoryQueue.length > 0) {
-        setTimeout(() => void this.processQueue(), 1200);
+        setTimeout(() => void this.processQueue(), 150);
       } else if (typeof navigator !== 'undefined' && navigator.onLine && this.memoryQueue.length === 0) {
         this.setStatus('SYNCED');
       }
@@ -310,6 +347,7 @@ class SyncService {
 
   public async processQueue(): Promise<{ uploaded: number; remaining: number }> {
     if (this.isSyncing) {
+      this.pendingFlushRequested = true;
       return { uploaded: 0, remaining: this.memoryQueue.length };
     }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -366,10 +404,10 @@ class SyncService {
           if (durableBackupService.isMatchDeleted(match.id)) {
             continue;
           }
-          const res = await fetch(`/api/matches/${encodeURIComponent(match.id)}`, {
+          const res = await this.fetchWithTimeout(`/api/matches/${encodeURIComponent(match.id)}`, {
             method: 'PUT',
             headers: reqHeaders,
-            credentials: 'same-origin',
+            credentials: 'include',
             body: JSON.stringify(match),
           });
           if (!res.ok) {
@@ -377,20 +415,32 @@ class SyncService {
               durableBackupService.markMatchDeleted(match.id);
               continue;
             }
+            if (res.status === 403) {
+              const errJson = await res.json().catch(() => null);
+              if (errJson?.code === 'MATCH_COMPLETED_LOCKED') {
+                uploaded++;
+              }
+              continue;
+            }
             if (res.status === 404) {
-              const postRes = await fetch('/api/matches', {
+              const postRes = await this.fetchWithTimeout('/api/matches', {
                 method: 'POST',
                 headers: reqHeaders,
-                credentials: 'same-origin',
+                credentials: 'include',
                 body: JSON.stringify(match),
               });
               if (postRes.ok) uploaded++;
               else if (postRes.status === 410) {
                 durableBackupService.markMatchDeleted(match.id);
-              } else if (postRes.status >= 500) remainingQueue.push(item);
+              } else if (postRes.status === 403) {
+                const postErr = await postRes.json().catch(() => null);
+                if (postErr?.code === 'MATCH_COMPLETED_LOCKED') uploaded++;
+              } else if (postRes.status === 401 || postRes.status === 408 || postRes.status === 429 || postRes.status >= 500) {
+                remainingQueue.push(item);
+              }
             } else if (res.status === 409) {
               // Stale conflict ignored safely
-            } else if (res.status >= 500 || res.status === 401) {
+            } else if (res.status >= 500 || res.status === 401 || res.status === 408 || res.status === 429) {
               remainingQueue.push(item);
             }
           } else {
@@ -526,66 +576,88 @@ class SyncService {
             });
           }
           if (res.ok) uploaded++;
-          else if (res.status >= 500 || res.status === 401) remainingQueue.push(item);
+          else if (res.status >= 500 || res.status === 401 || res.status === 408 || res.status === 429) remainingQueue.push(item);
         } else if (item.type === 'boards_sync') {
-          const res = await fetch('/api/boards/sync', {
+          const res = await this.fetchWithTimeout('/api/boards/sync', {
             method: 'POST',
             headers,
-            credentials: 'same-origin',
+            credentials: 'include',
             body: JSON.stringify(item.data),
-          });
+          }, 12000);
           if (res.ok) uploaded++;
-          else if (res.status >= 500 || res.status === 401) remainingQueue.push(item);
+          else if (res.status >= 500 || res.status === 401 || res.status === 408 || res.status === 429) remainingQueue.push(item);
         } else if (item.type === 'academy_state') {
-          const res = await fetch('/api/sync', {
+          const res = await this.fetchWithTimeout('/api/sync', {
             method: 'POST',
             headers,
-            credentials: 'same-origin',
+            credentials: 'include',
             body: JSON.stringify({
               clientTimestamp: item.data.lastSyncTimestamp || item.timestamp,
               state: item.data,
             }),
           });
           if (res.ok) uploaded++;
-          else if (res.status >= 500 || res.status === 401) remainingQueue.push(item);
+          else if (res.status >= 500 || res.status === 401 || res.status === 408 || res.status === 429) remainingQueue.push(item);
         } else if (item.type === 'live_match_legacy') {
-          const res = await fetch('/api/live-match', {
+          const res = await this.fetchWithTimeout('/api/live-match', {
             method: 'POST',
             headers,
-            credentials: 'same-origin',
+            credentials: 'include',
             body: JSON.stringify(item.data),
           });
           if (res.ok) uploaded++;
-          else if (res.status >= 500) remainingQueue.push(item);
+          else if (res.status >= 500 || res.status === 408 || res.status === 429) remainingQueue.push(item);
         } else if (item.type === 'api_mutation') {
-          const res = await fetch(item.url, {
+          const res = await this.fetchWithTimeout(item.url, {
             method: item.method,
             headers,
-            credentials: 'same-origin',
+            credentials: 'include',
             ...(item.body !== undefined && item.method !== 'DELETE'
               ? { body: JSON.stringify(item.body) }
               : {}),
           });
           if (res.ok) uploaded++;
-          else if (res.status >= 500 || res.status === 401) remainingQueue.push(item);
+          else if (res.status >= 500 || res.status === 401 || res.status === 408 || res.status === 429) remainingQueue.push(item);
         }
       } catch {
         remainingQueue.push(item);
       }
     }
 
-    this.saveQueue(remainingQueue);
+    // Preserve any brand-new items appended while this flush was running
+    const processedIds = new Set(queue.map((q) => q.id));
+    const newlyAdded = this.memoryQueue.filter((q) => !processedIds.has(q.id));
+    const mergedRemaining = [...remainingQueue, ...newlyAdded];
+
+    this.saveQueue(mergedRemaining);
     this.isSyncing = false;
+
+    if (uploaded > 0) {
+      this.consecutiveFailures = 0;
+    } else if (remainingQueue.length > 0) {
+      this.consecutiveFailures++;
+    }
+
+    const shouldFlushAgain = this.pendingFlushRequested || newlyAdded.length > 0;
+    this.pendingFlushRequested = false;
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       this.setStatus('OFFLINE');
-    } else if (remainingQueue.length === 0) {
+    } else if (mergedRemaining.length === 0) {
       this.setStatus('SYNCED');
+      if (this.retryTimer) {
+        clearTimeout(this.retryTimer);
+        this.retryTimer = null;
+      }
+    } else if (shouldFlushAgain && newlyAdded.length > 0) {
+      this.setStatus('SYNCING');
+      setTimeout(() => void this.processQueue(), 0);
     } else {
       this.setStatus('SYNC ERROR');
+      this.scheduleRetry();
     }
 
-    return { uploaded, remaining: remainingQueue.length };
+    return { uploaded, remaining: mergedRemaining.length };
   }
 
   public clearQueueForTests() {
@@ -619,6 +691,13 @@ class SyncService {
 
   private saveQueue(queue: SyncQueueItem[]) {
     this.memoryQueue = queue;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(this.syncQueueKey, JSON.stringify(queue));
+      }
+    } catch {
+      // Ignore quota limits; IndexedDB holds full queue
+    }
     try {
       void idbSet(this.syncQueueKey, queue);
     } catch (e) {

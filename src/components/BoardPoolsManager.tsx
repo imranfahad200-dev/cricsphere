@@ -9,6 +9,7 @@ import {
 import { boardService } from '../services/boardService';
 import { cricketEngine } from '../services/cricketEngine';
 import { BoardKnockoutRulesPanel } from './BoardKnockoutRulesPanel';
+import { PoolTeamMiniStatsFlipper } from './PoolTeamMiniStatsFlipper';
 import {
   Layers,
   Plus,
@@ -84,6 +85,7 @@ export const BoardPoolsManager: React.FC<BoardPoolsManagerProps> = ({
   // Pools state
   const [activePools, setActivePools] = useState<BoardPool[]>([]);
   const [deletedPools, setDeletedPools] = useState<BoardPool[]>([]);
+  const [standingsTick, setStandingsTick] = useState(0);
 
   // Modals & Notifications
   const [isAddPoolOpen, setIsAddPoolOpen] = useState(false);
@@ -116,6 +118,7 @@ export const BoardPoolsManager: React.FC<BoardPoolsManagerProps> = ({
     const all = boardService.getPoolsByCompetitionId(selectedCompId, true);
     setActivePools(all.filter((p) => p.status === 'ACTIVE'));
     setDeletedPools(all.filter((p) => p.status === 'DELETED'));
+    setStandingsTick((v) => v + 1);
   };
 
   useEffect(() => {
@@ -562,6 +565,18 @@ export const BoardPoolsManager: React.FC<BoardPoolsManagerProps> = ({
                   .map((tId) => boardService.getTeamById(tId))
                   .filter((t): t is TournamentTeam => !!t);
 
+                // Compute live standings strictly from this pool's completed matches
+                const poolStandings =
+                  standingsTick >= 0 && selectedCompId
+                    ? boardService.getPoolStandings(boardId, selectedCompId, pool.id)
+                    : [];
+                const statsByTeamId = new Map(
+                  poolStandings.map((row, sIdx) => [
+                    row.teamId,
+                    { ...row, position: sIdx + 1 },
+                  ])
+                );
+
                 return (
                   <div
                     key={pool.id}
@@ -626,43 +641,63 @@ export const BoardPoolsManager: React.FC<BoardPoolsManagerProps> = ({
                             No teams assigned to this pool yet. Click Add Team below.
                           </div>
                         ) : (
-                          <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
-                            {poolTeams.map((team, idx) => (
-                              <div
-                                key={team.id}
-                                className="flex items-center justify-between p-2.5 rounded-xl bg-[var(--cs-surface-2)] border border-[var(--cs-border)] hover:border-[var(--cs-border-strong)] transition"
-                              >
-                                <div className="flex items-center gap-3">
-                                  <span className="text-[11px] font-mono tabular-nums text-[var(--cs-text-muted)] w-4">
-                                    {idx + 1}.
-                                  </span>
-                                  {team.logo ? (
-                                    <img
-                                      src={team.logo}
-                                      alt={team.name}
-                                      className="w-7 h-7 rounded-lg object-cover border border-[var(--cs-border)]"
-                                    />
-                                  ) : (
-                                    <div className="w-7 h-7 rounded-lg bg-[var(--cs-accent)]/15 text-[var(--cs-accent)] font-black text-xs flex items-center justify-center border border-[var(--cs-accent)]/30">
-                                      {team.shortName?.slice(0, 2) || team.name.slice(0, 2)}
-                                    </div>
-                                  )}
+                          <div className="space-y-1.5 max-h-80 overflow-y-auto pr-1">
+                            {poolTeams.map((team, idx) => {
+                              const teamStats = statsByTeamId.get(team.id);
+                              const hasPlayed = Boolean(teamStats && teamStats.played > 0);
 
-                                  <div>
-                                    <button
-                                      onClick={() => onSelectTeam && onSelectTeam(team.id)}
-                                      className="text-xs font-extrabold text-[var(--cs-text)] hover:text-[var(--cs-accent)] transition text-left block cursor-pointer"
-                                    >
-                                      {team.name}
-                                    </button>
-                                    <div className="flex items-center gap-1.5 text-[10px] text-[var(--cs-text-muted)]">
-                                      <span className="font-mono text-[var(--cs-text-secondary)] font-bold">
-                                        {team.shortName || 'TM'}
-                                      </span>
-                                      {team.location && <span>· {team.location}</span>}
+                              return (
+                                <div
+                                  key={team.id}
+                                  className="flex items-center justify-between p-2.5 rounded-xl bg-[var(--cs-surface-2)] border border-[var(--cs-border)] hover:border-[var(--cs-border-strong)] transition"
+                                >
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    <span className="text-[11px] font-mono tabular-nums text-[var(--cs-text-muted)] w-4 shrink-0">
+                                      {idx + 1}.
+                                    </span>
+                                    {team.logo ? (
+                                      <img
+                                        src={team.logo}
+                                        alt={team.name}
+                                        className="w-8 h-8 rounded-lg object-cover border border-[var(--cs-border)] shrink-0"
+                                      />
+                                    ) : (
+                                      <div className="w-8 h-8 rounded-lg bg-[var(--cs-accent)]/15 text-[var(--cs-accent)] font-black text-xs flex items-center justify-center border border-[var(--cs-accent)]/30 shrink-0">
+                                        {team.shortName?.slice(0, 2) || team.name.slice(0, 2)}
+                                      </div>
+                                    )}
+
+                                    <div className="min-w-0">
+                                      {hasPlayed && teamStats && (
+                                        <PoolTeamMiniStatsFlipper
+                                          stats={{
+                                            position: teamStats.position,
+                                            qualifiersCount: pool.qualifiersCount || 2,
+                                            played: teamStats.played,
+                                            won: teamStats.won,
+                                            lost: teamStats.lost,
+                                            tied: teamStats.tied,
+                                            noResult: teamStats.noResult,
+                                            points: teamStats.points,
+                                            netRunRate: teamStats.netRunRate,
+                                          }}
+                                          staggerIndex={idx}
+                                        />
+                                      )}
+                                      <button
+                                        onClick={() => onSelectTeam && onSelectTeam(team.id)}
+                                        className="text-xs font-extrabold text-[var(--cs-text)] hover:text-[var(--cs-accent)] transition text-left block truncate max-w-full cursor-pointer"
+                                      >
+                                        {team.name}
+                                      </button>
+                                      <div className="flex items-center gap-1.5 text-[10px] text-[var(--cs-text-muted)]">
+                                        <span className="font-mono text-[var(--cs-text-secondary)] font-bold">
+                                          {team.shortName || 'TM'}
+                                        </span>
+                                        {team.location && <span>· {team.location}</span>}
+                                      </div>
                                     </div>
                                   </div>
-                                </div>
 
                                 <div className="flex items-center gap-2">
                                   <span className="text-[10px] text-[var(--cs-text-muted)] max-w-[110px] truncate hidden sm:inline">
@@ -680,9 +715,10 @@ export const BoardPoolsManager: React.FC<BoardPoolsManagerProps> = ({
                                       <X className="w-3.5 h-3.5" />
                                     </button>
                                   )}
+                                  </div>
                                 </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </div>

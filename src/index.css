@@ -4363,3 +4363,40 @@ body.broadcast-mode #cricsphere-live-overlay-container {
   }
 }
 
+/* ================= Pool Team Mini Stats 3D Flip Animation ================= */
+@keyframes csMiniFlipIn {
+  0% {
+    opacity: 0;
+    transform: perspective(520px) rotateX(-82deg) scale(0.96);
+    filter: brightness(1.18);
+  }
+  58% {
+    opacity: 1;
+    transform: perspective(520px) rotateX(9deg) scale(1.01);
+    filter: brightness(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(520px) rotateX(0deg) scale(1);
+    filter: brightness(1);
+  }
+}
+
+.cs-mini-flip-stage {
+  perspective: 520px;
+  transform-style: preserve-3d;
+}
+
+.cs-mini-flip-face {
+  transform-origin: center center;
+  backface-visibility: hidden;
+  animation: csMiniFlipIn 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-mini-flip-face {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

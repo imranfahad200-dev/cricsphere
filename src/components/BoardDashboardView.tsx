@@ -193,6 +193,9 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   useEffect(() => {
     let cancelled = false;
     const hydratePublicAndReach = async () => {
+      if (user && !isSharedView) {
+        await boardService.pushBoardDataToServer(boardId, user).catch(() => {});
+      }
       await cricketEngine.refreshMatchesFromServer().catch(() => {});
       const localHasBoard = Boolean(boardService.getBoardById(boardId));
       if (!localHasBoard || isSharedView || !isAppAdmin(user)) {
@@ -200,34 +203,15 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
         try {
           const bundle = await boardService.fetchPublicBoardBundle(boardId);
           if (!cancelled && bundle) {
-            setBoard(bundle.board);
-            setTeams(bundle.teams);
-            setPlayers(bundle.players);
-            setCompetitions(bundle.competitions);
-            setSeasons(bundle.seasons);
-            const localOffMap = new Map(
-              boardService.getOfficialsByBoardId(boardId).map((o) => [o.officialId, o])
-            );
-            const mergedOfficials = bundle.officials.map((ro) => {
-              const loc = localOffMap.get(ro.officialId);
-              if (!loc) return ro;
-              return {
-                ...ro,
-                linkedUserId: ro.linkedUserId || loc.linkedUserId,
-                linkedUserEmail: ro.linkedUserEmail || loc.linkedUserEmail,
-                isAppointedAccount: Boolean(
-                  ro.isAppointedAccount || loc.isAppointedAccount || loc.linkedUserId || loc.linkedUserEmail
-                ),
-              };
-            });
-            setOfficials(mergedOfficials);
-            setPools(bundle.pools.filter((p) => p.status === 'ACTIVE'));
-            cricketEngine.pruneDeletedMatches(bundle.deletedMatchIds || [], {
-              boardId,
-              authoritativeBoardMatchIds: bundle.matches.map((m) => m.id).filter(Boolean),
-              deletedCompetitionIds: bundle.deletedCompetitionIds,
-            });
-            setMatches(bundle.matches);
+            const mergedBoard = boardService.getBoardById(boardId) || bundle.board;
+            setBoard(mergedBoard);
+            setTeams(boardService.getTeamsByBoardId(boardId));
+            setPlayers(boardService.getPlayersByBoardId(boardId));
+            setCompetitions(boardService.getCompetitionsByBoardId(boardId));
+            setSeasons(boardService.getSeasonsByBoardId(boardId));
+            setOfficials(boardService.getOfficialsByBoardId(boardId));
+            setPools(boardService.getPoolsByBoardId(boardId, false));
+            setMatches(cricketEngine.getMatchesByBoardId(boardId));
           }
         } finally {
           if (!cancelled) setLoadingPublicBundle(false);
@@ -271,13 +255,16 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   useEffect(() => {
     let cancelled = false;
     const syncBoardLiveData = async () => {
+      if (user && !isSharedView) {
+        await boardService.pushBoardDataToServer(boardId, user).catch(() => {});
+      }
       await cricketEngine.refreshMatchesFromServer().catch(() => {});
       if (!isAppAdmin(user)) {
         const bundle = await boardService.fetchPublicBoardBundle(boardId).catch(() => null);
         if (!cancelled && bundle) {
-          setCompetitions(bundle.competitions);
-          setPools(bundle.pools.filter((p) => p.status === 'ACTIVE'));
-          setMatches(bundle.matches);
+          setCompetitions(boardService.getCompetitionsByBoardId(boardId));
+          setPools(boardService.getPoolsByBoardId(boardId, false));
+          setMatches(cricketEngine.getMatchesByBoardId(boardId));
         }
       }
     };

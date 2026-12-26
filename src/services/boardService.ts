@@ -216,9 +216,25 @@ class BoardService {
       });
     }
     if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
+      const flushPendingBoardSync = () => {
+        if (this.serverSyncTimer) {
+          clearTimeout(this.serverSyncTimer);
+          this.serverSyncTimer = null;
+          void this.pushBoardsAndTeamsToServer();
+        }
+      };
+      window.addEventListener('pagehide', flushPendingBoardSync);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+          flushPendingBoardSync();
+        }
+      });
+      window.addEventListener('online', () => {
+        void this.syncWithServer();
+      });
       setTimeout(() => {
         void this.syncWithServer();
-      }, 250);
+      }, 50);
     }
   }
 
@@ -445,7 +461,7 @@ class BoardService {
     this.serverSyncTimer = setTimeout(() => {
       this.serverSyncTimer = null;
       void this.pushBoardsAndTeamsToServer();
-    }, 300);
+    }, 80);
   }
 
   public async pushBoardsAndTeamsToServer(): Promise<boolean> {
@@ -472,7 +488,7 @@ class BoardService {
         headers: authService.getAuthHeaders(true),
         body: JSON.stringify(payload),
       });
-      if (!res.ok && (res.status >= 500 || res.status === 401)) {
+      if (!res.ok && (res.status >= 500 || res.status === 401 || res.status === 408 || res.status === 429)) {
         syncService.queueBoardsSync(payload);
       }
       return res.ok;
@@ -480,6 +496,21 @@ class BoardService {
       syncService.queueBoardsSync(payload);
       return false;
     }
+  }
+
+  public async pushBoardDataToServer(boardId: string, user?: UserAccount | null): Promise<void> {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+    const activeUser = user || authService.getUser();
+    if (!activeUser) return;
+    if (isAppAdmin(activeUser)) {
+      await Promise.allSettled([
+        this.pushBoardsAndTeamsToServer(),
+        cricketEngine.pushLocalBoardMatchesToServer(boardId),
+        cricketEngine.pushAllLocalMatchesToServer(),
+      ]);
+      return;
+    }
+    await cricketEngine.pushLocalBoardMatchesToServer(boardId).catch(() => 0);
   }
 
   private queueOrPostBoardMutation(
@@ -511,7 +542,7 @@ class BoardService {
             const json = await res.json().catch(() => null);
             onSuccess(json);
           }
-        } else if (res.status >= 500 || res.status === 401) {
+        } else if (res.status >= 500 || res.status === 401 || res.status === 408 || res.status === 429) {
           syncService.queueApiMutation({
             method,
             url,
@@ -596,6 +627,8 @@ class BoardService {
             pools: pushed?.pools,
             seasons: pushed?.seasons,
           });
+          // Ensure any local non-deleted board or completed matches also reach the live server
+          void cricketEngine.pushAllLocalMatchesToServer().catch(() => 0);
           return;
         }
       }
@@ -3568,87 +3601,30 @@ class BoardService {
       }
       this.pruneDeletedLocalCompetitionsAndPools();
 
-      // Sync deleted match tombstones, deleted tournaments, and stale board matches into cricketEngine immediately
+      // Sync only explicit App Admin deletion tombstones — NEVER wipe non-deleted local or completed matches
       cricketEngine.pruneDeletedMatches(bundle.deletedMatchIds || [], {
-        boardId: bundle.board.id,
-        authoritativeBoardMatchIds: bundle.matches.map((m) => m.id).filter(Boolean),
         deletedCompetitionIds: bundle.deletedCompetitionIds,
       });
-
-      const currentUser = authService.getUser();
-      const isAdminCaller = isAppAdmin(currentUser);
-
-      // Update local board cache cleanly; for non-admins, replace this board's child lists authoritatively
-      if (!this.boards.some((b) => b.id === bundle.board.id)) {
-        this.boards = [...this.boards, bundle.board];
-        const existingTeamIds = new Set(this.teams.map((t) => t.id));
-        const newTeams = bundle.teams.filter((t) => !existingTeamIds.has(t.id));
-        if (newTeams.length > 0) this.teams = [...this.teams, ...newTeams];
-
-        const existingPlayerIds = new Set(this.players.map((p) => p.id));
-        const newPlayers = bundle.players.filter((p) => !existingPlayerIds.has(p.id));
-        if (newPlayers.length > 0) this.players = [...this.players, ...newPlayers];
-
-        const existingCompIds = new Set(this.competitions.map((c) => c.id));
-        const newComps = bundle.competitions.filter((c) => !existingCompIds.has(c.id));
-        if (newComps.length > 0) this.competitions = [...this.competitions, ...newComps];
-
-        const existingSeasonIds = new Set(this.seasons.map((s) => s.id));
-        const newSeasons = bundle.seasons.filter((s) => !existingSeasonIds.has(s.id));
-        if (newSeasons.length > 0) this.seasons = [...this.seasons, ...newSeasons];
-
-        const existingOfficialIds = new Set(this.officials.map((o) => o.officialId));
-        const newOfficials = bundle.officials.filter((o) => !existingOfficialIds.has(o.officialId));
-        if (newOfficials.length > 0) this.officials = [...this.officials, ...newOfficials];
-
-        const existingPoolIds = new Set(this.pools.map((p) => p.id));
-        const newPools = bundle.pools.filter((p) => !existingPoolIds.has(p.id));
-        if (newPools.length > 0) this.pools = [...this.pools, ...newPools];
-
-        this.notify();
-      } else if (!isAdminCaller) {
-        const bid = bundle.board.id;
-        const localOffMap = new Map(
-          this.officials.filter((o) => o.boardId === bid).map((o) => [o.officialId, o])
+      if (bundle.matches.length > 0) {
+        cricketEngine.mergeExternalMatches(
+          bundle.matches,
+          bundle.deletedMatchIds,
+          bundle.deletedCompetitionIds
         );
-        const mergedOfficials = bundle.officials.map((ro) => {
-          const loc = localOffMap.get(ro.officialId);
-          if (!loc) return ro;
-          return {
-            ...ro,
-            linkedUserId: ro.linkedUserId || loc.linkedUserId,
-            linkedUserEmail: ro.linkedUserEmail || loc.linkedUserEmail,
-            isAppointedAccount: Boolean(
-              ro.isAppointedAccount || loc.isAppointedAccount || loc.linkedUserId || loc.linkedUserEmail
-            ),
-          };
-        });
-        this.boards = this.boards.map((b) =>
-          b.id === bid ? { ...bundle.board, boundary: bundle.board.boundary ?? b.boundary } : b
-        );
-        this.teams = [...this.teams.filter((t) => t.boardId !== bid), ...bundle.teams];
-        this.players = [...this.players.filter((p) => p.boardId !== bid), ...bundle.players];
-        this.competitions = [...this.competitions.filter((c) => c.boardId !== bid), ...bundle.competitions];
-        this.seasons = [...this.seasons.filter((s) => s.boardId !== bid), ...bundle.seasons];
-        this.officials = [...this.officials.filter((o) => o.boardId !== bid), ...mergedOfficials];
-        this.pools = [...this.pools.filter((p) => p.boardId !== bid), ...bundle.pools];
-        this.isHydratingFromServer = true;
-        try {
-          this.persist();
-        } finally {
-          this.isHydratingFromServer = false;
-        }
-        this.notify();
-      } else if (bundle.board.boundary) {
-        const idx = this.boards.findIndex((b) => b.id === bundle.board.id);
-        if (idx >= 0) {
-          const localUpdated = this.boards[idx].boundary?.updatedAt || '';
-          if (!localUpdated || bundle.board.boundary.updatedAt > localUpdated) {
-            this.boards[idx] = { ...this.boards[idx], boundary: bundle.board.boundary };
-            this.notify();
-          }
-        }
       }
+
+      // Merge remote board records with existing local records (never wipe local data on partial/empty snapshots)
+      this.mergeRemoteCollections({
+        boards: [bundle.board],
+        teams: bundle.teams,
+        players: bundle.players,
+        officials: bundle.officials,
+        competitions: bundle.competitions,
+        seasons: bundle.seasons,
+        pools: bundle.pools,
+      });
+
+      this.notify();
 
       return bundle;
     } catch {

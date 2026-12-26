@@ -186,7 +186,7 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
         `${totalKnockoutCreated} next-round knockout ${totalKnockoutCreated === 1 ? 'match' : 'matches'} auto-generated.`
       );
     }
-  }, [allPools.length, competitions.length, matches.filter((m) => m.status === 'Completed').length, canScheduleOrScore, currentUser?.id]);
+  }, [allPools.length, competitions.length, matches.filter((m) => isMatchCompleted(m)).length, canScheduleOrScore, currentUser?.id]);
 
   // Unified sorting: respects manual saved order or chronological date & time
   const compareByDateTime = (a: CricketMatch, b: CricketMatch) => {
@@ -220,7 +220,7 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
     return orderedMatches.filter((m) => {
       if (statusFilter === 'LIVE' && m.status !== 'Live' && m.status !== 'Innings Break') return false;
       if (statusFilter === 'FIXTURE' && m.status !== 'Fixture') return false;
-      if (statusFilter === 'COMPLETED' && m.status !== 'Completed') return false;
+      if (statusFilter === 'COMPLETED' && !isMatchCompleted(m)) return false;
 
       if (compFilter !== 'ALL' && m.competitionId !== compFilter) return false;
 
@@ -337,7 +337,7 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
 
   const liveMatchesCount = matches.filter((m) => m.status === 'Live' || m.status === 'Innings Break').length;
   const fixtureCount = matches.filter((m) => m.status === 'Fixture').length;
-  const completedCount = matches.filter((m) => m.status === 'Completed').length;
+  const completedCount = matches.filter((m) => isMatchCompleted(m)).length;
 
   const statusTabCls = (active: boolean) =>
     active
@@ -507,7 +507,7 @@ export const BoardMatchesTab: React.FC<BoardMatchesTabProps> = ({
         <div className="bg-[var(--cs-surface)] border border-[var(--cs-border)] rounded-2xl overflow-hidden divide-y divide-[var(--cs-border)] shadow-sm">
           {filteredMatches.map((m, idx) => {
             const isLive = m.status === 'Live' || m.status === 'Innings Break';
-            const isCompleted = m.status === 'Completed';
+            const isCompleted = isMatchCompleted(m);
             const isFixture = m.status === 'Fixture';
             const resolvedPool = resolveMatchPool(m);
             const poolLabel = m.poolName || resolvedPool?.poolName;
