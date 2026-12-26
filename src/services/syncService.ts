@@ -8,6 +8,7 @@ import {
   LiveMatch,
 } from '../types';
 import { authService } from './authService';
+import { durableBackupService } from './durableBackupService';
 import { idbGet, idbSet } from '../utils/offlineStorage';
 
 export type SyncStatus = 'SYNCED' | 'OFFLINE' | 'SYNCING' | 'SYNC ERROR';
@@ -162,6 +163,15 @@ class SyncService {
 
   public getPendingCount(): number {
     return this.getQueue().length;
+  }
+
+  public hasPendingMatchSync(matchId: string): boolean {
+    if (!matchId) return false;
+    return this.getQueue().some(
+      (item) =>
+        (item.type === 'match' && item.data?.id === matchId) ||
+        (item.type === 'delivery' && item.matchId === matchId)
+    );
   }
 
   public subscribe(listener: SyncListener): () => void {
@@ -353,6 +363,9 @@ class SyncService {
                 ? user.email
                 : undefined),
           };
+          if (durableBackupService.isMatchDeleted(match.id)) {
+            continue;
+          }
           const res = await fetch(`/api/matches/${encodeURIComponent(match.id)}`, {
             method: 'PUT',
             headers: reqHeaders,
@@ -360,6 +373,10 @@ class SyncService {
             body: JSON.stringify(match),
           });
           if (!res.ok) {
+            if (res.status === 410) {
+              durableBackupService.markMatchDeleted(match.id);
+              continue;
+            }
             if (res.status === 404) {
               const postRes = await fetch('/api/matches', {
                 method: 'POST',
@@ -368,7 +385,9 @@ class SyncService {
                 body: JSON.stringify(match),
               });
               if (postRes.ok) uploaded++;
-              else if (postRes.status >= 500) remainingQueue.push(item);
+              else if (postRes.status === 410) {
+                durableBackupService.markMatchDeleted(match.id);
+              } else if (postRes.status >= 500) remainingQueue.push(item);
             } else if (res.status === 409) {
               // Stale conflict ignored safely
             } else if (res.status >= 500 || res.status === 401) {
@@ -516,7 +535,7 @@ class SyncService {
             body: JSON.stringify(item.data),
           });
           if (res.ok) uploaded++;
-          else if (res.status >= 500) remainingQueue.push(item);
+          else if (res.status >= 500 || res.status === 401) remainingQueue.push(item);
         } else if (item.type === 'academy_state') {
           const res = await fetch('/api/sync', {
             method: 'POST',

@@ -3925,5 +3925,441 @@ body.broadcast-mode #cricsphere-live-overlay-container {
     filter: none !important;
   }
 }
+/* =========================================================================
+   6 DISTINCT BROADCAST PACKAGE MOTION & VISUAL SIGNATURE ENGINE
+   Transforms animation physics, entrance choreography, row stagger,
+   3D scorecard flip curves, sheen speed, and subtle surface textures
+   across ALL 16 broadcast graphics whenever a package is selected.
+   ========================================================================= */
 
+/* ---------- SHARED KEYFRAMES FOR THE 6 UNIQUE MOTIONS ---------- */
+
+/* PKG 01: APEX CONTRAST — Kinetic Diagonal Razor Slice */
+@keyframes pkgApexSliceIn {
+  0% { opacity: 0; clip-path: inset(0 100% 0 0); transform: translateX(-28px) skewX(-6deg); }
+  65% { opacity: 1; clip-path: inset(0 0% 0 0); transform: translateX(4px) skewX(0deg); }
+  100% { opacity: 1; clip-path: inset(0 0% 0 0); transform: translateX(0) skewX(0deg); }
+}
+@keyframes pkgApexRowSlide {
+  0% { opacity: 0; transform: translateX(-22px) skewX(-4deg); }
+  100% { opacity: 1; transform: translateX(0) skewX(0deg); }
+}
+@keyframes pkgApexNumSnap {
+  0% { opacity: 0; transform: scale(1.26) translateX(10px); filter: brightness(1.6); }
+  100% { opacity: 1; transform: scale(1) translateX(0); filter: brightness(1); }
+}
+
+/* PKG 02: IMPERIAL GOLD — Ceremonial Cinema 3D Fold-Down */
+@keyframes pkgImperialFoldIn {
+  0% { opacity: 0; transform: perspective(1400px) rotateX(-24deg) translateY(-18px) scale(0.94); }
+  60% { opacity: 1; transform: perspective(1400px) rotateX(4deg) translateY(2px) scale(1.01); }
+  100% { opacity: 1; transform: perspective(1400px) rotateX(0deg) translateY(0) scale(1); }
+}
+@keyframes pkgImperialRowRise {
+  0% { opacity: 0; transform: translateY(14px) scale(0.985); filter: brightness(1.25); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: brightness(1); }
+}
+@keyframes pkgImperialCrestGlow {
+  0% { opacity: 0; transform: perspective(900px) rotateY(-65deg) scale(0.84); }
+  70% { opacity: 1; transform: perspective(900px) rotateY(8deg) scale(1.04); }
+  100% { opacity: 1; transform: perspective(900px) rotateY(0deg) scale(1); }
+}
+
+/* PKG 03: DAYLIGHT EDITORIAL — Precision TV Curtain Shutter */
+@keyframes pkgDaylightShutter {
+  0% { opacity: 0; transform: scaleY(0.12) translateY(8px); transform-origin: center bottom; }
+  55% { opacity: 1; transform: scaleY(1.02) translateY(0); transform-origin: center bottom; }
+  100% { opacity: 1; transform: scaleY(1) translateY(0); transform-origin: center bottom; }
+}
+@keyframes pkgDaylightRowDrop {
+  0% { opacity: 0; transform: translateY(-10px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes pkgDaylightSweep {
+  0% { opacity: 0; clip-path: inset(0 50% 0 50%); }
+  100% { opacity: 1; clip-path: inset(0 0% 0 0%); }
+}
+
+/* PKG 04: EMERALD ARENA — Floodlight Stadium Spring Power-Rise */
+@keyframes pkgEmeraldPowerRise {
+  0% { opacity: 0; transform: translateY(44px) scale(0.88); }
+  62% { opacity: 1; transform: translateY(-7px) scale(1.025); }
+  82% { transform: translateY(2px) scale(0.996); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes pkgEmeraldRowPop {
+  0% { opacity: 0; transform: translateY(16px) scale(0.94); }
+  70% { opacity: 1; transform: translateY(-2px) scale(1.015); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes pkgEmeraldBallBounce {
+  0% { opacity: 0; transform: translateY(-26px) scale(0.5); }
+  65% { opacity: 1; transform: translateY(4px) scale(1.12); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* PKG 05: FIRESTORM T20 — Explosive Whip-Slam & Impact Recoil */
+@keyframes pkgFirestormSlam {
+  0% { opacity: 0; transform: translateX(-64px) skewX(-16deg) scale(1.08); }
+  48% { opacity: 1; transform: translateX(10px) skewX(5deg) scale(0.985); }
+  72% { transform: translateX(-3px) skewX(-1.5deg) scale(1.01); }
+  100% { opacity: 1; transform: translateX(0) skewX(0deg) scale(1); }
+}
+@keyframes pkgFirestormRowSnap {
+  0% { opacity: 0; transform: translateX(34px) skewX(-12deg); }
+  68% { opacity: 1; transform: translateX(-4px) skewX(2deg); }
+  100% { opacity: 1; transform: translateX(0) skewX(0deg); }
+}
+@keyframes pkgFirestormPunch {
+  0% { opacity: 0; transform: scale(1.65) rotate(-8deg); filter: saturate(1.8) brightness(1.5); }
+  58% { opacity: 1; transform: scale(0.93) rotate(2deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); filter: saturate(1) brightness(1); }
+}
+
+/* PKG 06: MONACO GLASS — Weightless Silk Blur Dissolve */
+@keyframes pkgMonacoSilkGlide {
+  0% { opacity: 0; transform: translateY(18px) scale(0.975); filter: blur(10px); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0px); }
+}
+@keyframes pkgMonacoRowFloat {
+  0% { opacity: 0; transform: translateY(8px); filter: blur(4px); }
+  100% { opacity: 1; transform: translateY(0); filter: blur(0px); }
+}
+@keyframes pkgMonacoBloom {
+  0% { opacity: 0; transform: scale(0.92); filter: blur(8px) brightness(1.2); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0px) brightness(1); }
+}
+
+/* ---------- PACKAGE 01: APEX CONTRAST (Fast Tactical HUD) ---------- */
+[data-bc-pkg="apex_contrast"] .cs-bc-card,
+[data-bc-pkg="apex_contrast"] .bc-chase-enter,
+[data-bc-pkg="apex_contrast"] .bc-over-enter,
+[data-bc-pkg="apex_contrast"] .milestone-hero-enter,
+[data-bc-pkg="apex_contrast"] .app-panel-reveal,
+[data-bc-pkg="apex_contrast"] .live-ad-spotlight-enter,
+[data-bc-pkg="apex_contrast"] .live-ad-strap-enter {
+  animation: pkgApexSliceIn 0.46s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+[data-bc-pkg="apex_contrast"] .cs-bc-row,
+[data-bc-pkg="apex_contrast"] .cs-bc-row-right,
+[data-bc-pkg="apex_contrast"] .bc-player-row-in,
+[data-bc-pkg="apex_contrast"] .milestone-stat-stagger {
+  animation: pkgApexRowSlide 0.34s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+[data-bc-pkg="apex_contrast"] .cs-bc-score,
+[data-bc-pkg="apex_contrast"] .milestone-num-slam,
+[data-bc-pkg="apex_contrast"] .ticker-boundary-num-pop {
+  animation: pkgApexNumSnap 0.38s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+[data-bc-pkg="apex_contrast"] .cs-bc-prism {
+  transition: transform 0.72s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+[data-bc-pkg="apex_contrast"] .cs-bc-sheen,
+[data-bc-pkg="apex_contrast"] .milestone-foil-sweep,
+[data-bc-pkg="apex_contrast"] .live-ad-sheen {
+  animation-duration: 3.1s !important;
+}
+
+/* ---------- PACKAGE 02: IMPERIAL GOLD (Regal 3D Ceremonial Fold) ---------- */
+[data-bc-pkg="imperial_gold_heritage"] .cs-bc-card,
+[data-bc-pkg="imperial_gold_heritage"] .bc-chase-enter,
+[data-bc-pkg="imperial_gold_heritage"] .bc-over-enter,
+[data-bc-pkg="imperial_gold_heritage"] .milestone-hero-enter,
+[data-bc-pkg="imperial_gold_heritage"] .app-panel-reveal,
+[data-bc-pkg="imperial_gold_heritage"] .live-ad-spotlight-enter,
+[data-bc-pkg="imperial_gold_heritage"] .live-ad-strap-enter {
+  animation: pkgImperialFoldIn 0.88s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+[data-bc-pkg="imperial_gold_heritage"] .cs-bc-row,
+[data-bc-pkg="imperial_gold_heritage"] .cs-bc-row-right,
+[data-bc-pkg="imperial_gold_heritage"] .bc-player-row-in,
+[data-bc-pkg="imperial_gold_heritage"] .milestone-stat-stagger {
+  animation: pkgImperialRowRise 0.62s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+[data-bc-pkg="imperial_gold_heritage"] .cs-bc-crest,
+[data-bc-pkg="imperial_gold_heritage"] .app-crest-flip-in,
+[data-bc-pkg="imperial_gold_heritage"] .milestone-portrait-flip-in,
+[data-bc-pkg="imperial_gold_heritage"] .live-ad-logo-pop {
+  animation: pkgImperialCrestGlow 0.92s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+[data-bc-pkg="imperial_gold_heritage"] .cs-bc-prism {
+  transition: transform 1.25s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+[data-bc-pkg="imperial_gold_heritage"] .cs-bc-sheen,
+[data-bc-pkg="imperial_gold_heritage"] .milestone-foil-sweep,
+[data-bc-pkg="imperial_gold_heritage"] .live-ad-sheen {
+  animation-duration: 6.2s !important;
+}
+[data-bc-pkg="imperial_gold_heritage"] .bc-vs-core-slam {
+  animation: pkgImperialCrestGlow 0.9s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+/* ---------- PACKAGE 03: DAYLIGHT EDITORIAL (Crisp Mechanical Shutter) ---------- */
+[data-bc-pkg="daylight_editorial"] .cs-bc-card,
+[data-bc-pkg="daylight_editorial"] .bc-chase-enter,
+[data-bc-pkg="daylight_editorial"] .bc-over-enter,
+[data-bc-pkg="daylight_editorial"] .milestone-hero-enter,
+[data-bc-pkg="daylight_editorial"] .app-panel-reveal,
+[data-bc-pkg="daylight_editorial"] .live-ad-spotlight-enter,
+[data-bc-pkg="daylight_editorial"] .live-ad-strap-enter {
+  animation: pkgDaylightShutter 0.42s cubic-bezier(0.2, 0.85, 0.3, 1) both !important;
+}
+[data-bc-pkg="daylight_editorial"] .cs-bc-row,
+[data-bc-pkg="daylight_editorial"] .cs-bc-row-right,
+[data-bc-pkg="daylight_editorial"] .bc-player-row-in,
+[data-bc-pkg="daylight_editorial"] .milestone-stat-stagger {
+  animation: pkgDaylightRowDrop 0.3s cubic-bezier(0.2, 0.85, 0.3, 1) both !important;
+}
+[data-bc-pkg="daylight_editorial"] .ticker-boundary-sweep,
+[data-bc-pkg="daylight_editorial"] .bc-vs-left-clash,
+[data-bc-pkg="daylight_editorial"] .bc-vs-right-clash {
+  animation: pkgDaylightSweep 0.44s cubic-bezier(0.2, 0.85, 0.3, 1) both !important;
+}
+[data-bc-pkg="daylight_editorial"] .cs-bc-prism {
+  transition: transform 0.62s cubic-bezier(0.25, 0.9, 0.3, 1) !important;
+}
+[data-bc-pkg="daylight_editorial"] .cs-bc-sheen,
+[data-bc-pkg="daylight_editorial"] .milestone-foil-sweep,
+[data-bc-pkg="daylight_editorial"] .live-ad-sheen {
+  opacity: 0.42;
+  animation-duration: 5.5s !important;
+}
+
+/* ---------- PACKAGE 04: EMERALD ARENA (Floodlight Spring Power-Rise) ---------- */
+[data-bc-pkg="emerald_arena_prime"] .cs-bc-card,
+[data-bc-pkg="emerald_arena_prime"] .bc-chase-enter,
+[data-bc-pkg="emerald_arena_prime"] .bc-over-enter,
+[data-bc-pkg="emerald_arena_prime"] .milestone-hero-enter,
+[data-bc-pkg="emerald_arena_prime"] .app-panel-reveal,
+[data-bc-pkg="emerald_arena_prime"] .live-ad-spotlight-enter,
+[data-bc-pkg="emerald_arena_prime"] .live-ad-strap-enter {
+  animation: pkgEmeraldPowerRise 0.68s cubic-bezier(0.34, 1.56, 0.64, 1) both !important;
+}
+[data-bc-pkg="emerald_arena_prime"] .cs-bc-row,
+[data-bc-pkg="emerald_arena_prime"] .cs-bc-row-right,
+[data-bc-pkg="emerald_arena_prime"] .bc-player-row-in,
+[data-bc-pkg="emerald_arena_prime"] .milestone-stat-stagger {
+  animation: pkgEmeraldRowPop 0.52s cubic-bezier(0.34, 1.4, 0.64, 1) both !important;
+}
+[data-bc-pkg="emerald_arena_prime"] .bc-ball-drop,
+[data-bc-pkg="emerald_arena_prime"] .app-chip-pop,
+[data-bc-pkg="emerald_arena_prime"] .ticker-ball-pop {
+  animation: pkgEmeraldBallBounce 0.56s cubic-bezier(0.34, 1.6, 0.64, 1) both !important;
+}
+[data-bc-pkg="emerald_arena_prime"] .cs-bc-prism {
+  transition: transform 0.88s cubic-bezier(0.34, 1.25, 0.64, 1) !important;
+}
+[data-bc-pkg="emerald_arena_prime"] .cs-bc-sheen,
+[data-bc-pkg="emerald_arena_prime"] .milestone-foil-sweep,
+[data-bc-pkg="emerald_arena_prime"] .live-ad-sheen {
+  animation-duration: 3.8s !important;
+}
+
+/* ---------- PACKAGE 05: FIRESTORM T20 (Explosive Whip-Slam Blitz) ---------- */
+[data-bc-pkg="firestorm_t20_blitz"] .cs-bc-card,
+[data-bc-pkg="firestorm_t20_blitz"] .bc-chase-enter,
+[data-bc-pkg="firestorm_t20_blitz"] .bc-over-enter,
+[data-bc-pkg="firestorm_t20_blitz"] .milestone-hero-enter,
+[data-bc-pkg="firestorm_t20_blitz"] .app-panel-reveal,
+[data-bc-pkg="firestorm_t20_blitz"] .live-ad-spotlight-enter,
+[data-bc-pkg="firestorm_t20_blitz"] .live-ad-strap-enter {
+  animation: pkgFirestormSlam 0.44s cubic-bezier(0.22, 1.4, 0.36, 1) both !important;
+}
+[data-bc-pkg="firestorm_t20_blitz"] .cs-bc-row,
+[data-bc-pkg="firestorm_t20_blitz"] .cs-bc-row-right,
+[data-bc-pkg="firestorm_t20_blitz"] .bc-player-row-in,
+[data-bc-pkg="firestorm_t20_blitz"] .milestone-stat-stagger {
+  animation: pkgFirestormRowSnap 0.32s cubic-bezier(0.22, 1.35, 0.36, 1) both !important;
+}
+[data-bc-pkg="firestorm_t20_blitz"] .cs-bc-score,
+[data-bc-pkg="firestorm_t20_blitz"] .milestone-num-slam,
+[data-bc-pkg="firestorm_t20_blitz"] .bc-vs-core-slam,
+[data-bc-pkg="firestorm_t20_blitz"] .ticker-boundary-num-pop {
+  animation: pkgFirestormPunch 0.46s cubic-bezier(0.22, 1.5, 0.36, 1) both !important;
+}
+[data-bc-pkg="firestorm_t20_blitz"] .cs-bc-prism {
+  transition: transform 0.56s cubic-bezier(0.34, 1.45, 0.64, 1) !important;
+}
+[data-bc-pkg="firestorm_t20_blitz"] .cs-bc-sheen,
+[data-bc-pkg="firestorm_t20_blitz"] .milestone-foil-sweep,
+[data-bc-pkg="firestorm_t20_blitz"] .live-ad-sheen {
+  animation-duration: 2.0s !important;
+}
+
+/* ---------- PACKAGE 06: MONACO GLASS (Weightless Silk Blur Glide) ---------- */
+[data-bc-pkg="monaco_glass_studio"] .cs-bc-card,
+[data-bc-pkg="monaco_glass_studio"] .bc-chase-enter,
+[data-bc-pkg="monaco_glass_studio"] .bc-over-enter,
+[data-bc-pkg="monaco_glass_studio"] .milestone-hero-enter,
+[data-bc-pkg="monaco_glass_studio"] .app-panel-reveal,
+[data-bc-pkg="monaco_glass_studio"] .live-ad-spotlight-enter,
+[data-bc-pkg="monaco_glass_studio"] .live-ad-strap-enter {
+  animation: pkgMonacoSilkGlide 0.92s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+[data-bc-pkg="monaco_glass_studio"] .cs-bc-row,
+[data-bc-pkg="monaco_glass_studio"] .cs-bc-row-right,
+[data-bc-pkg="monaco_glass_studio"] .bc-player-row-in,
+[data-bc-pkg="monaco_glass_studio"] .milestone-stat-stagger {
+  animation: pkgMonacoRowFloat 0.68s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+[data-bc-pkg="monaco_glass_studio"] .cs-bc-crest,
+[data-bc-pkg="monaco_glass_studio"] .cs-bc-score,
+[data-bc-pkg="monaco_glass_studio"] .milestone-num-slam,
+[data-bc-pkg="monaco_glass_studio"] .app-crest-flip-in,
+[data-bc-pkg="monaco_glass_studio"] .live-ad-logo-pop {
+  animation: pkgMonacoBloom 0.95s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+[data-bc-pkg="monaco_glass_studio"] .cs-bc-prism {
+  transition: transform 1.35s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+[data-bc-pkg="monaco_glass_studio"] .cs-bc-sheen,
+[data-bc-pkg="monaco_glass_studio"] .milestone-foil-sweep,
+[data-bc-pkg="monaco_glass_studio"] .live-ad-sheen {
+  animation-duration: 7.5s !important;
+}
+
+/* ---------- DISTINCT SURFACE TEXTURES & FRAME ORNAMENTS PER PACKAGE ---------- */
+[data-bc-pkg] .milestone-hero-enter,
+[data-bc-pkg] .app-panel-reveal,
+[data-bc-pkg] .bc-chase-enter > div:first-child,
+[data-bc-pkg] .bc-over-enter > div:first-child,
+[data-bc-pkg] .live-ad-strap-enter {
+  position: relative;
+}
+
+[data-bc-pkg="apex_contrast"] .milestone-hero-enter::after,
+[data-bc-pkg="apex_contrast"] .app-panel-reveal::after,
+[data-bc-pkg="apex_contrast"] .bc-chase-enter > div:first-child::after,
+[data-bc-pkg="apex_contrast"] .bc-over-enter > div:first-child::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    linear-gradient(125deg, rgba(34, 211, 238, 0.11) 1px, transparent 1px),
+    linear-gradient(35deg, rgba(250, 204, 21, 0.06) 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+
+[data-bc-pkg="imperial_gold_heritage"] .milestone-hero-enter,
+[data-bc-pkg="imperial_gold_heritage"] .app-panel-reveal,
+[data-bc-pkg="imperial_gold_heritage"] .bc-chase-enter > div:first-child,
+[data-bc-pkg="imperial_gold_heritage"] .bc-over-enter > div:first-child {
+  box-shadow:
+    inset 0 0 0 1px rgba(245, 197, 66, 0.48),
+    inset 0 0 32px rgba(245, 197, 66, 0.16),
+    0 24px 52px rgba(0, 0, 0, 0.56) !important;
+}
+
+[data-bc-pkg="daylight_editorial"] .milestone-hero-enter,
+[data-bc-pkg="daylight_editorial"] .app-panel-reveal,
+[data-bc-pkg="daylight_editorial"] .bc-chase-enter > div:first-child,
+[data-bc-pkg="daylight_editorial"] .bc-over-enter > div:first-child {
+  border-top: 4px solid #BE123C !important;
+  box-shadow:
+    0 18px 40px rgba(15, 23, 42, 0.24),
+    inset 0 -3px 0 rgba(29, 78, 216, 0.72) !important;
+}
+
+[data-bc-pkg="emerald_arena_prime"] .milestone-hero-enter::after,
+[data-bc-pkg="emerald_arena_prime"] .app-panel-reveal::after,
+[data-bc-pkg="emerald_arena_prime"] .bc-chase-enter > div:first-child::after,
+[data-bc-pkg="emerald_arena_prime"] .bc-over-enter > div:first-child::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(52, 211, 153, 0.085) 0px,
+    rgba(52, 211, 153, 0.085) 18px,
+    transparent 18px,
+    transparent 36px
+  );
+}
+[data-bc-pkg="emerald_arena_prime"] .milestone-hero-enter,
+[data-bc-pkg="emerald_arena_prime"] .app-panel-reveal,
+[data-bc-pkg="emerald_arena_prime"] .bc-chase-enter > div:first-child,
+[data-bc-pkg="emerald_arena_prime"] .bc-over-enter > div:first-child {
+  box-shadow:
+    0 22px 48px rgba(0, 0, 0, 0.48),
+    0 0 36px rgba(16, 185, 129, 0.38),
+    inset 0 1px 0 rgba(167, 243, 208, 0.52) !important;
+}
+
+[data-bc-pkg="firestorm_t20_blitz"] .milestone-hero-enter::after,
+[data-bc-pkg="firestorm_t20_blitz"] .app-panel-reveal::after,
+[data-bc-pkg="firestorm_t20_blitz"] .bc-chase-enter > div:first-child::after,
+[data-bc-pkg="firestorm_t20_blitz"] .bc-over-enter > div:first-child::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  background-image: repeating-linear-gradient(
+    -52deg,
+    rgba(251, 146, 60, 0.12) 0px,
+    rgba(251, 146, 60, 0.12) 9px,
+    transparent 9px,
+    transparent 22px
+  );
+}
+[data-bc-pkg="firestorm_t20_blitz"] .milestone-hero-enter,
+[data-bc-pkg="firestorm_t20_blitz"] .app-panel-reveal,
+[data-bc-pkg="firestorm_t20_blitz"] .bc-chase-enter > div:first-child,
+[data-bc-pkg="firestorm_t20_blitz"] .bc-over-enter > div:first-child {
+  box-shadow:
+    0 22px 52px rgba(0, 0, 0, 0.6),
+    0 0 36px rgba(249, 115, 22, 0.46),
+    inset 0 2px 0 rgba(254, 240, 138, 0.62) !important;
+}
+
+[data-bc-pkg="monaco_glass_studio"] .milestone-hero-enter,
+[data-bc-pkg="monaco_glass_studio"] .app-panel-reveal,
+[data-bc-pkg="monaco_glass_studio"] .bc-chase-enter > div:first-child,
+[data-bc-pkg="monaco_glass_studio"] .bc-over-enter > div:first-child {
+  box-shadow:
+    0 24px 56px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.56),
+    inset 0 -1px 0 rgba(56, 189, 248, 0.32) !important;
+}
+
+/* Reduced motion override for all package signatures */
+@media (prefers-reduced-motion: reduce) {
+  [data-bc-pkg] .cs-bc-card,
+  [data-bc-pkg] .bc-chase-enter,
+  [data-bc-pkg] .bc-over-enter,
+  [data-bc-pkg] .milestone-hero-enter,
+  [data-bc-pkg] .app-panel-reveal,
+  [data-bc-pkg] .live-ad-spotlight-enter,
+  [data-bc-pkg] .live-ad-strap-enter,
+  [data-bc-pkg] .cs-bc-row,
+  [data-bc-pkg] .cs-bc-row-right,
+  [data-bc-pkg] .bc-player-row-in,
+  [data-bc-pkg] .milestone-stat-stagger,
+  [data-bc-pkg] .cs-bc-score,
+  [data-bc-pkg] .milestone-num-slam,
+  [data-bc-pkg] .cs-bc-crest,
+  [data-bc-pkg] .app-crest-flip-in,
+  [data-bc-pkg] .milestone-portrait-flip-in,
+  [data-bc-pkg] .live-ad-logo-pop,
+  [data-bc-pkg] .bc-ball-drop,
+  [data-bc-pkg] .bc-vs-core-slam,
+  [data-bc-pkg] .bc-vs-left-clash,
+  [data-bc-pkg] .bc-vs-right-clash,
+  [data-bc-pkg] .ticker-boundary-sweep,
+  [data-bc-pkg] .ticker-boundary-num-pop {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    clip-path: none !important;
+    filter: none !important;
+  }
+}
 

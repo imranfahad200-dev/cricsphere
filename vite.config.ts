@@ -58,6 +58,7 @@ export default defineConfig(() => {
           type: 'module',
         },
         workbox: {
+          importScripts: ['/sw-notifications.js'],
           maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
           cleanupOutdatedCaches: true,
           clientsClaim: true,

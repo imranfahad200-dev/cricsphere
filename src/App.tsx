@@ -89,6 +89,7 @@ import { BroadcastAccessModal } from './components/broadcast/BroadcastAccessModa
 import { AdminBroadcastAccessModal } from './components/admin/AdminBroadcastAccessModal';
 import { AdminAdvertisingControlCenterModal } from './components/advertising/AdminAdvertisingControlCenterModal';
 import { broadcastAccessService } from './services/broadcastAccessService';
+import { dailyEngagementService } from './services/dailyEngagementService';
 import type { BroadcastFeatureKey } from './types/broadcastAccess';
 
 export default function App() {
@@ -435,18 +436,96 @@ export default function App() {
         syncGlobalSettings();
         if (typeof navigator !== 'undefined' && navigator.onLine) {
           void syncService.processQueue();
+          void dailyEngagementService.runDailyDigestCheck();
         }
       }
     };
+
+    // Keep signed-in presence accurate for the Admin real-time Online Users counter
+    const presenceInterval = setInterval(() => {
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'visible' &&
+        authService.isAuthenticated()
+      ) {
+        authService.reportPresence(false).catch(() => {});
+      }
+    }, 60_000);
+
+    // Check once per day for engaging highlight (never duplicates or spams)
+    const dailyDigestTimer = setTimeout(() => {
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        void dailyEngagementService.runDailyDigestCheck();
+      }
+    }, 5_000);
+
+    // Route taps on background mobile push notifications to the target view/player/match
+    const handleNotificationDeepLink = (payload: {
+      targetView?: string;
+      playerId?: string | null;
+      matchId?: string | null;
+    }) => {
+      if (payload.playerId) {
+        handleSelectPlayer(payload.playerId);
+        return;
+      }
+      if (payload.matchId) {
+        navigateTo('live_match', { matchId: payload.matchId });
+        return;
+      }
+      if (payload.targetView) {
+        navigateTo(payload.targetView as any);
+      }
+    };
+
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const notifyView = sp.get('notifyView');
+      const notifyPlayerId = sp.get('playerId');
+      const notifyMatchId = sp.get('matchId');
+      if (notifyView || notifyPlayerId || notifyMatchId) {
+        handleNotificationDeepLink({
+          targetView: notifyView || undefined,
+          playerId: notifyPlayerId,
+          matchId: notifyMatchId,
+        });
+        sp.delete('notifyView');
+        sp.delete('playerId');
+        sp.delete('matchId');
+        const nextSearch = sp.toString();
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`
+        );
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
+
+    const handleSwMessage = (event: MessageEvent) => {
+      const data = event?.data;
+      if (data?.type === 'CRICSPHERE_NOTIFICATION_NAVIGATE') {
+        handleNotificationDeepLink(data);
+      }
+    };
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
 
     window.addEventListener('focus', syncGlobalSettings);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       clearTimeout(splashTimer);
+      clearTimeout(dailyDigestTimer);
+      clearInterval(presenceInterval);
       stopFunctionsAutoSync();
       window.removeEventListener('focus', syncGlobalSettings);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
       unsubAuth();
       unsubDb();
       unsubFunctions();
@@ -807,11 +886,12 @@ export default function App() {
     );
   }
 
-  // Dedicated Simple Sign-Up / Login Gate (Mobile Number or Gmail for General Users; Password for App Admin)
+  // Dedicated Sign-Up / Login Gate (Mobile Number or Gmail only for returning users; Password for App Admin)
   if (!currentUser) {
     return (
       <AuthPortal
         isGate={true}
+        initialMode={authService.getLastKnownContact() ? 'login' : 'signup'}
         coScorerInviteMatchId={sharedScorerToken && selectedMatchId ? selectedMatchId : undefined}
         onSuccess={(user) => {
           setCurrentUser(user);
@@ -1579,6 +1659,13 @@ export default function App() {
           notifications={state.notifications}
           onClose={() => setIsNotificationsModalOpen(false)}
           onNavigateToPlayer={(pid) => handleSelectPlayer(pid)}
+          onNavigate={(view, opts) => {
+            if (opts?.matchId) {
+              navigateTo('live_match', { matchId: opts.matchId });
+            } else {
+              navigateTo(view as any);
+            }
+          }}
         />
       )}
 

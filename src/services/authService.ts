@@ -13,6 +13,12 @@ import {
 const LEGACY_TOKEN_KEYS = ['cricsphere_auth_token_v1', 'cricsphere_auth_user_v1'];
 const OFFLINE_PROFILE_CACHE_KEY = 'cricsphere_offline_profile_v1';
 const KNOWN_ADMIN_DEVICE_KEY = 'cricsphere_known_admin_device_v1';
+const LAST_KNOWN_CONTACT_KEY = 'cricsphere_last_contact_v1';
+
+export interface LastKnownContact {
+  method: 'mobile' | 'gmail';
+  value: string;
+}
 
 export function isValidMobileInput(rawPhone: string): boolean {
   const normalized = normalizePhone(rawPhone);
@@ -147,7 +153,6 @@ class AuthService {
   private authInitialized = false;
   private deviceResumePromise: Promise<UserAccount | null> | null = null;
   private deviceBindPromise: Promise<boolean> | null = null;
-  private autoMemberPromise: Promise<UserAccount> | null = null;
   private lastPresenceSentAt = 0;
   public lastResumeMethod: 'session' | 'trusted_device' | null = null;
   private listeners: Set<(user: UserAccount | null) => void> = new Set();
@@ -389,6 +394,50 @@ class AuthService {
     }
   }
 
+  private rememberLastKnownContact(user: UserAccount) {
+    if (typeof window === 'undefined') return;
+    if (
+      isAppAdmin(user) ||
+      this.isAdminMobileCandidate(user.phone || user.localMobile || user.normalizedPhone) ||
+      this.isAdminEmailCandidate(user.email)
+    ) {
+      return;
+    }
+    try {
+      const mobileVal = (user.localMobile || user.phone || user.normalizedPhone || '').trim();
+      const gmailVal =
+        user.email && isValidEmailInput(user.email) ? normalizeEmailInput(user.email) : '';
+      let payload: LastKnownContact | null = null;
+      if (mobileVal && isValidMobileInput(mobileVal)) {
+        payload = { method: 'mobile', value: mobileVal };
+      } else if (gmailVal) {
+        payload = { method: 'gmail', value: gmailVal };
+      }
+      if (payload) {
+        localStorage.setItem(LAST_KNOWN_CONTACT_KEY, JSON.stringify(payload));
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+
+  public getLastKnownContact(): LastKnownContact | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = localStorage.getItem(LAST_KNOWN_CONTACT_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<LastKnownContact>;
+      if (!parsed || (parsed.method !== 'mobile' && parsed.method !== 'gmail')) return null;
+      const val = typeof parsed.value === 'string' ? parsed.value.trim() : '';
+      if (!val) return null;
+      if (parsed.method === 'mobile' && this.isAdminMobileCandidate(val)) return null;
+      if (parsed.method === 'gmail' && this.isAdminEmailCandidate(val)) return null;
+      return { method: parsed.method, value: val };
+    } catch {
+      return null;
+    }
+  }
+
   private saveAuthSession(user: UserAccount, token?: string | null) {
     this.currentUser = user;
     if (token) {
@@ -397,6 +446,8 @@ class AuthService {
     this.authInitialized = true;
     if (isAppAdmin(user)) {
       this.markKnownAdminDevice();
+    } else {
+      this.rememberLastKnownContact(user);
     }
     this.cacheOfflineProfile(user);
     this.notify();
@@ -1557,89 +1608,11 @@ class AuthService {
     }
   }
 
-  private getOrCreateGuestDeviceKey(): string {
-    const STORAGE_KEY = 'cricsphere_member_device_key_v1';
-    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-      try {
-        const existing = localStorage.getItem(STORAGE_KEY);
-        if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
-          return existing;
-        }
-        const generated = `mem_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
-        localStorage.setItem(STORAGE_KEY, generated);
-        return generated;
-      } catch {
-        // Fallback when localStorage is unavailable
-      }
-    }
-    return `mem_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  }
-
   /**
-   * Automatically establishes a standard Cricket Member session without showing any sign-up or login screen.
+   * Guest auto-member access has been disabled; new users must sign up and returning users sign in.
    */
-  public async ensureAutoMemberSession(): Promise<UserAccount> {
-    if (this.currentUser) {
-      this.authInitialized = true;
-      return this.currentUser;
-    }
-    if (this.autoMemberPromise) {
-      return this.autoMemberPromise;
-    }
-
-    this.autoMemberPromise = (async () => {
-      const clientKey = this.getOrCreateGuestDeviceKey();
-      const buildLocalMember = (): UserAccount => ({
-        id: `usr_${clientKey}`,
-        name: 'Cricket Player',
-        email: `${clientKey}@member.cricsphere.local`,
-        role: 'user',
-        isAppAdmin: false,
-        appAdminLevel: 'NONE',
-        broadcastPermission: 'NONE',
-        organization: 'CricSphere Club Member',
-        accountStatus: 'ACTIVE',
-        authProvider: 'guest_auto',
-        offlineSession: true,
-        createdAt: new Date().toISOString(),
-      });
-
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        const localMember = buildLocalMember();
-        this.saveAuthSession(localMember);
-        return localMember;
-      }
-
-      try {
-        const telemetry = this.getClientTelemetryPayload();
-        const res = await fetch('/api/auth/auto-member', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(telemetry.timezone ? { 'x-cricsphere-tz': telemetry.timezone } : {}),
-            ...(telemetry.language ? { 'x-client-language': telemetry.language } : {}),
-          },
-          credentials: 'same-origin',
-          body: JSON.stringify({ clientKey, clientTelemetry: telemetry }),
-        });
-        const contentType = (res.headers.get('content-type') || '').toLowerCase();
-        const data = contentType.includes('application/json') ? await res.json().catch(() => ({})) : {};
-        if (res.ok && data.success && data.user) {
-          this.saveAuthSession(data.user, data.token);
-          return data.user;
-        }
-      } catch {
-        // Fall through to instant local member profile
-      }
-
-      const fallbackMember = buildLocalMember();
-      this.saveAuthSession(fallbackMember);
-      return fallbackMember;
-    })().finally(() => {
-      this.autoMemberPromise = null;
-    });
-
-    return this.autoMemberPromise;
+  public async ensureAutoMemberSession(): Promise<never> {
+    throw new Error('Guest access is disabled. Please create an account or sign in.');
   }
 
   /**
@@ -1682,11 +1655,11 @@ class AuthService {
   }
 
   /**
-   * Exits App Admin mode and seamlessly restores the standard Member session without showing any login screen.
+   * Exits App Admin mode and returns cleanly to the Sign In screen (no guest auto-entry).
    */
-  public async exitAdminMode(): Promise<UserAccount> {
+  public async exitAdminMode(): Promise<null> {
     await this.logout();
-    return this.ensureAutoMemberSession();
+    return null;
   }
 
   public async fetchCurrentUser(): Promise<UserAccount | null> {

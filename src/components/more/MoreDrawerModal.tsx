@@ -225,7 +225,7 @@ export const MoreDrawerModal: React.FC<MoreDrawerModalProps> = ({
               </div>
               <div className="overflow-hidden">
                 <div className="font-bold text-sm text-white truncate">
-                  {user ? user.name : 'Cricket Player'}
+                  {user ? user.name : 'CricSphere Member'}
                 </div>
                 <div className="text-[11px] text-slate-400 truncate">
                   {user?.localMobile ||

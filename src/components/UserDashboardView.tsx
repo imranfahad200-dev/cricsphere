@@ -185,10 +185,10 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
             <div>
               <div className="flex flex-wrap items-center gap-2 mb-1">
                 <h2 className="text-lg md:text-xl font-black text-white tracking-tight">
-                  {user ? user.name : 'Guest Visitor'}
+                  {user ? user.name : 'CricSphere Member'}
                 </h2>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                  {user?.role ? `${user.role.toUpperCase()}` : 'GUEST'}
+                  {user?.role ? `${user.role.toUpperCase()}` : 'MEMBER'}
                 </span>
                 {user?.id && (
                   <span className="text-[10px] font-mono text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded border border-slate-700">

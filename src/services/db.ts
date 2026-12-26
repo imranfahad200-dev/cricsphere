@@ -688,6 +688,42 @@ class AcademyDatabase {
     this.notify();
   }
 
+  public upsertNotification(item: {
+    id: string;
+    title: string;
+    message: string;
+    date: string;
+    type: NotificationItem['type'];
+    isRead?: boolean;
+    playerId?: string;
+    targetView?: string;
+    matchId?: string;
+    ctaLabel?: string;
+  }) {
+    const existing = this.state.notifications.find((n) => n.id === item.id);
+    if (existing) return;
+    const nextItem: NotificationItem = {
+      id: item.id,
+      title: item.title,
+      message: item.message,
+      date: item.date,
+      type: item.type,
+      isRead: Boolean(item.isRead),
+      priority: 'normal',
+      playerId: item.playerId,
+      targetView: item.targetView,
+      matchId: item.matchId,
+      ctaLabel: item.ctaLabel,
+    };
+
+    this.state = {
+      ...this.state,
+      notifications: [nextItem, ...this.state.notifications].slice(0, 40),
+      lastSyncTimestamp: Date.now(),
+    };
+    this.notify();
+  }
+
   public resetToDefault() {
     this.state = INITIAL_STATE;
     try {

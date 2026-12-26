@@ -1357,6 +1357,7 @@ export const PlayerDetailView: React.FC<PlayerDetailViewProps> = ({
       {isAdminAuthorized && isEditModalOpen && (
         <EditPlayerModal
           player={player}
+          canUploadPhoto={isAdminAuthorized}
           onClose={() => setIsEditModalOpen(false)}
           onSave={(updates) => {
             persistPlayerUpdates(updates);
@@ -1459,9 +1460,10 @@ const UpdatePlayerPhotoModal: React.FC<{
 // Modal for editing an existing Academy Player
 const EditPlayerModal: React.FC<{
   player: Player;
+  canUploadPhoto?: boolean;
   onClose: () => void;
   onSave: (updates: Partial<Player>) => void;
-}> = ({ player, onClose, onSave }) => {
+}> = ({ player, canUploadPhoto = false, onClose, onSave }) => {
   const [name, setName] = useState(player.name || '');
   const [photoUrl, setPhotoUrl] = useState(player.photoUrl || '');
   const [dob, setDob] = useState(player.dob || '2006-01-01');
@@ -1518,7 +1520,7 @@ const EditPlayerModal: React.FC<{
 
     onSave({
       name: name.trim(),
-      photoUrl,
+      ...(canUploadPhoto ? { photoUrl } : {}),
       dob,
       age: calculatedAge,
       gender,
@@ -1565,17 +1567,19 @@ const EditPlayerModal: React.FC<{
         </div>
 
         <form onSubmit={handleSubmit} className="overflow-y-auto pr-1 space-y-3.5 my-3 flex-1">
-          {/* Universal Image Uploader for Photo */}
-          <UniversalImageUploader
-            value={photoUrl}
-            onChange={setPhotoUrl}
-            onRemove={() => setPhotoUrl('')}
-            label="Player Photograph (Optional)"
-            placeholderText="Upload or change player photo"
-            shape="circle"
-            size="sm"
-            helperText="Optional. Only App Admin can upload, update, or remove this photo."
-          />
+          {/* Admin-Only Photo Uploader — hidden from Officials and non-admins */}
+          {canUploadPhoto && (
+            <UniversalImageUploader
+              value={photoUrl}
+              onChange={setPhotoUrl}
+              onRemove={() => setPhotoUrl('')}
+              label="Player Photograph (Admin Only)"
+              placeholderText="Upload or change player photo"
+              shape="circle"
+              size="sm"
+              helperText="Optional. Only App Admin can upload, update, or remove this photo."
+            />
+          )}
 
           {/* Home Location & Google Maps Pin */}
           <PlayerLocationField

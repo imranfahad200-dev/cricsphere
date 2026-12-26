@@ -119,6 +119,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   const [selectedCompetitionIdForPools, setSelectedCompetitionIdForPools] = useState<string | undefined>(undefined);
   const [teamFilter, setTeamFilter] = useState<'ALL' | 'ACTIVE' | 'DEACTIVE'>('ALL');
   const [playerFilter, setPlayerFilter] = useState<'ALL' | PlayerRegistrationStatus>('ALL');
+  const [playerRoleFilter, setPlayerRoleFilter] = useState<'ALL' | 'BATTER' | 'ALL_ROUNDER' | 'BOWLER' | 'WICKETKEEPER'>('ALL');
   const [selectedTeamId, setSelectedTeamId] = useState<string | 'ALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -134,6 +135,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [sharedPlayerPreview, setSharedPlayerPreview] = useState<Player | null>(null);
   const [targetCompetitionIdForMatch, setTargetCompetitionIdForMatch] = useState<string | undefined>(undefined);
+  const [targetPoolIdForMatch, setTargetPoolIdForMatch] = useState<string | undefined>(undefined);
   const [selectedCompetitionForStandings, setSelectedCompetitionForStandings] = useState<string | null>(null);
   const [viewingScorecardMatch, setViewingScorecardMatch] = useState<CricketMatch | null>(null);
 
@@ -191,9 +193,10 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   useEffect(() => {
     let cancelled = false;
     const hydratePublicAndReach = async () => {
+      await cricketEngine.refreshMatchesFromServer().catch(() => {});
       const localHasBoard = Boolean(boardService.getBoardById(boardId));
-      if (!localHasBoard || isSharedView) {
-        setLoadingPublicBundle(true);
+      if (!localHasBoard || isSharedView || !isAppAdmin(user)) {
+        setLoadingPublicBundle(!localHasBoard);
         try {
           const bundle = await boardService.fetchPublicBoardBundle(boardId);
           if (!cancelled && bundle) {
@@ -217,16 +220,14 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                 ),
               };
             });
-            for (const loc of localOffMap.values()) {
-              if (!mergedOfficials.some((o) => o.officialId === loc.officialId)) {
-                mergedOfficials.push(loc);
-              }
-            }
             setOfficials(mergedOfficials);
             setPools(bundle.pools.filter((p) => p.status === 'ACTIVE'));
-            if (bundle.matches.length > 0) {
-              setMatches(bundle.matches);
-            }
+            cricketEngine.pruneDeletedMatches(bundle.deletedMatchIds || [], {
+              boardId,
+              authoritativeBoardMatchIds: bundle.matches.map((m) => m.id).filter(Boolean),
+              deletedCompetitionIds: bundle.deletedCompetitionIds,
+            });
+            setMatches(bundle.matches);
           }
         } finally {
           if (!cancelled) setLoadingPublicBundle(false);
@@ -266,6 +267,34 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
       cancelled = true;
     };
   }, [boardId, user?.id, isSharedView]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const syncBoardLiveData = async () => {
+      await cricketEngine.refreshMatchesFromServer().catch(() => {});
+      if (!isAppAdmin(user)) {
+        const bundle = await boardService.fetchPublicBoardBundle(boardId).catch(() => null);
+        if (!cancelled && bundle) {
+          setCompetitions(bundle.competitions);
+          setPools(bundle.pools.filter((p) => p.status === 'ACTIVE'));
+          setMatches(bundle.matches);
+        }
+      }
+    };
+    if (activeTab === 'matches' || activeTab === 'tournaments' || activeTab === 'stats') {
+      void syncBoardLiveData();
+    }
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncBoardLiveData();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [activeTab, boardId, user?.id]);
 
   if (!board) {
     if (loadingPublicBundle) {
@@ -347,13 +376,22 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
   const filteredPlayers = displayPlayers.filter((p) => {
     if (selectedTeamId !== 'ALL' && p.teamId !== selectedTeamId) return false;
     if (playerFilter !== 'ALL' && p.status !== playerFilter) return false;
+    if (playerRoleFilter !== 'ALL') {
+      const roleStr = (p.primaryRole || '').toLowerCase();
+      if (playerRoleFilter === 'BATTER' && !roleStr.includes('batter')) return false;
+      if (playerRoleFilter === 'ALL_ROUNDER' && !roleStr.includes('all-rounder')) return false;
+      if (playerRoleFilter === 'BOWLER' && !roleStr.includes('bowler')) return false;
+      if (playerRoleFilter === 'WICKETKEEPER' && !p.isWicketkeeper && !roleStr.includes('wicketkeeper')) return false;
+    }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
+      const playerTeamName = displayTeams.find((t) => t.id === p.teamId)?.name?.toLowerCase() || '';
       return (
         p.name.toLowerCase().includes(q) ||
         (p.fatherName && p.fatherName.toLowerCase().includes(q)) ||
         (p.registrationNumber && p.registrationNumber.toLowerCase().includes(q)) ||
-        (p.primaryRole && p.primaryRole.toLowerCase().includes(q))
+        (p.primaryRole && p.primaryRole.toLowerCase().includes(q)) ||
+        playerTeamName.includes(q)
       );
     }
     return true;
@@ -1125,77 +1163,146 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
       )}
 
       {/* TAB 2: REGISTERED PLAYERS */}
-      {activeTab === 'players' && (
-        <div className="space-y-4">
-          {/* Selected Club Header Banner */}
-          {selectedTeamId !== 'ALL' && (() => {
-            const activeClub = displayTeams.find((t) => t.id === selectedTeamId);
-            if (!activeClub) return null;
-            return (
-              <div className="bg-gradient-to-r from-emerald-950/70 via-slate-900 to-slate-900 p-4 rounded-2xl border border-emerald-500/30 flex items-center justify-between gap-3 flex-wrap">
-                <div className="flex items-center gap-3 min-w-0">
-                  <img
-                    src={activeClub.logo || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=150&auto=format&fit=crop&q=80'}
-                    alt={activeClub.name}
-                    className="w-11 h-11 rounded-xl object-cover border border-emerald-500/40 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <h3 className="text-base font-black text-white truncate">{activeClub.name}</h3>
-                    <p className="text-xs text-slate-300 flex items-center gap-2 flex-wrap">
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-emerald-400" />
-                        {activeClub.location || board.city}
-                      </span>
-                      {activeClub.captainName && (
-                        <span>• Captain: <strong className="text-white">{activeClub.captainName}</strong></span>
-                      )}
-                    </p>
+      {activeTab === 'players' && (() => {
+        const clubScopedPlayers =
+          selectedTeamId === 'ALL'
+            ? displayPlayers
+            : displayPlayers.filter((p) => p.teamId === selectedTeamId);
+        const scopedActiveCount = clubScopedPlayers.filter((p) => p.status === 'ACTIVE').length;
+        const scopedInactiveCount = clubScopedPlayers.length - scopedActiveCount;
+        const hasActiveFilters =
+          selectedTeamId !== 'ALL' ||
+          playerFilter !== 'ALL' ||
+          playerRoleFilter !== 'ALL' ||
+          searchQuery.trim().length > 0;
+        const activeClub =
+          selectedTeamId !== 'ALL' ? displayTeams.find((t) => t.id === selectedTeamId) : undefined;
+
+        const clearPlayerFilters = () => {
+          setSelectedTeamId('ALL');
+          setPlayerFilter('ALL');
+          setPlayerRoleFilter('ALL');
+          setSearchQuery('');
+        };
+
+        const getStatusLabelClass = (st?: string) =>
+          st === 'ACTIVE'
+            ? 'text-emerald-400'
+            : st === 'SUSPENDED'
+            ? 'text-amber-400'
+            : 'text-rose-400';
+
+        return (
+          <div className="space-y-4">
+            {/* Registry Header + Unboxed Summary Metrics */}
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
+                    {activeClub ? activeClub.name : 'Player Registration Registry'}
+                  </h2>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 tabular-nums">
+                    <span>
+                      <strong className="text-white font-semibold">{clubScopedPlayers.length}</strong> Registered
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      <strong className="text-emerald-400 font-semibold">{scopedActiveCount}</strong> Eligible
+                    </span>
+                    {scopedInactiveCount > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          <strong className="text-amber-400 font-semibold">{scopedInactiveCount}</strong> Hold / Inactive
+                        </span>
+                      </>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      <strong className="text-slate-200 font-semibold">{displayTeams.length}</strong> Clubs
+                    </span>
+                    {activeClub?.captainName && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          Captain: <strong className="text-slate-200 font-medium">{activeClub.captainName}</strong>
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('map')}
-                    className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-xs font-bold text-cyan-200 flex items-center gap-1.5 transition"
-                  >
-                    <MapPin className="w-3.5 h-3.5" />
-                    <span>Area Map</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTeamId('ALL')}
-                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition"
-                  >
-                    Show All Clubs
-                  </button>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {activeClub && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('map')}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition whitespace-nowrap"
+                    >
+                      <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                      <span>Area Map</span>
+                    </button>
+                  )}
+
+                  {canViewSensitivePii && (
+                    <button
+                      type="button"
+                      onClick={() => setRevealSensitiveCnic(!revealSensitiveCnic)}
+                      className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition whitespace-nowrap ${
+                        revealSensitiveCnic
+                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                          : 'bg-slate-950 text-slate-300 border-slate-700 hover:bg-slate-800'
+                      }`}
+                    >
+                      {revealSensitiveCnic ? (
+                        <>
+                          <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                          <span>Hide CNIC</span>
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3.5 h-3.5 shrink-0" />
+                          <span>Show CNIC</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  {canManagePlayers && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingPlayer(undefined);
+                        setIsRegisterPlayerOpen(true);
+                      }}
+                      className="min-h-[38px] px-4 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
+                    >
+                      <Plus className="w-4 h-4 shrink-0" />
+                      <span>Register Player</span>
+                    </button>
+                  )}
                 </div>
               </div>
-            );
-          })()}
 
-          {/* Controls Bar */}
-          <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-3">
-                {/* Search */}
-                <div className="relative min-w-[220px]">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
+              {/* Filter & Search Toolbar */}
+              <div className="pt-3 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+                <div className="relative lg:col-span-4">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
-                    placeholder="Search player name, father name..."
+                    placeholder="Search name, ID, father, club, role..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-8 pr-3 py-1.5 bg-slate-950 border border-slate-750 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500"
+                    className="w-full min-h-[38px] pl-9 pr-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
 
-                {/* Team Filter */}
                 <select
                   value={selectedTeamId}
                   onChange={(e) => setSelectedTeamId(e.target.value)}
-                  className="px-3 py-1.5 bg-slate-950 border border-slate-750 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-emerald-500"
+                  className="lg:col-span-3 min-h-[38px] px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
                 >
-                  <option value="ALL">All Registered Teams</option>
+                  <option value="ALL">All Clubs ({displayTeams.length})</option>
                   {teams.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
@@ -1203,311 +1310,423 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
                   ))}
                 </select>
 
-                {/* Status Filter */}
+                <select
+                  value={playerRoleFilter}
+                  onChange={(e) => setPlayerRoleFilter(e.target.value as any)}
+                  className="lg:col-span-2 min-h-[38px] px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
+                >
+                  <option value="ALL">All Roles</option>
+                  <option value="BATTER">Batters</option>
+                  <option value="ALL_ROUNDER">All-rounders</option>
+                  <option value="BOWLER">Bowlers</option>
+                  <option value="WICKETKEEPER">Wicketkeepers</option>
+                </select>
+
                 <select
                   value={playerFilter}
                   onChange={(e) => setPlayerFilter(e.target.value as any)}
-                  className="px-3 py-1.5 bg-slate-950 border border-slate-750 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-emerald-500"
+                  className="lg:col-span-2 min-h-[38px] px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
                 >
-                  <option value="ALL">All Player Statuses</option>
-                  <option value="ACTIVE">ACTIVE Only (Eligible)</option>
-                  <option value="DEACTIVE">DEACTIVE</option>
-                  <option value="SUSPENDED">SUSPENDED</option>
-                  <option value="TRANSFERRED">TRANSFERRED</option>
-                  <option value="RETIRED">RETIRED</option>
+                  <option value="ALL">All Statuses</option>
+                  <option value="ACTIVE">Active (Eligible)</option>
+                  <option value="DEACTIVE">Deactive</option>
+                  <option value="SUSPENDED">Suspended</option>
+                  <option value="TRANSFERRED">Transferred</option>
+                  <option value="RETIRED">Retired</option>
                 </select>
-              </div>
 
-              {/* Action Buttons */}
-              <div className="flex items-center gap-2">
-                {/* Privacy CNIC Unmask Toggle (Strictly App Admin in non-shared mode) */}
-                {canViewSensitivePii && (
+                {hasActiveFilters ? (
                   <button
                     type="button"
-                    onClick={() => setRevealSensitiveCnic(!revealSensitiveCnic)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
-                      revealSensitiveCnic
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                        : 'bg-slate-800 text-slate-400 hover:text-slate-200'
-                    }`}
-                    title="Board Administrator Privacy Shield"
+                    onClick={clearPlayerFilters}
+                    className="lg:col-span-1 min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 text-xs font-medium text-slate-300 transition whitespace-nowrap"
                   >
-                    {revealSensitiveCnic ? (
-                      <>
-                        <EyeOff className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Mask CNIC</span>
-                      </>
-                    ) : (
-                      <>
-                        <Eye className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Reveal CNIC (Admin)</span>
-                      </>
-                    )}
+                    Reset
                   </button>
-                )}
-
-                {canManagePlayers && (
-                  <button
-                    onClick={() => {
-                      setEditingPlayer(undefined);
-                      setIsRegisterPlayerOpen(true);
-                    }}
-                    className="px-4 py-1.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 shadow hover:from-emerald-400 hover:to-teal-400 transition-all"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Register Player</span>
-                  </button>
+                ) : (
+                  <div className="hidden lg:flex lg:col-span-1 items-center justify-end text-xs text-slate-400 tabular-nums">
+                    {filteredPlayers.length} shown
+                  </div>
                 )}
               </div>
-            </div>
 
-            {/* Sensitive Data Protection Notice */}
-            <div className="flex items-center justify-between text-[11px] text-slate-400 bg-slate-950/70 p-2.5 rounded-xl border border-slate-850">
-              <div className="flex items-center gap-2">
+              {/* Quiet privacy line */}
+              <div className="flex items-center gap-2 text-xs text-slate-400">
                 <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span>
-                  <strong>Privacy Protection:</strong> CNIC / B-Form, mobile numbers, and personal contact details are strictly hidden in public &amp; shared views. Only authorized App Administrators can access sensitive registry data.
+                  CNIC and phone numbers stay private in public views and are visible only to App Administrators.
                 </span>
               </div>
-              <span className="text-emerald-400 font-bold shrink-0">
-                {activePlayersCount} of {displayPlayers.length} Players Eligible
-              </span>
             </div>
-          </div>
 
-          {filteredPlayers.length === 0 ? (
-            <div className="p-8 text-center bg-slate-900/60 border border-slate-800 rounded-3xl">
-              <UserCheck className="w-12 h-12 text-slate-500 mx-auto mb-3" />
-              <h3 className="text-lg font-bold text-white mb-1">No Players Found</h3>
-              <p className="text-xs text-slate-400 mb-4">
-                No registered players match the active filters.
-              </p>
-              {canManagePlayers && (
-                <button
-                  onClick={() => {
-                    setEditingPlayer(undefined);
-                    setIsRegisterPlayerOpen(true);
-                  }}
-                  className="px-4 py-2 bg-emerald-500 text-slate-950 text-xs font-bold rounded-xl"
-                >
-                  + Register New Player
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-800 bg-slate-950/60 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                      <th className="py-3 px-4">Player</th>
-                      <th className="py-3 px-4">Father's Name</th>
-                      <th className="py-3 px-4">CNIC / B-Form</th>
-                      <th className="py-3 px-4">Team</th>
-                      <th className="py-3 px-4">Role &amp; Style</th>
-                      <th className="py-3 px-4">Home Location</th>
-                      <th className="py-3 px-4">Contact</th>
-                      <th className="py-3 px-4">Status &amp; Eligibility</th>
-                      {canManagePlayers && <th className="py-3 px-4 text-right">Actions</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-850 text-xs">
-                    {filteredPlayers.map((player) => {
-                      const playerTeam = displayTeams.find((t) => t.id === player.teamId);
-                      const isEligible = player.status === 'ACTIVE';
+            {filteredPlayers.length === 0 ? (
+              <div className="p-10 text-center bg-slate-900 border border-slate-800 rounded-2xl">
+                <UserCheck className="w-10 h-10 text-slate-500 mx-auto mb-3" />
+                <h3 className="text-base font-bold text-white mb-1">No Matching Players</h3>
+                <p className="text-xs text-slate-400 mb-4">
+                  {hasActiveFilters
+                    ? 'Try adjusting your search or clearing the active filters.'
+                    : 'No players have been registered under this board yet.'}
+                </p>
+                <div className="flex items-center justify-center gap-2">
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={clearPlayerFilters}
+                      className="min-h-[38px] px-4 py-1.5 rounded-lg border border-slate-700 text-slate-200 text-xs font-medium hover:bg-slate-800 transition"
+                    >
+                      Clear Filters
+                    </button>
+                  )}
+                  {canManagePlayers && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingPlayer(undefined);
+                        setIsRegisterPlayerOpen(true);
+                      }}
+                      className="min-h-[38px] px-4 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold rounded-lg transition"
+                    >
+                      Register Player
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+                {/* Desktop Structured Registry Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-800 bg-slate-950/50 text-xs font-semibold text-slate-400">
+                        <th className="py-3 px-4">Player</th>
+                        <th className="py-3 px-4">Club</th>
+                        <th className="py-3 px-4">Role &amp; Style</th>
+                        <th className="py-3 px-4">Location</th>
+                        <th className="py-3 px-4">Private Details</th>
+                        <th className="py-3 px-4">Status</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/80 text-xs">
+                      {filteredPlayers.map((player) => {
+                        const playerTeam = displayTeams.find((t) => t.id === player.teamId);
+                        const isEligible = player.status === 'ACTIVE';
+                        const locLabel = getPlayerLocationLabel(player);
+                        const mapUrl = getPlayerMapUrl(player);
+                        const fatherLabel = player.fatherName || player.guardianName || '';
 
-                      return (
-                        <tr key={player.id} className="hover:bg-slate-850/50 transition-colors">
-                          {/* Player info */}
-                          <td className="py-3 px-4">
-                            <div
-                              onClick={() => {
-                                if (isSharedView) {
-                                  setSharedPlayerPreview(player);
-                                } else if (onSelectPlayer) {
-                                  onSelectPlayer(player.id);
-                                }
-                              }}
-                              className={`flex items-center gap-3 ${(isSharedView || onSelectPlayer) ? 'cursor-pointer group' : ''}`}
-                            >
-                              <PlayerAvatar
-                                src={player.photoUrl}
-                                name={player.name}
-                                className="w-9 h-9 rounded-full border border-emerald-500/40 shrink-0 group-hover:border-emerald-400 transition"
-                                textClassName="text-xs"
-                              />
-                              <div>
-                                <span className="text-xs font-bold text-white block group-hover:text-emerald-300 transition">
-                                  {player.name}
-                                </span>
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="text-[10px] font-mono text-emerald-400 font-semibold">
-                                    {player.registrationNumber || player.id}
+                        return (
+                          <tr key={player.id} className="hover:bg-slate-800/40 transition-colors">
+                            {/* Player Identity */}
+                            <td className="py-3 px-4">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isSharedView) {
+                                    setSharedPlayerPreview(player);
+                                  } else if (onSelectPlayer) {
+                                    onSelectPlayer(player.id);
+                                  }
+                                }}
+                                className="flex items-center gap-3 text-left group min-w-0"
+                              >
+                                <PlayerAvatar
+                                  src={player.photoUrl}
+                                  name={player.name}
+                                  className="w-9 h-9 rounded-full border border-slate-700 shrink-0 group-hover:border-emerald-400 transition"
+                                  textClassName="text-xs"
+                                />
+                                <div className="min-w-0">
+                                  <span className="text-sm font-semibold text-white block truncate group-hover:text-emerald-300 transition">
+                                    {player.name}
                                   </span>
-                                  {playerTeam && (
-                                    <span className="inline-flex items-center gap-1 text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700/60 font-medium">
-                                      <Shield className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
-                                      {playerTeam.name}
-                                    </span>
-                                  )}
+                                  <div className="text-xs text-slate-400 truncate tabular-nums">
+                                    <span className="font-mono">{player.registrationNumber || player.id}</span>
+                                    {fatherLabel && (
+                                      <>
+                                        <span aria-hidden="true"> · </span>
+                                        <span>S/O {fatherLabel}</span>
+                                      </>
+                                    )}
+                                  </div>
                                 </div>
-                              </div>
-                            </div>
-                          </td>
+                              </button>
+                            </td>
 
-                          {/* Father Name */}
-                          <td className="py-3 px-4 text-slate-300 font-medium">
-                            {player.fatherName || player.guardianName || 'N/A'}
-                          </td>
-
-                          {/* CNIC / B-Form strictly hidden for public & shared viewers */}
-                          <td className="py-3 px-4 font-mono">
-                            {canViewSensitivePii ? (
-                              revealSensitiveCnic ? (
-                                <span className="text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
-                                  {player.cnic || 'N/A'}
-                                </span>
-                              ) : (
-                                <span className="text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
-                                  {maskCnic(player.cnic)}
-                                </span>
-                              )
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-[10px] text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
-                                <Lock className="w-2.5 h-2.5 text-emerald-400" />
-                                Protected
-                              </span>
-                            )}
-                          </td>
-
-                          {/* Team */}
-                          <td className="py-3 px-4">
-                            <span className="font-bold text-slate-200">
+                            {/* Club */}
+                            <td className="py-3 px-4 text-slate-200 font-medium whitespace-nowrap">
                               {playerTeam ? playerTeam.name : 'Independent'}
-                            </span>
-                          </td>
+                            </td>
 
-                          {/* Role & Style */}
-                          <td className="py-3 px-4">
-                            <span className="font-semibold text-emerald-300 block">{player.primaryRole}</span>
-                            <span className="text-[11px] text-slate-400">
-                              {player.battingStyle} • {player.bowlingStyle}
-                            </span>
-                          </td>
+                            {/* Role & Style */}
+                            <td className="py-3 px-4">
+                              <span className="font-medium text-slate-100 block">
+                                {player.primaryRole}
+                                {player.isWicketkeeper ? ' (WK)' : ''}
+                              </span>
+                              <span className="text-xs text-slate-400">
+                                {player.battingStyle} · {player.bowlingStyle}
+                              </span>
+                            </td>
 
-                          {/* Home Location & Direct Google Maps */}
-                          <td className="py-3 px-4">
-                            {(() => {
-                              const locLabel = getPlayerLocationLabel(player);
-                              const mapUrl = getPlayerMapUrl(player);
-                              if (!mapUrl) {
-                                return <span className="text-[11px] text-slate-500">Not set</span>;
-                              }
-                              return (
-                                <div className="space-y-1 max-w-[190px]">
+                            {/* Location */}
+                            <td className="py-3 px-4 max-w-[200px]">
+                              {!mapUrl && !locLabel ? (
+                                <span className="text-slate-500">Not set</span>
+                              ) : (
+                                <div className="space-y-0.5">
                                   {locLabel && (
-                                    <span className="text-[11px] text-slate-200 font-medium block truncate" title={locLabel}>
+                                    <span className="text-slate-200 block truncate" title={locLabel}>
                                       {locLabel}
                                     </span>
                                   )}
-                                  <a
-                                    href={mapUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    onClick={(e) => e.stopPropagation()}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-[10px] font-bold text-cyan-300 transition"
-                                  >
-                                    <MapPin className="w-2.5 h-2.5 shrink-0" />
-                                    <span>Google Maps</span>
-                                    <ExternalLink className="w-2.5 h-2.5 shrink-0" />
-                                  </a>
+                                  {mapUrl && (
+                                    <a
+                                      href={mapUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="inline-flex items-center gap-1 text-xs font-medium text-cyan-400 hover:text-cyan-300 transition"
+                                    >
+                                      <MapPin className="w-3 h-3 shrink-0" />
+                                      <span>Open Map</span>
+                                      <ExternalLink className="w-3 h-3 shrink-0" />
+                                    </a>
+                                  )}
                                 </div>
-                              );
-                            })()}
-                          </td>
+                              )}
+                            </td>
 
-                          {/* Contact strictly hidden for public & shared viewers */}
-                          <td className="py-3 px-4 text-slate-300 font-mono text-[11px]">
-                            {canViewSensitivePii ? (
-                              player.phone
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-[10px] text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
-                                <Lock className="w-2.5 h-2.5 text-emerald-400" />
-                                Protected
-                              </span>
-                            )}
-                          </td>
-
-                          {/* Status */}
-                          <td className="py-3 px-4">
-                            <div className="flex items-center gap-2">
-                              {canManagePlayers ? (
-                                <select
-                                  value={player.status || 'ACTIVE'}
-                                  onChange={(e) =>
-                                    handleUpdatePlayerStatus(player.id, e.target.value as PlayerRegistrationStatus)
-                                  }
-                                  className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
-                                    player.status === 'ACTIVE'
-                                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                                      : player.status === 'SUSPENDED'
-                                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                                      : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-                                  }`}
-                                >
-                                  <option value="ACTIVE">ACTIVE</option>
-                                  <option value="DEACTIVE">DEACTIVE</option>
-                                  <option value="SUSPENDED">SUSPENDED</option>
-                                  <option value="TRANSFERRED">TRANSFERRED</option>
-                                  <option value="RETIRED">RETIRED</option>
-                                </select>
+                            {/* Private Details */}
+                            <td className="py-3 px-4 tabular-nums">
+                              {canViewSensitivePii ? (
+                                <div className="space-y-0.5 font-mono text-xs">
+                                  <div className="text-slate-200">{player.phone || '—'}</div>
+                                  <div className={revealSensitiveCnic ? 'text-amber-300' : 'text-slate-400'}>
+                                    {revealSensitiveCnic ? player.cnic || 'No CNIC' : maskCnic(player.cnic)}
+                                  </div>
+                                </div>
                               ) : (
-                                <span
-                                  className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
-                                    player.status === 'ACTIVE'
-                                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                                      : player.status === 'SUSPENDED'
-                                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                                      : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-                                  }`}
-                                >
-                                  {player.status || 'ACTIVE'}
+                                <span className="inline-flex items-center gap-1.5 text-slate-400">
+                                  <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
+                                  <span>Protected</span>
                                 </span>
                               )}
+                            </td>
 
-                              {isEligible ? (
-                                <span className="text-[10px] text-emerald-400 font-bold">Playing XI OK</span>
-                              ) : (
-                                <span className="text-[10px] text-rose-400 font-bold">Ineligible</span>
+                            {/* Status & Eligibility */}
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <div className="space-y-0.5">
+                                {canManagePlayers ? (
+                                  <select
+                                    value={player.status || 'ACTIVE'}
+                                    onChange={(e) =>
+                                      handleUpdatePlayerStatus(player.id, e.target.value as PlayerRegistrationStatus)
+                                    }
+                                    className={`px-2 py-1 rounded-md bg-slate-950 border border-slate-700 text-xs font-semibold focus:outline-none focus:border-emerald-500 ${getStatusLabelClass(player.status)}`}
+                                  >
+                                    <option value="ACTIVE">ACTIVE</option>
+                                    <option value="DEACTIVE">DEACTIVE</option>
+                                    <option value="SUSPENDED">SUSPENDED</option>
+                                    <option value="TRANSFERRED">TRANSFERRED</option>
+                                    <option value="RETIRED">RETIRED</option>
+                                  </select>
+                                ) : (
+                                  <span className={`font-semibold block ${getStatusLabelClass(player.status)}`}>
+                                    {player.status || 'ACTIVE'}
+                                  </span>
+                                )}
+                                <span className={`text-[11px] block ${isEligible ? 'text-slate-400' : 'text-rose-400'}`}>
+                                  {isEligible ? 'Eligible for XI' : 'Not eligible'}
+                                </span>
+                              </div>
+                            </td>
+
+                            {/* Actions */}
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                {(isSharedView || onSelectPlayer) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (isSharedView) {
+                                        setSharedPlayerPreview(player);
+                                      } else if (onSelectPlayer) {
+                                        onSelectPlayer(player.id);
+                                      }
+                                    }}
+                                    className="min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 text-xs font-medium transition"
+                                  >
+                                    Profile
+                                  </button>
+                                )}
+                                {canManagePlayers && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingPlayer(player);
+                                      setIsRegisterPlayerOpen(true);
+                                    }}
+                                    className="min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium inline-flex items-center gap-1 transition"
+                                    title="Edit Player"
+                                  >
+                                    <Edit2 className="w-3 h-3 shrink-0" />
+                                    <span>Edit</span>
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Clean Record List (no horizontal overflow) */}
+                <div className="md:hidden divide-y divide-slate-800">
+                  {filteredPlayers.map((player) => {
+                    const playerTeam = displayTeams.find((t) => t.id === player.teamId);
+                    const isEligible = player.status === 'ACTIVE';
+                    const locLabel = getPlayerLocationLabel(player);
+                    const mapUrl = getPlayerMapUrl(player);
+                    const fatherLabel = player.fatherName || player.guardianName || '';
+
+                    return (
+                      <div key={player.id} className="p-4 space-y-2.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isSharedView) {
+                                setSharedPlayerPreview(player);
+                              } else if (onSelectPlayer) {
+                                onSelectPlayer(player.id);
+                              }
+                            }}
+                            className="flex items-center gap-3 text-left min-w-0 flex-1"
+                          >
+                            <PlayerAvatar
+                              src={player.photoUrl}
+                              name={player.name}
+                              className="w-10 h-10 rounded-full border border-slate-700 shrink-0"
+                              textClassName="text-xs"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold text-white truncate">
+                                {player.name}
+                              </div>
+                              <div className="text-xs text-slate-400 truncate tabular-nums">
+                                <span className="font-mono">{player.registrationNumber || player.id}</span>
+                                <span aria-hidden="true"> · </span>
+                                <span>{playerTeam ? playerTeam.name : 'Independent'}</span>
+                              </div>
+                            </div>
+                          </button>
+
+                          <span className={`text-xs font-semibold shrink-0 ${getStatusLabelClass(player.status)}`}>
+                            {player.status || 'ACTIVE'}
+                          </span>
+                        </div>
+
+                        <div className="text-xs text-slate-300 space-y-1 pl-[52px]">
+                          <div>
+                            {player.primaryRole}
+                            {player.isWicketkeeper ? ' (WK)' : ''}
+                            <span className="text-slate-500"> · </span>
+                            <span className="text-slate-400">{player.battingStyle}</span>
+                          </div>
+                          {fatherLabel && (
+                            <div className="text-slate-400">Father: {fatherLabel}</div>
+                          )}
+                          {(locLabel || mapUrl) && (
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-slate-400">
+                              {locLabel && <span className="truncate max-w-[200px]">{locLabel}</span>}
+                              {mapUrl && (
+                                <a
+                                  href={mapUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-cyan-400 hover:text-cyan-300 font-medium"
+                                >
+                                  <MapPin className="w-3 h-3 shrink-0" />
+                                  <span>Map</span>
+                                </a>
                               )}
                             </div>
-                          </td>
+                          )}
+                          {canViewSensitivePii ? (
+                            <div className="font-mono text-slate-300 tabular-nums">
+                              {player.phone || '—'} ·{' '}
+                              <span className={revealSensitiveCnic ? 'text-amber-300' : 'text-slate-400'}>
+                                {revealSensitiveCnic ? player.cnic || 'No CNIC' : maskCnic(player.cnic)}
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="inline-flex items-center gap-1 text-slate-400">
+                              <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
+                              <span>CNIC &amp; phone protected</span>
+                              <span aria-hidden="true">·</span>
+                              <span className={isEligible ? 'text-emerald-400' : 'text-rose-400'}>
+                                {isEligible ? 'Eligible' : 'Ineligible'}
+                              </span>
+                            </div>
+                          )}
+                        </div>
 
-                          {/* Actions */}
-                          {canManagePlayers && (
-                            <td className="py-3 px-4 text-right">
+                        {canManagePlayers && (
+                          <div className="flex items-center justify-between gap-2 pl-[52px] pt-1">
+                            <select
+                              value={player.status || 'ACTIVE'}
+                              onChange={(e) =>
+                                handleUpdatePlayerStatus(player.id, e.target.value as PlayerRegistrationStatus)
+                              }
+                              className={`min-h-[34px] px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs font-semibold ${getStatusLabelClass(player.status)}`}
+                            >
+                              <option value="ACTIVE">ACTIVE</option>
+                              <option value="DEACTIVE">DEACTIVE</option>
+                              <option value="SUSPENDED">SUSPENDED</option>
+                              <option value="TRANSFERRED">TRANSFERRED</option>
+                              <option value="RETIRED">RETIRED</option>
+                            </select>
+
+                            <div className="flex items-center gap-1.5">
+                              {(isSharedView || onSelectPlayer) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isSharedView) setSharedPlayerPreview(player);
+                                    else if (onSelectPlayer) onSelectPlayer(player.id);
+                                  }}
+                                  className="min-h-[34px] px-3 py-1 rounded-lg border border-slate-700 text-slate-200 text-xs font-medium"
+                                >
+                                  Profile
+                                </button>
+                              )}
                               <button
+                                type="button"
                                 onClick={() => {
                                   setEditingPlayer(player);
                                   setIsRegisterPlayerOpen(true);
                                 }}
-                                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-300 hover:text-white transition-colors"
-                                title="Edit Player"
+                                className="min-h-[34px] px-3 py-1 rounded-lg bg-slate-800 text-white text-xs font-medium inline-flex items-center gap-1"
                               >
-                                <Edit2 className="w-3.5 h-3.5" />
+                                <Edit2 className="w-3 h-3 shrink-0" />
+                                <span>Edit</span>
                               </button>
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        );
+      })()}
 
       {/* TAB: MATCHES & LIVE SCORING */}
       {activeTab === 'matches' && (
@@ -1523,6 +1742,13 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           onScheduleMatch={() => {
             if (!canScheduleBoardMatches) return;
             setTargetCompetitionIdForMatch(undefined);
+            setTargetPoolIdForMatch(undefined);
+            setIsCreateMatchOpen(true);
+          }}
+          onScheduleMatchForPool={(compId, poolId) => {
+            if (!canScheduleBoardMatches) return;
+            setTargetCompetitionIdForMatch(compId);
+            setTargetPoolIdForMatch(poolId);
             setIsCreateMatchOpen(true);
           }}
         />
@@ -1539,6 +1765,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
             <BoardStandingsTable
               competitionId={selectedCompetitionForStandings}
               onSelectTeam={onSelectTeam}
+              onOpenScorecard={(m) => setViewingScorecardMatch(m)}
             />
           </div>
         ) : selectedCompetitionIdForPools ? (
@@ -1557,9 +1784,10 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
               embeddedInTournament={true}
               initialCompetitionId={selectedCompetitionIdForPools}
               onSelectTeam={onSelectTeam}
-              onScheduleMatch={(compId) => {
+              onScheduleMatch={(compId, poolId) => {
                 if (!canScheduleBoardMatches) return;
                 setTargetCompetitionIdForMatch(compId);
+                setTargetPoolIdForMatch(poolId);
                 setIsCreateMatchOpen(true);
               }}
             />
@@ -1575,6 +1803,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
             onScheduleMatchForCompetition={(compId) => {
               if (!canScheduleBoardMatches) return;
               setTargetCompetitionIdForMatch(compId);
+              setTargetPoolIdForMatch(undefined);
               setIsCreateMatchOpen(true);
             }}
             onCreateCompetition={() => {
@@ -1603,24 +1832,24 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
       {/* TAB 3: TEAM STATISTICS & POINTS TABLE */}
       {activeTab === 'stats' && (
         <div className="space-y-6">
-          <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border)] p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
             <div>
-              <h3 className="text-sm font-black text-white flex items-center gap-2">
-                <Activity className="w-4 h-4 text-emerald-400" />
-                <span>Official Points Table & Team Rankings</span>
+              <h3 className="text-sm font-black text-[var(--cs-text)] flex items-center gap-2">
+                <Activity className="w-4 h-4 text-[var(--cs-accent)]" />
+                <span>Official Pool-Wise Points Table & Results</span>
               </h3>
-              <p className="text-xs text-slate-400">
-                Live calculated standings with matches played, won, lost, tied, points, and net run rate (NRR).
+              <p className="text-xs text-[var(--cs-text-secondary)]">
+                Separate standings, match results, and net run rate (NRR) for each tournament pool.
               </p>
             </div>
 
             {competitions.length > 0 && (
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Tournament:</span>
+                <span className="text-xs font-bold text-[var(--cs-text-secondary)] uppercase tracking-wider">Tournament:</span>
                 <select
                   value={selectedCompetitionForStandings || competitions[0]?.id || ''}
                   onChange={(e) => setSelectedCompetitionForStandings(e.target.value)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"
+                  className="px-3 py-1.5 rounded-xl bg-[var(--cs-surface-inset)] border border-[var(--cs-border-strong)] text-xs font-bold text-[var(--cs-text)] focus:outline-none focus:ring-2 focus:ring-[var(--cs-accent)]"
                 >
                   {competitions.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -1635,6 +1864,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           <BoardStandingsTable
             competitionId={selectedCompetitionForStandings || competitions[0]?.id || ''}
             onSelectTeam={onSelectTeam}
+            onOpenScorecard={(m) => setViewingScorecardMatch(m)}
           />
         </div>
       )}
@@ -1808,10 +2038,15 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
       {canScheduleBoardMatches && isCreateMatchOpen && (
         <CreateBoardMatchModal
           isOpen={isCreateMatchOpen}
-          onClose={() => setIsCreateMatchOpen(false)}
+          onClose={() => {
+            setIsCreateMatchOpen(false);
+            setTargetPoolIdForMatch(undefined);
+          }}
           board={board}
           competitions={competitions}
+          initialCompetitionId={targetCompetitionIdForMatch}
           defaultCompetitionId={targetCompetitionIdForMatch}
+          initialPoolId={targetPoolIdForMatch}
           onMatchCreated={(newMatchId) => {
             setMatches(cricketEngine.getMatchesByBoardId(board.id));
             if (canScoreBoardMatches && onOpenScoring) {
@@ -1836,26 +2071,31 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
 
       {/* DETAILED SCORECARD MODAL */}
       {viewingScorecardMatch && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <h3 className="text-lg font-black text-white">Official Match Scorecard</h3>
-                <p className="text-xs text-slate-400">
-                  {viewingScorecardMatch.competitionName || viewingScorecardMatch.tournamentName} • Match #{viewingScorecardMatch.matchNumber}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
+          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-strong)] rounded-3xl p-4 sm:p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl text-[var(--cs-text)]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cs-border)] pb-3">
+              <div className="min-w-0">
+                <h3 className="text-lg font-black text-[var(--cs-text)]">
+                  Official Match Scorecard
+                </h3>
+                <p className="text-xs text-[var(--cs-text-secondary)] truncate">
+                  {viewingScorecardMatch.competitionName || viewingScorecardMatch.tournamentName}
+                  {viewingScorecardMatch.poolName ? ` · ${viewingScorecardMatch.poolName}` : ''}
+                  {` · Match #${viewingScorecardMatch.matchNumber}`}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 {canScoreBoardMatches && onOpenScoring && (
                   canManageGovernance || String(viewingScorecardMatch.status || '').toLowerCase() !== 'completed'
                 ) && (
                   <button
+                    type="button"
                     onClick={() => {
                       const matchId = viewingScorecardMatch.id;
                       setViewingScorecardMatch(null);
                       onOpenScoring(matchId);
                     }}
-                    className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow"
+                    className="px-3.5 py-1.5 rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-[var(--cs-accent-ink)] font-extrabold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
                     <span>Open Scoring Console</span>
@@ -1892,6 +2132,7 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
           isOpen={isRegisterPlayerOpen}
           onClose={() => setIsRegisterPlayerOpen(false)}
           team={
+            (editingPlayer && teams.find((t) => t.id === editingPlayer.teamId)) ||
             teams.find((t) => t.id === selectedTeamId) ||
             teams[0] || {
               id: 'team-temp',
@@ -1914,11 +2155,13 @@ export const BoardDashboardView: React.FC<BoardDashboardViewProps> = ({
               },
             }
           }
+          allTeams={teams}
           board={board}
           user={user}
           initialData={editingPlayer}
-          onPlayerRegistered={(newPlayer) => {
+          onPlayerRegistered={() => {
             setPlayers(boardService.getPlayersByBoardId(board.id));
+            setTeams(boardService.getTeamsByBoardId(board.id));
           }}
         />
       )}

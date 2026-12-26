@@ -155,6 +155,10 @@ export interface BroadcastPackageTheme {
   tickerPlayStyle: TickerPlayStyleId;
   scoreNumberStyle: ScoreNumberStyleId;
   autoLogoColors: boolean;
+  // Unmistakable package motion, design, and wording identity
+  motionLabel: string;
+  designSignature: string;
+  voiceTone: string;
   // Distinct scorecard & overlay glass/typography signature
   scorecardStyle: {
     backdropBg: string;
@@ -205,6 +209,9 @@ export const BROADCAST_PACKAGES: BroadcastPackageTheme[] = [
     tickerPlayStyle: 'kinetic_slice',
     scoreNumberStyle: 'frosted_glass',
     autoLogoColors: true,
+    motionLabel: 'Kinetic Razor Slice',
+    designSignature: 'Tactical HUD Grid · Corner Brackets',
+    voiceTone: 'World-Feed Anchor',
     scorecardStyle: {
       backdropBg: 'linear-gradient(145deg, rgba(8, 22, 48, 0.72) 0%, rgba(5, 11, 23, 0.68) 55%, rgba(4, 9, 20, 0.76) 100%)',
       headerBgTint: 'rgba(14, 165, 233, 0.22)',
@@ -361,6 +368,9 @@ export const BROADCAST_PACKAGES: BroadcastPackageTheme[] = [
     tickerPlayStyle: 'cinema_flip',
     scoreNumberStyle: 'split_flap',
     autoLogoColors: false,
+    motionLabel: 'Ceremonial 3D Fold',
+    designSignature: 'Octagon Bevel · Champagne Filigree',
+    voiceTone: 'Royal Championship',
     scorecardStyle: {
       backdropBg: 'linear-gradient(145deg, rgba(24, 18, 30, 0.78) 0%, rgba(12, 10, 18, 0.74) 55%, rgba(28, 19, 10, 0.78) 100%)',
       headerBgTint: 'rgba(245, 197, 66, 0.22)',
@@ -519,6 +529,9 @@ export const BROADCAST_PACKAGES: BroadcastPackageTheme[] = [
     tickerPlayStyle: 'broadcast_curtain',
     scoreNumberStyle: 'editorial_mono',
     autoLogoColors: false,
+    motionLabel: 'TV Curtain Shutter',
+    designSignature: 'Porcelain Razor · Crimson Rule',
+    voiceTone: 'Network News Desk',
     scorecardStyle: {
       backdropBg: 'linear-gradient(145deg, rgba(255, 255, 255, 0.88) 0%, rgba(241, 245, 249, 0.84) 60%, rgba(226, 232, 240, 0.88) 100%)',
       headerBgTint: 'rgba(15, 23, 42, 0.08)',
@@ -676,6 +689,9 @@ export const BROADCAST_PACKAGES: BroadcastPackageTheme[] = [
     tickerPlayStyle: 'power_rise',
     scoreNumberStyle: 'metallic_chrome',
     autoLogoColors: true,
+    motionLabel: 'Floodlight Spring Rise',
+    designSignature: 'Turf Pitch Stripes · Glow Dots',
+    voiceTone: 'Stadium Announcer',
     scorecardStyle: {
       backdropBg: 'linear-gradient(145deg, rgba(4, 34, 24, 0.76) 0%, rgba(5, 22, 16, 0.72) 55%, rgba(6, 40, 28, 0.78) 100%)',
       headerBgTint: 'rgba(16, 185, 129, 0.25)',
@@ -832,6 +848,9 @@ export const BROADCAST_PACKAGES: BroadcastPackageTheme[] = [
     tickerPlayStyle: 'shockwave_slam',
     scoreNumberStyle: 'neon_kinetic',
     autoLogoColors: false,
+    motionLabel: 'Shockwave Whip-Slam',
+    designSignature: 'Slanted Slash · Speed Chevrons',
+    voiceTone: 'T20 Franchise Hype',
     scorecardStyle: {
       backdropBg: 'linear-gradient(145deg, rgba(32, 12, 26, 0.78) 0%, rgba(16, 11, 24, 0.74) 55%, rgba(28, 14, 14, 0.78) 100%)',
       headerBgTint: 'rgba(249, 115, 22, 0.28)',
@@ -990,6 +1009,9 @@ export const BROADCAST_PACKAGES: BroadcastPackageTheme[] = [
     tickerPlayStyle: 'glass_glide',
     scoreNumberStyle: 'frosted_glass',
     autoLogoColors: true,
+    motionLabel: 'Liquid Silk Dissolve',
+    designSignature: 'Smoked Capsule · Hairline Rim',
+    voiceTone: 'Minimalist Boutique',
     scorecardStyle: {
       backdropBg: 'linear-gradient(145deg, rgba(17, 24, 39, 0.68) 0%, rgba(10, 15, 28, 0.64) 60%, rgba(15, 23, 42, 0.72) 100%)',
       headerBgTint: 'rgba(56, 189, 248, 0.16)',
@@ -1090,20 +1112,20 @@ export const BROADCAST_PACKAGES: BroadcastPackageTheme[] = [
       rrrLabel: 'RRR',
       partnershipLabel: 'PARTNERSHIP',
       matchUpdateLabel: 'WORLD FEED',
-      fourKicker: 'FOUR',
-      fourHeadline: 'CLEAN FOUR',
-      sixKicker: 'SIX',
-      sixHeadline: 'SIX RUNS',
-      wicketKicker: 'Out',
-      wicketHeadline: 'WICKET DOWN',
-      hatTrickKicker: 'Three in Three',
+      fourKicker: 'BOUNDARY · 04',
+      fourHeadline: 'EFFORTLESS FOUR',
+      sixKicker: 'MAXIMUM · 06',
+      sixHeadline: 'PURE TIMING · SIX',
+      wicketKicker: 'Dismissal',
+      wicketHeadline: 'WICKET CLAIMED',
+      hatTrickKicker: 'Three Straight',
       hatTrickHeadline: 'HAT-TRICK',
-      drsKicker: 'Review',
+      drsKicker: 'Official Check',
       drsHeadline: 'DRS REVIEW',
-      drsSubtitle: 'Official Review In Progress',
+      drsSubtitle: 'Replay Assessment Underway',
       playerRecordDefault: 'PLAYER PROFILE',
-      battingCardTitle: 'BATTING BRIEF',
-      bowlingCardTitle: 'BOWLING BRIEF',
+      battingCardTitle: 'BATTING OVERVIEW',
+      bowlingCardTitle: 'BOWLING SPELL',
       part1Tag: 'View 01',
       part2Tag: 'View 02',
       nextBowlingHint: 'Bowling Next',
@@ -1118,9 +1140,9 @@ export const BROADCAST_PACKAGES: BroadcastPackageTheme[] = [
       hundredBadge: '100 · MILESTONE',
       overSummaryLabel: 'OVER BRIEF',
       overActiveLabel: 'OVER LIVE',
-      targetAnalyticsLabel: 'CHASE OVERVIEW',
+      targetAnalyticsLabel: 'CHASE PROJECTION',
       tempoLabel: 'SCORING PACE',
-      matchupLabel: 'FIXTURE VIEW',
+      matchupLabel: 'FIXTURE PREVIEW',
       squadLabel: 'MATCH SQUADS',
       appBrandTag: 'STUDIO EDITION',
       appBrandSubtitle: 'Minimalist World-Feed Scoring, League Management & Live Glass Graphics',

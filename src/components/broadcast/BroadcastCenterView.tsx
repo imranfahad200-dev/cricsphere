@@ -1241,7 +1241,10 @@ export const BroadcastCenterView: React.FC<BroadcastCenterViewProps> = ({
                             )}
                           </div>
                           <div className="text-[9px] text-[var(--cs-text-muted)] truncate mt-0.5">
-                            {pkg.category} · {pkg.copy.fourHeadline}
+                            {pkg.motionLabel} · {pkg.voiceTone}
+                          </div>
+                          <div className="text-[9px] text-[var(--cs-text-secondary)] truncate">
+                            {pkg.copy.fourHeadline} · {pkg.copy.wicketHeadline}
                           </div>
                         </button>
                       );

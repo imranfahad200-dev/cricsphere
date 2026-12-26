@@ -43,6 +43,16 @@ export const BroadcastGraphicRenderer: React.FC<BroadcastGraphicRendererProps> =
 
   const gTypeStr = (activeGraphic?.type || '') as string;
 
+  const wrapWithPackageMotion = (node: React.ReactNode) => (
+    <div
+      key={activePackage.id}
+      data-bc-pkg={activePackage.id}
+      className="pointer-events-none absolute inset-0"
+    >
+      {node}
+    </div>
+  );
+
   // Board Officials & Award Presenter — themed to the active Broadcast Package
   if (activeGraphic && gTypeStr.startsWith('OFFICIAL_')) {
     const resolvedDef = broadcastTemplateRegistry.resolveActiveTemplate(overlayConfig, null, null);
@@ -58,7 +68,7 @@ export const BroadcastGraphicRenderer: React.FC<BroadcastGraphicRendererProps> =
       sponsorPlacement: 'integrated',
       backgroundColor: resolvedDef.colorVariations[0]?.backgroundColor || '#0F172A',
     };
-    return (
+    return wrapWithPackageMotion(
       <BoardOfficialGraphic
         type={activeGraphic.type}
         matchState={matchState}
@@ -93,7 +103,7 @@ export const BroadcastGraphicRenderer: React.FC<BroadcastGraphicRendererProps> =
       sponsorPlacement: 'integrated',
       backgroundColor: resolvedDef.colorVariations[0]?.backgroundColor || '#0F172A',
     };
-    return (
+    return wrapWithPackageMotion(
       <LiveAdBroadcastGraphic
         activeGraphic={activeGraphic}
         template={template}
@@ -107,7 +117,7 @@ export const BroadcastGraphicRenderer: React.FC<BroadcastGraphicRendererProps> =
   // ALL scorebugs, tickers, boundaries (4/6), wickets, hat-tricks, DRS, over summary,
   // 50/100 milestones, full scorecard, target/RRR, VS matchup, squads, records & app brand
   // render through the International Ticker Suite with the active Broadcast Package.
-  return (
+  return wrapWithPackageMotion(
     <InternationalTickerSuite
       matchState={matchState}
       overlayConfig={overlayConfig}

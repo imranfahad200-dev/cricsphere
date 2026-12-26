@@ -54,6 +54,7 @@ import {
   BoardOfficialBadges,
   useUserBoardOfficialAppointments,
 } from './common/BoardOfficialBadges';
+import { AdminOnlineUsersTab } from './common/AdminOnlineUsersTab';
 
 interface NavbarProps {
   user: UserAccount | null;
@@ -623,6 +624,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="hidden xl:inline">Share App</span>
             </button>
           )}
+
+          {/* Admin-Only Real-Time Online Users Tab */}
+          <AdminOnlineUsersTab
+            user={user}
+            onOpenAdminHub={canAccessAdminHub(user) ? () => onNavigate('admin_hub') : undefined}
+          />
 
           {/* Notifications Button */}
           {isTargetActive('modal:notifications') && (

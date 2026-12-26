@@ -35,19 +35,33 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const [entryView, setEntryView] = useState<EntryView>('signup');
+  const rememberedContact = authService.getLastKnownContact();
+  const [entryView, setEntryView] = useState<EntryView>(() => {
+    if (initialMode === 'login' || rememberedContact) {
+      return 'mobile_login';
+    }
+    return 'signup';
+  });
 
   useEffect(() => {
-    if (!isGate && initialMode === 'login') {
+    if (initialMode === 'login') {
       setEntryView('mobile_login');
+    } else if (initialMode === 'signup' && !rememberedContact) {
+      setEntryView('signup');
     }
-  }, [initialMode, isGate]);
+  }, [initialMode]);
 
   // Simple Mobile or Gmail state
-  const [contactMethod, setContactMethod] = useState<AuthContactMethod>('mobile');
+  const [contactMethod, setContactMethod] = useState<AuthContactMethod>(
+    () => rememberedContact?.method || 'mobile'
+  );
   const [quickName, setQuickName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [gmail, setGmail] = useState('');
+  const [phone, setPhone] = useState(() =>
+    rememberedContact?.method === 'mobile' ? rememberedContact.value : ''
+  );
+  const [gmail, setGmail] = useState(() =>
+    rememberedContact?.method === 'gmail' ? rememberedContact.value : ''
+  );
   const [rememberDevice, setRememberDevice] = useState(true);
 
   // App Admin / Password Sign In state
@@ -411,9 +425,9 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
 
   const cardSubtitle =
     entryView === 'signup'
-      ? 'Use your name with a mobile number or Gmail.'
+      ? 'Enter your name once with your mobile number or Gmail.'
       : entryView === 'mobile_login'
-      ? 'Enter your mobile number or Gmail to continue.'
+      ? 'Enter your registered mobile number or Gmail — no name needed.'
       : entryView === 'recovery'
       ? 'Restore password access with your mobile number.'
       : 'Sign in with your admin mobile or email and password.';
@@ -445,20 +459,9 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
         )}
       </div>
 
-      {/* Simple Mode Switcher: New Account | Sign In */}
+      {/* Simple Mode Switcher: Sign In | New Account */}
       {(entryView === 'signup' || entryView === 'mobile_login') && (
         <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800">
-          <button
-            type="button"
-            onClick={() => switchView('signup')}
-            className={`min-h-[42px] px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap ${
-              entryView === 'signup'
-                ? 'bg-emerald-500 text-slate-950 font-bold'
-                : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            New Account
-          </button>
           <button
             type="button"
             onClick={() => switchView('mobile_login')}
@@ -469,6 +472,17 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
             }`}
           >
             Sign In
+          </button>
+          <button
+            type="button"
+            onClick={() => switchView('signup')}
+            className={`min-h-[42px] px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition whitespace-nowrap ${
+              entryView === 'signup'
+                ? 'bg-emerald-500 text-slate-950 font-bold'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            New Account
           </button>
         </div>
       )}

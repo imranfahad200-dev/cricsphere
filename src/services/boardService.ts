@@ -17,6 +17,10 @@ import {
   BoardBoundary,
   BoardBoundaryPoint,
   ClubBoundary,
+  BoardKnockoutConfig,
+  BoardKnockoutPairingRule,
+  BoardKnockoutSlotRef,
+  BoardKnockoutStageKey,
 } from '../types';
 import {
   INITIAL_BOARDS,
@@ -167,6 +171,9 @@ export interface PublicBoardBundle {
   officials: BoardOfficial[];
   pools: BoardPool[];
   matches: CricketMatch[];
+  deletedMatchIds?: string[];
+  deletedCompetitionIds?: string[];
+  deletedPoolIds?: string[];
 }
 
 class BoardService {
@@ -218,6 +225,7 @@ class BoardService {
   private async hydrateFromDurableVault(): Promise<void> {
     try {
       const [
+        deletedEntityIds,
         vaultBoards,
         vaultTeams,
         vaultPlayers,
@@ -226,6 +234,7 @@ class BoardService {
         vaultSeasons,
         vaultPools,
       ] = await Promise.all([
+        durableBackupService.hydrateDeletedBoardEntityIds(),
         durableBackupService.load<CricketBoard[]>('boards'),
         durableBackupService.load<TournamentTeam[]>('board_teams'),
         durableBackupService.load<Player[]>('board_players'),
@@ -234,14 +243,37 @@ class BoardService {
         durableBackupService.load<BoardSeason[]>('board_seasons'),
         durableBackupService.load<BoardPool[]>('board_pools'),
       ]);
+      const filteredVaultBoards = Array.isArray(vaultBoards)
+        ? vaultBoards.filter((b) => b?.id && !deletedEntityIds.boards.has(b.id))
+        : undefined;
+      const filteredVaultTeams = Array.isArray(vaultTeams)
+        ? vaultTeams.filter((t) => t?.id && !deletedEntityIds.teams.has(t.id))
+        : undefined;
+      const filteredVaultPlayers = Array.isArray(vaultPlayers)
+        ? vaultPlayers.filter((p) => p?.id && !deletedEntityIds.players.has(p.id))
+        : undefined;
+      const filteredVaultOfficials = Array.isArray(vaultOfficials)
+        ? vaultOfficials.filter((o) => o?.officialId && !deletedEntityIds.officials.has(o.officialId))
+        : undefined;
+      const filteredVaultComps = Array.isArray(vaultCompetitions)
+        ? vaultCompetitions.filter((c) => c?.id && !deletedEntityIds.competitions.has(c.id))
+        : undefined;
+      const filteredVaultPools = Array.isArray(vaultPools)
+        ? vaultPools.filter(
+            (p) =>
+              p?.id &&
+              !deletedEntityIds.pools.has(p.id) &&
+              (!p.competitionId || !deletedEntityIds.competitions.has(p.competitionId))
+          )
+        : undefined;
       this.mergeRemoteCollections({
-        boards: Array.isArray(vaultBoards) ? vaultBoards : undefined,
-        teams: Array.isArray(vaultTeams) ? vaultTeams : undefined,
-        players: Array.isArray(vaultPlayers) ? vaultPlayers : undefined,
-        officials: Array.isArray(vaultOfficials) ? vaultOfficials : undefined,
-        competitions: Array.isArray(vaultCompetitions) ? vaultCompetitions : undefined,
+        boards: filteredVaultBoards,
+        teams: filteredVaultTeams,
+        players: filteredVaultPlayers,
+        officials: filteredVaultOfficials,
+        competitions: filteredVaultComps,
         seasons: Array.isArray(vaultSeasons) ? vaultSeasons : undefined,
-        pools: Array.isArray(vaultPools) ? vaultPools : undefined,
+        pools: filteredVaultPools,
       });
     } catch {
       // Non-fatal IndexedDB fallback
@@ -450,6 +482,76 @@ class BoardService {
     }
   }
 
+  private queueOrPostBoardMutation(
+    method: 'POST' | 'PUT' | 'DELETE',
+    url: string,
+    body: unknown,
+    dedupeKey: string,
+    onSuccess?: (json: any) => void
+  ): void {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      syncService.queueApiMutation({
+        method,
+        url,
+        ...(method !== 'DELETE' && body !== undefined ? { body } : {}),
+        dedupeKey,
+      });
+      return;
+    }
+    void fetch(url, {
+      method,
+      credentials: 'include',
+      headers: authService.getAuthHeaders(method !== 'DELETE'),
+      ...(method !== 'DELETE' && body !== undefined ? { body: JSON.stringify(body) } : {}),
+    })
+      .then(async (res) => {
+        if (res.ok) {
+          if (onSuccess) {
+            const json = await res.json().catch(() => null);
+            onSuccess(json);
+          }
+        } else if (res.status >= 500 || res.status === 401) {
+          syncService.queueApiMutation({
+            method,
+            url,
+            ...(method !== 'DELETE' && body !== undefined ? { body } : {}),
+            dedupeKey,
+          });
+        }
+      })
+      .catch(() => {
+        syncService.queueApiMutation({
+          method,
+          url,
+          ...(method !== 'DELETE' && body !== undefined ? { body } : {}),
+          dedupeKey,
+        });
+      });
+  }
+
+  private recordServerTombstones(payload: any): void {
+    if (!payload || typeof payload !== 'object') return;
+    if (Array.isArray(payload.deletedBoardIds) && payload.deletedBoardIds.length > 0) {
+      durableBackupService.markBoardsDeleted(payload.deletedBoardIds);
+    }
+    if (Array.isArray(payload.deletedTeamIds) && payload.deletedTeamIds.length > 0) {
+      durableBackupService.markTeamsDeleted(payload.deletedTeamIds);
+    }
+    if (Array.isArray(payload.deletedPlayerIds) && payload.deletedPlayerIds.length > 0) {
+      durableBackupService.markPlayersDeleted(payload.deletedPlayerIds);
+    }
+    if (Array.isArray(payload.deletedCompetitionIds) && payload.deletedCompetitionIds.length > 0) {
+      durableBackupService.markCompetitionsDeleted(payload.deletedCompetitionIds);
+    }
+    if (Array.isArray(payload.deletedPoolIds) && payload.deletedPoolIds.length > 0) {
+      durableBackupService.markPoolsDeleted(payload.deletedPoolIds);
+    }
+    if (Array.isArray(payload.revokedOfficialIds) && payload.revokedOfficialIds.length > 0) {
+      durableBackupService.markOfficialsRevoked(payload.revokedOfficialIds);
+    }
+  }
+
   public async syncWithServer(): Promise<void> {
     if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
     try {
@@ -473,10 +575,26 @@ class BoardService {
         });
         if (pushRes.ok) {
           const pushed = await pushRes.json();
+          this.recordServerTombstones(pushed);
+          if (Array.isArray(pushed?.deletedMatchIds) || Array.isArray(pushed?.deletedCompetitionIds)) {
+            cricketEngine.pruneDeletedMatches(
+              Array.isArray(pushed?.deletedMatchIds) ? pushed.deletedMatchIds : [],
+              {
+                deletedCompetitionIds: Array.isArray(pushed?.deletedCompetitionIds)
+                  ? pushed.deletedCompetitionIds
+                  : undefined,
+              }
+            );
+          }
+          this.pruneDeletedLocalCompetitionsAndPools();
           this.mergeRemoteCollections({
             boards: pushed?.boards,
             teams: pushed?.teams,
+            players: pushed?.players,
             officials: pushed?.officials,
+            competitions: pushed?.competitions,
+            pools: pushed?.pools,
+            seasons: pushed?.seasons,
           });
           return;
         }
@@ -490,12 +608,30 @@ class BoardService {
         const showcaseJson = await showcaseRes.json();
         const data = showcaseJson?.data;
         if (data) {
+          this.recordServerTombstones(data);
+          cricketEngine.pruneDeletedMatches(
+            Array.isArray(data.deletedMatchIds) ? data.deletedMatchIds : [],
+            {
+              deletedCompetitionIds: Array.isArray(data.deletedCompetitionIds)
+                ? data.deletedCompetitionIds
+                : undefined,
+            }
+          );
+          if (showcaseJson?.authoritative && !isAppAdmin(currentUser) && Array.isArray(data.boards)) {
+            this.reconcileAuthoritativeBoardsForNonAdmin(
+              data.boards,
+              Array.isArray(data.competitions) ? data.competitions : undefined
+            );
+          }
+          this.pruneDeletedLocalCompetitionsAndPools();
           this.mergeRemoteCollections({
             boards: data.boards,
             teams: data.teams,
             players: data.players,
             officials: data.officials,
             competitions: data.competitions,
+            pools: data.pools,
+            seasons: data.seasons,
           });
         }
       } else {
@@ -545,6 +681,87 @@ class BoardService {
     }
   }
 
+  private pruneDeletedLocalCompetitionsAndPools(): boolean {
+    const deletedBoardIds = durableBackupService.getDeletedBoardIds();
+    const deletedTeamIds = durableBackupService.getDeletedTeamIds();
+    const deletedPlayerIds = durableBackupService.getDeletedPlayerIds();
+    const deletedCompIds = durableBackupService.getDeletedCompetitionIds();
+    const deletedPoolIds = durableBackupService.getDeletedPoolIds();
+    const revokedOfficialIds = durableBackupService.getRevokedOfficialIds();
+    if (
+      deletedBoardIds.size === 0 &&
+      deletedTeamIds.size === 0 &&
+      deletedPlayerIds.size === 0 &&
+      deletedCompIds.size === 0 &&
+      deletedPoolIds.size === 0 &&
+      revokedOfficialIds.size === 0
+    ) {
+      return false;
+    }
+    const prevBoards = this.boards.length;
+    const prevTeams = this.teams.length;
+    const prevPlayers = this.players.length;
+    const prevComps = this.competitions.length;
+    const prevPools = this.pools.length;
+    const prevOfficials = this.officials.length;
+
+    if (deletedBoardIds.size > 0) {
+      this.boards = this.boards.filter((b) => b?.id && !deletedBoardIds.has(b.id));
+    }
+    if (deletedTeamIds.size > 0 || deletedBoardIds.size > 0) {
+      this.teams = this.teams.filter(
+        (t) => t?.id && !deletedTeamIds.has(t.id) && (!t.boardId || !deletedBoardIds.has(t.boardId))
+      );
+    }
+    if (deletedPlayerIds.size > 0 || deletedBoardIds.size > 0) {
+      this.players = this.players.filter(
+        (p) => p?.id && !deletedPlayerIds.has(p.id) && (!p.boardId || !deletedBoardIds.has(p.boardId))
+      );
+    }
+    this.competitions = this.competitions.filter(
+      (c) => c?.id && !deletedCompIds.has(c.id) && (!c.boardId || !deletedBoardIds.has(c.boardId))
+    );
+    this.pools = this.pools.filter(
+      (p) =>
+        p?.id &&
+        !deletedPoolIds.has(p.id) &&
+        (!p.competitionId || !deletedCompIds.has(p.competitionId)) &&
+        (!p.boardId || !deletedBoardIds.has(p.boardId))
+    );
+    if (revokedOfficialIds.size > 0 || deletedBoardIds.size > 0) {
+      this.officials = this.officials.filter(
+        (o) =>
+          o?.officialId &&
+          !revokedOfficialIds.has(o.officialId) &&
+          (!o.boardId || !deletedBoardIds.has(o.boardId))
+      );
+    }
+
+    const changed =
+      this.boards.length !== prevBoards ||
+      this.teams.length !== prevTeams ||
+      this.players.length !== prevPlayers ||
+      this.competitions.length !== prevComps ||
+      this.pools.length !== prevPools ||
+      this.officials.length !== prevOfficials;
+    if (changed) {
+      this.isHydratingFromServer = true;
+      try {
+        this.persist();
+      } finally {
+        this.isHydratingFromServer = false;
+      }
+      this.notify();
+    }
+    return changed;
+  }
+
+  private reconcileAuthoritativeBoardsForNonAdmin(_remoteBoards: any[], _remoteCompetitions?: any[]) {
+    // Only remove records explicitly deleted by App Admin (tombstones).
+    // Never wipe valid local or pending-sync records simply because a remote snapshot is temporarily empty or partial.
+    this.pruneDeletedLocalCompetitionsAndPools();
+  }
+
   private mergeRemoteCollections(remote: {
     boards?: any[];
     teams?: any[];
@@ -557,9 +774,10 @@ class BoardService {
     let changed = false;
 
     if (Array.isArray(remote.boards) && remote.boards.length > 0) {
+      const deletedBoardIds = durableBackupService.getDeletedBoardIds();
       const map = new Map<string, CricketBoard>(this.boards.map((b) => [b.id, b]));
       for (const rb of remote.boards) {
-        if (!rb?.id || !rb?.name) continue;
+        if (!rb?.id || !rb?.name || deletedBoardIds.has(rb.id)) continue;
         const local = map.get(rb.id);
         if (!local || String(rb.updatedAt || '') > String(local.updatedAt || '')) {
           const keepLocalBoundary =
@@ -584,10 +802,11 @@ class BoardService {
     }
 
     if (Array.isArray(remote.teams) && remote.teams.length > 0) {
+      const deletedTeamIds = durableBackupService.getDeletedTeamIds();
       const map = new Map<string, TournamentTeam>(this.teams.map((t) => [t.id, t]));
       let teamChanged = false;
       for (const rt of remote.teams) {
-        if (!rt?.id || !rt?.name) continue;
+        if (!rt?.id || !rt?.name || deletedTeamIds.has(rt.id)) continue;
         const local = map.get(rt.id);
         if (!local || String(rt.updatedAt || '') > String(local.updatedAt || '')) {
           const keepLocalBoundary =
@@ -613,13 +832,20 @@ class BoardService {
     }
 
     if (Array.isArray(remote.players) && remote.players.length > 0) {
+      const deletedPlayerIds = durableBackupService.getDeletedPlayerIds();
       const map = new Map<string, Player>(this.players.map((p) => [p.id, p]));
       let playerChanged = false;
       for (const rp of remote.players) {
-        if (!rp?.id || !rp?.name) continue;
+        if (!rp?.id || !rp?.name || deletedPlayerIds.has(rp.id)) continue;
         const local = map.get(rp.id);
-        if (!local || String(rp.updatedAt || '') > String(local.updatedAt || '')) {
-          map.set(rp.id, rp);
+        if (!local || String(rp.updatedAt || '') >= String(local.updatedAt || '')) {
+          map.set(rp.id, {
+            ...(local || {}),
+            ...rp,
+            photoUrl: rp.photoUrl !== undefined && String(rp.photoUrl).trim() !== ''
+              ? rp.photoUrl
+              : (local?.photoUrl || rp.photoUrl || ''),
+          });
           playerChanged = true;
         }
       }
@@ -630,10 +856,11 @@ class BoardService {
     }
 
     if (Array.isArray(remote.officials) && remote.officials.length > 0) {
+      const revokedOfficialIds = durableBackupService.getRevokedOfficialIds();
       const map = new Map<string, BoardOfficial>(this.officials.map((o) => [o.officialId, o]));
       let offChanged = false;
       for (const ro of remote.officials) {
-        if (!ro?.officialId || !ro?.fullName) continue;
+        if (!ro?.officialId || !ro?.fullName || revokedOfficialIds.has(ro.officialId)) continue;
         const local = map.get(ro.officialId);
         const remoteAddsLink = Boolean(
           (!local?.linkedUserId && ro.linkedUserId) ||
@@ -669,10 +896,13 @@ class BoardService {
     }
 
     if (Array.isArray(remote.competitions) && remote.competitions.length > 0) {
-      const map = new Map<string, BoardCompetition>(this.competitions.map((c) => [c.id, c]));
-      let compChanged = false;
+      const deletedCompIds = durableBackupService.getDeletedCompetitionIds();
+      const map = new Map<string, BoardCompetition>(
+        this.competitions.filter((c) => c?.id && !deletedCompIds.has(c.id)).map((c) => [c.id, c])
+      );
+      let compChanged = map.size !== this.competitions.length;
       for (const rc of remote.competitions) {
-        if (!rc?.id || !rc?.name) continue;
+        if (!rc?.id || !rc?.name || deletedCompIds.has(rc.id)) continue;
         const local = map.get(rc.id);
         if (!local || String(rc.updatedAt || '') > String(local.updatedAt || '')) {
           map.set(rc.id, rc);
@@ -705,13 +935,26 @@ class BoardService {
     }
 
     if (Array.isArray(remote.pools) && remote.pools.length > 0) {
-      const map = new Map<string, BoardPool>(this.pools.map((p) => [p.id, p]));
-      let poolChanged = false;
+      const deletedPoolIds = durableBackupService.getDeletedPoolIds();
+      const deletedCompIds = durableBackupService.getDeletedCompetitionIds();
+      const map = new Map<string, BoardPool>(
+        this.pools
+          .filter(
+            (p) =>
+              p?.id &&
+              !deletedPoolIds.has(p.id) &&
+              (!p.competitionId || !deletedCompIds.has(p.competitionId))
+          )
+          .map((p) => [p.id, p])
+      );
+      let poolChanged = map.size !== this.pools.length;
       for (const rp of remote.pools) {
-        if (!rp?.id || !rp?.name) continue;
+        if (!rp?.id || !(rp?.poolName || rp?.name) || deletedPoolIds.has(rp.id)) continue;
+        if (rp.competitionId && deletedCompIds.has(rp.competitionId)) continue;
         const local = map.get(rp.id);
         if (!local || String(rp.updatedAt || '') > String(local.updatedAt || '')) {
-          map.set(rp.id, rp);
+          const displayName = rp.poolName || rp.name;
+          map.set(rp.id, { ...rp, poolName: displayName, name: displayName });
           poolChanged = true;
         }
       }
@@ -805,6 +1048,7 @@ class BoardService {
 
     this.boards.unshift(newBoard);
     this.persist();
+    this.queueOrPostBoardMutation('POST', '/api/boards', newBoard, `create_board_${newBoard.id}`);
     return newBoard;
   }
 
@@ -830,6 +1074,9 @@ class BoardService {
 
     this.boards[idx] = updated;
     this.persist();
+    if (isAppAdmin(user)) {
+      this.queueOrPostBoardMutation('PUT', `/api/boards/${encodeURIComponent(id)}`, updated, `update_board_${id}`);
+    }
     return updated;
   }
 
@@ -848,11 +1095,16 @@ class BoardService {
       current.status = 'INACTIVE';
       current.updatedAt = new Date().toISOString();
       this.persist();
+      this.queueOrPostBoardMutation('PUT', `/api/boards/${encodeURIComponent(id)}`, current, `update_board_${id}`);
       return true;
     }
 
     this.boards = this.boards.filter((b) => b.id !== id);
+    durableBackupService.markBoardsDeleted([id]);
     this.persist();
+    this.queueOrPostBoardMutation('DELETE', `/api/boards/${encodeURIComponent(id)}`, undefined, `delete_board_${id}`, (json) => {
+      if (Array.isArray(json?.deletedBoardIds)) durableBackupService.markBoardsDeleted(json.deletedBoardIds);
+    });
     return true;
   }
 
@@ -936,6 +1188,12 @@ class BoardService {
     }
 
     this.persist();
+    this.queueOrPostBoardMutation(
+      'POST',
+      `/api/boards/${encodeURIComponent(boardId)}/teams`,
+      team,
+      `create_board_team_${team.id}`
+    );
 
     // Synchronize to CricketMatchEngine so it can immediately be scheduled in tournaments
     try {
@@ -969,6 +1227,12 @@ class BoardService {
 
     this.teams[idx] = updated;
     this.persist();
+    this.queueOrPostBoardMutation(
+      'PUT',
+      `/api/boards/${encodeURIComponent(current.boardId)}/teams/${encodeURIComponent(teamId)}`,
+      updated,
+      `update_board_team_${teamId}`
+    );
 
     try {
       cricketEngine.registerTeam(updated);
@@ -995,11 +1259,27 @@ class BoardService {
       current.status = 'DEACTIVE';
       current.updatedAt = new Date().toISOString();
       this.persist();
+      this.queueOrPostBoardMutation(
+        'PUT',
+        `/api/boards/${encodeURIComponent(current.boardId)}/teams/${encodeURIComponent(teamId)}`,
+        current,
+        `update_board_team_${teamId}`
+      );
       return true;
     }
 
     this.teams = this.teams.filter((t) => t.id !== teamId);
+    durableBackupService.markTeamsDeleted([teamId]);
     this.persist();
+    this.queueOrPostBoardMutation(
+      'DELETE',
+      `/api/boards/${encodeURIComponent(current.boardId)}/teams/${encodeURIComponent(teamId)}`,
+      undefined,
+      `delete_board_team_${teamId}`,
+      (json) => {
+        if (Array.isArray(json?.deletedTeamIds)) durableBackupService.markTeamsDeleted(json.deletedTeamIds);
+      }
+    );
     return true;
   }
 
@@ -1249,6 +1529,8 @@ class BoardService {
       regNumber = `${boardCode}-PLY-${Math.floor(10000 + Math.random() * 90000)}`;
     }
 
+    const canUploadPhoto = isAppAdmin(user);
+
     const newPlayer: Player = {
       id: newPlayerId,
       name: candidateName,
@@ -1257,7 +1539,7 @@ class BoardService {
       registrationNumber: regNumber,
       teamId,
       boardId,
-      photoUrl: playerData.photoUrl?.trim() || '',
+      photoUrl: canUploadPhoto ? playerData.photoUrl?.trim() || '' : '',
       guardianName: playerData.fatherName?.trim() || playerData.guardianName?.trim() || '',
       dob: playerData.dob || '2004-01-01',
       age: playerData.dob ? Math.max(12, new Date().getFullYear() - new Date(playerData.dob).getFullYear()) : 20,
@@ -1329,6 +1611,8 @@ class BoardService {
       },
       createdBy: user.id,
       ownerId: user.id,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
 
     this.players.unshift(newPlayer);
@@ -1341,6 +1625,12 @@ class BoardService {
     }
 
     this.persist();
+    this.queueOrPostBoardMutation(
+      'POST',
+      `/api/boards/${encodeURIComponent(boardId)}/players`,
+      newPlayer,
+      `create_board_player_${newPlayer.id}`
+    );
 
     try {
       db.addPlayer(JSON.parse(JSON.stringify(newPlayer)));
@@ -1381,14 +1671,45 @@ class BoardService {
       };
     }
 
+    const canUploadPhoto = isAppAdmin(user);
+    const { photoUrl: incomingPhotoUrl, ...restData } = data;
+    const safePhotoUrl = canUploadPhoto && incomingPhotoUrl !== undefined
+      ? incomingPhotoUrl.trim()
+      : current.photoUrl;
+    const photoChanged = canUploadPhoto && incomingPhotoUrl !== undefined && safePhotoUrl !== current.photoUrl;
+
     const updated: Player = {
       ...this.players[idx],
-      ...data,
+      ...restData,
       ...normalizedLocation,
+      photoUrl: safePhotoUrl,
+      updatedAt: new Date().toISOString(),
     };
 
     this.players[idx] = updated;
+
+    // Keep club squad rosters synchronized when a player is moved between teams
+    if (data.teamId && data.teamId !== current.teamId) {
+      const oldTeam = this.teams.find((t) => t.id === current.teamId);
+      if (oldTeam && Array.isArray(oldTeam.squadPlayerIds)) {
+        oldTeam.squadPlayerIds = oldTeam.squadPlayerIds.filter((id) => id !== updated.id);
+      }
+      const nextTeam = this.teams.find((t) => t.id === data.teamId);
+      if (nextTeam) {
+        if (!Array.isArray(nextTeam.squadPlayerIds)) nextTeam.squadPlayerIds = [];
+        if (!nextTeam.squadPlayerIds.includes(updated.id)) {
+          nextTeam.squadPlayerIds.push(updated.id);
+        }
+      }
+    }
+
     this.persist();
+    this.queueOrPostBoardMutation(
+      'PUT',
+      `/api/boards/${encodeURIComponent(updated.boardId || current.boardId || '')}/players/${encodeURIComponent(updated.id)}`,
+      updated,
+      `update_board_player_${updated.id}`
+    );
 
     try {
       db.updatePlayer(updated.id, updated);
@@ -1396,7 +1717,7 @@ class BoardService {
       console.warn('Synced player update to db', e);
     }
 
-    if (typeof window !== 'undefined') {
+    if (photoChanged && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('cs-player-photo-updated', { detail: { playerId: updated.id } }));
     }
 
@@ -1412,12 +1733,29 @@ class BoardService {
     const hasStats = current.careerStats && ((current.careerStats as any).matches > 0 || current.careerStats.batting?.matches > 0 || current.careerStats.bowling?.matches > 0);
     if (hasStats) {
       current.status = 'RETIRED';
+      current.updatedAt = new Date().toISOString();
       this.persist();
+      this.queueOrPostBoardMutation(
+        'PUT',
+        `/api/boards/${encodeURIComponent(current.boardId || '')}/players/${encodeURIComponent(playerId)}`,
+        current,
+        `update_board_player_${playerId}`
+      );
       return true;
     }
 
     this.players = this.players.filter((p) => p.id !== playerId);
+    durableBackupService.markPlayersDeleted([playerId]);
     this.persist();
+    this.queueOrPostBoardMutation(
+      'DELETE',
+      `/api/boards/${encodeURIComponent(current.boardId || '')}/players/${encodeURIComponent(playerId)}`,
+      undefined,
+      `delete_board_player_${playerId}`,
+      (json) => {
+        if (Array.isArray(json?.deletedPlayerIds)) durableBackupService.markPlayersDeleted(json.deletedPlayerIds);
+      }
+    );
 
     try {
       db.deletePlayer(playerId);
@@ -1511,6 +1849,44 @@ class BoardService {
 
     this.competitions.unshift(newComp);
     this.persist();
+
+    // Immediately push via lightweight dedicated endpoint so new tournaments always appear to Officials
+    if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
+      const url = `/api/boards/${encodeURIComponent(boardId)}/competitions`;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        syncService.queueApiMutation({
+          method: 'POST',
+          url,
+          body: newComp,
+          dedupeKey: `create_comp_${newComp.id}`,
+        });
+      } else {
+        void fetch(url, {
+          method: 'POST',
+          credentials: 'include',
+          headers: authService.getAuthHeaders(true),
+          body: JSON.stringify(newComp),
+        })
+          .then((res) => {
+            if (!res.ok && (res.status >= 500 || res.status === 401)) {
+              syncService.queueApiMutation({
+                method: 'POST',
+                url,
+                body: newComp,
+                dedupeKey: `create_comp_${newComp.id}`,
+              });
+            }
+          })
+          .catch(() => {
+            syncService.queueApiMutation({
+              method: 'POST',
+              url,
+              body: newComp,
+              dedupeKey: `create_comp_${newComp.id}`,
+            });
+          });
+      }
+    }
     return newComp;
   }
 
@@ -1541,6 +1917,43 @@ class BoardService {
 
     this.competitions[idx] = updated;
     this.persist();
+
+    if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
+      const url = `/api/boards/competitions/${encodeURIComponent(id)}`;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        syncService.queueApiMutation({
+          method: 'PUT',
+          url,
+          body: updated,
+          dedupeKey: `update_comp_${id}`,
+        });
+      } else {
+        void fetch(url, {
+          method: 'PUT',
+          credentials: 'include',
+          headers: authService.getAuthHeaders(true),
+          body: JSON.stringify(updated),
+        })
+          .then((res) => {
+            if (!res.ok && (res.status >= 500 || res.status === 401)) {
+              syncService.queueApiMutation({
+                method: 'PUT',
+                url,
+                body: updated,
+                dedupeKey: `update_comp_${id}`,
+              });
+            }
+          })
+          .catch(() => {
+            syncService.queueApiMutation({
+              method: 'PUT',
+              url,
+              body: updated,
+              dedupeKey: `update_comp_${id}`,
+            });
+          });
+      }
+    }
     return updated;
   }
 
@@ -1549,18 +1962,66 @@ class BoardService {
     const idx = this.competitions.findIndex((c) => c.id === id);
     if (idx === -1) throw new Error('Tournament not found');
 
-    // Permanently remove tournament and its associated pools (historical match scorecards remain intact)
+    // Permanently tombstone tournament, its pools, and cascade-delete its matches locally + on server
+    durableBackupService.markCompetitionDeleted(id);
+    const removedPoolIds = this.pools
+      .filter((p) => p.competitionId === id && p.id)
+      .map((p) => p.id);
+    if (removedPoolIds.length > 0) {
+      durableBackupService.markPoolsDeleted(removedPoolIds);
+    }
+    cricketEngine.pruneMatchesByCompetitionId(id);
+
     this.competitions.splice(idx, 1);
     this.pools = this.pools.filter((p) => p.competitionId !== id);
     this.persist();
 
-    // Propagate deletion to server so it does not reappear after sync/reload
+    // Propagate deletion & tombstones to server so it never reappears for Admin, Officials, or Users
     if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
-      void fetch(`/api/boards/competitions/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: authService.getAuthHeaders(false),
-      }).catch(() => {});
+      const url = `/api/boards/competitions/${encodeURIComponent(id)}`;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        syncService.queueApiMutation({
+          method: 'DELETE',
+          url,
+          dedupeKey: `delete_comp_${id}`,
+        });
+      } else {
+        void fetch(url, {
+          method: 'DELETE',
+          credentials: 'include',
+          headers: authService.getAuthHeaders(false),
+        })
+          .then(async (res) => {
+            if (res.ok) {
+              const json = await res.json().catch(() => null);
+              if (Array.isArray(json?.deletedCompetitionIds)) {
+                durableBackupService.markCompetitionsDeleted(json.deletedCompetitionIds);
+              }
+              if (Array.isArray(json?.deletedPoolIds)) {
+                durableBackupService.markPoolsDeleted(json.deletedPoolIds);
+              }
+              if (Array.isArray(json?.deletedMatchIds) || Array.isArray(json?.removedMatchIds)) {
+                cricketEngine.pruneDeletedMatches([
+                  ...(Array.isArray(json?.deletedMatchIds) ? json.deletedMatchIds : []),
+                  ...(Array.isArray(json?.removedMatchIds) ? json.removedMatchIds : []),
+                ]);
+              }
+            } else if (res.status >= 500 || res.status === 401) {
+              syncService.queueApiMutation({
+                method: 'DELETE',
+                url,
+                dedupeKey: `delete_comp_${id}`,
+              });
+            }
+          })
+          .catch(() => {
+            syncService.queueApiMutation({
+              method: 'DELETE',
+              url,
+              dedupeKey: `delete_comp_${id}`,
+            });
+          });
+      }
     }
   }
 
@@ -1638,6 +2099,12 @@ class BoardService {
 
     this.pools.push(newPool);
     this.persist();
+    this.queueOrPostBoardMutation(
+      'POST',
+      `/api/boards/${encodeURIComponent(boardId)}/pools`,
+      newPool,
+      `create_pool_${newPool.id}`
+    );
     return newPool;
   }
 
@@ -1679,10 +2146,152 @@ class BoardService {
 
     current.updatedAt = new Date().toISOString();
     this.persist();
+    this.queueOrPostBoardMutation(
+      'PUT',
+      `/api/boards/${encodeURIComponent(current.boardId)}/pools/${encodeURIComponent(current.id)}`,
+      current,
+      `update_pool_${current.id}`
+    );
     return current;
   }
 
-  public addTeamToPool(poolId: string, teamId: string, user?: UserAccount): BoardPool {
+  public getExpectedPoolMatchCount(teamCount: number): number {
+    const n = Math.max(0, Math.floor(teamCount));
+    return (n * (n - 1)) / 2;
+  }
+
+  /**
+   * Ensures every unique unordered pair of ACTIVE teams in a pool has exactly one match
+   * (single round-robin). Never duplicates an existing pair (Fixture, Live, or Completed).
+   */
+  public syncPoolRoundRobinFixtures(
+    poolId: string,
+    user?: UserAccount
+  ): { created: CricketMatch[]; skippedExisting: number } {
+    const pool = this.pools.find((p) => p.id === poolId || p.poolId === poolId);
+    if (!pool || pool.status !== 'ACTIVE') {
+      return { created: [], skippedExisting: 0 };
+    }
+    const board = this.getBoardById(pool.boardId);
+    const comp = this.getCompetitionById(pool.competitionId);
+    if (!board || !comp) {
+      return { created: [], skippedExisting: 0 };
+    }
+
+    const activeUser = user || authService.getUser();
+    if (activeUser) {
+      this.checkPoolAuthority(pool.boardId, activeUser, 'pool fixtures');
+    }
+
+    const activeTeamIds = Array.from(new Set(pool.teamIds || [])).filter((id) => {
+      const t = this.getTeamById(id) || cricketEngine.getTeam(id);
+      return Boolean(t && t.status === 'ACTIVE');
+    });
+
+    if (activeTeamIds.length < 2) {
+      return { created: [], skippedExisting: 0 };
+    }
+
+    const existingPoolMatches = cricketEngine.getPoolMatches(pool.competitionId, pool.id, pool.teamIds);
+    let nextOrder =
+      existingPoolMatches.reduce(
+        (max, m) => Math.max(max, Number(m.matchOrder || m.matchNumber || 0)),
+        0
+      ) + 1;
+
+    const compFormat: CricketMatch['format'] =
+      comp.format === 'T20' || comp.format === 'ODI' || comp.format === 'Test'
+        ? comp.format
+        : 'Custom';
+    const totalOvers = comp.totalOvers || (compFormat === 'ODI' ? 50 : compFormat === 'Test' ? 90 : 20);
+    const maxOversPerBowler =
+      comp.maxOversPerBowler || (compFormat === 'ODI' ? 10 : compFormat === 'Test' ? 99 : Math.max(1, Math.ceil(totalOvers / 5)));
+    const ballType: CricketMatch['ballType'] = (comp.ballType as CricketMatch['ballType']) || 'Leather White';
+    const defaultDate =
+      comp.startDate && /^\d{4}-\d{2}-\d{2}$/.test(comp.startDate)
+        ? comp.startDate
+        : new Date().toISOString().split('T')[0];
+    const defaultVenue = comp.venueCity
+      ? `${comp.venueCity} Cricket Complex`
+      : board.city
+      ? `${board.city} Cricket Stadium`
+      : 'National Cricket Ground';
+
+    // Ensure every team in pool exists in cricketEngine's team registry so createBoardMatch can find it
+    const created: CricketMatch[] = [];
+    let skippedExisting = 0;
+
+    for (let i = 0; i < activeTeamIds.length; i++) {
+      for (let j = i + 1; j < activeTeamIds.length; j++) {
+        const teamAId = activeTeamIds[i];
+        const teamBId = activeTeamIds[j];
+
+        const existing = cricketEngine.hasPoolPairMatch(
+          pool.competitionId,
+          pool.id,
+          teamAId,
+          teamBId,
+          { poolTeamIds: pool.teamIds }
+        );
+        if (existing) {
+          skippedExisting += 1;
+          continue;
+        }
+
+        const teamA = this.getTeamById(teamAId);
+        const teamB = this.getTeamById(teamBId);
+        if (!teamA || !teamB) continue;
+
+        if (!cricketEngine.getTeam(teamA.id)) {
+          cricketEngine.registerTeam(teamA);
+        }
+        if (!cricketEngine.getTeam(teamB.id)) {
+          cricketEngine.registerTeam(teamB);
+        }
+
+        try {
+          const match = cricketEngine.createBoardMatch({
+            boardId: board.id,
+            boardName: board.name,
+            competitionId: comp.id,
+            competitionName: comp.name,
+            competitionType: comp.type || 'Tournament',
+            poolId: pool.id,
+            poolName: pool.poolName,
+            poolTeamIds: pool.teamIds,
+            stage: 'Pool Stage',
+            matchOrder: nextOrder,
+            matchNumber: nextOrder,
+            autoGeneratedFromPool: true,
+            season: comp.season,
+            teamAId: teamA.id,
+            teamBId: teamB.id,
+            matchTitle: `${pool.poolName}: ${teamA.shortName || teamA.name} vs ${teamB.shortName || teamB.name}`,
+            venue: defaultVenue,
+            date: defaultDate,
+            time: '14:30 PKT',
+            format: compFormat,
+            totalOvers,
+            maxOversPerBowler,
+            ballType,
+          });
+          nextOrder += 1;
+          created.push(match);
+        } catch (err) {
+          // Skip duplicates or invalid team status safely
+          skippedExisting += 1;
+        }
+      }
+    }
+
+    return { created, skippedExisting };
+  }
+
+  public addTeamToPoolWithFixtures(
+    poolId: string,
+    teamId: string,
+    user?: UserAccount
+  ): { pool: BoardPool; createdMatches: CricketMatch[] } {
     const idx = this.pools.findIndex((p) => p.id === poolId || p.poolId === poolId);
     if (idx === -1) throw new Error('Pool not found');
     const pool = this.pools[idx];
@@ -1722,7 +2331,20 @@ class BoardService {
     }
 
     this.persist();
-    return pool;
+    this.queueOrPostBoardMutation(
+      'PUT',
+      `/api/boards/${encodeURIComponent(pool.boardId)}/pools/${encodeURIComponent(pool.id)}`,
+      pool,
+      `update_pool_${pool.id}`
+    );
+
+    // Automatically generate single round-robin fixtures for this pool
+    const { created } = this.syncPoolRoundRobinFixtures(pool.id, user);
+    return { pool, createdMatches: created };
+  }
+
+  public addTeamToPool(poolId: string, teamId: string, user?: UserAccount): BoardPool {
+    return this.addTeamToPoolWithFixtures(poolId, teamId, user).pool;
   }
 
   public removeTeamFromPool(poolId: string, teamId: string, user?: UserAccount): BoardPool {
@@ -1736,6 +2358,34 @@ class BoardService {
     pool.updatedAt = new Date().toISOString();
 
     this.persist();
+    this.queueOrPostBoardMutation(
+      'PUT',
+      `/api/boards/${encodeURIComponent(pool.boardId)}/pools/${encodeURIComponent(pool.id)}`,
+      pool,
+      `update_pool_${pool.id}`
+    );
+
+    // App Admin only: safely delete unplayed Fixture matches in this pool involving the removed team.
+    // Never delete Live, Innings Break, Completed, or scored matches.
+    const actingUser = user || authService.getUser();
+    if (actingUser && isAppAdmin(actingUser)) {
+      const poolMatches = cricketEngine.getPoolMatches(pool.competitionId, pool.id);
+      poolMatches.forEach((m) => {
+        const involvesRemovedTeam = m.teamA?.teamId === teamId || m.teamB?.teamId === teamId;
+        const isUnplayedFixture =
+          m.status === 'Fixture' &&
+          Number(m.innings1?.balls?.length || 0) === 0 &&
+          !m.innings2;
+        if (involvesRemovedTeam && isUnplayedFixture) {
+          try {
+            cricketEngine.deleteMatch(m.id, actingUser);
+          } catch {
+            // Keep safe if already deleted or locked
+          }
+        }
+      });
+    }
+
     return pool;
   }
 
@@ -1752,6 +2402,12 @@ class BoardService {
     pool.updatedAt = new Date().toISOString();
 
     this.persist();
+    this.queueOrPostBoardMutation(
+      'PUT',
+      `/api/boards/${encodeURIComponent(pool.boardId)}/pools/${encodeURIComponent(pool.id)}`,
+      pool,
+      `update_pool_${pool.id}`
+    );
     return pool;
   }
 
@@ -1797,6 +2453,15 @@ class BoardService {
     pool.updatedAt = new Date().toISOString();
 
     this.persist();
+    this.queueOrPostBoardMutation(
+      'PUT',
+      `/api/boards/${encodeURIComponent(pool.boardId)}/pools/${encodeURIComponent(pool.id)}`,
+      pool,
+      `update_pool_${pool.id}`
+    );
+
+    // Ensure restored pool's missing single round-robin fixtures exist
+    this.syncPoolRoundRobinFixtures(pool.id, user);
     return { pool, conflictingTeamNames };
   }
 
@@ -1824,8 +2489,562 @@ class BoardService {
   public getPoolStandings(boardId: string, competitionId: string, poolId: string) {
     const pool = this.getPoolById(poolId);
     if (!pool) return [];
-    const compStandings = this.getCompetitionStandings(boardId, competitionId);
-    return compStandings.filter((row) => pool.teamIds.includes(row.teamId));
+    return this.getCompetitionStandings(boardId, competitionId, {
+      poolId: pool.id,
+      teamIds: pool.teamIds || [],
+    });
+  }
+
+  // ======================== KNOCKOUT RULES & AUTO-PROGRESSION ========================
+
+  public formatKnockoutSlotLabel(
+    slot: BoardKnockoutSlotRef,
+    pools: BoardPool[],
+    rules: BoardKnockoutPairingRule[]
+  ): string {
+    if (slot.kind === 'POOL_POS') {
+      const pool = pools.find((p) => p.id === slot.poolId);
+      const poolLabel = pool?.poolName || 'Pool';
+      const pos = Number(slot.position || 1);
+      const posLabel = pos === 1 ? 'Winner (1st)' : pos === 2 ? 'Runner-up (2nd)' : `#${pos}`;
+      return `${poolLabel} ${posLabel}`;
+    }
+    const src = rules.find((r) => r.id === slot.sourceRuleId);
+    return src ? `Winner of ${src.label}` : 'Match Winner';
+  }
+
+  public generateDefaultKnockoutConfig(competitionId: string): BoardKnockoutConfig {
+    const pools = this.getPoolsByCompetitionId(competitionId, false).sort(
+      (a, b) => (a.displayOrder || 0) - (b.displayOrder || 0)
+    );
+    const rules: BoardKnockoutPairingRule[] = [];
+    const now = new Date().toISOString();
+
+    const poolRef = (index: number, position: number): BoardKnockoutSlotRef => ({
+      kind: 'POOL_POS',
+      poolId: pools[index]?.id || pools[0]?.id,
+      position,
+    });
+    const winnerRef = (sourceRuleId: string): BoardKnockoutSlotRef => ({
+      kind: 'MATCH_WINNER',
+      sourceRuleId,
+    });
+
+    if (pools.length === 2) {
+      rules.push(
+        {
+          id: 'SF1',
+          label: 'Semi Final 1',
+          stageKey: 'SF',
+          stageName: 'Semi Final',
+          slotA: poolRef(0, 1),
+          slotB: poolRef(1, 2),
+        },
+        {
+          id: 'SF2',
+          label: 'Semi Final 2',
+          stageKey: 'SF',
+          stageName: 'Semi Final',
+          slotA: poolRef(1, 1),
+          slotB: poolRef(0, 2),
+        },
+        {
+          id: 'FINAL',
+          label: 'Final',
+          stageKey: 'FINAL',
+          stageName: 'Final',
+          slotA: winnerRef('SF1'),
+          slotB: winnerRef('SF2'),
+        }
+      );
+    } else if (pools.length === 4) {
+      // 4 Pools: Quarter Finals (e.g., Pool A Winner vs Pool C Runner-up) -> Semi Finals -> Final
+      rules.push(
+        {
+          id: 'QF1',
+          label: 'Quarter Final 1',
+          stageKey: 'QF',
+          stageName: 'Quarter Final',
+          slotA: poolRef(0, 1),
+          slotB: poolRef(2, 2),
+        },
+        {
+          id: 'QF2',
+          label: 'Quarter Final 2',
+          stageKey: 'QF',
+          stageName: 'Quarter Final',
+          slotA: poolRef(1, 1),
+          slotB: poolRef(3, 2),
+        },
+        {
+          id: 'QF3',
+          label: 'Quarter Final 3',
+          stageKey: 'QF',
+          stageName: 'Quarter Final',
+          slotA: poolRef(2, 1),
+          slotB: poolRef(0, 2),
+        },
+        {
+          id: 'QF4',
+          label: 'Quarter Final 4',
+          stageKey: 'QF',
+          stageName: 'Quarter Final',
+          slotA: poolRef(3, 1),
+          slotB: poolRef(1, 2),
+        },
+        {
+          id: 'SF1',
+          label: 'Semi Final 1',
+          stageKey: 'SF',
+          stageName: 'Semi Final',
+          slotA: winnerRef('QF1'),
+          slotB: winnerRef('QF2'),
+        },
+        {
+          id: 'SF2',
+          label: 'Semi Final 2',
+          stageKey: 'SF',
+          stageName: 'Semi Final',
+          slotA: winnerRef('QF3'),
+          slotB: winnerRef('QF4'),
+        },
+        {
+          id: 'FINAL',
+          label: 'Final',
+          stageKey: 'FINAL',
+          stageName: 'Final',
+          slotA: winnerRef('SF1'),
+          slotB: winnerRef('SF2'),
+        }
+      );
+    } else if (pools.length >= 8) {
+      // 8 Pools: Pre-Quarter Finals -> Quarter Finals -> Semi Finals -> Final
+      for (let i = 0; i < 8; i++) {
+        const oppIndex = (i + 4) % pools.length;
+        rules.push({
+          id: `PRE_QF${i + 1}`,
+          label: `Pre-Quarter Final ${i + 1}`,
+          stageKey: 'PRE_QF',
+          stageName: 'Pre-Quarter Final',
+          slotA: poolRef(i, 1),
+          slotB: poolRef(oppIndex, 2),
+        });
+      }
+      rules.push(
+        {
+          id: 'QF1',
+          label: 'Quarter Final 1',
+          stageKey: 'QF',
+          stageName: 'Quarter Final',
+          slotA: winnerRef('PRE_QF1'),
+          slotB: winnerRef('PRE_QF2'),
+        },
+        {
+          id: 'QF2',
+          label: 'Quarter Final 2',
+          stageKey: 'QF',
+          stageName: 'Quarter Final',
+          slotA: winnerRef('PRE_QF3'),
+          slotB: winnerRef('PRE_QF4'),
+        },
+        {
+          id: 'QF3',
+          label: 'Quarter Final 3',
+          stageKey: 'QF',
+          stageName: 'Quarter Final',
+          slotA: winnerRef('PRE_QF5'),
+          slotB: winnerRef('PRE_QF6'),
+        },
+        {
+          id: 'QF4',
+          label: 'Quarter Final 4',
+          stageKey: 'QF',
+          stageName: 'Quarter Final',
+          slotA: winnerRef('PRE_QF7'),
+          slotB: winnerRef('PRE_QF8'),
+        },
+        {
+          id: 'SF1',
+          label: 'Semi Final 1',
+          stageKey: 'SF',
+          stageName: 'Semi Final',
+          slotA: winnerRef('QF1'),
+          slotB: winnerRef('QF2'),
+        },
+        {
+          id: 'SF2',
+          label: 'Semi Final 2',
+          stageKey: 'SF',
+          stageName: 'Semi Final',
+          slotA: winnerRef('QF3'),
+          slotB: winnerRef('QF4'),
+        },
+        {
+          id: 'FINAL',
+          label: 'Final',
+          stageKey: 'FINAL',
+          stageName: 'Final',
+          slotA: winnerRef('SF1'),
+          slotB: winnerRef('SF2'),
+        }
+      );
+    } else if (pools.length === 1) {
+      rules.push({
+        id: 'FINAL',
+        label: 'Final',
+        stageKey: 'FINAL',
+        stageName: 'Final',
+        slotA: poolRef(0, 1),
+        slotB: poolRef(0, 2),
+      });
+    } else if (pools.length > 0) {
+      // Other pool counts (3, 5, 6, 7): clean QF -> SF -> Final or SF -> Final
+      const openStageKey: BoardKnockoutStageKey = pools.length >= 3 ? 'QF' : 'SF';
+      const openStageName = openStageKey === 'QF' ? 'Quarter Final' : 'Semi Final';
+      const openCount = openStageKey === 'QF' ? 4 : 2;
+      for (let i = 0; i < openCount; i++) {
+        const aIdx = i % pools.length;
+        const bIdx = (i + 1) % pools.length;
+        rules.push({
+          id: `${openStageKey}${i + 1}`,
+          label: `${openStageName} ${i + 1}`,
+          stageKey: openStageKey,
+          stageName: openStageName,
+          slotA: poolRef(aIdx, 1),
+          slotB: poolRef(bIdx, i < pools.length ? 2 : 1),
+        });
+      }
+      if (openStageKey === 'QF') {
+        rules.push(
+          {
+            id: 'SF1',
+            label: 'Semi Final 1',
+            stageKey: 'SF',
+            stageName: 'Semi Final',
+            slotA: winnerRef('QF1'),
+            slotB: winnerRef('QF2'),
+          },
+          {
+            id: 'SF2',
+            label: 'Semi Final 2',
+            stageKey: 'SF',
+            stageName: 'Semi Final',
+            slotA: winnerRef('QF3'),
+            slotB: winnerRef('QF4'),
+          }
+        );
+      }
+      rules.push({
+        id: 'FINAL',
+        label: 'Final',
+        stageKey: 'FINAL',
+        stageName: 'Final',
+        slotA: winnerRef('SF1'),
+        slotB: winnerRef('SF2'),
+      });
+    }
+
+    return {
+      poolCountSnapshot: pools.length,
+      rulesApproved: false,
+      rules,
+      updatedAt: now,
+    };
+  }
+
+  public getKnockoutStatus(competitionId: string) {
+    const comp = this.getCompetitionById(competitionId);
+    const activePools = this.getPoolsByCompetitionId(competitionId, false).sort(
+      (a, b) => (a.displayOrder || 0) - (b.displayOrder || 0)
+    );
+    const poolSummaries = activePools.map((pool) => {
+      const teamCount = (pool.teamIds || []).length;
+      const totalExpected = this.getExpectedPoolMatchCount(teamCount);
+      const poolMatches = cricketEngine.getPoolMatches(competitionId, pool.id, pool.teamIds);
+      const completedCount = poolMatches.filter(
+        (m) => m.status === 'Completed' || m.status === 'Abandoned'
+      ).length;
+      const isCleared = totalExpected > 0 && completedCount >= totalExpected;
+      const standings = comp ? this.getPoolStandings(comp.boardId, competitionId, pool.id) : [];
+      return {
+        pool,
+        teamCount,
+        totalExpected,
+        scheduledCount: poolMatches.length,
+        completedCount,
+        isCleared,
+        standings,
+      };
+    });
+
+    const allPoolsCleared =
+      poolSummaries.length >= 1 && poolSummaries.every((ps) => ps.isCleared);
+
+    const savedConfig = comp?.knockoutConfig;
+    const config =
+      savedConfig &&
+      Array.isArray(savedConfig.rules) &&
+      savedConfig.rules.length > 0
+        ? savedConfig
+        : this.generateDefaultKnockoutConfig(competitionId);
+
+    const compMatches = this.getMatchesByCompetitionId(competitionId);
+    const matchesByRuleId: Record<string, CricketMatch> = {};
+    config.rules.forEach((rule) => {
+      const linked = compMatches.find(
+        (m) => (rule.matchId && m.id === rule.matchId) || m.pairingId === rule.id
+      );
+      if (linked) {
+        matchesByRuleId[rule.id] = linked;
+      }
+    });
+
+    const stageChain: string[] = [];
+    config.rules.forEach((r) => {
+      if (!stageChain.includes(r.stageName)) {
+        stageChain.push(r.stageName);
+      }
+    });
+
+    return {
+      competition: comp,
+      pools: poolSummaries,
+      clearedPoolsCount: poolSummaries.filter((p) => p.isCleared).length,
+      allPoolsCleared,
+      config,
+      rulesApproved: Boolean(savedConfig?.rulesApproved),
+      matchesByRuleId,
+      stageChain,
+    };
+  }
+
+  private checkKnockoutAuthority(boardId: string, user?: UserAccount) {
+    if (!user) throw new Error('Authentication required to manage knockout rules.');
+    if (isAppAdmin(user)) return;
+    const perms = this.getUserBoardPermissions(boardId, user);
+    if (perms.canCreateTournaments || perms.canManagePools || perms.canScheduleMatches) return;
+    throw new Error('Unauthorized: Only App Admin or authorized Board Officials can manage knockout rules.');
+  }
+
+  public saveKnockoutRules(
+    competitionId: string,
+    config: BoardKnockoutConfig,
+    user: UserAccount
+  ): { competition: BoardCompetition; createdMatches: CricketMatch[] } {
+    const idx = this.competitions.findIndex((c) => c.id === competitionId);
+    if (idx === -1) throw new Error('Tournament not found');
+    const current = this.competitions[idx];
+    this.checkKnockoutAuthority(current.boardId, user);
+
+    const now = new Date().toISOString();
+    const approvedConfig: BoardKnockoutConfig = {
+      ...config,
+      rulesApproved: true,
+      approvedBy: user.name || user.id,
+      approvedAt: now,
+      updatedAt: now,
+    };
+
+    const updated: BoardCompetition = {
+      ...current,
+      knockoutConfig: approvedConfig,
+      updatedAt: now,
+    };
+    this.competitions[idx] = updated;
+    this.persist();
+    this.persistCompetitionToServer(updated);
+
+    const { createdMatches } = this.progressKnockoutBracket(competitionId, user);
+    return { competition: this.competitions[idx], createdMatches };
+  }
+
+  private persistCompetitionToServer(comp: BoardCompetition) {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+    const url = `/api/boards/competitions/${encodeURIComponent(comp.id)}`;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      syncService.queueApiMutation({
+        method: 'PUT',
+        url,
+        body: comp,
+        dedupeKey: `update_comp_${comp.id}`,
+      });
+    } else {
+      void fetch(url, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: authService.getAuthHeaders(true),
+        body: JSON.stringify(comp),
+      })
+        .then((res) => {
+          if (!res.ok && (res.status >= 500 || res.status === 401)) {
+            syncService.queueApiMutation({
+              method: 'PUT',
+              url,
+              body: comp,
+              dedupeKey: `update_comp_${comp.id}`,
+            });
+          }
+        })
+        .catch(() => {
+          syncService.queueApiMutation({
+            method: 'PUT',
+            url,
+            body: comp,
+            dedupeKey: `update_comp_${comp.id}`,
+          });
+        });
+    }
+  }
+
+  /**
+   * Automatically creates next-stage knockout matches once the tournament's pairing rules
+   * are approved by Admin/Officials AND prerequisite pools (or prior knockout matches) finish.
+   */
+  public progressKnockoutBracket(
+    competitionId: string,
+    user?: UserAccount
+  ): { createdMatches: CricketMatch[] } {
+    const idx = this.competitions.findIndex((c) => c.id === competitionId);
+    if (idx === -1) return { createdMatches: [] };
+    const comp = this.competitions[idx];
+    const board = this.getBoardById(comp.boardId);
+    if (!board || !comp.knockoutConfig?.rulesApproved) {
+      return { createdMatches: [] };
+    }
+
+    const activeUser = user || authService.getUser();
+    if (!activeUser) return { createdMatches: [] };
+    try {
+      this.checkKnockoutAuthority(comp.boardId, activeUser);
+    } catch {
+      return { createdMatches: [] };
+    }
+
+    const status = this.getKnockoutStatus(competitionId);
+    const poolSummaryById = new Map(status.pools.map((p) => [p.pool.id, p]));
+    const matchesByRuleId: Record<string, CricketMatch> = { ...status.matchesByRuleId };
+    const activePools = status.pools.map((p) => p.pool);
+
+    const compMatches = this.getMatchesByCompetitionId(competitionId);
+    let nextOrder =
+      compMatches.reduce((max, m) => Math.max(max, Number(m.matchOrder || m.matchNumber || 0)), 0) + 1;
+
+    const compFormat: CricketMatch['format'] =
+      comp.format === 'T20' || comp.format === 'ODI' || comp.format === 'Test'
+        ? comp.format
+        : 'Custom';
+    const totalOvers =
+      comp.totalOvers || (compFormat === 'ODI' ? 50 : compFormat === 'Test' ? 90 : 20);
+    const maxOversPerBowler =
+      comp.maxOversPerBowler ||
+      (compFormat === 'ODI' ? 10 : compFormat === 'Test' ? 99 : Math.max(1, Math.ceil(totalOvers / 5)));
+    const ballType: CricketMatch['ballType'] =
+      (comp.ballType as CricketMatch['ballType']) || 'Leather White';
+    const defaultDate = new Date().toISOString().split('T')[0];
+    const defaultVenue = comp.venueCity
+      ? `${comp.venueCity} Cricket Complex`
+      : board.city
+      ? `${board.city} Cricket Stadium`
+      : 'National Cricket Ground';
+
+    const resolveSlotTeamId = (slot: BoardKnockoutSlotRef): string | undefined => {
+      if (slot.kind === 'POOL_POS') {
+        if (!status.allPoolsCleared) return undefined;
+        const ps = slot.poolId ? poolSummaryById.get(slot.poolId) : undefined;
+        if (!ps || !ps.isCleared) return undefined;
+        const posIdx = Math.max(0, Number(slot.position || 1) - 1);
+        return ps.standings[posIdx]?.teamId;
+      }
+      if (slot.kind === 'MATCH_WINNER' && slot.sourceRuleId) {
+        const srcMatch = matchesByRuleId[slot.sourceRuleId];
+        if (!srcMatch || srcMatch.status !== 'Completed') return undefined;
+        return srcMatch.result?.winnerTeamId;
+      }
+      return undefined;
+    };
+
+    const stageOrder: Record<BoardKnockoutStageKey, number> = {
+      PRE_QF: 1,
+      QF: 2,
+      SF: 3,
+      FINAL: 4,
+    };
+    const orderedRules = [...comp.knockoutConfig.rules].sort(
+      (a, b) => (stageOrder[a.stageKey] || 9) - (stageOrder[b.stageKey] || 9)
+    );
+
+    const createdMatches: CricketMatch[] = [];
+    let configDirty = false;
+
+    orderedRules.forEach((rule) => {
+      if (matchesByRuleId[rule.id]) {
+        if (rule.matchId !== matchesByRuleId[rule.id].id) {
+          rule.matchId = matchesByRuleId[rule.id].id;
+          configDirty = true;
+        }
+        return;
+      }
+
+      const teamAId = resolveSlotTeamId(rule.slotA);
+      const teamBId = resolveSlotTeamId(rule.slotB);
+      if (!teamAId || !teamBId || teamAId === teamBId) return;
+
+      const teamA = this.getTeamById(teamAId);
+      const teamB = this.getTeamById(teamBId);
+      if (!teamA || !teamB) return;
+
+      if (!cricketEngine.getTeam(teamA.id)) {
+        cricketEngine.registerTeam(teamA);
+      }
+      if (!cricketEngine.getTeam(teamB.id)) {
+        cricketEngine.registerTeam(teamB);
+      }
+
+      try {
+        const match = cricketEngine.createBoardMatch({
+          boardId: board.id,
+          boardName: board.name,
+          competitionId: comp.id,
+          competitionName: comp.name,
+          competitionType: comp.type || 'Tournament',
+          stage: rule.stageName,
+          knockoutRound: rule.stageKey,
+          pairingId: rule.id,
+          slotACode: this.formatKnockoutSlotLabel(rule.slotA, activePools, orderedRules),
+          slotBCode: this.formatKnockoutSlotLabel(rule.slotB, activePools, orderedRules),
+          matchOrder: nextOrder,
+          matchNumber: nextOrder,
+          season: comp.season,
+          teamAId: teamA.id,
+          teamBId: teamB.id,
+          matchTitle: `${rule.label}: ${teamA.shortName || teamA.name} vs ${teamB.shortName || teamB.name}`,
+          venue: defaultVenue,
+          date: defaultDate,
+          time: '15:00 PKT',
+          format: compFormat,
+          totalOvers,
+          maxOversPerBowler,
+          ballType,
+        });
+        nextOrder += 1;
+        matchesByRuleId[rule.id] = match;
+        rule.matchId = match.id;
+        configDirty = true;
+        createdMatches.push(match);
+      } catch {
+        // Skip safely if team status invalid
+      }
+    });
+
+    if (configDirty) {
+      comp.knockoutConfig.updatedAt = new Date().toISOString();
+      comp.updatedAt = comp.knockoutConfig.updatedAt;
+      this.competitions[idx] = comp;
+      this.persist();
+      this.persistCompetitionToServer(comp);
+    }
+
+    return { createdMatches };
   }
 
   // ======================== SEASONS ========================
@@ -1846,7 +3065,8 @@ class BoardService {
   ): BoardSeason {
     this.checkBoardActionAuthority(boardId, user, 'manageSeasons', 'board seasons');
     const id = `season-${Date.now()}`;
-    const newSeason: BoardSeason = {
+    const now = new Date().toISOString();
+    const newSeason: BoardSeason & { createdAt?: string; updatedAt?: string } = {
       id,
       boardId,
       name: data.name.trim(),
@@ -1856,10 +3076,18 @@ class BoardService {
       status: 'Active',
       competitionIds: [],
       description: data.description?.trim(),
+      createdAt: now,
+      updatedAt: now,
     };
 
     this.seasons.unshift(newSeason);
     this.persist();
+    this.queueOrPostBoardMutation(
+      'POST',
+      `/api/boards/${encodeURIComponent(boardId)}/seasons`,
+      newSeason,
+      `create_season_${newSeason.id}`
+    );
     return newSeason;
   }
 
@@ -1910,14 +3138,41 @@ class BoardService {
     return allMatches.filter((m) => m.competitionId === competitionId);
   }
 
-  public getCompetitionStandings(boardId: string, competitionId: string) {
+  public getCompetitionStandings(
+    boardId: string,
+    competitionId: string,
+    poolFilter?: { poolId: string; teamIds: string[] }
+  ) {
     const comp = this.getCompetitionById(competitionId);
     const teams = this.getTeamsByBoardId(boardId);
-    const matches = this.getMatchesByCompetitionId(competitionId);
+    const allCompMatches = this.getMatchesByCompetitionId(competitionId);
+    const poolTeamSet = poolFilter ? new Set(poolFilter.teamIds) : null;
 
-    const relevantTeams = comp?.participatingTeamIds?.length
+    const matches = poolFilter
+      ? allCompMatches.filter((m) => {
+          if (m.knockoutRound || (m.stage && m.stage !== 'Pool Stage')) return false;
+          if (m.poolId) return m.poolId === poolFilter.poolId;
+          // Legacy fallback: only include untagged matches when both teams are in this pool
+          return (
+            poolTeamSet!.has(m.teamA.teamId) &&
+            poolTeamSet!.has(m.teamB.teamId)
+          );
+        })
+      : allCompMatches;
+
+    const relevantTeams = poolFilter
+      ? teams.filter((t) => poolTeamSet!.has(t.id))
+      : comp?.participatingTeamIds?.length
       ? teams.filter((t) => comp.participatingTeamIds.includes(t.id))
       : teams.filter((t) => t.status === 'ACTIVE');
+
+    const sortedCompleted = [...matches]
+      .filter((m) => m.status === 'Completed' || m.status === 'Abandoned')
+      .sort((a, b) => {
+        const da = new Date(a.date || a.lastUpdated || 0).getTime();
+        const db = new Date(b.date || b.lastUpdated || 0).getTime();
+        return da - db;
+      });
 
     const table = relevantTeams.map((team) => {
       let played = 0;
@@ -1929,10 +3184,9 @@ class BoardService {
       let totalOversFaced = 0;
       let totalRunsConceded = 0;
       let totalOversBowled = 0;
+      const form: ('W' | 'L' | 'T' | 'NR')[] = [];
 
-      for (const m of matches) {
-        if (m.status !== 'Completed' && m.status !== 'Abandoned') continue;
-
+      for (const m of sortedCompleted) {
         const isTeamA = m.teamA.teamId === team.id;
         const isTeamB = m.teamB.teamId === team.id;
         if (!isTeamA && !isTeamB) continue;
@@ -1941,17 +3195,31 @@ class BoardService {
 
         if (m.result?.isTie) {
           tied++;
+          form.push('T');
         } else if (m.result?.isNoResult || m.status === 'Abandoned') {
           noResult++;
+          form.push('NR');
         } else if (m.result?.winnerTeamId === team.id) {
           won++;
+          form.push('W');
         } else if (m.result?.winnerTeamId) {
           lost++;
+          form.push('L');
         }
 
         // Calculate runs/overs for NRR
-        const battingInnings = m.innings1.battingTeamId === team.id ? m.innings1 : (m.innings2?.battingTeamId === team.id ? m.innings2 : null);
-        const bowlingInnings = m.innings1.bowlingTeamId === team.id ? m.innings1 : (m.innings2?.bowlingTeamId === team.id ? m.innings2 : null);
+        const battingInnings =
+          m.innings1.battingTeamId === team.id
+            ? m.innings1
+            : m.innings2?.battingTeamId === team.id
+            ? m.innings2
+            : null;
+        const bowlingInnings =
+          m.innings1.bowlingTeamId === team.id
+            ? m.innings1
+            : m.innings2?.bowlingTeamId === team.id
+            ? m.innings2
+            : null;
 
         if (battingInnings) {
           totalRunsScored += battingInnings.totalRuns;
@@ -1989,6 +3257,7 @@ class BoardService {
         oversFaced: Number(totalOversFaced.toFixed(1)),
         runsConceded: totalRunsConceded,
         oversBowled: Number(totalOversBowled.toFixed(1)),
+        form: form.slice(-5),
       };
     });
 
@@ -2007,8 +3276,59 @@ class BoardService {
       ...s,
       position: idx + 1,
       teamLogo: s.logo,
-      form: [] as ('W' | 'L' | 'T' | 'NR')[],
     }));
+  }
+
+  public getCompetitionPoolPointsTables(competitionId: string) {
+    const comp = this.getCompetitionById(competitionId);
+    if (!comp) return { pools: [], unassignedMatches: [] as CricketMatch[] };
+
+    const activePools = this.getPoolsByCompetitionId(competitionId, false);
+    const allMatches = this.getMatchesByCompetitionId(competitionId);
+    const assignedMatchIds = new Set<string>();
+
+    const pools = activePools.map((pool) => {
+      const teamSet = new Set(pool.teamIds || []);
+      const poolMatches = allMatches.filter((m) => {
+        if (m.poolId) {
+          if (m.poolId === pool.id) {
+            assignedMatchIds.add(m.id);
+            return true;
+          }
+          return false;
+        }
+        if (teamSet.has(m.teamA.teamId) && teamSet.has(m.teamB.teamId)) {
+          assignedMatchIds.add(m.id);
+          return true;
+        }
+        return false;
+      });
+
+      const standings = this.getCompetitionStandings(comp.boardId, competitionId, {
+        poolId: pool.id,
+        teamIds: pool.teamIds || [],
+      }).map((s, idx) => ({
+        ...s,
+        position: idx + 1,
+        teamLogo: s.logo,
+      }));
+
+      return {
+        pool,
+        rows: standings,
+        matches: poolMatches,
+        completedMatches: poolMatches.filter(
+          (m) => m.status === 'Completed' || m.status === 'Abandoned'
+        ),
+        liveMatches: poolMatches.filter(
+          (m) => m.status === 'Live' || m.status === 'Innings Break'
+        ),
+        upcomingMatches: poolMatches.filter((m) => m.status === 'Fixture'),
+      };
+    });
+
+    const unassignedMatches = allMatches.filter((m) => !assignedMatchIds.has(m.id));
+    return { pools, unassignedMatches };
   }
 
   // ======================== BOARD OFFICIALS (PART 1 MANDATORY MODULE) ========================
@@ -2044,7 +3364,15 @@ class BoardService {
         updatedAt: now,
       };
       this.officials[existingIndex] = updated;
+      durableBackupService.unmarkOfficialRevoked(updated.officialId);
       this.persist();
+      this.queueOrPostBoardMutation(
+        'POST',
+        `/api/boards/${encodeURIComponent(updated.boardId)}/officials`,
+        updated,
+        `save_official_${updated.officialId}`
+      );
+      if (isAppAdmin(user)) scheduleBoardGovernanceCloudBackup();
       return updated;
     } else {
       const newOfficial: BoardOfficial = {
@@ -2071,7 +3399,14 @@ class BoardService {
         updatedAt: now,
       };
       this.officials.push(newOfficial);
+      durableBackupService.unmarkOfficialRevoked(newOfficial.officialId);
       this.persist();
+      this.queueOrPostBoardMutation(
+        'POST',
+        `/api/boards/${encodeURIComponent(newOfficial.boardId)}/officials`,
+        newOfficial,
+        `save_official_${newOfficial.officialId}`
+      );
       if (isAppAdmin(user)) scheduleBoardGovernanceCloudBackup();
       return newOfficial;
     }
@@ -2084,7 +3419,17 @@ class BoardService {
     if (board) checkOwnerAuthorization(board, user, 'Board Official');
 
     this.officials = this.officials.filter((o) => o.officialId !== officialId);
+    durableBackupService.markOfficialsRevoked([officialId]);
     this.persist();
+    this.queueOrPostBoardMutation(
+      'DELETE',
+      `/api/boards/${encodeURIComponent(official.boardId)}/officials/${encodeURIComponent(officialId)}`,
+      undefined,
+      `delete_official_${officialId}`,
+      (json) => {
+        if (Array.isArray(json?.revokedOfficialIds)) durableBackupService.markOfficialsRevoked(json.revokedOfficialIds);
+      }
+    );
     if (isAppAdmin(user)) {
       scheduleBoardGovernanceCloudBackup();
     }
@@ -2210,9 +3555,30 @@ class BoardService {
         officials: Array.isArray(data.officials) ? data.officials : [],
         pools: Array.isArray(data.pools) ? data.pools : [],
         matches: Array.isArray(data.matches) ? data.matches : [],
+        deletedMatchIds: Array.isArray(data.deletedMatchIds) ? data.deletedMatchIds : [],
+        deletedCompetitionIds: Array.isArray(data.deletedCompetitionIds) ? data.deletedCompetitionIds : [],
+        deletedPoolIds: Array.isArray(data.deletedPoolIds) ? data.deletedPoolIds : [],
       };
 
-      // In-memory hydration ONLY when this device doesn't already hold local records for the board
+      if (bundle.deletedCompetitionIds && bundle.deletedCompetitionIds.length > 0) {
+        durableBackupService.markCompetitionsDeleted(bundle.deletedCompetitionIds);
+      }
+      if (bundle.deletedPoolIds && bundle.deletedPoolIds.length > 0) {
+        durableBackupService.markPoolsDeleted(bundle.deletedPoolIds);
+      }
+      this.pruneDeletedLocalCompetitionsAndPools();
+
+      // Sync deleted match tombstones, deleted tournaments, and stale board matches into cricketEngine immediately
+      cricketEngine.pruneDeletedMatches(bundle.deletedMatchIds || [], {
+        boardId: bundle.board.id,
+        authoritativeBoardMatchIds: bundle.matches.map((m) => m.id).filter(Boolean),
+        deletedCompetitionIds: bundle.deletedCompetitionIds,
+      });
+
+      const currentUser = authService.getUser();
+      const isAdminCaller = isAppAdmin(currentUser);
+
+      // Update local board cache cleanly; for non-admins, replace this board's child lists authoritatively
       if (!this.boards.some((b) => b.id === bundle.board.id)) {
         this.boards = [...this.boards, bundle.board];
         const existingTeamIds = new Set(this.teams.map((t) => t.id));
@@ -2239,6 +3605,39 @@ class BoardService {
         const newPools = bundle.pools.filter((p) => !existingPoolIds.has(p.id));
         if (newPools.length > 0) this.pools = [...this.pools, ...newPools];
 
+        this.notify();
+      } else if (!isAdminCaller) {
+        const bid = bundle.board.id;
+        const localOffMap = new Map(
+          this.officials.filter((o) => o.boardId === bid).map((o) => [o.officialId, o])
+        );
+        const mergedOfficials = bundle.officials.map((ro) => {
+          const loc = localOffMap.get(ro.officialId);
+          if (!loc) return ro;
+          return {
+            ...ro,
+            linkedUserId: ro.linkedUserId || loc.linkedUserId,
+            linkedUserEmail: ro.linkedUserEmail || loc.linkedUserEmail,
+            isAppointedAccount: Boolean(
+              ro.isAppointedAccount || loc.isAppointedAccount || loc.linkedUserId || loc.linkedUserEmail
+            ),
+          };
+        });
+        this.boards = this.boards.map((b) =>
+          b.id === bid ? { ...bundle.board, boundary: bundle.board.boundary ?? b.boundary } : b
+        );
+        this.teams = [...this.teams.filter((t) => t.boardId !== bid), ...bundle.teams];
+        this.players = [...this.players.filter((p) => p.boardId !== bid), ...bundle.players];
+        this.competitions = [...this.competitions.filter((c) => c.boardId !== bid), ...bundle.competitions];
+        this.seasons = [...this.seasons.filter((s) => s.boardId !== bid), ...bundle.seasons];
+        this.officials = [...this.officials.filter((o) => o.boardId !== bid), ...mergedOfficials];
+        this.pools = [...this.pools.filter((p) => p.boardId !== bid), ...bundle.pools];
+        this.isHydratingFromServer = true;
+        try {
+          this.persist();
+        } finally {
+          this.isHydratingFromServer = false;
+        }
         this.notify();
       } else if (bundle.board.boundary) {
         const idx = this.boards.findIndex((b) => b.id === bundle.board.id);

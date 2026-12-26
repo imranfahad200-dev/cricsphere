@@ -271,13 +271,16 @@ export const CricSphereGraphicsStudio: React.FC<CricSphereGraphicsStudioProps> =
         {/* ALL 16 PACKAGE-SYNCED GRAPHICS + ON-AIR TRIGGER BAR */}
         <div className="pt-1 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
               <span
                 className="w-2.5 h-2.5 rounded-full shrink-0"
                 style={{ background: activePackage.swatch.accent }}
               />
               <span className="text-[11px] font-black uppercase tracking-wider text-[var(--cs-text)] truncate">
-                {activePackage.code} · {activePackage.name} — All 16 Graphics Synced
+                {activePackage.code} · {activePackage.name}
+              </span>
+              <span className="text-[10px] font-semibold text-[var(--cs-text-muted)] truncate">
+                · {activePackage.motionLabel} · {activePackage.voiceTone}
               </span>
             </div>
 
@@ -438,22 +441,19 @@ export const CricSphereGraphicsStudio: React.FC<CricSphereGraphicsStudioProps> =
                   {pkg.description}
                 </p>
 
-                <div className="pt-2 border-t border-[var(--cs-border)] grid grid-cols-2 gap-1.5 text-[10px]">
+                <div className="pt-2 border-t border-[var(--cs-border)] space-y-1 text-[10px]">
                   <div className="truncate">
-                    <span className="text-[var(--cs-text-muted)]">4/6: </span>
-                    <span className="font-bold text-[var(--cs-text)]">{pkg.copy.fourHeadline}</span>
+                    <span className="text-[var(--cs-text-muted)]">Motion: </span>
+                    <span className="font-bold text-[var(--cs-text)]">{pkg.motionLabel}</span>
                   </div>
                   <div className="truncate">
-                    <span className="text-[var(--cs-text-muted)]">Out: </span>
-                    <span className="font-bold text-[var(--cs-text)]">{pkg.copy.wicketHeadline}</span>
+                    <span className="text-[var(--cs-text-muted)]">Style: </span>
+                    <span className="font-bold text-[var(--cs-text)]">{pkg.designSignature}</span>
                   </div>
                   <div className="truncate">
-                    <span className="text-[var(--cs-text-muted)]">Card: </span>
-                    <span className="font-bold text-[var(--cs-text)]">{pkg.copy.bowlingCardTitle}</span>
-                  </div>
-                  <div className="truncate">
-                    <span className="text-[var(--cs-text-muted)]">Feed: </span>
-                    <span className="font-bold text-[var(--cs-text)]">{pkg.copy.matchUpdateLabel}</span>
+                    <span className="text-[var(--cs-text-muted)]">Voice: </span>
+                    <span className="font-bold text-[var(--cs-text)]">{pkg.voiceTone}</span>
+                    <span className="text-[var(--cs-text-muted)]"> · {pkg.copy.fourHeadline}</span>
                   </div>
                 </div>
               </button>
